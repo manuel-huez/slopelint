@@ -1,13 +1,13 @@
 {
   "schema": 16,
-  "source_digest": "ef3753ff4f00d2a81c92dddbb5959b96e24449c52670f97df1ffceb73078346d",
-  "repository_digest": "e6b9bb4b392c08d851d5ca97b85539c14bc479675b5fc6a96e7df59542887191",
+  "source_digest": "6f40e944b964ee428eb85eb821403a6ba7da78de99ddcc0e059f855f9f8780f4",
+  "repository_digest": "e80b106b0c1fe6042d53f6d89d5482624757d9dd1631d5442f6157a1b72ba3b4",
   "model": "jina-embeddings-v2-base-code",
   "threshold": 0.97,
   "description_schema": 4,
   "description_model": "gpt-6-luna",
   "description_effort": "low",
-  "description_digest": "b087e66172a67b7a26832ca5c1291b3ab469e2b14af84d721ddc0aae88993440",
+  "description_digest": "dbe94f475b27ecf18f66e561d372b430b616863670ab70ac15694937dba6a1ca",
   "review": {
     "go": 4,
     "typescript": 4,

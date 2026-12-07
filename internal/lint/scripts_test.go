@@ -46,7 +46,7 @@ func TestScriptFilesLintAndReview(t *testing.T) {
 	writeFile(
 		t,
 		filepath.Join(dir, "web", "raw.ts"),
-		"// restates the path\nexport const path = String.raw`C:\\x`\n",
+		"// restates the path\nexport const path = (;\n",
 	)
 	writeFile(
 		t,

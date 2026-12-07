@@ -50,6 +50,11 @@ func inspect(r *ring) int {
 	// A data struct with no kept unexported fields (including exported-only DTOs) must not trigger field_leak.
 	writeFile(t, filepath.Join(tmp, "dto.go"), `package sample
 
+import (
+	"sync"
+	"time"
+)
+
 type dto struct {
 	a int
 	b int
@@ -139,6 +144,26 @@ func UseColumnBatch(b *columnBatch) int {
 	b.reset()
 	return b.codes[0] + b.values[0]
 }
+
+// A value-receiver method works on a copy, so calling it is a read; a
+// pointer-receiver method such as Lock still works on the field.
+type window struct {
+	last time.Time
+	mu   sync.Mutex
+	hits int
+}
+
+func (w *window) hit() {
+	w.mu.Lock()
+	w.hits++
+	w.mu.Unlock()
+}
+
+func Expired(w *window, cutoff time.Time) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.last.Before(cutoff)
+}
 `)
 
 	// An unexported method forwarding to a receiver field's method must not trigger trivial_wrapper.
@@ -177,6 +202,7 @@ func runService(s *service) {
 	for _, want := range []string{
 		`field "ring.items" is worked on outside ring in 2 places`,
 		`field "ring.head" is worked on outside ring in 1 place (admit via setHead)`,
+		`field "window.mu" is worked on outside window`,
 	} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("expected %q, got:\n%s", want, joined)
@@ -191,6 +217,7 @@ func runService(s *service) {
 		`field "builderTarget.items"`,
 		`field "envHolder.ctx"`,
 		`field "columnBatch.values"`,
+		`field "window.last"`,
 		`private helper "add" only forwards`,
 	} {
 		if strings.Contains(joined, unwanted) {

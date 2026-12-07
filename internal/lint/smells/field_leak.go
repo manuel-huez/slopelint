@@ -577,12 +577,17 @@ func exprWorksOnField(expr ast.Expr, stack []ast.Node, info *types.Info) bool {
 }
 
 // selectorWorksOnField flags method calls and unexported sub-field accesses on
-// a struct field, while allowing pure reads of exported sub-fields (such as
-// shared context pointers like l.pkg.TypesInfo or q.info.Uses[id]).
+// a struct field, while allowing pure reads: value-receiver methods (such as
+// time.Time.Before) and exported sub-fields (such as shared context pointers
+// like l.pkg.TypesInfo or q.info.Uses[id]).
 func selectorWorksOnField(sel *ast.SelectorExpr, stack []ast.Node, info *types.Info) bool {
 	selection := info.Selections[sel]
 	if selection == nil {
 		return false
+	}
+
+	if selection.Kind() == types.MethodVal {
+		return !valueMethodReadsCopy(selection)
 	}
 
 	if selection.Kind() != types.FieldVal {
@@ -595,6 +600,28 @@ func selectorWorksOnField(sel *ast.SelectorExpr, stack []ast.Node, info *types.I
 	}
 
 	return exprIsMutated(sel, stack, info)
+}
+
+// valueMethodReadsCopy reports whether a method gets a copy of a plain value,
+// so calling it cannot change the field. Maps, slices, channels, pointers and
+// interfaces share state with the copy, so their methods still count.
+func valueMethodReadsCopy(selection *types.Selection) bool {
+	method, ok := selection.Obj().(*types.Func)
+	if !ok {
+		return false
+	}
+
+	recv := method.Signature().Recv()
+	if recv == nil {
+		return false
+	}
+
+	switch recv.Type().Underlying().(type) {
+	case *types.Pointer, *types.Map, *types.Slice, *types.Chan, *types.Interface:
+		return false
+	default:
+		return true
+	}
 }
 
 func exprIsMutated(expr ast.Expr, stack []ast.Node, info *types.Info) bool {

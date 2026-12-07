@@ -25,7 +25,9 @@ type Finding struct {
 
 // Package carries parsed package data shared by all smell checks.
 type Package struct {
-	Files            []*ast.File
+	Files []*ast.File
+	// CompiledFiles holds every type-checked file, including cgo output.
+	CompiledFiles    []*ast.File
 	ProductionFiles  []*ast.File
 	TestFiles        []*ast.File
 	TestSupportFiles []*ast.File

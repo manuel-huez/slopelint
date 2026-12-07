@@ -130,8 +130,11 @@ type LoadedPackage struct {
 	Files      []*ast.File
 	TypesPkg   *types.Package
 	TypesInfo  *types.Info
-	repoFiles  []string
-	testOnly   bool
+	// compiledFiles holds every type-checked file, including cgo output that
+	// Files leaves out. SSA needs all of them.
+	compiledFiles []*ast.File
+	repoFiles     []string
+	testOnly      bool
 	// importMap maps source imports to the go list test variants they load.
 	importMap map[string]string
 	// trimmedDirs maps -trimpath export-data directories to package dirs.
@@ -200,6 +203,7 @@ func (l *linter) scanPackageChecks() {
 func (l *linter) smellsPackage() *smellcheck.Package {
 	return &smellcheck.Package{
 		Files:                  l.index.files,
+		CompiledFiles:          l.pkg.compiledFiles,
 		ProductionFiles:        l.index.productionFiles,
 		TestFiles:              l.index.testFiles,
 		TestSupportFiles:       l.index.testSupportFiles,
@@ -515,13 +519,14 @@ func AnalysisFactTypes() []analysis.Fact {
 
 func RunAnalysis(pass *analysis.Pass, opts Options) ([]Issue, error) {
 	pkg := &LoadedPackage{
-		ImportPath: pass.Pkg.Path(),
-		Name:       pass.Pkg.Name(),
-		Dir:        analysisPackageDir(pass),
-		FSet:       pass.Fset,
-		Files:      pass.Files,
-		TypesPkg:   pass.Pkg,
-		TypesInfo:  pass.TypesInfo,
+		ImportPath:    pass.Pkg.Path(),
+		Name:          pass.Pkg.Name(),
+		Dir:           analysisPackageDir(pass),
+		FSet:          pass.Fset,
+		Files:         pass.Files,
+		TypesPkg:      pass.Pkg,
+		TypesInfo:     pass.TypesInfo,
+		compiledFiles: pass.Files,
 	}
 
 	cache, err := analysisCacheForSourceRoot(pkg.Dir, opts, "", func() (string, error) {

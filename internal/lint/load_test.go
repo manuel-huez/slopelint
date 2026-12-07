@@ -2,6 +2,7 @@ package lint
 
 import (
 	"go/ast"
+	"go/build"
 	"go/parser"
 	"go/token"
 	"os"
@@ -65,6 +66,32 @@ func TestPackageAnalysisFilesDropOnlyGeneratedCompilerCacheFiles(t *testing.T) {
 	got := packageAnalysisFiles([]*ast.File{repoFile, compilerFile}, fset, packageDir)
 	if len(got) != 1 || got[0] != repoFile {
 		t.Fatalf("analysis files = %#v, want repo generated file only", got)
+	}
+}
+
+func TestLintRepositoryHandlesCGoPackages(t *testing.T) {
+	t.Parallel()
+
+	if !build.Default.CgoEnabled {
+		t.Skip("cgo is disabled")
+	}
+
+	dir := newTestModule(t)
+	writeFile(t, filepath.Join(dir, "native.go"), `package sample
+
+/*
+static long pagesize(void) { return 4096; }
+*/
+import "C"
+
+// PageSize returns the page size.
+func PageSize() int64 {
+	return int64(C.pagesize())
+}
+`)
+
+	if _, err := LintRepository(t.Context(), nil, dir, Options{}, nil); err != nil {
+		t.Fatal(err)
 	}
 }
 

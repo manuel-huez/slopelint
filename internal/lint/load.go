@@ -473,20 +473,19 @@ func loadOne(meta *packageMeta, loadContext *packageLoadContext) (*LoadedPackage
 		return nil, fmt.Errorf("type-check %s: %w", importPath, err)
 	}
 
-	files = packageAnalysisFiles(files, fset, meta.Dir)
-
 	return &LoadedPackage{
-		ImportPath:  importPath,
-		Name:        meta.Name,
-		Dir:         meta.Dir,
-		repoFiles:   repoFiles,
-		testOnly:    meta.testOnly,
-		importMap:   meta.ImportMap,
-		trimmedDirs: loadContext.trimmedDirs,
-		FSet:        fset,
-		Files:       files,
-		TypesPkg:    typesPkg,
-		TypesInfo:   info,
+		ImportPath:    importPath,
+		Name:          meta.Name,
+		Dir:           meta.Dir,
+		repoFiles:     repoFiles,
+		testOnly:      meta.testOnly,
+		importMap:     meta.ImportMap,
+		trimmedDirs:   loadContext.trimmedDirs,
+		FSet:          fset,
+		Files:         packageAnalysisFiles(files, fset, meta.Dir),
+		compiledFiles: files,
+		TypesPkg:      typesPkg,
+		TypesInfo:     info,
 	}, nil
 }
 
@@ -495,7 +494,7 @@ func packageAnalysisFiles(
 	fset *token.FileSet,
 	packageDir string,
 ) []*ast.File {
-	kept := files[:0]
+	kept := make([]*ast.File, 0, len(files))
 
 	for _, file := range files {
 		if file == nil {

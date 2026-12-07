@@ -253,7 +253,7 @@ func buildBehaviorSSAPackages(pkgs []*Package) map[*Package]*ssa.Package {
 
 	program := ssa.NewProgram(pkgs[0].FSet, ssa.InstantiateGenerics)
 	for _, pkg := range pkgs {
-		ssaPkgs[pkg] = program.CreatePackage(pkg.TypesPkg, pkg.Files, pkg.TypesInfo, true)
+		ssaPkgs[pkg] = program.CreatePackage(pkg.TypesPkg, pkg.CompiledFiles, pkg.TypesInfo, true)
 	}
 
 	for _, pkg := range pkgs {

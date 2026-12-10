@@ -164,9 +164,7 @@ func TestSimilarityDescriptionsCacheSeparateProductionAndTestShapes(t *testing.T
 	digest, err := populateSimilarityDescriptions(
 		t.Context(),
 		blocks,
-		codexRuntime{describer: describer, enabled: true},
-		cacheRoot,
-		true,
+		withDiskRecords(codexRuntime{describer: describer, enabled: true}, cacheRoot),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -204,9 +202,7 @@ func TestSimilarityDescriptionsCacheSeparateProductionAndTestShapes(t *testing.T
 	reloadedDigest, err := populateSimilarityDescriptions(
 		t.Context(),
 		reloaded,
-		codexRuntime{describer: describer, enabled: true},
-		cacheRoot,
-		true,
+		withDiskRecords(codexRuntime{describer: describer, enabled: true}, cacheRoot),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -229,12 +225,10 @@ func TestSimilarityDescriptionsPersistCompletedBatchesBeforeFailure(t *testing.T
 	_, err := populateSimilarityDescriptions(
 		t.Context(),
 		blocks,
-		codexRuntime{
+		withDiskRecords(codexRuntime{
 			describer: new(similarityPartialTestDescriber),
 			enabled:   true,
-		},
-		cacheRoot,
-		true,
+		}, cacheRoot),
 	)
 	if err == nil || !strings.Contains(err.Error(), "planned batch failure") {
 		t.Fatalf("partial run error = %v", err)
@@ -245,9 +239,7 @@ func TestSimilarityDescriptionsPersistCompletedBatchesBeforeFailure(t *testing.T
 	digest, err := populateSimilarityDescriptions(
 		t.Context(),
 		blocks,
-		codexRuntime{describer: retry, enabled: true},
-		cacheRoot,
-		true,
+		withDiskRecords(codexRuntime{describer: retry, enabled: true}, cacheRoot),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -743,9 +735,7 @@ func TestSimilarityDescriptionsReuseRenames(t *testing.T) {
 	if _, err := populateSimilarityDescriptions(
 		t.Context(),
 		[]*similarityBlock{before},
-		runtime,
-		root,
-		true,
+		withDiskRecords(runtime, root),
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -753,9 +743,7 @@ func TestSimilarityDescriptionsReuseRenames(t *testing.T) {
 	if err := populateSimilarityDetails(
 		t.Context(),
 		[]*similarityBlock{before},
-		runtime,
-		root,
-		true,
+		withDiskRecords(runtime, root),
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -799,9 +787,10 @@ func TestSimilarityDescriptionsReuseRenames(t *testing.T) {
 			}
 
 			if err := reuseRenamedSimilarityDescriptions(
+				t.Context(),
 				[]*similarityBlock{after},
 				cache,
-				root,
+				&codexRecords{disk: root},
 				SimilarityOptions{},
 			); err != nil {
 				t.Fatal(err)
@@ -813,9 +802,7 @@ func TestSimilarityDescriptionsReuseRenames(t *testing.T) {
 			if _, err := populateSimilarityDescriptions(
 				t.Context(),
 				[]*similarityBlock{after},
-				runtime,
-				root,
-				true,
+				withDiskRecords(runtime, root),
 			); err != nil {
 				t.Fatal(err)
 			}
@@ -823,9 +810,7 @@ func TestSimilarityDescriptionsReuseRenames(t *testing.T) {
 			if err := populateSimilarityDetails(
 				t.Context(),
 				[]*similarityBlock{after},
-				runtime,
-				root,
-				true,
+				withDiskRecords(runtime, root),
 			); err != nil {
 				t.Fatal(err)
 			}
@@ -857,4 +842,10 @@ func similarityTestIgnores(t *testing.T, dir string) *ignoreSet {
 	ignores.complete = true
 
 	return ignores
+}
+
+func withDiskRecords(runtime codexRuntime, dir string) codexRuntime {
+	runtime.records = &codexRecords{disk: dir}
+
+	return runtime
 }

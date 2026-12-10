@@ -721,11 +721,15 @@ func lintRepoPackage(
 		pkg:        pkg,
 	}
 	if cache != nil {
-		_ = cache.storeStandalone(
+		entry, err := buildStandaloneAnalysisCacheEntry(
 			l,
 			issues,
 			sortedAnalysisCacheDependencies(dependencies),
+			cache.sourceRoot,
 		)
+		if err == nil {
+			_ = writeAnalysisCacheEntry(cache.path, entry)
+		}
 	}
 
 	if repoDeadCode {

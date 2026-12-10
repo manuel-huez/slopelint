@@ -52,12 +52,17 @@ func TestPruneCachesKeepsBlockDataAndExpiresRebuildableData(t *testing.T) {
 	recentUnknown := filepath.Join(snapshotDir, "writing.json.refs")
 	vectorKey := strings.Repeat("e", sha256.Size*2)
 	expiredVector := similarityVectorPath(similarityRoot, vectorKey)
-	expiredDescription := similarityDescriptionPath(
+	expiredDescription := filepath.Join(
 		similarityRoot,
-		strings.Repeat("f", sha256.Size*2),
-		similarityDescriptionSignatures,
+		filepath.FromSlash(similarityDescriptionPath(
+			strings.Repeat("f", sha256.Size*2),
+			similarityDescriptionSignatures,
+		)),
 	)
-	expiredReview := codeReviewRecordPath(similarityRoot, strings.Repeat("d", sha256.Size*2))
+	expiredReview := filepath.Join(
+		similarityRoot,
+		filepath.FromSlash(codeReviewRecordPath(strings.Repeat("d", sha256.Size*2))),
+	)
 
 	for path, modified := range map[string]time.Time{
 		obsoleteAnalysis:   mature,

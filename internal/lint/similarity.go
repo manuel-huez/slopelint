@@ -189,11 +189,19 @@ func checkSemanticCode(
 		return nil, err
 	}
 
-	if check.stamp.Schema != 0 &&
-		check.stamp.covers(opts, check.sourceDigest, runtime.enabled, runtime.reviewer != nil) {
+	if check.stamp.covers(opts, check.sourceDigest, runtime.enabled, runtime.reviewer != nil) {
 		// A current stamp proves both checks were clean for this source. Refresh
 		// repository attestations when their file-selection rule changes.
 		return nil, refreshSimilarityStamp(check.root, check.stamp)
+	}
+
+	if opts.CacheEnabled {
+		runtime.records, err = openCodexRecords(ctx, check.root, opts)
+		if err != nil {
+			return nil, err
+		}
+
+		defer runtime.records.flush(ctx)
 	}
 
 	ctx, cancel := context.WithCancel(ctx)
@@ -204,7 +212,7 @@ func checkSemanticCode(
 		cancel,
 		append(similarityRepoFiles(pkgs), scripts...),
 		runtime.reviewer,
-		opts,
+		runtime.records,
 		candidates,
 	)
 
@@ -336,13 +344,7 @@ func analyzeChangedSimilarCode(
 	}
 
 	matches := groupSimilarityMatches(blocks, scan.rawMatches)
-	if err := populateSimilarityMatchDetails(
-		ctx,
-		matches,
-		descriptionRuntime,
-		scan.cacheRoot,
-		opts.CacheEnabled,
-	); err != nil {
+	if err := populateSimilarityMatchDetails(ctx, matches, descriptionRuntime); err != nil {
 		return nil, similarityStamp{}, err
 	}
 
@@ -472,9 +474,10 @@ func similarityMatchesForBlocks(
 
 	if previous.Schema != 0 && descriptionRuntime.enabled {
 		if err := reuseRenamedSimilarityDescriptions(
+			ctx,
 			descriptionBlocks,
 			previous,
-			cacheRoot,
+			descriptionRuntime.records,
 			opts,
 		); err != nil {
 			return similarityScanResult{}, err

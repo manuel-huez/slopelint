@@ -68,6 +68,18 @@ A stale stamp fails CI: run slopelint locally and commit the new stamp.
 | `SLOPELINT_CODEX_DESCRIPTIONS` | `auto` or `off` (no Codex: no descriptions or review) |
 | `SLOPELINT_CACHE` | `0` disables the cache in `os.UserCacheDir()/slopelint` |
 
+## Shared model cache
+
+In a Git repository, slopelint keeps Codex descriptions and review verdicts on
+the hidden ref `refs/slopelint/codex-v1`, shared by all worktrees. It fetches
+the ref from the branch's remote (else `origin`) when a record is missing, and
+pushes it after new records. Branches and diffs do not show it. A failed fetch
+or push only warns; slopelint never asks for a password. Records already in
+`os.UserCacheDir()/slopelint` join the ref when a run uses them.
+
+To keep the ref local, run `git config slopelint.shareCache false` (add
+`--global` for all repositories).
+
 ## Embedding server
 
 Run `llama-server` with

@@ -258,45 +258,6 @@ func loadAnalysisCacheEntry(path string) (*analysisCacheEntry, bool) {
 	return &entry, true
 }
 
-func (cache *analysisCache) store(
-	pass *analysis.Pass,
-	l *linter,
-	issues []Issue,
-) error {
-	if cache == nil {
-		return nil
-	}
-
-	entry, err := buildAnalysisCacheEntry(pass, l, issues, cache.sourceRoot)
-	if err != nil {
-		return err
-	}
-
-	return writeAnalysisCacheEntry(cache.path, entry)
-}
-
-func (cache *analysisCache) storeStandalone(
-	l *linter,
-	issues []Issue,
-	dependencies []analysisCacheImportedFact,
-) error {
-	if cache == nil {
-		return nil
-	}
-
-	entry, err := buildStandaloneAnalysisCacheEntry(
-		l,
-		issues,
-		dependencies,
-		cache.sourceRoot,
-	)
-	if err != nil {
-		return err
-	}
-
-	return writeAnalysisCacheEntry(cache.path, entry)
-}
-
 func (cache *repoAnalysisCache) store(issues []Issue) error {
 	if cache == nil {
 		return nil
@@ -530,7 +491,7 @@ func replayAnalysisCache(
 	issues := make([]Issue, 0, len(entry.Issues))
 
 	for _, cached := range entry.Issues {
-		file := cachedPackageFile(cached, files, filesByContent)
+		file := cachedFile(cached, files, filesByContent)
 		if file == nil || cached.Offset < 0 || cached.Offset > file.Size() {
 			return nil, false
 		}
@@ -705,7 +666,7 @@ func replayStandaloneAnalysisIssues(
 			return nil, false
 		}
 
-		file := cachedAnalysisSourceFile(cached, filesByPath, filesByContent)
+		file := cachedFile(cached, filesByPath, filesByContent)
 		if file == nil || cached.Offset > file.Size {
 			return nil, false
 		}
@@ -725,21 +686,25 @@ func replayStandaloneAnalysisIssues(
 	return issues, true
 }
 
-func cachedAnalysisSourceFile(
+// cachedFile returns the file a cached issue names when its content still
+// matches, else the only file with that content, else the zero value.
+func cachedFile[F comparable](
 	cached analysisCacheIssue,
-	files map[string]*analysisCacheSourceFile,
-	filesByContent map[string][]*analysisCacheSourceFile,
-) *analysisCacheSourceFile {
-	if hinted := files[cached.Filename]; hinted != nil && hinted.SHA256 == cached.FileID {
+	files map[string]F,
+	filesByContent map[string][]F,
+) F {
+	candidates := filesByContent[cached.FileID]
+	if hinted, ok := files[cached.Filename]; ok && slices.Contains(candidates, hinted) {
 		return hinted
 	}
 
-	candidates := filesByContent[cached.FileID]
 	if len(candidates) == 1 {
 		return candidates[0]
 	}
 
-	return nil
+	var zero F
+
+	return zero
 }
 
 func validCachedAnalysisIssue(cached analysisCacheIssue) bool {
@@ -788,25 +753,6 @@ func packageCacheFiles(
 	}
 
 	return byPath, byContent, nil
-}
-
-func cachedPackageFile(
-	cached analysisCacheIssue,
-	files map[string]*token.File,
-	filesByContent map[string][]*token.File,
-) *token.File {
-	if hinted := files[cached.Filename]; hinted != nil {
-		if slices.Contains(filesByContent[cached.FileID], hinted) {
-			return hinted
-		}
-	}
-
-	candidates := filesByContent[cached.FileID]
-	if len(candidates) == 1 {
-		return candidates[0]
-	}
-
-	return nil
 }
 
 func cloneCallSummaryFact(fact *callSummaryFact) *callSummaryFact {

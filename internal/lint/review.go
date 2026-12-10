@@ -11,6 +11,7 @@ import (
 	"go/token"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -213,10 +214,9 @@ type codeReviewDeclaration struct {
 }
 
 type codeReview struct {
-	reviewer     codeReviewer
-	policy       codeReviewPolicy
-	cacheRoot    string
-	cacheEnabled bool
+	reviewer codeReviewer
+	policy   codeReviewPolicy
+	records  *codexRecords
 }
 
 func (review codeReview) run(
@@ -242,20 +242,19 @@ func (review codeReview) run(
 	sort.Strings(keys)
 
 	collector := codeReviewCollector{
-		policy:       review.policy,
-		requested:    make(map[string]codeReviewRequest),
-		records:      make(map[string]codeReviewRecord, len(keys)),
-		firstVotes:   make(map[string]codeReviewRecord),
-		progress:     newProgress("reviewed %d/%d declarations"),
-		cacheRoot:    review.cacheRoot,
-		cacheEnabled: review.cacheEnabled,
+		policy:     review.policy,
+		requested:  make(map[string]codeReviewRequest),
+		records:    make(map[string]codeReviewRecord, len(keys)),
+		firstVotes: make(map[string]codeReviewRecord),
+		progress:   newProgress("reviewed %d/%d declarations"),
+		cache:      review.records,
 	}
 
 	var missing []codeReviewRequest
 
 	for _, key := range keys {
 		request := byKey[key][0].request
-		if record, ok := review.loadRecord(request); ok {
+		if record, ok := review.loadRecord(ctx, request); ok {
 			collector.records[key] = record
 			continue
 		}
@@ -305,7 +304,7 @@ func (review codeReview) generate(
 	})
 
 	done := func(request codeReviewRequest) bool {
-		record, ok := review.loadRecord(request)
+		record, ok := review.loadRecord(ctx, request)
 		if ok {
 			collector.reuse(request, record)
 		}
@@ -343,18 +342,19 @@ func (review codeReview) generate(
 	return collector.completeError()
 }
 
-func (review codeReview) loadRecord(request codeReviewRequest) (codeReviewRecord, bool) {
-	if !review.cacheEnabled {
-		return codeReviewRecord{}, false
-	}
-
-	data, err := os.ReadFile(codeReviewRecordPath(review.cacheRoot, request.ID))
-	if err != nil {
+func (review codeReview) loadRecord(
+	ctx context.Context,
+	request codeReviewRequest,
+) (codeReviewRecord, bool) {
+	data, ok := review.records.load(ctx, codeReviewRecordPath(request.ID))
+	if !ok {
 		return codeReviewRecord{}, false
 	}
 
 	var record codeReviewRecord
-	if json.Unmarshal(data, &record) != nil || record.Policy != review.policy.forRequest(request) {
+
+	err := json.Unmarshal(data, &record)
+	if err != nil || record.Policy != review.policy.forRequest(request) {
 		return codeReviewRecord{}, false
 	}
 
@@ -363,8 +363,10 @@ func (review codeReview) loadRecord(request codeReviewRequest) (codeReviewRecord
 	return record, err == nil
 }
 
-func codeReviewRecordPath(root, key string) string {
-	return filepath.Join(root, "reviews", key[:2], key[2:]+".json")
+// codeReviewRecordPath is the slash-separated record path under the
+// similarity cache root and on the Codex record ref.
+func codeReviewRecordPath(key string) string {
+	return path.Join("reviews", key[:2], key[2:]+".json")
 }
 
 // combineFindingVotes keeps a finding only when a second, separate answer
@@ -406,16 +408,15 @@ func recordHasFinding(record codeReviewRecord) bool {
 
 type codeReviewCollector struct {
 	sync.Mutex
-	policy       codeReviewPolicy
-	requested    map[string]codeReviewRequest
-	records      map[string]codeReviewRecord
-	firstVotes   map[string]codeReviewRecord
-	secondVotes  []codeReviewRequest
-	progress     progress
-	cacheRoot    string
-	cacheEnabled bool
-	accepted     int
-	total        int
+	policy      codeReviewPolicy
+	requested   map[string]codeReviewRequest
+	records     map[string]codeReviewRecord
+	firstVotes  map[string]codeReviewRecord
+	secondVotes []codeReviewRequest
+	progress    progress
+	cache       *codexRecords
+	accepted    int
+	total       int
 }
 
 func (collector *codeReviewCollector) expect(count int) {
@@ -480,7 +481,7 @@ func (collector *codeReviewCollector) accept(records []codeReviewRecord) error {
 		record.Policy = collector.policy.forRequest(request)
 		collector.records[key] = record
 
-		if !collector.cacheEnabled {
+		if collector.cache == nil {
 			continue
 		}
 
@@ -489,8 +490,7 @@ func (collector *codeReviewCollector) accept(records []codeReviewRecord) error {
 			return err
 		}
 
-		path := codeReviewRecordPath(collector.cacheRoot, key)
-		if err := writeFileAtomically(path, data); err != nil {
+		if err := collector.cache.store(codeReviewRecordPath(key), data); err != nil {
 			return fmt.Errorf("cache review for %s: %w", request.Location, err)
 		}
 	}
@@ -878,7 +878,7 @@ func startCodeReview(
 	cancel context.CancelFunc,
 	files []string,
 	reviewer codeReviewer,
-	opts SimilarityOptions,
+	records *codexRecords,
 	candidates <-chan []Issue,
 ) *codeReviewRun {
 	run := &codeReviewRun{done: make(chan struct{})}
@@ -890,7 +890,13 @@ func startCodeReview(
 	go func() {
 		defer close(run.done)
 
-		run.issues, run.groups, run.err = reviewModuleCode(ctx, files, reviewer, opts, candidates)
+		run.issues, run.groups, run.err = reviewModuleCode(
+			ctx,
+			files,
+			reviewer,
+			records,
+			candidates,
+		)
 		if run.err != nil {
 			cancel()
 		}
@@ -911,7 +917,7 @@ func reviewModuleCode(
 	ctx context.Context,
 	files []string,
 	reviewer codeReviewer,
-	opts SimilarityOptions,
+	records *codexRecords,
 	candidates <-chan []Issue,
 ) ([]Issue, []testGroupFinding, error) {
 	var found []Issue
@@ -940,17 +946,7 @@ func reviewModuleCode(
 		return false
 	})
 
-	cacheRoot, err := similarityVectorCacheRoot(opts.cacheDir)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	review := codeReview{
-		reviewer:     reviewer,
-		policy:       codeReviewCurrentPolicy,
-		cacheRoot:    cacheRoot,
-		cacheEnabled: opts.CacheEnabled,
-	}
+	review := codeReview{reviewer: reviewer, policy: codeReviewCurrentPolicy, records: records}
 
 	issues, groups, err := review.run(ctx, files, found)
 

@@ -311,8 +311,6 @@ func (l testParallelCheck) checkSubtests(
 	})
 }
 
-// subtest matches param.Run(name, func(t *testing.T) {...}) and returns the
-// function literal and its t.
 func (l testParallelCheck) subtest(
 	stmt ast.Stmt,
 	param types.Object,

@@ -563,7 +563,9 @@ func RunAnalysis(pass *analysis.Pass, opts Options) ([]Issue, error) {
 
 	if cache != nil {
 		// Cache persistence is best-effort; analysis results remain valid without it.
-		_ = cache.store(pass, l, allIssues)
+		if entry, err := buildAnalysisCacheEntry(pass, l, allIssues, cache.sourceRoot); err == nil {
+			_ = writeAnalysisCacheEntry(cache.path, entry)
+		}
 
 		maybePruneCaches(opts.cacheDir)
 	}

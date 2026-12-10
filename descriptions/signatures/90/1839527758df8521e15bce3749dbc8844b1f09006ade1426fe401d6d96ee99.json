@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Starts at most one asynchronous fetch when a remote is configured.","flow_signature":"Locked state checks remote and prior start, then launches fetch and warns on failure.","boundary_signature":"No remote or an existing start leaves fetch state unchanged."}

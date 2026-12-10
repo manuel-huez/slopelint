@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Store a normalized similarity vector in shared storage.","flow_signature":"Input values are copied and normalized, encoded with dimensions, then stored under a derived path.","boundary_signature":"Normalization errors return before storage; the input slice remains unchanged."}

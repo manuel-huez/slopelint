@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Imports pending and retained files as a commit, then refreshes local state.","flow_signature":"Parents and file maps form fast-import input; success clears pending data and reads local state.","boundary_signature":"Git failure preserves pending data and skips the local-state refresh."}

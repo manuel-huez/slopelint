@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Write data locally and record it for sharing when a shared reference exists.","flow_signature":"Path and bytes are written atomically, then shared-path lookup may add data and track the path.","boundary_signature":"Write errors return immediately; absent shared reference skips tracking."}

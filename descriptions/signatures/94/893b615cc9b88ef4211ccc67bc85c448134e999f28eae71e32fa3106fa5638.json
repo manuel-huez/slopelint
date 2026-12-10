@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Push pending stored changes and return an error if synchronization fails.","flow_signature":"Store state uses replacement push once or retries ordinary pushes with fetch and commit recovery.","boundary_signature":"Replacement mode uses a lease; all pushes ignore context cancellation."}

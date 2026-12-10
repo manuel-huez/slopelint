@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Store a similarity description under its selected record category and return storage errors.","flow_signature":"Nil cache returns success; otherwise JSON encoding and detail status select a record path for storage.","boundary_signature":"Encoding or storage failures are returned."}

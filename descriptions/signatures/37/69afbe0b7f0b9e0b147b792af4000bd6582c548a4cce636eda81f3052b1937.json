@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Accepts review records, updates collected results, and reports progress.","flow_signature":"Records update vote state by request kind, then store completed results and optional cache entries.","boundary_signature":"Marshal or cache-store failure stops processing before progress is reported."}

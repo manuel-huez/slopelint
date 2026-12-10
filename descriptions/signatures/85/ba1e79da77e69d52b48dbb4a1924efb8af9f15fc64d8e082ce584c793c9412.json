@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Remove written files beneath a selected shared-cache folder.","flow_signature":"The method locks shared state, then removes each written path with the folder prefix.","boundary_signature":"Removal errors are ignored; the path list is not cleared."}

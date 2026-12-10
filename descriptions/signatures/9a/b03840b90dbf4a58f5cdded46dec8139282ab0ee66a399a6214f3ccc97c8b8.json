@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"test","boundary_signature":"","contract_signature":"Cloning a remote repository returns the destination directory path.","scenario_signature":"A remote repository is cloned quietly into a named child directory under a base path.","oracle_signature":"Run the clone command, then return the joined base and name path."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a hexadecimal content identifier using a length-prefixed blob hash.","flow_signature":"Data bytes and byte length feed SHA-1, or SHA-256 when the selector has 64 bytes.","boundary_signature":"Selector length alone chooses SHA-256; all other lengths choose SHA-1."}

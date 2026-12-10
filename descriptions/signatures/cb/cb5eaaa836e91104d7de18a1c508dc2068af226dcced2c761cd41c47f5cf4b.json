@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Copy cached description records for matching renamed similarity blocks.","flow_signature":"Prior and current blocks match by path and fingerprint, then changed content hashes select records to copy.","boundary_signature":"Policy mismatch skips all work; a copy error stops processing."}

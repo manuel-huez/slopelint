@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Load cached vectors into inputs and return inputs still missing vectors.","flow_signature":"Each input uses its cache key when caching is enabled; successful loads assign vectors, others remain missing.","boundary_signature":"With caching disabled, every input is returned as missing."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Load a JSON analysis entry and report whether bytes decode into its type.","flow_signature":"Shared bytes unmarshal into an entry; successful decoding returns its pointer.","boundary_signature":"Unavailable data or JSON decoding failure returns nil and false."}

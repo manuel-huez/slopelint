@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Build and write a repository analysis cache entry from issues.","flow_signature":"Issues and source root produce an entry, then shared storage writes it at the cache path.","boundary_signature":"Nil cache returns nil; entry-building or writing errors are returned."}

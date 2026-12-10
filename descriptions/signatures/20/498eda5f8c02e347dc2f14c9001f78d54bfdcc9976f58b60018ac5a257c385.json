@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Stores eligible package type digests in shared cache storage.","flow_signature":"Resolved cache root and type paths select digests, then valid entries are stored by path.","boundary_signature":"Root errors, unsafe paths, invalid digest lengths, and path failures skip storage."}

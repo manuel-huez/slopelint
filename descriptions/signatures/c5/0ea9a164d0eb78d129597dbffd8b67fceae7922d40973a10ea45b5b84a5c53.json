@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Commit stored changes and return the final synchronization error.","flow_signature":"After fetch completion and reader closure, replacement mode replaces; other modes retry commits after local reloads.","boundary_signature":"Context cancellation is removed; reload failure joins both errors."}

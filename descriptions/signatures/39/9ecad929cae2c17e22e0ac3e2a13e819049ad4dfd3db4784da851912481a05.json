@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns local and fetched commits selected as parents.","flow_signature":"Local commit is added first; fetched commit is added only when distinct and not an ancestor.","boundary_signature":"An empty local commit permits adding any nonempty fetched commit."}

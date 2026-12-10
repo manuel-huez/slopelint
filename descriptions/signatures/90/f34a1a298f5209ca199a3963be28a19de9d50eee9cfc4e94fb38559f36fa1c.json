@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns available path data, waiting for an active fetch when needed.","flow_signature":"Immediate lookup wins; otherwise fetch completion triggers a second lookup when a channel exists.","boundary_signature":"Without a completion channel, it returns nil and false without waiting."}

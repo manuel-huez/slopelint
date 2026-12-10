@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Build a description file path from its root, key, and record category.","flow_signature":"Record category selects signatures or details, then key slices determine the nested JSON path.","boundary_signature":"Keys shorter than two bytes panic during slicing."}

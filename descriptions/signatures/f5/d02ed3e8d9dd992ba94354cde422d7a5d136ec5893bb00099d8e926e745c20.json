@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Commit changed entries and pending data into the stored reference.","flow_signature":"Entry differences and pending items choose no-op, fetched reference update, or imported commit.","boundary_signature":"Reference update requires no pending items and an empty or ancestral local commit."}

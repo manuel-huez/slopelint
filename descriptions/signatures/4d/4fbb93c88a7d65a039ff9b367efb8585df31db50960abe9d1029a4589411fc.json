@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Open a store with local state, remote sharing, and a blob reader.","flow_signature":"Directory, name, and mode initialize the store before local reading, remote sharing, and reader startup.","boundary_signature":"Local read or reader startup errors return nil store and the error."}

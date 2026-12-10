@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Create local shared cache state with roots and an empty reference map.","flow_signature":"Cache directory resolves two roots, which populate a new cache with no references.","boundary_signature":"Either root resolution error returns nil and the error."}

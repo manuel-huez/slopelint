@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"test","boundary_signature":"","contract_signature":"A shared cache lookup reports no file when the requested path is absent.","scenario_signature":"The cache is queried for a path expected to have no stored entry.","oracle_signature":"Load the path and fail if the lookup reports that an entry exists."}

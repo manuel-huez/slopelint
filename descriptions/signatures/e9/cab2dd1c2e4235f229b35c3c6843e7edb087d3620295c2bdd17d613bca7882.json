@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a namespaced analysis cache location or returns an error.","flow_signature":"Enabled options resolve the root and key, then combine namespace and key slices into a path.","boundary_signature":"Disabled caching returns its sentinel error; short keys can panic during slicing."}

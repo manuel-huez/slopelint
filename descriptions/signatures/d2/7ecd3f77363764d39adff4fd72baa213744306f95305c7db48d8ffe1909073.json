@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Create a similarity check containing the root, source digest, and scripts.","flow_signature":"Packages and scripts determine a root, then source digest; both populate the successful check.","boundary_signature":"Root or digest errors return an empty check with an error."}

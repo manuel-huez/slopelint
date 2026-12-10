@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check semantic code and return sorted similarity and review issues.","flow_signature":"Packages and scripts load a check; runtime and review findings combine with filtered matches before sorting.","boundary_signature":"Any setup, matching, or review error returns nil issues."}

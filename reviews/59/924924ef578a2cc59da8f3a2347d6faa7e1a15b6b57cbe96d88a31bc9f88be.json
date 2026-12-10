@@ -1,0 +1,1 @@
+{"policy":{"go_split_helpers":3,"model":"gpt-6.1-terra","effort":"low"},"items":[{"id":"i1","verdict":"fragment","advice":"Inline previousSimilarityScan into similarityMatchesForBlocks to keep cache validation and changed-block state together."},{"id":"i2","verdict":"own_job","advice":""}]}

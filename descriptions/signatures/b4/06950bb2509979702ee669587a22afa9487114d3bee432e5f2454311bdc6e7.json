@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether cached scan policy matches current options and source digest shape.","flow_signature":"Current options form a policy; equality with cached policy and a digest length of twice SHA-256 size yields true.","boundary_signature":""}

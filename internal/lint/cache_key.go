@@ -835,12 +835,6 @@ func repoAnalysisApplyListedInputs(
 		}
 	}
 
-	if err := repoAnalysisAddListedFile(
-		files, root, filepath.Join(moduleRoot, similarityStampName), objectFormat,
-	); err != nil {
-		return false, err
-	}
-
 	return needsIgnoredScan, nil
 }
 

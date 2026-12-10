@@ -62,10 +62,8 @@ const (
 	similarityDescriptionDistantThreshold     = 0.958
 	similarityDescriptionTestOffset           = 0.015
 
-	// The stamp records model and threshold so CI rejects mixed settings.
 	similarityDefaultEmbeddingModel = "jina-embeddings-v2-base-code"
 	similarityEmbeddingModelEnv     = "SLOPELINT_EMBEDDING_MODEL"
-	similarityThresholdEnv          = "SLOPELINT_SIMILARITY_THRESHOLD"
 )
 
 // SimilarityOptions controls repo-wide semantic duplicate analysis. A zero
@@ -106,6 +104,56 @@ func (opts *SimilarityOptions) codexRecords() (*sharedCache, error) {
 // pushesCache reports whether the run pushes the shared cache. CI only reads it.
 func (opts *SimilarityOptions) pushesCache() bool {
 	return opts == nil || !opts.CI
+}
+
+// sharedCacheOnly stands in for Codex and the embedding server in CI. CI runs
+// no models, so each request is a result missing from the shared cache.
+type sharedCacheOnly struct{}
+
+func (sharedCacheOnly) embed(inputs []string) ([][]float32, error) {
+	return nil, missingFromSharedCache(inputs, nil, "code embeddings")
+}
+
+func (sharedCacheOnly) close() error {
+	return nil
+}
+
+func (sharedCacheOnly) describe(
+	_ context.Context,
+	requests []similarityDescriptionRequest,
+	done func(similarityDescriptionRequest) bool,
+	_ func([]similarityDescription) error,
+) error {
+	return missingFromSharedCache(requests, done, "code descriptions")
+}
+
+func (sharedCacheOnly) review(
+	_ context.Context,
+	requests []codeReviewRequest,
+	done func(codeReviewRequest) bool,
+	_ func([]codeReviewRecord) error,
+) error {
+	return missingFromSharedCache(requests, done, "code reviews")
+}
+
+func missingFromSharedCache[T any](requests []T, done func(T) bool, what string) error {
+	missing := 0
+
+	for _, request := range requests {
+		if done == nil || !done(request) {
+			missing++
+		}
+	}
+
+	if missing == 0 {
+		return nil
+	}
+
+	return fmt.Errorf(
+		"the shared cache lacks %d %s for this code: run slopelint locally on this commit so it shares them, then rerun CI",
+		missing,
+		what,
+	)
 }
 
 func (opts SimilarityOptions) embeddingModel() string {
@@ -189,11 +237,10 @@ const (
 	similarityDescriptionVector
 )
 
-// checkSemanticCode checks or attests semantic duplicates and code review for
-// loaded packages, and code review for the script files. Local runs update
-// the stamp only when both are clean; CI runs only validate it. candidates
-// delivers dropped-error candidates from structural lint; nil means none.
-// ignores covers duplicates before the stamp decision.
+// checkSemanticCode checks semantic duplicates and code review for loaded
+// packages, and code review for the script files. CI takes every model result
+// from the shared cache. candidates delivers dropped-error candidates from
+// structural lint; nil means none. ignores covers duplicates.
 func checkSemanticCode(
 	ctx context.Context,
 	pkgs []*LoadedPackage,
@@ -208,18 +255,12 @@ func checkSemanticCode(
 	}
 
 	if opts.CI {
-		return nil, verifySimilarityStamp(check.stamp, check.sourceDigest, opts)
+		opts.embedder, opts.describer, opts.reviewer = sharedCacheOnly{}, sharedCacheOnly{}, sharedCacheOnly{}
 	}
 
 	runtime, err := codexRuntimeForOptions(ctx, opts)
 	if err != nil {
 		return nil, err
-	}
-
-	if check.stamp.covers(opts, check.sourceDigest, runtime.enabled, runtime.reviewer != nil) {
-		// A current stamp proves both checks were clean for this source. Refresh
-		// repository attestations when their file-selection rule changes.
-		return nil, refreshSimilarityStamp(check.root, check.stamp)
 	}
 
 	runtime.records, err = opts.codexRecords()
@@ -239,7 +280,7 @@ func checkSemanticCode(
 		candidates,
 	)
 
-	issues, clean, err := checkSimilarCode(ctx, pkgs, check, runtime, opts)
+	issues, err := checkSimilarCode(ctx, pkgs, check, runtime, opts)
 	issues = append(ignores.filter(issues), ignores.stale(func(rule string) bool {
 		return rule == similarityIssueKind
 	})...)
@@ -258,31 +299,22 @@ func checkSemanticCode(
 	}
 
 	issues = append(issues, reviewIssues...)
-	if len(issues) > 0 {
-		sortIssues(issues)
-		return issues, nil
-	}
+	sortIssues(issues)
 
-	if runtime.reviewer != nil {
-		clean.Review = &codeReviewCurrentPolicy
-	}
-
-	return nil, storeSimilarityStamp(check.root, clean)
+	return issues, nil
 }
 
-// checkSimilarCode reports semantic duplicates and the stamp to store when
-// none remain.
 func checkSimilarCode(
 	ctx context.Context,
 	pkgs []*LoadedPackage,
 	check similarityCheck,
 	runtime codexRuntime,
 	opts SimilarityOptions,
-) ([]Issue, similarityStamp, error) {
+) ([]Issue, error) {
 	if opts.CacheEnabled {
 		cacheRoot, cacheErr := similarityVectorCacheRoot(opts.cacheDir)
 		if cacheErr != nil {
-			return nil, similarityStamp{}, cacheErr
+			return nil, cacheErr
 		}
 
 		cache, ok := loadSimilarityScanCache(
@@ -295,16 +327,7 @@ func checkSimilarCode(
 		if ok && cache.covers(opts, check.sourceDigest, runtime.enabled) {
 			findings, valid := cache.replayFindings(check.root)
 			if valid {
-				issues, stamp := similarityOutcome(
-					check,
-					cache.DescriptionDigest,
-					cache.Descriptions,
-					len(cache.Blocks),
-					findings,
-					opts,
-				)
-
-				return issues, stamp, nil
+				return similarityIssues(findings), nil
 			}
 		}
 	}
@@ -330,10 +353,10 @@ func analyzeChangedSimilarCode(
 	check similarityCheck,
 	descriptionRuntime codexRuntime,
 	opts SimilarityOptions,
-) ([]Issue, similarityStamp, error) {
+) ([]Issue, error) {
 	cacheRoot, err := similarityVectorCacheRoot(opts.cacheDir)
 	if err != nil {
-		return nil, similarityStamp{}, err
+		return nil, err
 	}
 
 	var previous similarityScanCache
@@ -349,7 +372,7 @@ func analyzeChangedSimilarCode(
 
 	files, blocks, err := collectSimilarityBlocks(pkgs, check.scripts, check.root, previous)
 	if err != nil {
-		return nil, similarityStamp{}, err
+		return nil, err
 	}
 
 	releaseSimilarityTypes(pkgs)
@@ -363,20 +386,19 @@ func analyzeChangedSimilarCode(
 		opts,
 	)
 	if err != nil {
-		return nil, similarityStamp{}, err
+		return nil, err
 	}
 
 	matches := groupSimilarityMatches(blocks, scan.rawMatches)
 	if err := populateSimilarityMatchDetails(ctx, matches, descriptionRuntime); err != nil {
-		return nil, similarityStamp{}, err
+		return nil, err
 	}
 
 	cachedBlocks := cacheSimilarityBlocks(blocks)
 
 	findings := similarityFindingsForMatches(matches)
 	if opts.CacheEnabled {
-		// Scan cache is an optimization only. Source digest and committed stamp
-		// remain the correctness boundary.
+		// The scan cache is an optimization only, so a failed store is ignored.
 		if storeSimilarityScanCache(
 			scan,
 			check,
@@ -389,16 +411,7 @@ func analyzeChangedSimilarCode(
 		}
 	}
 
-	issues, stamp := similarityOutcome(
-		check,
-		scan.descriptionDigest,
-		descriptionRuntime.enabled,
-		len(cachedBlocks),
-		findings,
-		opts,
-	)
-
-	return issues, stamp, nil
+	return similarityIssues(findings), nil
 }
 
 func releaseSimilarityTypes(pkgs []*LoadedPackage) {
@@ -416,12 +429,9 @@ func releaseSimilarityTypes(pkgs []*LoadedPackage) {
 	}
 }
 
-// similarityCheck is the module, current source digest, and committed stamp
-// that one similarity run compares. A missing stamp has Schema 0.
 type similarityCheck struct {
 	root         string
 	sourceDigest string
-	stamp        similarityStamp
 	scripts      []string
 }
 
@@ -436,15 +446,9 @@ func loadSimilarityCheck(pkgs []*LoadedPackage, scripts []string) (similarityChe
 		return similarityCheck{}, err
 	}
 
-	stamp, err := loadSimilarityStamp(root)
-	if err != nil {
-		return similarityCheck{}, err
-	}
-
 	return similarityCheck{
 		root:         root,
 		sourceDigest: sourceDigest,
-		stamp:        stamp,
 		scripts:      scripts,
 	}, nil
 }
@@ -626,28 +630,13 @@ func incrementalSimilarityScanBlocks(
 	return selected
 }
 
-// similarityOutcome returns the duplicate findings and the stamp to store if
-// none remain after ignores and code review.
-func similarityOutcome(
-	check similarityCheck,
-	descriptionDigest string,
-	descriptions bool,
-	checkedBlocks int,
-	findings []similarityFinding,
-	opts SimilarityOptions,
-) ([]Issue, similarityStamp) {
+func similarityIssues(findings []similarityFinding) []Issue {
 	issues := make([]Issue, len(findings))
 	for index, finding := range findings {
 		issues[index] = finding.issue
 	}
 
-	return issues, newSimilarityStamp(
-		check.sourceDigest,
-		checkedBlocks,
-		descriptions,
-		descriptionDigest,
-		opts,
-	)
+	return issues
 }
 
 func similarityFindingsForMatches(matches []similarityMatch) []similarityFinding {

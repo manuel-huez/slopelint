@@ -584,8 +584,7 @@ func TestSimilarityCodexStopsWhenCanceled(t *testing.T) {
 	}
 }
 
-// A local run without a usable Codex CLI stops before any work, so it writes
-// no stamp that CI would reject.
+// A local run without a usable Codex CLI stops before any work.
 func TestCodeReviewStopsWithoutUsableCodex(t *testing.T) {
 	for _, test := range []struct {
 		name, script, want string
@@ -614,10 +613,6 @@ func TestCodeReviewStopsWithoutUsableCodex(t *testing.T) {
 			)
 			if err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("err = %v, want %q", err, test.want)
-			}
-
-			if _, err := os.Stat(filepath.Join(tmp, similarityStampName)); !os.IsNotExist(err) {
-				t.Fatalf("stamp after failed preflight: %v", err)
 			}
 		})
 	}

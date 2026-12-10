@@ -55,17 +55,6 @@ func TestRepoAnalysisGitDigestTracksLintInputs(t *testing.T) {
 	if untrackedSource == baseline {
 		t.Fatal("untracked Go file did not invalidate repo cache")
 	}
-
-	writeFile(t, filepath.Join(tmp, similarityStampName), "{}\n")
-
-	stampSource, err := repoAnalysisSourceDigestForTest(tmp, []string{allPackagesPattern})
-	if err != nil {
-		t.Fatalf("stamp digest: %v", err)
-	}
-
-	if stampSource == untrackedSource {
-		t.Fatal("similarity stamp did not invalidate repo cache")
-	}
 }
 
 func TestRepoAnalysisGitDigestSkipsIgnoredGoTreesAndNestedModules(t *testing.T) {

@@ -529,7 +529,7 @@ func packageCompiledFiles(meta *packageMeta) ([]string, error) {
 
 func packageRepoFiles(meta *packageMeta) ([]string, error) {
 	// CGo compiler files live in the build cache. Original GoFiles plus CgoFiles
-	// are the stable source set for cache keys and semantic similarity stamps.
+	// are the stable source set for cache keys and semantic similarity.
 	filesOnDisk := append(append([]string(nil), meta.GoFiles...), meta.CgoFiles...)
 	if len(filesOnDisk) == 0 {
 		filesOnDisk = meta.CompiledGoFiles

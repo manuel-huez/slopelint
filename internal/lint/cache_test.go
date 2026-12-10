@@ -587,10 +587,10 @@ func Present(value *Value) bool { return value != nil && value.Name != "" }
 		t.Fatalf("summary edit cache hits = %v, want only unrelated package", hits)
 	}
 
-	// A local edit run rewrites the stamp, which is part of the repo-level key, so
-	// a revert misses that cache and must reuse package and behavior entries.
+	// Without repo-level results, a revert must reuse package and behavior
+	// entries.
 	writeFile(t, depPath, original)
-	writeFile(t, filepath.Join(tmp, similarityStampName), "{}\n")
+	removeRepoAnalysisResultsForTest(t, opts.cacheDir)
 
 	hits = nil
 
@@ -893,4 +893,17 @@ func countCacheEntries(t *testing.T, dir string) int {
 	}
 
 	return count
+}
+
+func removeRepoAnalysisResultsForTest(t *testing.T, cacheDir string) {
+	t.Helper()
+
+	analysisRoot, err := analysisCacheRoot(cacheDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.RemoveAll(filepath.Join(analysisRoot, "repo")); err != nil {
+		t.Fatal(err)
+	}
 }

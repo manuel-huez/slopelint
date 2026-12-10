@@ -51,15 +51,6 @@ var repoAnalysisSourcePathspecs = []string{
 	"*.F",
 	"*.for",
 	"*.f90",
-	similarityStampName,
-}
-
-var similarityRepositoryPathspecs = []string{
-	"*.go",
-	goModFilename,
-	goSumFilename,
-	"go.work",
-	"go.work.sum",
 }
 
 func repoAnalysisCacheKey(
@@ -191,7 +182,6 @@ func repositoryCacheLocationForDir(dir string) (repositoryCacheLocation, error) 
 }
 
 type repoAnalysisSimilarityFingerprint struct {
-	CI                bool              `json:"ci"`
 	Schema            int               `json:"schema"`
 	Model             string            `json:"model"`
 	Threshold         float64           `json:"threshold"`
@@ -211,7 +201,6 @@ func repoAnalysisSimilarityKey(
 	}
 
 	fingerprint := &repoAnalysisSimilarityFingerprint{
-		CI:        opts.CI,
 		Schema:    similaritySchema,
 		Model:     opts.embeddingModel(),
 		Threshold: opts.threshold(),

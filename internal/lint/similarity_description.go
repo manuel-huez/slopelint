@@ -48,7 +48,7 @@ const (
 )
 
 // codexRuntime is the Codex channel for one run. Review runs only when a
-// reviewer is present; the stamp records whether it ran.
+// reviewer is present.
 type codexRuntime struct {
 	describer similarityDescriber
 	reviewer  codeReviewer
@@ -146,8 +146,7 @@ func codexRuntimeForOptions(ctx context.Context, opts SimilarityOptions) (codexR
 		return codexRuntime{describer: opts.describer, reviewer: opts.reviewer, enabled: true}, nil
 	}
 
-	// Check before any work: without a usable Codex CLI the run could only
-	// write a stamp that CI rejects.
+	// Check before any work, so a run that cannot finish stops at once.
 	path, _ := exec.LookPath("codex")
 	if path == "" {
 		return codexRuntime{}, fmt.Errorf(

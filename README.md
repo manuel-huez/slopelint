@@ -22,8 +22,6 @@ go install github.com/manuel-huez/slopelint/cmd/slopelint@latest
 slopelint ./...
 ```
 
-A clean run writes `.slopelint.json`. Commit it: CI checks it.
-
 | Flag | Purpose |
 | --- | --- |
 | `-json` | JSON output: `{"issues":[{"position","kind","message"}],"rules":{"<kind>":{"finds","fix"}}}` |
@@ -43,9 +41,9 @@ so each one ends with its rule and fix.
 
 ## CI
 
-CI runs no models. It checks that the committed stamp matches the source, then
-runs the other rules. `CI=true` selects this mode. Pin the version that wrote
-the stamp; another version rejects it.
+CI runs no models. It runs every rule and takes model results from the
+[shared cache](#shared-cache), so it needs read access to the remote. `CI=true`
+selects this mode. Pin the version you run locally.
 
 ```yaml
 - uses: actions/setup-go@v6
@@ -55,7 +53,8 @@ the stamp; another version rejects it.
 - run: slopelint ./...
 ```
 
-A stale stamp fails CI: run slopelint locally and commit the new stamp.
+If the shared cache lacks a result for the code, CI fails: run slopelint
+locally on that commit, then rerun CI.
 
 ## Environment
 
@@ -94,9 +93,9 @@ Run `llama-server` with
 [jina-embeddings-v2-base-code](https://registry.ollama.ai/v2/unclemusclez/jina-embeddings-v2-base-code/blobs/sha256:33a8a1b6a1cbba662f292d32bb55f8d109c0e6cb02de2d243a1b70705ea20986)
 and the flags below. It is the recommended default, and the default threshold
 is tuned for it. To use another model, set `SLOPELINT_EMBEDDING_MODEL`; it
-likely needs its own `SLOPELINT_SIMILARITY_THRESHOLD`. The stamp records both,
-so every machine and CI must use the same values. slopelint rejects a server
-that reports another model name.
+likely needs its own `SLOPELINT_SIMILARITY_THRESHOLD`. Cached results depend
+on both, so every machine and CI must use the same values. slopelint rejects a
+server that reports another model name.
 
 ```bash
 llama-server --model /path/to/jina-embeddings-v2-base-code.gguf \
@@ -210,8 +209,7 @@ cached per declaration, so unchanged code causes no model calls.
 
 - Reports only; no autofix.
 - Without `go.mod`, slopelint lints the Git-tracked TypeScript and Python
-  files and keeps `.slopelint.json` at the Git root. JavaScript (`.js`,
-  `.mjs`) is not linted.
+  files. JavaScript (`.js`, `.mjs`) is not linted.
 - Results cover the active `GOOS`, `GOARCH`, and build tags.
 - Path analysis skips functions with `goto` and is conservative around unknown
   calls, loops, closures, and concurrency.
@@ -224,5 +222,6 @@ go test ./...
 ./scripts/check-code-health.sh  # also needs golangci-lint
 ```
 
-For read-only scans of another repo, set `SLOPELINT_SIMILARITY=off` so no stamp
-is written there.
+For read-only scans of another repo, run
+`git -C <repo> config slopelint.shareCache false` first so nothing is pushed
+there.

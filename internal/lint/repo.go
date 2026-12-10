@@ -26,10 +26,6 @@ func LintRepository(
 	opts Options,
 	similarity *SimilarityOptions,
 ) ([]Issue, error) {
-	if err := preflightSimilarityCI(dir, similarity); err != nil {
-		return nil, err
-	}
-
 	cache, _ := newRepoAnalysisCache(patterns, dir, opts, similarity)
 	if issues, ok := cache.replay(opts.CacheHitHook); ok {
 		return issues, nil
@@ -56,7 +52,11 @@ func LintRepository(
 
 	replaceAnalysis = scansWholeRoot(patterns, dir)
 
-	persistRepoAnalysisResult(patterns, dir, opts, similarity, issues)
+	_ = cache.store(issues)
+
+	if similarity == nil || !similarity.CI {
+		maybePruneCaches(opts.cacheDir)
+	}
 
 	return issues, nil
 }
@@ -85,7 +85,7 @@ func analyzeRepository(
 		similarityRun sync.WaitGroup
 	)
 
-	if similarity != nil && !similarity.CI {
+	if similarity != nil {
 		similarityPkgs, filesErr := similarityPackagesForTargets(scan.targets)
 		if filesErr != nil {
 			return nil, filesErr
@@ -201,70 +201,6 @@ func resolveRepoScan(patterns []string, dir string) (repoScan, error) {
 	}
 
 	return scan, nil
-}
-
-func persistRepoAnalysisResult(
-	patterns []string,
-	dir string,
-	opts Options,
-	similarity *SimilarityOptions,
-	issues []Issue,
-) {
-	// Similarity can update its committed stamp. Recompute the fast source key so
-	// the stored result describes the state that the next command will observe.
-	freshCache, err := newRepoAnalysisCache(patterns, dir, opts, similarity)
-	if err != nil {
-		return
-	}
-
-	_ = freshCache.store(issues)
-
-	if similarity == nil || !similarity.CI {
-		maybePruneCaches(opts.cacheDir)
-	}
-}
-
-func preflightSimilarityCI(dir string, opts *SimilarityOptions) error {
-	if opts == nil || !opts.CI {
-		return nil
-	}
-
-	// Validate semantic attestation before structural lint starts Go or reads its
-	// cache. CI never loads semantic models or recomputes duplicate analysis.
-	root, err := findSourceRoot(dir)
-	if err != nil {
-		return err
-	}
-
-	stamp, err := loadSimilarityStamp(root)
-	if err != nil {
-		return err
-	}
-
-	if err := verifySimilarityStamp(stamp, stamp.SourceDigest, *opts); err != nil {
-		return err
-	}
-
-	if stamp.RepositoryDigest == "" {
-		return fmt.Errorf(
-			"%s lacks a repository digest; run slopelint locally",
-			similarityStampName,
-		)
-	}
-
-	digest, err := similarityRepositoryDigest(root)
-	if err != nil {
-		return fmt.Errorf("verify %s repository digest: %w", similarityStampName, err)
-	}
-
-	if digest != stamp.RepositoryDigest {
-		return fmt.Errorf(
-			"%s is stale; run slopelint locally and commit the updated stamp",
-			similarityStampName,
-		)
-	}
-
-	return nil
 }
 
 func similarityPackagesForTargets(

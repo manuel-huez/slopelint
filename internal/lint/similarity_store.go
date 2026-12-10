@@ -15,27 +15,11 @@ import (
 )
 
 const (
-	similarityStampName         = ".slopelint.json"
 	similarityCacheSchema       = 1
 	similarityVectorMagic       = "SLOPEV01"
 	similarityVectorValueBytes  = 4
 	similarityVectorInputSchema = 2
 )
-
-type similarityStamp struct {
-	Schema            int     `json:"schema"`
-	SourceDigest      string  `json:"source_digest"`
-	RepositoryDigest  string  `json:"repository_digest,omitempty"`
-	Model             string  `json:"model"`
-	Threshold         float64 `json:"threshold"`
-	DescriptionSchema int     `json:"description_schema,omitempty"`
-	DescriptionModel  string  `json:"description_model,omitempty"`
-	DescriptionEffort string  `json:"description_effort,omitempty"`
-	DescriptionDigest string  `json:"description_digest,omitempty"`
-	// Review attests that code review ran with this policy and found nothing.
-	Review        *codeReviewPolicy `json:"review,omitempty"`
-	CheckedBlocks int               `json:"checked_blocks"`
-}
 
 // similarityPair identifies a finding by both blocks and their content, so a
 // cached finding replays only while both are unchanged.
@@ -54,7 +38,7 @@ type similaritySourceFile struct {
 }
 
 // similarityRoot is the one source root of the packages, or of the scripts
-// when no Go package is scanned. The stamp lives there.
+// when no Go package is scanned.
 func similarityRoot(pkgs []*LoadedPackage, scripts []string) (string, error) {
 	var dirs []string
 
@@ -222,211 +206,6 @@ func similaritySourceFileForPath(
 		Path:    relativePath,
 		SHA256:  hex.EncodeToString(sum[:]),
 	}, nil
-}
-
-func loadSimilarityStamp(root string) (similarityStamp, error) {
-	path := filepath.Join(root, similarityStampName)
-
-	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return similarityStamp{}, nil
-	}
-
-	if err != nil {
-		return similarityStamp{}, err
-	}
-
-	var stamp similarityStamp
-	if err := json.Unmarshal(data, &stamp); err != nil {
-		return similarityStamp{}, fmt.Errorf("decode %s: %w", similarityStampName, err)
-	}
-
-	if stamp.Schema == 0 {
-		return similarityStamp{}, fmt.Errorf("decode %s: missing schema", similarityStampName)
-	}
-
-	return stamp, nil
-}
-
-func newSimilarityStamp(
-	sourceDigest string,
-	checkedBlocks int,
-	descriptionsEnabled bool,
-	descriptionDigest string,
-	opts SimilarityOptions,
-) similarityStamp {
-	stamp := similarityStamp{
-		Schema:        similaritySchema,
-		SourceDigest:  sourceDigest,
-		Model:         opts.embeddingModel(),
-		Threshold:     opts.threshold(),
-		CheckedBlocks: checkedBlocks,
-	}
-
-	if descriptionsEnabled {
-		stamp.DescriptionSchema = similarityDescriptionPromptSchema
-		stamp.DescriptionModel = similarityDescriptionModel
-		stamp.DescriptionEffort = similarityDescriptionEffort
-		stamp.DescriptionDigest = descriptionDigest
-	}
-
-	return stamp
-}
-
-func (stamp similarityStamp) policyMatches(opts SimilarityOptions) bool {
-	return stamp.Schema == similaritySchema &&
-		stamp.Model == opts.embeddingModel() &&
-		stamp.Threshold == opts.threshold() &&
-		(stamp.Review == nil || *stamp.Review == codeReviewCurrentPolicy) &&
-		stamp.descriptionPolicyMatches()
-}
-
-func (stamp similarityStamp) descriptionPolicyMatches() bool {
-	if stamp.DescriptionModel == "" {
-		return stamp.DescriptionSchema == 0 &&
-			stamp.DescriptionEffort == "" &&
-			stamp.DescriptionDigest == ""
-	}
-
-	return stamp.DescriptionSchema == similarityDescriptionPromptSchema &&
-		stamp.DescriptionModel == similarityDescriptionModel &&
-		stamp.DescriptionEffort == similarityDescriptionEffort &&
-		len(stamp.DescriptionDigest) == sha256.Size*2
-}
-
-func (stamp similarityStamp) covers(
-	opts SimilarityOptions,
-	sourceDigest string,
-	descriptionsEnabled bool,
-	reviewed bool,
-) bool {
-	return stamp.policyMatches(opts) &&
-		stamp.SourceDigest == sourceDigest &&
-		(!descriptionsEnabled || stamp.DescriptionModel != "") &&
-		(!reviewed || stamp.Review != nil)
-}
-
-// verifySimilarityStamp checks a committed stamp; a missing one has Schema 0.
-// Unless the Codex channel is off, the stamp must attest code review.
-func verifySimilarityStamp(
-	stamp similarityStamp,
-	sourceDigest string,
-	opts SimilarityOptions,
-) error {
-	if stamp.Schema == 0 {
-		return fmt.Errorf(
-			"%s is missing; run slopelint locally and commit the generated stamp",
-			similarityStampName,
-		)
-	}
-
-	// Name the differing setting: CI must use the same model and threshold as
-	// the machine that wrote the stamp.
-	if stamp.Schema == similaritySchema && stamp.Model != opts.embeddingModel() {
-		return fmt.Errorf(
-			"%s uses embedding model %q, but %s is %q; use the same value everywhere",
-			similarityStampName,
-			stamp.Model,
-			similarityEmbeddingModelEnv,
-			opts.embeddingModel(),
-		)
-	}
-
-	if stamp.Schema == similaritySchema && stamp.Threshold != opts.threshold() {
-		return fmt.Errorf(
-			"%s uses similarity threshold %g, but %s is %g; use the same value everywhere",
-			similarityStampName,
-			stamp.Threshold,
-			similarityThresholdEnv,
-			opts.threshold(),
-		)
-	}
-
-	if !stamp.policyMatches(opts) {
-		return fmt.Errorf(
-			"%s uses an obsolete semantic similarity policy; run slopelint locally",
-			similarityStampName,
-		)
-	}
-
-	reviewRequired, err := codexEnabledFromEnv()
-	if err != nil {
-		return err
-	}
-
-	if reviewRequired && stamp.Review == nil {
-		return fmt.Errorf(
-			"%s lacks code review; run slopelint locally with the Codex CLI, or set %s=off",
-			similarityStampName,
-			codexEnv,
-		)
-	}
-
-	if stamp.SourceDigest != sourceDigest {
-		return fmt.Errorf(
-			"%s is stale; run slopelint locally and commit the updated stamp",
-			similarityStampName,
-		)
-	}
-
-	return nil
-}
-
-func storeSimilarityStamp(root string, stamp similarityStamp) error {
-	if repositoryDigest, err := similarityRepositoryDigest(root); err == nil {
-		stamp.RepositoryDigest = repositoryDigest
-	}
-
-	data, err := json.MarshalIndent(stamp, "", "  ")
-	if err != nil {
-		return err
-	}
-
-	data = append(data, '\n')
-
-	path := filepath.Join(root, similarityStampName)
-	if err := writeFileAtomically(path, data); err != nil {
-		return fmt.Errorf("write %s: %w", similarityStampName, err)
-	}
-
-	return nil
-}
-
-func refreshSimilarityStamp(root string, stamp similarityStamp) error {
-	digest, err := similarityRepositoryDigest(root)
-	if err == nil && stamp.RepositoryDigest != digest {
-		return storeSimilarityStamp(root, stamp)
-	}
-
-	return nil
-}
-
-// similarityRepositoryDigest hashes the module's Go inputs and, when it has
-// any, its script files, so Go-only digests keep their value.
-func similarityRepositoryDigest(root string) (string, error) {
-	location, err := repositoryCacheLocationForDir(root)
-	if err != nil || !location.git {
-		return "", errAnalysisCacheDisabled
-	}
-
-	digest, err := repoAnalysisWalkDigest(root, similarityRepositoryPathspecs)
-	if err != nil {
-		return "", err
-	}
-
-	scripts, err := moduleScriptFiles(root)
-	if err != nil || len(scripts) == 0 {
-		return digest, err
-	}
-
-	scriptDigest, err := similaritySourceDigest(nil, scripts, root)
-	if err != nil {
-		return "", err
-	}
-
-	sum := sha256.Sum256([]byte(digest + "\x00" + scriptDigest))
-
-	return hex.EncodeToString(sum[:]), nil
 }
 
 func similarityVectorCacheRoot(dir string) (string, error) {

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Ask before changing the `.slopelint.json` stamp format or cache format.
+Ask before changing the cache format.
 
 ## Release
 

@@ -252,8 +252,7 @@ func TestSimilarityDescriptionsPersistCompletedBatchesBeforeFailure(t *testing.T
 
 func storeSimilarityCacheWithOlderPolicy(
 	t *testing.T,
-	cacheDir, moduleRoot string,
-	stamp similarityStamp,
+	cacheDir, moduleRoot, sourceDigest string,
 ) string {
 	t.Helper()
 
@@ -266,7 +265,7 @@ func storeSimilarityCacheWithOlderPolicy(
 		cacheRoot,
 		moduleRoot,
 		true,
-		stamp.SourceDigest,
+		sourceDigest,
 		SimilarityOptions{},
 	)
 	if !ok {
@@ -282,21 +281,16 @@ func storeSimilarityCacheWithOlderPolicy(
 	}
 
 	if err := writeFileAtomically(
-		similarityScanCachePath(cacheRoot, moduleRoot, true, stamp.SourceDigest),
+		similarityScanCachePath(cacheRoot, moduleRoot, true, sourceDigest),
 		data,
 	); err != nil {
-		t.Fatal(err)
-	}
-
-	stamp.Schema--
-	if err := storeSimilarityStamp(moduleRoot, stamp); err != nil {
 		t.Fatal(err)
 	}
 
 	return cacheRoot
 }
 
-func TestSimilarityDescriptionsEmbedAndStampThroughExistingLintPath(t *testing.T) {
+func TestSimilarityDescriptionsEmbedThroughExistingLintPath(t *testing.T) {
 	// The fake describer needs the Codex channel on, whatever the host exports.
 	t.Setenv(codexEnv, "auto")
 
@@ -337,21 +331,9 @@ func TestSimilarityDescriptionsEmbedAndStampThroughExistingLintPath(t *testing.T
 	requireSimilarityCount(t, "description requests", describer.requests, 4)
 	requireSimilarityCount(t, "embedding batches", embedder.calls, 2)
 
-	stamp, err := loadSimilarityStamp(tmp)
+	sourceDigest, err := similaritySourceDigest(loadPackagesForTest(t, tmp), nil, tmp)
 	if err != nil {
 		t.Fatal(err)
-	}
-
-	if !stamp.policyMatches(options) {
-		t.Fatalf("enriched stamp policy = %#v", stamp)
-	}
-
-	if stamp.DescriptionModel != similarityDescriptionModel {
-		t.Fatalf("description model = %q", stamp.DescriptionModel)
-	}
-
-	if len(stamp.DescriptionDigest) != 64 {
-		t.Fatalf("enriched stamp = %#v", stamp)
 	}
 
 	issues, err = checkSemanticCode(
@@ -369,7 +351,7 @@ func TestSimilarityDescriptionsEmbedAndStampThroughExistingLintPath(t *testing.T
 
 	// An old policy can omit a now-reportable pair. Rescore it from cached vectors
 	// and descriptions.
-	cacheRoot := storeSimilarityCacheWithOlderPolicy(t, cacheDir, tmp, stamp)
+	cacheRoot := storeSimilarityCacheWithOlderPolicy(t, cacheDir, tmp, sourceDigest)
 
 	issues, err = checkSemanticCode(
 		t.Context(),
@@ -383,7 +365,7 @@ func TestSimilarityDescriptionsEmbedAndStampThroughExistingLintPath(t *testing.T
 	requireSimilarityCount(t, "policy change description calls", describer.calls, 2)
 	requireSimilarityCount(t, "policy change embedding batches", embedder.calls, 2)
 
-	cache, ok := loadSimilarityScanCache(cacheRoot, tmp, true, stamp.SourceDigest, options)
+	cache, ok := loadSimilarityScanCache(cacheRoot, tmp, true, sourceDigest, options)
 	if !ok || cache.SimilaritySchema != similaritySchema || len(cache.Matches) != 1 {
 		t.Fatalf(
 			"policy change did not rescore cached pair: schema=%d matches=%d",
@@ -397,6 +379,7 @@ func TestSimilarityDescriptionsEmbedAndStampThroughExistingLintPath(t *testing.T
 	withoutCodex := options
 	withoutCodex.describer = nil
 
+	// Only descriptions find the ignored pair, so this run checks no ignores.
 	t.Setenv(codexEnv, offText)
 	issues, err = checkSemanticCode(
 		t.Context(),
@@ -404,7 +387,7 @@ func TestSimilarityDescriptionsEmbedAndStampThroughExistingLintPath(t *testing.T
 		nil,
 		withoutCodex,
 		nil,
-		similarityTestIgnores(t, tmp),
+		nil,
 	)
 	requireNoSimilarityIssues(t, issues, err)
 	t.Setenv(codexEnv, "auto")
@@ -415,12 +398,14 @@ func TestSimilarityDescriptionsEmbedAndStampThroughExistingLintPath(t *testing.T
 		Replace(similarityTestSource)
 	writeFile(t, filepath.Join(tmp, similarityTestFilename), renamed)
 
+	ci := SimilarityOptions{CI: true, CacheEnabled: true, cacheDir: cacheDir}
 	if _, err := checkSemanticCode(
 		t.Context(),
 		loadPackagesForTest(t, tmp),
 		nil,
-		SimilarityOptions{CI: true}, nil, similarityTestIgnores(t, tmp)); err == nil {
-		t.Fatal("CI accepted stale source attestation after rename")
+		ci, nil, similarityTestIgnores(t, tmp)); err == nil ||
+		!strings.Contains(err.Error(), "shared cache lacks") {
+		t.Fatalf("CI after rename without shared results: %v", err)
 	}
 
 	issues, err = checkSemanticCode(
@@ -437,8 +422,8 @@ func TestSimilarityDescriptionsEmbedAndStampThroughExistingLintPath(t *testing.T
 }
 
 // requireSimilaritySettingChanges checks that a threshold change rescores from
-// cached vectors, another model embeds again, and CI names the setting that
-// differs from the stamp. It ends with the default settings restored.
+// cached vectors and another model embeds again. It ends with the default
+// settings restored.
 func requireSimilaritySettingChanges(
 	t *testing.T,
 	tmp string,
@@ -455,34 +440,16 @@ func requireSimilaritySettingChanges(
 	otherEmbedder := &similarityTestEmbedder{vector: embedder.vector}
 	otherModel.embedder = otherEmbedder
 
-	for _, test := range []struct {
-		options SimilarityOptions
-		env     string
-	}{{rescored, similarityThresholdEnv}, {otherModel, similarityEmbeddingModelEnv}} {
-		pkgs := loadPackagesForTest(t, tmp)
+	for _, changed := range []SimilarityOptions{rescored, otherModel} {
 		issues, err := checkSemanticCode(
 			t.Context(),
-			pkgs,
+			loadPackagesForTest(t, tmp),
 			nil,
-			test.options,
+			changed,
 			nil,
 			similarityTestIgnores(t, tmp),
 		)
 		requireNoSimilarityIssues(t, issues, err)
-
-		pkgs = loadPackagesForTest(t, tmp)
-
-		_, err = checkSemanticCode(
-			t.Context(),
-			pkgs,
-			nil,
-			SimilarityOptions{CI: true},
-			nil,
-			similarityTestIgnores(t, tmp),
-		)
-		if err == nil || !strings.Contains(err.Error(), test.env) {
-			t.Fatalf("CI error = %v, want %s", err, test.env)
-		}
 	}
 
 	requireSimilarityCount(t, "threshold change embedding batches", embedder.calls, calls)
@@ -642,44 +609,6 @@ func TestSimilarityDescriptionValidationRejectsMixedShape(t *testing.T) {
 	}
 }
 
-func TestSimilarityDescriptionStampPolicyTracksEnrichment(t *testing.T) {
-	t.Parallel()
-
-	digest := strings.Repeat("a", 64)
-
-	var opts SimilarityOptions
-
-	enriched := newSimilarityStamp("source", 2, true, digest, opts)
-	if !enriched.policyMatches(opts) || !enriched.covers(opts, "source", true, false) ||
-		!enriched.covers(opts, "source", false, false) ||
-		enriched.covers(opts, "source", true, true) {
-		t.Fatalf("enriched stamp = %#v", enriched)
-	}
-
-	sourceOnly := newSimilarityStamp("source", 2, false, "", opts)
-	if !sourceOnly.policyMatches(opts) || !sourceOnly.covers(opts, "source", false, false) ||
-		sourceOnly.covers(opts, "source", true, false) {
-		t.Fatalf("source-only stamp = %#v", sourceOnly)
-	}
-
-	reviewed := enriched
-	reviewed.Review = &codeReviewCurrentPolicy
-
-	if !reviewed.covers(opts, "source", true, true) {
-		t.Fatalf("reviewed stamp = %#v", reviewed)
-	}
-
-	reviewed.Review = &codeReviewPolicy{Go: codeReviewCurrentPolicy.Go - 1}
-	if reviewed.policyMatches(opts) {
-		t.Fatal("obsolete review policy accepted")
-	}
-
-	enriched.DescriptionDigest = "short"
-	if enriched.policyMatches(opts) {
-		t.Fatal("short description digest accepted")
-	}
-}
-
 func TestSimilarityRenameFingerprint(t *testing.T) {
 	t.Parallel()
 
@@ -834,8 +763,6 @@ func TestSimilarityDescriptionsReuseRenames(t *testing.T) {
 	}
 }
 
-// ignoredSimilarityTestSource ignores the duplicate reported at first, so a
-// run can stamp the source.
 const ignoredSimilarityTestSource = "package sample\n\n" +
 	"//slopelint:ignore semantic_duplicate -- test pair\n" + similarityTestSourceBody
 

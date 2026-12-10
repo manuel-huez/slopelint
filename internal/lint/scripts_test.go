@@ -2,7 +2,6 @@ package lint
 
 import (
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -135,8 +134,7 @@ func TestScriptFilesLintAndReview(t *testing.T) {
 }
 
 // TestScriptOnlyRepositoryWithoutGoModule checks a repository with no
-// go.mod: Go loading is skipped, scripts are linted and reviewed, and the
-// stamp lives at the Git root once findings are fixed.
+// go.mod: Go loading is skipped, and scripts are linted and reviewed.
 func TestScriptOnlyRepositoryWithoutGoModule(t *testing.T) {
 	dir := t.TempDir()
 	source := "def load(path):\n    try:\n        return open(path).read()\n" +
@@ -169,10 +167,6 @@ func TestScriptOnlyRepositoryWithoutGoModule(t *testing.T) {
 	); err != nil ||
 		len(issues) != 0 {
 		t.Fatalf("issues = %v, err = %v, want none", issues, err)
-	}
-
-	if _, err := os.Stat(filepath.Join(dir, similarityStampName)); err != nil {
-		t.Fatalf("stamp at Git root: %v", err)
 	}
 }
 

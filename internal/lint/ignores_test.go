@@ -1,7 +1,6 @@
 package lint
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -70,10 +69,6 @@ func TestLintRepositoryAppliesIgnores(t *testing.T) {
 	}
 	if got := run(); !slices.Equal(got, want) {
 		t.Fatalf("issues = %q, want %q", got, want)
-	}
-
-	if _, err := os.Stat(filepath.Join(dir, similarityStampName)); err != nil {
-		t.Fatalf("ignored duplicate should leave a stamp: %v", err)
 	}
 
 	writeFile(

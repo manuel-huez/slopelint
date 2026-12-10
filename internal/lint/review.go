@@ -41,8 +41,7 @@ const (
 )
 
 // codeReviewPolicy names the prompt versions and model behind review records.
-// Cache keys, records, and the stamp all carry it, so a change selects new
-// records and stales the stamp. Bump a family's version for any change to its
+// Cache keys and records carry it, so a change selects new records. Bump a family's version for any change to its
 // prompt text, its verdicts in the output schema, or which items it is given:
 // comments, dropped or caught errors, tests, serial markers, and how tests are
 // grouped into units.

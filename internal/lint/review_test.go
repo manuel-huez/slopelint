@@ -523,10 +523,6 @@ func TestCodeReviewCachesVerdictsPerDeclaration(t *testing.T) {
 
 	cold := model.requestCount()
 
-	if _, err := os.Stat(filepath.Join(tmp, similarityStampName)); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("review findings still wrote a stamp: %v", err)
-	}
-
 	second, err := lintWithReviewForTest(t, tmp, cacheDir, model)
 	if err != nil {
 		t.Fatal(err)
@@ -735,15 +731,6 @@ func TestCodeReviewRejectsInvalidModelOutput(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("invalid output error = %v, want %q", err, test.want)
 			}
-
-			if _, statErr := os.Stat(
-				filepath.Join(tmp, similarityStampName),
-			); !errors.Is(
-				statErr,
-				os.ErrNotExist,
-			) {
-				t.Fatalf("failed review wrote a stamp: %v", statErr)
-			}
 		})
 	}
 }
@@ -864,7 +851,9 @@ func TestCodeReviewCodexRetriesThenFailsOnInvalidBatch(t *testing.T) {
 	}
 }
 
-func TestCodeReviewStampAndCI(t *testing.T) {
+// TestCodeReviewCIUsesSharedRecords checks that CI reviews from the records a
+// local run stored, and fails when they are missing.
+func TestCodeReviewCIUsesSharedRecords(t *testing.T) {
 	for _, test := range []struct {
 		name     string
 		codex    string
@@ -880,33 +869,27 @@ func TestCodeReviewStampAndCI(t *testing.T) {
 			tmp, _ := newReviewTestModule(t)
 			initTestGitRepository(t, tmp)
 
-			if _, err := lintWithReviewForTest(t, tmp, t.TempDir(), test.model); err != nil {
+			cacheDir := t.TempDir()
+			if _, err := lintWithReviewForTest(t, tmp, cacheDir, test.model); err != nil {
 				t.Fatal(err)
 			}
 
-			stamp, err := loadSimilarityStamp(tmp)
-			if err != nil || stamp.Schema == 0 || (stamp.Review != nil) != test.reviewed {
-				t.Fatalf(
-					"stamp review = %v, want reviewed=%v, err=%v",
-					stamp.Review,
-					test.reviewed,
-					err,
-				)
-			}
-
-			requireReviewCI(t, tmp, test.reviewed)
+			requireReviewCI(t, tmp, cacheDir, test.reviewed)
 		})
 	}
 }
 
-func requireReviewCI(t *testing.T, dir string, reviewed bool) {
+func requireReviewCI(t *testing.T, dir, cacheDir string, reviewed bool) {
 	t.Helper()
+
+	// Drop repository results so CI reviews from the stored records.
+	removeRepoAnalysisResultsForTest(t, cacheDir)
 
 	ci := func() error {
 		_, err := LintRepository(
 			t.Context(), []string{allPackagesPattern}, dir,
-			Options{CacheEnabled: true, cacheDir: t.TempDir()},
-			&SimilarityOptions{CI: true, CacheEnabled: true},
+			Options{CacheEnabled: true, cacheDir: cacheDir},
+			&SimilarityOptions{CI: true, CacheEnabled: true, cacheDir: cacheDir},
 		)
 
 		return err
@@ -916,7 +899,7 @@ func requireReviewCI(t *testing.T, dir string, reviewed bool) {
 
 	err := ci()
 	if reviewed && err != nil ||
-		!reviewed && (err == nil || !strings.Contains(err.Error(), "lacks code review")) {
+		!reviewed && (err == nil || !strings.Contains(err.Error(), "shared cache lacks")) {
 		t.Fatalf("CI with Codex auto: %v", err)
 	}
 

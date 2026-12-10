@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/manuel-huez/slopelint/internal/gitref"
 	"github.com/manuel-huez/slopelint/internal/lint/outline"
 )
 
@@ -146,6 +147,9 @@ func (cache similarityScanCache) covers(
 	return cache.policyMatches(opts, descriptions) && cache.SourceDigest == sourceDigest
 }
 
+// loadSimilarityScanCache returns the snapshot for sourceDigest, else the
+// newest one this machine or the shared ref has for moduleRoot. The snapshot
+// it returns goes to the shared ref.
 func loadSimilarityScanCache(
 	root string,
 	moduleRoot string,
@@ -153,14 +157,22 @@ func loadSimilarityScanCache(
 	sourceDigest string,
 	opts SimilarityOptions,
 ) (similarityScanCache, bool) {
+	ref := opts.shared.similarityScanRef(moduleRoot, descriptions)
 	exactPath := similarityScanCachePath(
 		root,
 		moduleRoot,
 		descriptions,
 		sourceDigest,
 	)
-	if cache, ok := readSimilarityScanCache(exactPath, opts); ok {
+
+	if cache, ok := readSimilarityScanCache(exactPath, ref, opts); ok {
 		return cache, true
+	}
+
+	if data, ok := ref.load(); ok {
+		if cache, ok := decodeSimilarityScanCache(data); ok {
+			return cache, true
+		}
 	}
 
 	snapshots := similarityScanCacheSnapshotsInDir(filepath.Dir(exactPath))
@@ -169,7 +181,7 @@ func loadSimilarityScanCache(
 			continue
 		}
 
-		if cache, ok := readSimilarityScanCache(snapshot.path, opts); ok {
+		if cache, ok := readSimilarityScanCache(snapshot.path, ref, opts); ok {
 			return cache, true
 		}
 	}
@@ -177,29 +189,39 @@ func loadSimilarityScanCache(
 	return similarityScanCache{}, false
 }
 
-func readSimilarityScanCache(path string, opts SimilarityOptions) (similarityScanCache, bool) {
-	file, err := os.Open(path)
+func readSimilarityScanCache(
+	path string,
+	ref similarityScanRef,
+	opts SimilarityOptions,
+) (similarityScanCache, bool) {
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return similarityScanCache{}, false
 	}
-	defer func() { _ = file.Close() }()
 
-	reader, err := gzip.NewReader(file)
-	if err != nil {
-		return similarityScanCache{}, false
-	}
-
-	var cache similarityScanCache
-	if json.NewDecoder(reader).Decode(&cache) != nil {
-		return similarityScanCache{}, false
-	}
-
-	if !cache.valid() {
+	cache, ok := decodeSimilarityScanCache(data)
+	if !ok {
 		return similarityScanCache{}, false
 	}
 
 	if cache.policyMatches(opts, cache.Descriptions) {
 		refreshCacheEntry(path)
+	}
+
+	ref.add(data)
+
+	return cache, true
+}
+
+func decodeSimilarityScanCache(data []byte) (similarityScanCache, bool) {
+	reader, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		return similarityScanCache{}, false
+	}
+
+	var cache similarityScanCache
+	if json.NewDecoder(reader).Decode(&cache) != nil || !cache.valid() {
+		return similarityScanCache{}, false
 	}
 
 	return cache, true
@@ -407,9 +429,17 @@ func storeSimilarityScanCache(
 		scan.descriptions,
 		check.sourceDigest,
 	)
-	if err := writeSimilarityScanCache(path, cache); err != nil {
+
+	data, err := encodeSimilarityScanCache(cache)
+	if err != nil {
 		return err
 	}
+
+	if err := writeFileAtomically(path, data); err != nil {
+		return err
+	}
+
+	opts.shared.similarityScanRef(check.root, scan.descriptions).add(data)
 
 	pruneSimilarityScanCacheSnapshots(filepath.Dir(path))
 
@@ -686,21 +716,44 @@ func similarityBlockHashes(blocks []similarityCachedBlock) map[string]string {
 	return hashes
 }
 
-// writeSimilarityScanCache gzips snapshots: copied source and descriptions shrink
-// about 4x, which matters with up to similarityScanCacheSnapshots per repository.
-func writeSimilarityScanCache(path string, cache similarityScanCache) error {
+// encodeSimilarityScanCache gzips snapshots: copied source and descriptions
+// shrink about 4x, which matters with up to similarityScanCacheSnapshots per
+// repository.
+func encodeSimilarityScanCache(cache similarityScanCache) ([]byte, error) {
 	var data bytes.Buffer
 
 	writer := gzip.NewWriter(&data)
 	if err := json.NewEncoder(writer).Encode(cache); err != nil {
-		return err
+		return nil, err
 	}
 
 	if err := writer.Close(); err != nil {
-		return err
+		return nil, err
 	}
 
-	return writeFileAtomically(path, data.Bytes())
+	return data.Bytes(), nil
+}
+
+// similarityScanRef is where the shared analysis ref keeps the newest
+// snapshot of one module. The ref belongs to one repository, so the path
+// names only the module's folder in it. A zero value shares nothing.
+type similarityScanRef struct {
+	store *gitref.Store
+	path  string
+}
+
+func (ref similarityScanRef) load() ([]byte, bool) {
+	if ref.store == nil {
+		return nil, false
+	}
+
+	return ref.store.Load(ref.path)
+}
+
+func (ref similarityScanRef) add(data []byte) {
+	if ref.store != nil {
+		ref.store.Add(ref.path, data)
+	}
 }
 
 func similarityScanCachePath(
@@ -720,18 +773,21 @@ func similarityScanCachePath(
 		location.relativeDir = "."
 	}
 
-	descriptionMode := "off"
-	if descriptions {
-		descriptionMode = "on"
-	}
-
 	sum := sha256.Sum256([]byte(
 		location.identity + "\x00" + location.relativeDir +
-			"\x00descriptions=" + descriptionMode,
+			"\x00descriptions=" + similarityDescriptionMode(descriptions),
 	))
 	key := hex.EncodeToString(sum[:])
 
 	return filepath.Join(root, "repos", key[:2], key[2:], sourceDigest+similarityScanCacheExt)
+}
+
+func similarityDescriptionMode(descriptions bool) string {
+	if descriptions {
+		return "on"
+	}
+
+	return "off"
 }
 
 func pruneSimilarityScanCacheSnapshots(dir string) {

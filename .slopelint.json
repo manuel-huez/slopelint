@@ -1,13 +1,13 @@
 {
   "schema": 16,
-  "source_digest": "c32f05c8f82d593e2ace4dacae1f9eeb898b98edd456a574a1c7f8b2492e836c",
-  "repository_digest": "567565a52611f62e8c99cccbd83f02b005a566023060b85bbc295ce4aa5ab180",
+  "source_digest": "de243ce6ffe27a584efac52465718bb63e54ed414d5711fc6bd962c0ed746179",
+  "repository_digest": "90b4da25787a493a391b4527746c929829aaf89d21610917adfbf6085a31fc6d",
   "model": "jina-embeddings-v2-base-code",
   "threshold": 0.97,
   "description_schema": 4,
   "description_model": "gpt-6-luna",
   "description_effort": "low",
-  "description_digest": "77467b75ad55f43d1e917b9ebdf6a43cf8730e1077f21295e0f508d688508a57",
+  "description_digest": "c5c9a2af318b64f4cc6c2f3b08aac72c758df383ea0457041e850311c04ab999",
   "review": {
     "go": 4,
     "typescript": 4,
@@ -19,5 +19,5 @@
     "model": "gpt-6.1-terra",
     "effort": "low"
   },
-  "checked_blocks": 2080
+  "checked_blocks": 2082
 }

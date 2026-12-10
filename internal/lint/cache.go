@@ -12,6 +12,7 @@ import (
 	"go/types"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -845,8 +846,6 @@ func openSharedCache(ctx context.Context, dir string, opts Options) *sharedCache
 	return cache
 }
 
-// sharedPath returns the ref that shares path and the path on it. Similarity
-// scan snapshots name a clone's Git directory, so they stay on this machine.
 func (cache *sharedCache) sharedPath(path string) (*gitref.Store, string) {
 	if cache == nil {
 		return nil, ""
@@ -858,11 +857,31 @@ func (cache *sharedCache) sharedPath(path string) (*gitref.Store, string) {
 	}
 
 	folder, rest, _ := strings.Cut(filepath.ToSlash(relative), "/")
-	if strings.HasPrefix(rest, "repos/") {
-		return nil, ""
-	}
 
 	return cache.refs[folder], rest
+}
+
+func (cache *sharedCache) similarityScanRef(
+	moduleRoot string,
+	descriptions bool,
+) similarityScanRef {
+	if cache == nil {
+		return similarityScanRef{}
+	}
+
+	location, err := repositoryCacheLocationForDir(moduleRoot)
+	if err != nil || !location.git {
+		return similarityScanRef{}
+	}
+
+	return similarityScanRef{
+		store: cache.refs[fmt.Sprintf("analysis-v%d", analysisCacheSchema)],
+		path: path.Join(
+			"similarity",
+			filepath.ToSlash(location.relativeDir),
+			"descriptions-"+similarityDescriptionMode(descriptions)+similarityScanCacheExt,
+		),
+	}
 }
 
 // load reads path from this machine's cache, else from the ref. A file found

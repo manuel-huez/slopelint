@@ -276,9 +276,14 @@ func storeSimilarityCacheWithOlderPolicy(
 	cache.SimilaritySchema--
 	cache.Matches, cache.Findings = nil, nil
 
-	if err := writeSimilarityScanCache(
+	data, err := encodeSimilarityScanCache(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := writeFileAtomically(
 		similarityScanCachePath(cacheRoot, moduleRoot, true, stamp.SourceDigest),
-		cache,
+		data,
 	); err != nil {
 		t.Fatal(err)
 	}

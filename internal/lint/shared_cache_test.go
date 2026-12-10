@@ -115,6 +115,12 @@ func TestSharedCacheThroughGitRefs(t *testing.T) {
 	}
 
 	requireSameRefForTest(t, first, remote, analysisRef)
+
+	// Clones in different folders share one similarity snapshot.
+	left, right := a.similarityScanRef(first, true), b.similarityScanRef(second, true)
+	if left.store == nil || left.path != right.path {
+		t.Fatalf("similarity snapshot refs differ: %+v, %+v", left, right)
+	}
 }
 
 func cloneForSharedCacheTest(t *testing.T, base, remote, name string) string {

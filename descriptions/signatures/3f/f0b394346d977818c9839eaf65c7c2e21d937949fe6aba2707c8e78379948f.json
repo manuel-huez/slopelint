@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Refresh local and fetched repository state, merge fetched entries, or return an error.","flow_signature":"Resolved refs load both trees; local entries are cloned before fetched entries are merged.","boundary_signature":"Any ref resolution or tree read error stops the refresh."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Load bytes for a path and report whether data was available.","flow_signature":"Pending data takes priority; otherwise an entry identifier is read through a lazily started reader.","boundary_signature":"Missing identifiers and reader startup or read errors return nil data and false."}

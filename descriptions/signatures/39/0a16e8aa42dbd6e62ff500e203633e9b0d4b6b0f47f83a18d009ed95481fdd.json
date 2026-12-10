@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Loads record bytes and reports whether a value was found.","flow_signature":"Record store checks shared cache, then disk, then fetches shared data and retries the lookup.","boundary_signature":"Nil store or failed fetch returns nil bytes and false; fetch errors emit a warning."}

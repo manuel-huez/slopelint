@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"test","boundary_signature":"","contract_signature":"A stored record loads with the requested contents and reports that it exists","scenario_signature":"A record store is queried for a path and expected text value","oracle_signature":"Load the path, then verify the record exists and its bytes decode to the expected text"}

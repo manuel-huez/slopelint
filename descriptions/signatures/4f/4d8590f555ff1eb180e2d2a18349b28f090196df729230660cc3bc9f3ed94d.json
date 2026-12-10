@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Merges path entries and removes pending data for paths now present.","flow_signature":"Incoming path identifiers replace absent or lexically greater values, then matching pending paths are deleted.","boundary_signature":"Equal or lexically greater existing identifiers remain unchanged."}

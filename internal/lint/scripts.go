@@ -222,7 +222,11 @@ func lintScriptFile(name, root string, opts Options) ([]Issue, error) {
 			func(issue Issue) (token.Position, error) { return issue.position, nil },
 		)
 		if err == nil {
-			_ = writeAnalysisCacheEntry(cache.path, analysisCacheEntry{Issues: cached})
+			_ = writeAnalysisCacheEntry(
+				cache.shared,
+				cache.path,
+				analysisCacheEntry{Issues: cached},
+			)
 		}
 	}
 

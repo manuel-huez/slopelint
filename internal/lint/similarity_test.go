@@ -120,7 +120,7 @@ func TestSimilarityVectorCacheRoundTrip(t *testing.T) {
 	key := strings.Repeat("a", 64)
 
 	want := []float32{0.25, -0.5, 0.75}
-	if err := storeSimilarityVector(root, key, want); err != nil {
+	if err := storeSimilarityVector(nil, root, key, want); err != nil {
 		t.Fatalf("store vector: %v", err)
 	}
 
@@ -128,7 +128,7 @@ func TestSimilarityVectorCacheRoundTrip(t *testing.T) {
 		t.Fatalf("normalize expected vector: %v", err)
 	}
 
-	got, ok := loadSimilarityVector(root, key)
+	got, ok := loadSimilarityVector(nil, root, key)
 	if !ok {
 		t.Fatal("cached vector missing")
 	}

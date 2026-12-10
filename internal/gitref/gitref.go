@@ -7,6 +7,9 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha1" //nolint:gosec // Git SHA-1 object IDs are content identities, not security proofs.
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -30,34 +33,51 @@ const (
 	fileMode       = "100644"
 )
 
-// Store reads and writes the files of one ref. Files are only added: when
-// two clones hold different files at one path, the smaller object ID wins, so
-// every clone settles on the same one.
+// Mode says how Commit writes the ref.
+type Mode uint8
+
+const (
+	// Append keeps every file. When two clones hold different files at one
+	// path, the smaller object ID wins, so every clone settles on the same one.
+	Append Mode = iota
+	// Replace writes only the files this run loaded or added, so files no run
+	// uses drop off. The last clone to push wins.
+	Replace
+)
+
+// Store reads and writes the files of one ref.
 type Store struct {
 	sync.Mutex
 
 	dir        string
 	ref        string
 	fetchedRef string
+	mode       Mode
 	remote     string
-	fetched    bool
+
+	fetchStarted bool
+	fetchDone    chan struct{}
 
 	localCommit   string
 	fetchedCommit string
 	local         map[string]string
 	entries       map[string]string
 	pending       map[string][]byte
+	used          map[string]bool
 
 	reader *blobReader
 }
 
-// Open reads the ref refs/slopelint/<name> of the repository at dir.
-func Open(ctx context.Context, dir, name string) (*Store, error) {
+// Open reads the ref refs/slopelint/<name> of the repository at dir. ctx
+// bounds the life of the process that reads files.
+func Open(ctx context.Context, dir, name string, mode Mode) (*Store, error) {
 	store := &Store{
 		dir:        dir,
 		ref:        refPrefix + name,
 		fetchedRef: fetchedRefPrefix + name,
+		mode:       mode,
 		pending:    make(map[string][]byte),
+		used:       make(map[string]bool),
 	}
 
 	if err := store.readLocal(ctx); err != nil {
@@ -66,11 +86,61 @@ func Open(ctx context.Context, dir, name string) (*Store, error) {
 
 	store.remote = store.shareRemote(ctx)
 
+	reader, err := startBlobReader(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+
+	store.reader = reader
+
 	return store, nil
 }
 
+// StartFetch fetches the remote ref in the background. A Load that misses
+// waits for it and looks again. failed receives a fetch error.
+func (store *Store) StartFetch(ctx context.Context, failed func(error)) {
+	store.Lock()
+	defer store.Unlock()
+
+	if store.fetchStarted || store.remote == "" {
+		return
+	}
+
+	store.fetchStarted = true
+	store.fetchDone = make(chan struct{})
+
+	go func() {
+		defer close(store.fetchDone)
+
+		store.Lock()
+		defer store.Unlock()
+
+		if err := store.fetch(ctx); err != nil {
+			failed(err)
+		}
+	}()
+}
+
 // Load returns the file at path.
-func (store *Store) Load(ctx context.Context, path string) ([]byte, bool) {
+func (store *Store) Load(path string) ([]byte, bool) {
+	if data, ok := store.loadNow(path); ok {
+		return data, true
+	}
+
+	store.Lock()
+	done := store.fetchDone
+	store.Unlock()
+
+	if done == nil {
+		return nil, false
+	}
+
+	<-done
+
+	return store.loadNow(path)
+}
+
+func (store *Store) loadNow(path string) ([]byte, bool) {
 	store.Lock()
 	defer store.Unlock()
 
@@ -79,56 +149,42 @@ func (store *Store) Load(ctx context.Context, path string) ([]byte, bool) {
 	}
 
 	id := store.entries[path]
-	if id == "" {
+	if id == "" || store.reader == nil {
 		return nil, false
 	}
 
-	if store.reader == nil {
-		reader, err := startBlobReader(ctx, store.dir)
-		if err != nil {
-			return nil, false
-		}
-
-		store.reader = reader
+	data, err := store.reader.read(id)
+	if err != nil {
+		return nil, false
 	}
 
-	data, err := store.reader.read(id)
+	store.used[path] = true
 
-	return data, err == nil
+	return data, true
 }
 
-// Add queues a file for Commit. A file already at path stays.
+// Add queues a file for Commit. In Append mode a file already at path stays.
 func (store *Store) Add(path string, data []byte) {
 	store.Lock()
 	defer store.Unlock()
 
-	if store.entries[path] == "" {
+	id := store.entries[path]
+
+	switch {
+	case id == "":
+		store.pending[path] = data
+	case store.mode == Replace && id == blobID(data, id):
+		store.used[path] = true
+	case store.mode == Replace:
 		store.pending[path] = data
 	}
 }
 
-// Fetch fetches the remote ref once and reports whether it brought new files.
-func (store *Store) Fetch(ctx context.Context) (bool, error) {
-	store.Lock()
-	defer store.Unlock()
-
-	if store.fetched || store.remote == "" {
-		return false, nil
-	}
-
-	store.fetched = true
-	before := len(store.entries)
-
-	if err := store.fetch(ctx); err != nil {
-		return false, err
-	}
-
-	return len(store.entries) != before, nil
-}
-
-// Commit writes queued and fetched files to the local ref. It runs even after
-// ctx is canceled, so an interrupted run keeps its files.
+// Commit writes the files to the local ref. It runs even after ctx is
+// canceled, so an interrupted run keeps its files.
 func (store *Store) Commit(ctx context.Context) error {
+	store.waitFetch()
+
 	store.Lock()
 	defer store.Unlock()
 
@@ -138,6 +194,10 @@ func (store *Store) Commit(ctx context.Context) error {
 	}
 
 	ctx = context.WithoutCancel(ctx)
+
+	if store.mode == Replace {
+		return store.replace(ctx)
+	}
 
 	var err error
 
@@ -155,19 +215,35 @@ func (store *Store) Commit(ctx context.Context) error {
 	return err
 }
 
-// Push sends the local ref to the remote. When another clone pushed first,
-// it fetches, merges and tries again. It runs even after ctx is canceled.
+// Push sends the local ref to the remote. In Append mode, when another clone
+// pushed first, it fetches, merges and tries again. It runs even after ctx is
+// canceled.
 func (store *Store) Push(ctx context.Context) error {
 	store.Lock()
 	defer store.Unlock()
 
 	ctx = context.WithoutCancel(ctx)
 
+	if store.mode == Replace {
+		if !store.needsPush() {
+			return nil
+		}
+
+		lease := "--force-with-lease=" + store.ref + ":" + store.fetchedCommit
+
+		_, err := store.network(ctx, "push", "--quiet", "--no-verify", lease,
+			store.remote, store.ref+":"+store.ref)
+		if err != nil {
+			return err
+		}
+
+		return store.pushed(ctx)
+	}
+
 	var err error
 
 	for range attempts {
-		if store.remote == "" || store.localCommit == "" ||
-			store.localCommit == store.fetchedCommit {
+		if !store.needsPush() {
 			return nil
 		}
 
@@ -180,12 +256,7 @@ func (store *Store) Push(ctx context.Context) error {
 			store.ref+":"+store.ref,
 		)
 		if err == nil {
-			_, err = store.git(ctx, nil, "update-ref", store.fetchedRef, store.localCommit)
-			if err == nil {
-				store.fetchedCommit = store.localCommit
-			}
-
-			return err
+			return store.pushed(ctx)
 		}
 
 		if fetchErr := store.fetch(ctx); fetchErr != nil {
@@ -198,6 +269,37 @@ func (store *Store) Push(ctx context.Context) error {
 	}
 
 	return err
+}
+
+func (store *Store) needsPush() bool {
+	return store.remote != "" && store.localCommit != "" && store.localCommit != store.fetchedCommit
+}
+
+// pushed records that the remote now holds the local ref.
+func (store *Store) pushed(ctx context.Context) error {
+	if _, err := store.git(
+		ctx,
+		nil,
+		"update-ref",
+		store.fetchedRef,
+		store.localCommit,
+	); err != nil {
+		return err
+	}
+
+	store.fetchedCommit = store.localCommit
+
+	return nil
+}
+
+func (store *Store) waitFetch() {
+	store.Lock()
+	done := store.fetchDone
+	store.Unlock()
+
+	if done != nil {
+		<-done
+	}
 }
 
 func (store *Store) readLocal(ctx context.Context) error {
@@ -235,6 +337,10 @@ func (store *Store) merge(entries map[string]string) {
 		if current := store.entries[path]; current == "" || id < current {
 			store.entries[path] = id
 		}
+	}
+
+	if store.mode == Replace {
+		return
 	}
 
 	for path := range store.pending {
@@ -346,19 +452,55 @@ func (store *Store) commitOnce(ctx context.Context) error {
 		return store.readLocal(ctx)
 	}
 
-	input := store.fastImportInput(ctx, changed)
-	if _, err := store.git(ctx, input, "fast-import", "--quiet", "--done"); err != nil {
-		return err
+	kept := make(map[string]string, len(changed))
+	for _, path := range changed {
+		kept[path] = store.entries[path]
 	}
 
-	store.pending = make(map[string][]byte)
-
-	return store.readLocal(ctx)
+	// fast-import refuses to move the ref when another process moved it first.
+	return store.importCommit(ctx, store.parents(ctx), kept)
 }
 
-// fastImportInput builds one commit on the local ref. fast-import refuses to
-// move the ref when another process moved it first.
-func (store *Store) fastImportInput(ctx context.Context, changed []string) *bytes.Buffer {
+func (store *Store) parents(ctx context.Context) []string {
+	var parents []string
+
+	if store.localCommit != "" {
+		parents = append(parents, store.localCommit)
+	}
+
+	if store.fetchedCommit != "" && store.fetchedCommit != store.localCommit &&
+		(store.localCommit == "" || !store.isAncestor(ctx, store.fetchedCommit, store.localCommit)) {
+		parents = append(parents, store.fetchedCommit)
+	}
+
+	return parents
+}
+
+// replace writes a commit without parents that holds the files this run
+// used, unless the ref already holds exactly those.
+func (store *Store) replace(ctx context.Context) error {
+	kept := make(map[string]string, len(store.used))
+	same := len(store.pending) == 0
+
+	for path := range store.used {
+		if _, added := store.pending[path]; !added {
+			kept[path] = store.entries[path]
+			same = same && store.local[path] == kept[path]
+		}
+	}
+
+	if len(kept)+len(store.pending) == 0 || (same && len(kept) == len(store.local)) {
+		return nil
+	}
+
+	return store.importCommit(ctx, nil, kept)
+}
+
+func (store *Store) importCommit(
+	ctx context.Context,
+	parents []string,
+	kept map[string]string,
+) error {
 	var input bytes.Buffer
 
 	writeData := func(data []byte) {
@@ -370,19 +512,23 @@ func (store *Store) fastImportInput(ctx context.Context, changed []string) *byte
 	_, _ = fmt.Fprintf(&input, "commit %s\ncommitter slopelint <slopelint> %d +0000\n",
 		store.ref, time.Now().Unix())
 
-	writeData([]byte("slopelint: cached records\n"))
+	writeData([]byte("slopelint: cache\n"))
 
-	if store.localCommit != "" {
-		_, _ = fmt.Fprintf(&input, "from %s\n", store.localCommit)
+	for index, parent := range parents {
+		command := "merge"
+		if index == 0 {
+			command = "from"
+		}
+
+		_, _ = fmt.Fprintf(&input, "%s %s\n", command, parent)
 	}
 
-	if store.fetchedCommit != "" && store.fetchedCommit != store.localCommit &&
-		(store.localCommit == "" || !store.isAncestor(ctx, store.fetchedCommit, store.localCommit)) {
-		_, _ = fmt.Fprintf(&input, "merge %s\n", store.fetchedCommit)
+	if len(parents) == 0 && store.localCommit != "" {
+		input.WriteString("deleteall\n")
 	}
 
-	for _, path := range changed {
-		_, _ = fmt.Fprintf(&input, "M %s %s %s\n", fileMode, store.entries[path], path)
+	for path, id := range kept {
+		_, _ = fmt.Fprintf(&input, "M %s %s %s\n", fileMode, id, path)
 	}
 
 	for path, data := range store.pending {
@@ -393,7 +539,19 @@ func (store *Store) fastImportInput(ctx context.Context, changed []string) *byte
 
 	input.WriteString("done\n")
 
-	return &input
+	args := []string{"fast-import", "--quiet", "--done"}
+	// A Replace commit has no parents, so it never extends the old ref.
+	if store.mode == Replace {
+		args = append(args, "--force")
+	}
+
+	if _, err := store.git(ctx, &input, args...); err != nil {
+		return err
+	}
+
+	store.pending = make(map[string][]byte)
+
+	return store.readLocal(ctx)
 }
 
 func (store *Store) isAncestor(ctx context.Context, ancestor, descendant string) bool {
@@ -542,4 +700,17 @@ func (reader *blobReader) read(id string) ([]byte, error) {
 func (reader *blobReader) close() {
 	_ = reader.stdin.Close()
 	_ = reader.cmd.Wait()
+}
+
+// blobID returns the Git object ID of data, in the object format of like.
+func blobID(data []byte, like string) string {
+	hash := sha1.New() //nolint:gosec // Must match Git's SHA-1 object IDs.
+	if len(like) == sha256.Size*2 {
+		hash = sha256.New()
+	}
+
+	_, _ = fmt.Fprintf(hash, "blob %d\x00", len(data))
+	_, _ = hash.Write(data)
+
+	return hex.EncodeToString(hash.Sum(nil))
 }

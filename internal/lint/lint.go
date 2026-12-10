@@ -34,6 +34,7 @@ type Options struct {
 	CacheEnabled       bool
 	cacheDir           string
 	cacheBuildID       string
+	shared             *sharedCache
 	CacheHitHook       func(string)
 	ClosedWorld        bool
 	skipDeadCode       bool
@@ -564,7 +565,7 @@ func RunAnalysis(pass *analysis.Pass, opts Options) ([]Issue, error) {
 	if cache != nil {
 		// Cache persistence is best-effort; analysis results remain valid without it.
 		if entry, err := buildAnalysisCacheEntry(pass, l, allIssues, cache.sourceRoot); err == nil {
-			_ = writeAnalysisCacheEntry(cache.path, entry)
+			_ = writeAnalysisCacheEntry(cache.shared, cache.path, entry)
 		}
 
 		maybePruneCaches(opts.cacheDir)

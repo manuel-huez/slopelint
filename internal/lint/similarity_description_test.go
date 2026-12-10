@@ -787,10 +787,9 @@ func TestSimilarityDescriptionsReuseRenames(t *testing.T) {
 			}
 
 			if err := reuseRenamedSimilarityDescriptions(
-				t.Context(),
 				[]*similarityBlock{after},
 				cache,
-				&codexRecords{disk: root},
+				&sharedCache{similarityRoot: root},
 				SimilarityOptions{},
 			); err != nil {
 				t.Fatal(err)
@@ -845,7 +844,7 @@ func similarityTestIgnores(t *testing.T, dir string) *ignoreSet {
 }
 
 func withDiskRecords(runtime codexRuntime, dir string) codexRuntime {
-	runtime.records = &codexRecords{disk: dir}
+	runtime.records = &sharedCache{similarityRoot: dir}
 
 	return runtime
 }

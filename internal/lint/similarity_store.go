@@ -1,7 +1,6 @@
 package lint
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -13,9 +12,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"sync"
-
-	"github.com/manuel-huez/slopelint/internal/gitref"
 )
 
 const (
@@ -442,9 +438,9 @@ func similarityVectorCacheRoot(dir string) (string, error) {
 	return filepath.Join(root, fmt.Sprintf("similarity-v%d", similarityCacheSchema)), nil
 }
 
-func loadSimilarityVector(root, key string) ([]float32, bool) {
-	data, err := os.ReadFile(similarityVectorPath(root, key))
-	if err != nil || len(data) < len(similarityVectorMagic)+similarityVectorValueBytes {
+func loadSimilarityVector(shared *sharedCache, root, key string) ([]float32, bool) {
+	data, ok := shared.load(similarityVectorPath(root, key))
+	if !ok || len(data) < len(similarityVectorMagic)+similarityVectorValueBytes {
 		return nil, false
 	}
 
@@ -477,7 +473,7 @@ func loadSimilarityVector(root, key string) ([]float32, bool) {
 	return vector, true
 }
 
-func storeSimilarityVector(root, key string, vector []float32) error {
+func storeSimilarityVector(shared *sharedCache, root, key string, vector []float32) error {
 	normalized := append([]float32(nil), vector...)
 	if err := normalizeSimilarityVector(normalized); err != nil {
 		return err
@@ -499,144 +495,9 @@ func storeSimilarityVector(root, key string, vector []float32) error {
 		)
 	}
 
-	return writeFileAtomically(similarityVectorPath(root, key), data)
+	return shared.store(similarityVectorPath(root, key), data)
 }
 
 func similarityVectorPath(root, key string) string {
 	return filepath.Join(root, "vectors", key[:2], key[2:]+".bin")
-}
-
-// codexRecords holds Codex description and review records. A record's path
-// comes from a hash of the model, prompt and source, so one copy is valid in
-// every clone. Each record is written to this machine's cache at once, so an
-// interrupted run keeps it. In a Git repository it then moves to a hidden ref
-// that other worktrees and clones share.
-type codexRecords struct {
-	sync.Mutex
-
-	disk    string
-	ref     *gitref.Store
-	written []string
-}
-
-func openCodexRecords(
-	ctx context.Context,
-	sourceRoot string,
-	opts SimilarityOptions,
-) (*codexRecords, error) {
-	disk, err := similarityVectorCacheRoot(opts.cacheDir)
-	if err != nil {
-		return nil, err
-	}
-
-	records := &codexRecords{disk: disk}
-
-	// Outside Git, records stay on disk only.
-	location, locationErr := repositoryCacheLocationForDir(sourceRoot)
-	if locationErr == nil && location.git {
-		records.ref, err = gitref.Open(
-			ctx,
-			location.sourceRoot,
-			fmt.Sprintf("codex-v%d", similarityCacheSchema),
-		)
-		if err != nil {
-			_, _ = fmt.Fprintf(
-				os.Stderr,
-				"slopelint: warning: could not read Codex cache ref: %v\n",
-				err,
-			)
-		}
-	}
-
-	return records, nil
-}
-
-// load finds a record on the ref, then in this machine's cache, then on the
-// remote ref. A record found only in this machine's cache joins the ref.
-func (records *codexRecords) load(ctx context.Context, path string) ([]byte, bool) {
-	if records == nil {
-		return nil, false
-	}
-
-	if records.ref != nil {
-		if data, ok := records.ref.Load(ctx, path); ok {
-			return data, true
-		}
-	}
-
-	if data, err := os.ReadFile(records.diskPath(path)); err == nil {
-		if records.ref != nil {
-			records.ref.Add(path, data)
-		}
-
-		return data, true
-	}
-
-	if records.ref == nil {
-		return nil, false
-	}
-
-	fetched, err := records.ref.Fetch(ctx)
-	if err != nil {
-		_, _ = fmt.Fprintf(os.Stderr, "slopelint: warning: could not fetch Codex cache: %v\n", err)
-	}
-
-	if !fetched {
-		return nil, false
-	}
-
-	return records.ref.Load(ctx, path)
-}
-
-func (records *codexRecords) store(path string, data []byte) error {
-	if records == nil {
-		return nil
-	}
-
-	if err := writeFileAtomically(records.diskPath(path), data); err != nil {
-		return err
-	}
-
-	if records.ref != nil {
-		records.ref.Add(path, data)
-	}
-
-	records.Lock()
-	records.written = append(records.written, path)
-	records.Unlock()
-
-	return nil
-}
-
-// flush commits this run's records to the ref, removes their disk copies and
-// pushes the ref. Failures only warn: disk copies stay until a later run
-// commits them. Older disk records stay for other repositories.
-func (records *codexRecords) flush(ctx context.Context) {
-	if records == nil || records.ref == nil {
-		return
-	}
-
-	if err := records.ref.Commit(ctx); err != nil {
-		_, _ = fmt.Fprintf(
-			os.Stderr,
-			"slopelint: warning: could not save Codex cache ref: %v\n",
-			err,
-		)
-
-		return
-	}
-
-	records.Lock()
-	for _, path := range records.written {
-		_ = os.Remove(records.diskPath(path))
-	}
-	records.Unlock()
-
-	if err := records.ref.Push(ctx); err != nil {
-		_, _ = fmt.Fprintf(os.Stderr, "slopelint: warning: could not share Codex cache: %v\n", err)
-	}
-}
-
-func (records *codexRecords) diskPath(path string) string {
-	return filepath.Join(records.disk, filepath.FromSlash(path))
 }

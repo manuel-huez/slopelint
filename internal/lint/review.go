@@ -11,7 +11,6 @@ import (
 	"go/token"
 	"maps"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -216,7 +215,7 @@ type codeReviewDeclaration struct {
 type codeReview struct {
 	reviewer codeReviewer
 	policy   codeReviewPolicy
-	records  *codexRecords
+	records  *sharedCache
 }
 
 func (review codeReview) run(
@@ -254,7 +253,7 @@ func (review codeReview) run(
 
 	for _, key := range keys {
 		request := byKey[key][0].request
-		if record, ok := review.loadRecord(ctx, request); ok {
+		if record, ok := review.loadRecord(request); ok {
 			collector.records[key] = record
 			continue
 		}
@@ -304,7 +303,7 @@ func (review codeReview) generate(
 	})
 
 	done := func(request codeReviewRequest) bool {
-		record, ok := review.loadRecord(ctx, request)
+		record, ok := review.loadRecord(request)
 		if ok {
 			collector.reuse(request, record)
 		}
@@ -342,11 +341,12 @@ func (review codeReview) generate(
 	return collector.completeError()
 }
 
-func (review codeReview) loadRecord(
-	ctx context.Context,
-	request codeReviewRequest,
-) (codeReviewRecord, bool) {
-	data, ok := review.records.load(ctx, codeReviewRecordPath(request.ID))
+func (review codeReview) loadRecord(request codeReviewRequest) (codeReviewRecord, bool) {
+	if review.records == nil {
+		return codeReviewRecord{}, false
+	}
+
+	data, ok := review.records.load(codeReviewRecordPath(review.records.similarityRoot, request.ID))
 	if !ok {
 		return codeReviewRecord{}, false
 	}
@@ -363,10 +363,8 @@ func (review codeReview) loadRecord(
 	return record, err == nil
 }
 
-// codeReviewRecordPath is the slash-separated record path under the
-// similarity cache root and on the Codex record ref.
-func codeReviewRecordPath(key string) string {
-	return path.Join("reviews", key[:2], key[2:]+".json")
+func codeReviewRecordPath(root, key string) string {
+	return filepath.Join(root, "reviews", key[:2], key[2:]+".json")
 }
 
 // combineFindingVotes keeps a finding only when a second, separate answer
@@ -414,7 +412,7 @@ type codeReviewCollector struct {
 	firstVotes  map[string]codeReviewRecord
 	secondVotes []codeReviewRequest
 	progress    progress
-	cache       *codexRecords
+	cache       *sharedCache
 	accepted    int
 	total       int
 }
@@ -490,7 +488,10 @@ func (collector *codeReviewCollector) accept(records []codeReviewRecord) error {
 			return err
 		}
 
-		if err := collector.cache.store(codeReviewRecordPath(key), data); err != nil {
+		if err := collector.cache.store(
+			codeReviewRecordPath(collector.cache.similarityRoot, key),
+			data,
+		); err != nil {
 			return fmt.Errorf("cache review for %s: %w", request.Location, err)
 		}
 	}
@@ -878,7 +879,7 @@ func startCodeReview(
 	cancel context.CancelFunc,
 	files []string,
 	reviewer codeReviewer,
-	records *codexRecords,
+	records *sharedCache,
 	candidates <-chan []Issue,
 ) *codeReviewRun {
 	run := &codeReviewRun{done: make(chan struct{})}
@@ -917,7 +918,7 @@ func reviewModuleCode(
 	ctx context.Context,
 	files []string,
 	reviewer codeReviewer,
-	records *codexRecords,
+	records *sharedCache,
 	candidates <-chan []Issue,
 ) ([]Issue, []testGroupFinding, error) {
 	var found []Issue

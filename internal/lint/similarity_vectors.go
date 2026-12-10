@@ -33,6 +33,7 @@ func populateSimilarityScanVectors(
 		model:     opts.embeddingModel(),
 		cacheRoot: cacheRoot,
 		cache:     opts.CacheEnabled,
+		shared:    opts.shared,
 	}
 
 	defer func() { err = errors.Join(err, embeddings.close()) }()
@@ -149,6 +150,7 @@ type similarityEmbeddingRuntime struct {
 	model        string
 	cacheRoot    string
 	cache        bool
+	shared       *sharedCache
 	ownsEmbedder bool
 }
 
@@ -204,7 +206,7 @@ func (runtime *similarityEmbeddingRuntime) populateDescriptions(
 }
 
 func (runtime *similarityEmbeddingRuntime) populateInputs(inputs []*similarityVectorInput) error {
-	missing := loadCachedSimilarityVectors(inputs, runtime.cacheRoot, runtime.cache)
+	missing := runtime.loadCachedVectors(inputs)
 
 	if len(missing) > 0 {
 		// Encoder batches share token work with their longest sequence. Length order
@@ -237,12 +239,7 @@ func (runtime *similarityEmbeddingRuntime) populateInputs(inputs []*similarityVe
 				end++
 			}
 
-			if err := populateSimilarityVectorBatch(
-				missing[start:end],
-				runtime.embedder,
-				runtime.cacheRoot,
-				runtime.cache,
-			); err != nil {
+			if err := runtime.embedBatch(missing[start:end]); err != nil {
 				return err
 			}
 
@@ -368,16 +365,18 @@ func similarityVectorCacheKey(
 	return hex.EncodeToString(sum[:])
 }
 
-func loadCachedSimilarityVectors(
+func (runtime *similarityEmbeddingRuntime) loadCachedVectors(
 	inputs []*similarityVectorInput,
-	cacheRoot string,
-	cacheEnabled bool,
 ) []*similarityVectorInput {
 	missing := make([]*similarityVectorInput, 0)
 
 	for _, input := range inputs {
-		if cacheEnabled {
-			if vector, ok := loadSimilarityVector(cacheRoot, input.CacheKey); ok {
+		if runtime.cache {
+			if vector, ok := loadSimilarityVector(
+				runtime.shared,
+				runtime.cacheRoot,
+				input.CacheKey,
+			); ok {
 				input.Vector = vector
 				continue
 			}
@@ -389,18 +388,13 @@ func loadCachedSimilarityVectors(
 	return missing
 }
 
-func populateSimilarityVectorBatch(
-	batch []*similarityVectorInput,
-	embedder similarityEmbedder,
-	cacheRoot string,
-	cacheEnabled bool,
-) error {
+func (runtime *similarityEmbeddingRuntime) embedBatch(batch []*similarityVectorInput) error {
 	inputs := make([]string, len(batch))
 	for index, input := range batch {
 		inputs[index] = input.Content
 	}
 
-	vectors, err := embedder.embed(inputs)
+	vectors, err := runtime.embedder.embed(inputs)
 	if err != nil {
 		return err
 	}
@@ -421,8 +415,8 @@ func populateSimilarityVectorBatch(
 
 		input.Vector = vector
 
-		if cacheEnabled {
-			_ = storeSimilarityVector(cacheRoot, input.CacheKey, vector)
+		if runtime.cache {
+			_ = storeSimilarityVector(runtime.shared, runtime.cacheRoot, input.CacheKey, vector)
 		}
 	}
 

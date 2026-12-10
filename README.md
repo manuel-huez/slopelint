@@ -68,16 +68,24 @@ A stale stamp fails CI: run slopelint locally and commit the new stamp.
 | `SLOPELINT_CODEX_DESCRIPTIONS` | `auto` or `off` (no Codex: no descriptions or review) |
 | `SLOPELINT_CACHE` | `0` disables the cache in `os.UserCacheDir()/slopelint` |
 
-## Shared model cache
+## Shared cache
 
-In a Git repository, slopelint keeps Codex descriptions and review verdicts on
-the hidden ref `refs/slopelint/codex-v1`, shared by all worktrees. It fetches
-the ref from the branch's remote (else `origin`) when a record is missing, and
-pushes it after new records. Branches and diffs do not show it. A failed fetch
-or push only warns; slopelint never asks for a password. Records already in
-`os.UserCacheDir()/slopelint` join the ref when a run uses them.
+In a Git repository, slopelint shares its cache through two hidden refs that
+all worktrees see, so other machines skip model calls and repeat analysis:
 
-To keep the ref local, run `git config slopelint.shareCache false` (add
+- `refs/slopelint/similarity-v1`: Codex descriptions, review verdicts and
+  vectors. Records are only added.
+- `refs/slopelint/analysis-v14`: analysis results of the last `./...` run from
+  the module root. Each such run replaces it.
+
+When the local cache cannot answer a run, slopelint fetches the refs from the
+branch's remote (else `origin`); after the run it pushes them. CI only reads
+them. Branches and diffs do not show the refs. A failed fetch or push only
+warns; slopelint never asks for a password. Files already in
+`os.UserCacheDir()/slopelint` join the refs when a run uses them. Analysis
+results are shared only between installs of the same tagged version.
+
+To keep the refs local, run `git config slopelint.shareCache false` (add
 `--global` for all repositories).
 
 ## Embedding server

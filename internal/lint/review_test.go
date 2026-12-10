@@ -611,7 +611,11 @@ func TestCodeReviewPolicyChangeSelectsNewRecords(t *testing.T) {
 	bumped := codeReviewCurrentPolicy
 	bumped.Go++
 
-	review := codeReview{reviewer: model, policy: bumped, records: &codexRecords{disk: cacheRoot}}
+	review := codeReview{
+		reviewer: model,
+		policy:   bumped,
+		records:  &sharedCache{similarityRoot: cacheRoot},
+	}
 	if _, _, err := review.run(t.Context(), []string{sourcePath}, nil); err != nil {
 		t.Fatal(err)
 	}

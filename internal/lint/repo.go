@@ -25,7 +25,7 @@ func LintRepository(
 	dir string,
 	opts Options,
 	similarity *SimilarityOptions,
-) ([]Issue, error) {
+) (issues []Issue, err error) {
 	if err := preflightSimilarityCI(dir, similarity); err != nil {
 		return nil, err
 	}
@@ -35,6 +35,40 @@ func LintRepository(
 		return issues, nil
 	}
 
+	// Only a run with work to do opens the shared cache, which fetches its refs.
+	opts.shared = openSharedCache(ctx, dir, opts)
+	similarity = similarity.withShared(opts.shared)
+
+	defer func() {
+		opts.shared.flush(
+			ctx,
+			err,
+			scansWholeRoot(patterns, dir),
+			similarity.pushesCache(),
+		)
+	}()
+
+	if issues, ok := cache.withShared(opts.shared).replay(opts.CacheHitHook); ok {
+		return issues, nil
+	}
+
+	issues, err = analyzeRepository(ctx, patterns, dir, opts, similarity)
+	if err != nil {
+		return nil, err
+	}
+
+	persistRepoAnalysisResult(patterns, dir, opts, similarity, issues)
+
+	return issues, nil
+}
+
+func analyzeRepository(
+	ctx context.Context,
+	patterns []string,
+	dir string,
+	opts Options,
+	similarity *SimilarityOptions,
+) ([]Issue, error) {
 	scan, err := resolveRepoScan(patterns, dir)
 	if err != nil {
 		return nil, err
@@ -107,8 +141,6 @@ func LintRepository(
 		}),
 	)
 	sortIssues(issues)
-
-	persistRepoAnalysisResult(patterns, dir, opts, similarity, issues)
 
 	return issues, nil
 }
@@ -329,11 +361,7 @@ func prepareRepoPackageCache(
 	loadContext *packageLoadContext,
 ) (map[string]string, error) {
 	if opts.CacheEnabled {
-		typeDigests, missing := loadAnalysisCacheTypeDigests(
-			targets,
-			byImportPath,
-			opts.cacheDir,
-		)
+		typeDigests, missing := loadAnalysisCacheTypeDigests(targets, byImportPath, opts)
 		if len(missing) == 0 {
 			return typeDigests, nil
 		}
@@ -343,12 +371,7 @@ func prepareRepoPackageCache(
 			if refreshErr == nil {
 				maps.Copy(typeDigests, refreshed)
 
-				storeAnalysisCacheTypeDigests(
-					targets,
-					byImportPath,
-					opts.cacheDir,
-					typeDigests,
-				)
+				storeAnalysisCacheTypeDigests(targets, byImportPath, opts, typeDigests)
 
 				return typeDigests, nil
 			}
@@ -378,12 +401,7 @@ func prepareRepoPackageCache(
 	}
 
 	typeDigests := analysisCacheTypeDigests(loaded)
-	storeAnalysisCacheTypeDigests(
-		targets,
-		byImportPath,
-		opts.cacheDir,
-		typeDigests,
-	)
+	storeAnalysisCacheTypeDigests(targets, byImportPath, opts, typeDigests)
 
 	return typeDigests, nil
 }
@@ -617,7 +635,7 @@ func storeRepoBehaviorCache(
 		})
 	}
 
-	_ = writeAnalysisCacheEntry(cache.path, entry)
+	_ = writeAnalysisCacheEntry(cache.shared, cache.path, entry)
 }
 
 func lintRepoPackageLevel(
@@ -728,7 +746,7 @@ func lintRepoPackage(
 			cache.sourceRoot,
 		)
 		if err == nil {
-			_ = writeAnalysisCacheEntry(cache.path, entry)
+			_ = writeAnalysisCacheEntry(cache.shared, cache.path, entry)
 		}
 	}
 

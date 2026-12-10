@@ -1,10 +1,12 @@
 package lint
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
@@ -14,7 +16,9 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
+	"github.com/manuel-huez/slopelint/internal/gitref"
 	flowcheck "github.com/manuel-huez/slopelint/internal/lint/flow"
 	smellcheck "github.com/manuel-huez/slopelint/internal/lint/smells"
 	"golang.org/x/tools/go/analysis"
@@ -51,11 +55,13 @@ func slopelintCacheRoot(dir string) (string, error) {
 type analysisCache struct {
 	path       string
 	sourceRoot string
+	shared     *sharedCache
 }
 
 type repoAnalysisCache struct {
 	path       string
 	sourceRoot string
+	shared     *sharedCache
 }
 
 type analysisCacheEntry struct {
@@ -129,6 +135,7 @@ func analysisCacheForSourceRoot(
 	return &analysisCache{
 		path:       filepath.Join(root, namespace, key[:2], key[2:]+".json"),
 		sourceRoot: sourceRoot,
+		shared:     opts.shared,
 	}, nil
 }
 
@@ -155,6 +162,7 @@ func newRepoAnalysisCache(
 	return &repoAnalysisCache{
 		path:       filepath.Join(root, "repo", key[:2], key[2:]+".json"),
 		sourceRoot: sourceRoot,
+		shared:     opts.shared,
 	}, nil
 }
 
@@ -222,7 +230,7 @@ func (cache *analysisCache) load() (*analysisCacheEntry, bool) {
 		return nil, false
 	}
 
-	return loadAnalysisCacheEntry(cache.path)
+	return loadAnalysisCacheEntry(cache.shared, cache.path)
 }
 
 func (cache *repoAnalysisCache) load() (*analysisCacheEntry, bool) {
@@ -230,7 +238,15 @@ func (cache *repoAnalysisCache) load() (*analysisCacheEntry, bool) {
 		return nil, false
 	}
 
-	return loadAnalysisCacheEntry(cache.path)
+	return loadAnalysisCacheEntry(cache.shared, cache.path)
+}
+
+func (cache *repoAnalysisCache) withShared(shared *sharedCache) *repoAnalysisCache {
+	if cache != nil {
+		cache.shared = shared
+	}
+
+	return cache
 }
 
 func (cache *repoAnalysisCache) replay(hit func(string)) ([]Issue, bool) {
@@ -242,9 +258,9 @@ func (cache *repoAnalysisCache) replay(hit func(string)) ([]Issue, bool) {
 	return replayRepoAnalysisCache(entry, hit, cache.sourceRoot)
 }
 
-func loadAnalysisCacheEntry(path string) (*analysisCacheEntry, bool) {
-	data, err := os.ReadFile(path)
-	if err != nil {
+func loadAnalysisCacheEntry(shared *sharedCache, path string) (*analysisCacheEntry, bool) {
+	data, ok := shared.load(path)
+	if !ok {
 		return nil, false
 	}
 
@@ -252,8 +268,6 @@ func loadAnalysisCacheEntry(path string) (*analysisCacheEntry, bool) {
 	if err := json.Unmarshal(data, &entry); err != nil {
 		return nil, false
 	}
-
-	refreshCacheEntry(path)
 
 	return &entry, true
 }
@@ -268,16 +282,16 @@ func (cache *repoAnalysisCache) store(issues []Issue) error {
 		return err
 	}
 
-	return writeAnalysisCacheEntry(cache.path, entry)
+	return writeAnalysisCacheEntry(cache.shared, cache.path, entry)
 }
 
-func writeAnalysisCacheEntry(path string, entry analysisCacheEntry) error {
+func writeAnalysisCacheEntry(shared *sharedCache, path string, entry analysisCacheEntry) error {
 	data, err := json.Marshal(entry)
 	if err != nil {
 		return err
 	}
 
-	return writeFileAtomically(path, data)
+	return shared.store(path, data)
 }
 
 func writeFileAtomically(path string, data []byte) error {
@@ -761,4 +775,180 @@ func cloneCallSummaryFact(fact *callSummaryFact) *callSummaryFact {
 	}
 
 	return callSummaryFactFromSummary(callSummaryFromFact(fact))
+}
+
+// sharedCache reads and writes files under the cache root. In a Git
+// repository it shares two cache folders through hidden refs of the same name:
+// similarity-vN keeps Codex records and vectors and only adds to them, and
+// analysis-vN holds the analysis results the last full run used. A nil
+// sharedCache reads and writes only this machine's cache.
+type sharedCache struct {
+	sync.Mutex
+
+	root           string
+	similarityRoot string
+	refs           map[string]*gitref.Store
+	written        []string
+}
+
+// localCache reads and writes only this machine's cache.
+func localCache(cacheDir string) (*sharedCache, error) {
+	root, err := slopelintCacheRoot(cacheDir)
+	if err != nil {
+		return nil, err
+	}
+
+	similarityRoot, err := similarityVectorCacheRoot(cacheDir)
+	if err != nil {
+		return nil, err
+	}
+
+	return &sharedCache{
+		root:           root,
+		similarityRoot: similarityRoot,
+		refs:           map[string]*gitref.Store{},
+	}, nil
+}
+
+// openSharedCache returns nil when the cache is off.
+func openSharedCache(ctx context.Context, dir string, opts Options) *sharedCache {
+	if !opts.CacheEnabled {
+		return nil
+	}
+
+	cache, err := localCache(opts.cacheDir)
+	if err != nil {
+		return nil
+	}
+
+	location, err := repositoryCacheLocationForDir(dir)
+	if err != nil || !location.git {
+		return cache
+	}
+
+	for folder, mode := range map[string]gitref.Mode{
+		filepath.Base(cache.similarityRoot):              gitref.Append,
+		fmt.Sprintf("analysis-v%d", analysisCacheSchema): gitref.Replace,
+	} {
+		ref, err := gitref.Open(ctx, location.sourceRoot, folder, mode)
+		if err != nil {
+			warnCache("could not read cache ref %s: %v", folder, err)
+			continue
+		}
+
+		ref.StartFetch(ctx, func(err error) {
+			warnCache("could not fetch cache ref %s: %v", folder, err)
+		})
+		cache.refs[folder] = ref
+	}
+
+	return cache
+}
+
+// sharedPath returns the ref that shares path and the path on it. Similarity
+// scan snapshots name a clone's Git directory, so they stay on this machine.
+func (cache *sharedCache) sharedPath(path string) (*gitref.Store, string) {
+	if cache == nil {
+		return nil, ""
+	}
+
+	relative, err := filepath.Rel(cache.root, path)
+	if err != nil || !filepath.IsLocal(relative) {
+		return nil, ""
+	}
+
+	folder, rest, _ := strings.Cut(filepath.ToSlash(relative), "/")
+	if strings.HasPrefix(rest, "repos/") {
+		return nil, ""
+	}
+
+	return cache.refs[folder], rest
+}
+
+// load reads path from this machine's cache, else from the ref. A file found
+// only on disk joins the ref.
+func (cache *sharedCache) load(path string) ([]byte, bool) {
+	ref, shared := cache.sharedPath(path)
+
+	if data, err := os.ReadFile(path); err == nil {
+		refreshCacheEntry(path)
+
+		if ref != nil {
+			ref.Add(shared, data)
+		}
+
+		return data, true
+	}
+
+	if ref == nil {
+		return nil, false
+	}
+
+	return ref.Load(shared)
+}
+
+func (cache *sharedCache) store(path string, data []byte) error {
+	if err := writeFileAtomically(path, data); err != nil {
+		return err
+	}
+
+	ref, shared := cache.sharedPath(path)
+	if ref == nil {
+		return nil
+	}
+
+	ref.Add(shared, data)
+
+	cache.Lock()
+	cache.written = append(cache.written, path)
+	cache.Unlock()
+
+	return nil
+}
+
+// flush commits the refs and pushes them when push is set. The analysis ref
+// changes only after a full run without error, so a partial run cannot drop
+// results.
+// Committed similarity files leave this machine's cache; older ones stay for
+// other repositories. Failures only warn.
+func (cache *sharedCache) flush(ctx context.Context, runErr error, full bool, push bool) {
+	if cache == nil {
+		return
+	}
+
+	for folder, ref := range cache.refs {
+		if folder != filepath.Base(cache.similarityRoot) && (runErr != nil || !full) {
+			continue
+		}
+
+		if err := ref.Commit(ctx); err != nil {
+			warnCache("could not save cache ref %s: %v", folder, err)
+			continue
+		}
+
+		if folder == filepath.Base(cache.similarityRoot) {
+			cache.removeWritten(folder)
+		}
+
+		if push {
+			if err := ref.Push(ctx); err != nil {
+				warnCache("could not share cache ref %s: %v", folder, err)
+			}
+		}
+	}
+}
+
+func (cache *sharedCache) removeWritten(folder string) {
+	cache.Lock()
+	defer cache.Unlock()
+
+	for _, path := range cache.written {
+		if strings.HasPrefix(path, filepath.Join(cache.root, folder)+string(filepath.Separator)) {
+			_ = os.Remove(path)
+		}
+	}
+}
+
+func warnCache(format string, args ...any) {
+	_, _ = fmt.Fprintf(os.Stderr, "slopelint: warning: "+format+"\n", args...)
 }

@@ -79,6 +79,33 @@ type SimilarityOptions struct {
 	embedder       similarityEmbedder
 	describer      similarityDescriber
 	reviewer       codeReviewer
+	shared         *sharedCache
+}
+
+func (opts *SimilarityOptions) withShared(shared *sharedCache) *SimilarityOptions {
+	if opts == nil {
+		return nil
+	}
+
+	copied := *opts
+	copied.shared = shared
+
+	return &copied
+}
+
+// codexRecords returns where Codex records live: the run's shared cache from
+// LintRepository, else this machine's cache. Nil means the cache is off.
+func (opts *SimilarityOptions) codexRecords() (*sharedCache, error) {
+	if !opts.CacheEnabled || opts.shared != nil {
+		return opts.shared, nil
+	}
+
+	return localCache(opts.cacheDir)
+}
+
+// pushesCache reports whether the run pushes the shared cache. CI only reads it.
+func (opts *SimilarityOptions) pushesCache() bool {
+	return opts == nil || !opts.CI
 }
 
 func (opts SimilarityOptions) embeddingModel() string {
@@ -195,13 +222,9 @@ func checkSemanticCode(
 		return nil, refreshSimilarityStamp(check.root, check.stamp)
 	}
 
-	if opts.CacheEnabled {
-		runtime.records, err = openCodexRecords(ctx, check.root, opts)
-		if err != nil {
-			return nil, err
-		}
-
-		defer runtime.records.flush(ctx)
+	runtime.records, err = opts.codexRecords()
+	if err != nil {
+		return nil, err
 	}
 
 	ctx, cancel := context.WithCancel(ctx)
@@ -474,7 +497,6 @@ func similarityMatchesForBlocks(
 
 	if previous.Schema != 0 && descriptionRuntime.enabled {
 		if err := reuseRenamedSimilarityDescriptions(
-			ctx,
 			descriptionBlocks,
 			previous,
 			descriptionRuntime.records,

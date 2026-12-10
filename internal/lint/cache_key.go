@@ -151,9 +151,9 @@ func standaloneAnalysisCacheKey(
 func loadAnalysisCacheTypeDigests(
 	targets []*packageMeta,
 	byImportPath map[string]*packageMeta,
-	cacheDir string,
+	opts Options,
 ) (map[string]string, []string) {
-	root, err := analysisCacheRoot(cacheDir)
+	root, err := analysisCacheRoot(opts.cacheDir)
 	if err != nil {
 		return nil, analysisCacheTypePaths(targets, byImportPath)
 	}
@@ -173,8 +173,8 @@ func loadAnalysisCacheTypeDigests(
 			continue
 		}
 
-		data, err := os.ReadFile(cachePath)
-		if err != nil || len(data) != sha256.Size*2 {
+		data, ok := opts.shared.load(cachePath)
+		if !ok || len(data) != sha256.Size*2 {
 			missing = append(missing, path)
 			continue
 		}
@@ -185,8 +185,6 @@ func loadAnalysisCacheTypeDigests(
 		}
 
 		digests[path] = string(data)
-
-		refreshCacheEntry(cachePath)
 	}
 
 	return digests, missing
@@ -195,10 +193,10 @@ func loadAnalysisCacheTypeDigests(
 func storeAnalysisCacheTypeDigests(
 	targets []*packageMeta,
 	byImportPath map[string]*packageMeta,
-	cacheDir string,
+	opts Options,
 	digests map[string]string,
 ) {
-	root, err := analysisCacheRoot(cacheDir)
+	root, err := analysisCacheRoot(opts.cacheDir)
 	if err != nil {
 		return
 	}
@@ -211,7 +209,7 @@ func storeAnalysisCacheTypeDigests(
 
 		cachePath, ok := analysisCacheTypeDigestPath(root, byImportPath[path])
 		if ok {
-			_ = writeFileAtomically(cachePath, []byte(digest))
+			_ = opts.shared.store(cachePath, []byte(digest))
 		}
 	}
 }

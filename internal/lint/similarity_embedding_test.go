@@ -657,7 +657,7 @@ func TestSimilarityScanStopsDescriptionsAfterEmbeddingFailure(t *testing.T) {
 			runtime := codexRuntime{
 				describer: similarityStreamingTestDescriber{},
 				enabled:   true,
-				records:   &codexRecords{disk: cacheRoot},
+				records:   &sharedCache{similarityRoot: cacheRoot},
 			}
 			done := make(chan error, 1)
 
@@ -690,12 +690,7 @@ func TestSimilarityScanStopsDescriptionsAfterEmbeddingFailure(t *testing.T) {
 				similarityDescriptionSignatures,
 			)
 
-			missing, _ := loadCachedSimilarityDescriptions(
-				t.Context(),
-				inputs,
-				keys,
-				runtime.records,
-			)
+			missing, _ := loadCachedSimilarityDescriptions(inputs, keys, runtime.records)
 			if len(missing) != len(blocks)-1 {
 				t.Fatalf("cached %d signatures, want only the first", len(blocks)-len(missing))
 			}
@@ -715,7 +710,7 @@ func TestSimilarityScanReusesCachedAndRestoredDescriptions(t *testing.T) {
 	runtime := codexRuntime{
 		describer: describer,
 		enabled:   true,
-		records:   &codexRecords{disk: cacheRoot},
+		records:   &sharedCache{similarityRoot: cacheRoot},
 	}
 	embedder := &similarityTestEmbedder{vector: func(input string) []float32 {
 		return []float32{1, float32(len(input))}

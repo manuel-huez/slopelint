@@ -234,6 +234,8 @@ func repoAnalysisSimilarityKey(
 }
 
 func repoAnalysisGoEnvironment(dir, sourceRoot string) (string, string, error) {
+	// Leave out machine paths (GOROOT, GOPATH, GOMODCACHE) so other machines
+	// share keys: GOVERSION names the toolchain, and go.sum the modules.
 	names := []string{
 		"AR",
 		"CC",
@@ -255,13 +257,11 @@ func repoAnalysisGoEnvironment(dir, sourceRoot string) (string, string, error) {
 		"GOFLAGS",
 		"GOMIPS",
 		"GOMIPS64",
-		"GOMODCACHE",
 		"GOOS",
-		"GOPATH",
 		"GOPPC64",
 		"GORISCV64",
-		"GOROOT",
 		"GOTOOLCHAIN",
+		"GOVERSION",
 		"GOWASM",
 		"GOWORK",
 		"PKG_CONFIG",

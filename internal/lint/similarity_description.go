@@ -14,7 +14,7 @@ import (
 	"go/types"
 	"os"
 	"os/exec"
-	"path"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
@@ -53,7 +53,7 @@ type codexRuntime struct {
 	describer similarityDescriber
 	reviewer  codeReviewer
 	ready     func([]*similarityBlock)
-	records   *codexRecords
+	records   *sharedCache
 	enabled   bool
 }
 
@@ -122,7 +122,7 @@ type similarityDescriptionCollector struct {
 	requested map[string]similarityDescriptionRequest
 	inputs    map[string]*similarityDescriptionInput
 	seen      map[string]struct{}
-	records   *codexRecords
+	records   *sharedCache
 	accepted  int
 	total     int
 	ready     func([]*similarityBlock)
@@ -180,7 +180,7 @@ func populateSimilarityDescriptions(
 
 	inputs, keys := indexSimilarityDescriptionInputs(blocks, similarityDescriptionSignatures)
 
-	missing, cached := loadCachedSimilarityDescriptions(ctx, inputs, keys, runtime.records)
+	missing, cached := loadCachedSimilarityDescriptions(inputs, keys, runtime.records)
 	if runtime.ready != nil && len(cached) > 0 {
 		runtime.ready(cached)
 	}
@@ -205,7 +205,7 @@ func populateSimilarityDetails(
 
 	inputs, keys := indexSimilarityDescriptionInputs(blocks, similarityDescriptionDetails)
 
-	missing, _ := loadCachedSimilarityDescriptions(ctx, inputs, keys, runtime.records)
+	missing, _ := loadCachedSimilarityDescriptions(inputs, keys, runtime.records)
 	if len(missing) == 0 {
 		return nil
 	}
@@ -295,10 +295,9 @@ func similarityDescriptionCacheKey(
 }
 
 func loadCachedSimilarityDescriptions(
-	ctx context.Context,
 	inputs map[string]*similarityDescriptionInput,
 	keys []string,
-	records *codexRecords,
+	records *sharedCache,
 ) ([]similarityDescriptionRequest, []*similarityBlock) {
 	missing := make([]similarityDescriptionRequest, 0)
 
@@ -307,7 +306,6 @@ func loadCachedSimilarityDescriptions(
 	for _, key := range keys {
 		input := inputs[key]
 		if description, ok := loadSimilarityDescription(
-			ctx,
 			records,
 			key,
 			input.kind,
@@ -373,7 +371,6 @@ func generateSimilarityDescriptions(
 		input := inputs[request.ID]
 
 		description, ok := loadSimilarityDescription(
-			ctx,
 			runtime.records,
 			request.ID,
 			input.kind,
@@ -508,13 +505,16 @@ func similarityDescriptionsDigest(blocks []*similarityBlock) (string, error) {
 }
 
 func loadSimilarityDescription(
-	ctx context.Context,
-	records *codexRecords,
+	records *sharedCache,
 	key string,
 	kind string,
 	recordKind similarityDescriptionRecordKind,
 ) (similarityDescription, bool) {
-	data, ok := records.load(ctx, similarityDescriptionPath(key, recordKind))
+	if records == nil {
+		return similarityDescription{}, false
+	}
+
+	data, ok := records.load(similarityDescriptionPath(records.similarityRoot, key, recordKind))
 	if !ok {
 		return similarityDescription{}, false
 	}
@@ -536,10 +536,14 @@ func loadSimilarityDescription(
 }
 
 func storeSimilarityDescription(
-	records *codexRecords,
+	records *sharedCache,
 	key string,
 	description similarityDescription,
 ) error {
+	if records == nil {
+		return nil
+	}
+
 	data, err := json.Marshal(description)
 	if err != nil {
 		return err
@@ -550,18 +554,20 @@ func storeSimilarityDescription(
 		recordKind = similarityDescriptionDetails
 	}
 
-	return records.store(similarityDescriptionPath(key, recordKind), data)
+	return records.store(similarityDescriptionPath(records.similarityRoot, key, recordKind), data)
 }
 
-// similarityDescriptionPath is the slash-separated record path under the
-// similarity cache root and on the Codex record ref.
-func similarityDescriptionPath(key string, recordKind similarityDescriptionRecordKind) string {
+func similarityDescriptionPath(
+	root string,
+	key string,
+	recordKind similarityDescriptionRecordKind,
+) string {
 	kind := "signatures"
 	if recordKind == similarityDescriptionDetails {
 		kind = "details"
 	}
 
-	return path.Join("descriptions", kind, key[:2], key[2:]+".json")
+	return filepath.Join(root, "descriptions", kind, key[:2], key[2:]+".json")
 }
 
 func applySimilarityDescription(
@@ -586,10 +592,9 @@ func applySimilarityDescription(
 }
 
 func reuseRenamedSimilarityDescriptions(
-	ctx context.Context,
 	blocks []*similarityBlock,
 	previous similarityScanCache,
-	records *codexRecords,
+	records *sharedCache,
 	opts SimilarityOptions,
 ) error {
 	// Reuse records only from a validated scan with the current model/prompt policy.
@@ -626,7 +631,7 @@ func reuseRenamedSimilarityDescriptions(
 			continue
 		}
 
-		if err := copySimilarityDescriptionRecords(ctx, records, block, hash); err != nil {
+		if err := copySimilarityDescriptionRecords(records, block, hash); err != nil {
 			return err
 		}
 	}
@@ -635,8 +640,7 @@ func reuseRenamedSimilarityDescriptions(
 }
 
 func copySimilarityDescriptionRecords(
-	ctx context.Context,
-	records *codexRecords,
+	records *sharedCache,
 	block *similarityBlock,
 	previousHash string,
 ) error {
@@ -644,13 +648,12 @@ func copySimilarityDescriptionRecords(
 		similarityDescriptionSignatures, similarityDescriptionDetails,
 	} {
 		kind, key := similarityDescriptionCacheKey(block.ContentHash, block.IsTest, recordKind)
-		if _, found := loadSimilarityDescription(ctx, records, key, kind, recordKind); found {
+		if _, found := loadSimilarityDescription(records, key, kind, recordKind); found {
 			continue
 		}
 
 		_, previousKey := similarityDescriptionCacheKey(previousHash, block.IsTest, recordKind)
 		if description, found := loadSimilarityDescription(
-			ctx,
 			records,
 			previousKey,
 			kind,

@@ -25,7 +25,7 @@ func LintRepository(
 	dir string,
 	opts Options,
 	similarity *SimilarityOptions,
-) (issues []Issue, err error) {
+) ([]Issue, error) {
 	if err := preflightSimilarityCI(dir, similarity); err != nil {
 		return nil, err
 	}
@@ -39,23 +39,22 @@ func LintRepository(
 	opts.shared = openSharedCache(ctx, dir, opts)
 	similarity = similarity.withShared(opts.shared)
 
-	defer func() {
-		opts.shared.flush(
-			ctx,
-			err,
-			scansWholeRoot(patterns, dir),
-			similarity.pushesCache(),
-		)
-	}()
+	// Only a run that analyzed the whole root replaces the analysis ref: a
+	// replayed or partial run would drop results it did not use.
+	replaceAnalysis := false
+
+	defer func() { opts.shared.flush(ctx, replaceAnalysis, similarity.pushesCache()) }()
 
 	if issues, ok := cache.withShared(opts.shared).replay(opts.CacheHitHook); ok {
 		return issues, nil
 	}
 
-	issues, err = analyzeRepository(ctx, patterns, dir, opts, similarity)
+	issues, err := analyzeRepository(ctx, patterns, dir, opts, similarity)
 	if err != nil {
 		return nil, err
 	}
+
+	replaceAnalysis = scansWholeRoot(patterns, dir)
 
 	persistRepoAnalysisResult(patterns, dir, opts, similarity, issues)
 

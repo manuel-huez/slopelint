@@ -907,17 +907,16 @@ func (cache *sharedCache) store(path string, data []byte) error {
 }
 
 // flush commits the refs and pushes them when push is set. The analysis ref
-// changes only after a full run without error, so a partial run cannot drop
-// results.
+// changes only when replaceAnalysis is set.
 // Committed similarity files leave this machine's cache; older ones stay for
 // other repositories. Failures only warn.
-func (cache *sharedCache) flush(ctx context.Context, runErr error, full bool, push bool) {
+func (cache *sharedCache) flush(ctx context.Context, replaceAnalysis bool, push bool) {
 	if cache == nil {
 		return
 	}
 
 	for folder, ref := range cache.refs {
-		if folder != filepath.Base(cache.similarityRoot) && (runErr != nil || !full) {
+		if folder != filepath.Base(cache.similarityRoot) && !replaceAnalysis {
 			continue
 		}
 

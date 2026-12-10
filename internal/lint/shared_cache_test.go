@@ -39,7 +39,7 @@ func TestSharedCacheThroughGitRefs(t *testing.T) {
 	a := openSharedCacheForTest(t, first)
 	storeSharedFileForTest(t, a, a.similarityRoot, shared, "first")
 	storeSharedFileForTest(t, a, a.similarityRoot, fromA, "a")
-	a.flush(t.Context(), nil, true, true)
+	a.flush(t.Context(), true, true)
 
 	if _, err := os.Stat(filepath.Join(a.similarityRoot, fromA)); !os.IsNotExist(err) {
 		t.Fatalf("committed similarity file kept its disk copy: %v", err)
@@ -49,7 +49,7 @@ func TestSharedCacheThroughGitRefs(t *testing.T) {
 	requireSharedFileForTest(t, b, b.similarityRoot, diskOnly, "legacy")
 	storeSharedFileForTest(t, b, b.similarityRoot, shared, "second")
 	storeSharedFileForTest(t, b, b.similarityRoot, fromB, "b")
-	b.flush(t.Context(), nil, true, true)
+	b.flush(t.Context(), true, true)
 
 	runGitForTest(t, second, "-c", "user.name=t", "-c", "user.email=t@t",
 		"commit", "--quiet", "--allow-empty", "-m", "init")
@@ -72,7 +72,7 @@ func TestSharedCacheThroughGitRefs(t *testing.T) {
 
 		settled = string(data)
 
-		cache.flush(t.Context(), nil, true, true)
+		cache.flush(t.Context(), true, true)
 	}
 
 	requireSameRefForTest(t, first, remote, "refs/slopelint/"+filepath.Base(a.similarityRoot))
@@ -106,7 +106,7 @@ func TestSharedCacheThroughGitRefs(t *testing.T) {
 			storeSharedFileForTest(t, cache, analysis, path, path)
 		}
 
-		cache.flush(t.Context(), nil, run.full, true)
+		cache.flush(t.Context(), run.full, true)
 
 		got := strings.Fields(runGitForTest(t, remote, "ls-tree", "-r", "--name-only", analysisRef))
 		if !slices.Equal(got, run.want) {

@@ -34,7 +34,6 @@ type similarityScanCache struct {
 	DescriptionSchema int                       `json:"description_schema,omitempty"`
 	DescriptionModel  string                    `json:"description_model,omitempty"`
 	DescriptionEffort string                    `json:"description_effort,omitempty"`
-	DescriptionDigest string                    `json:"description_digest,omitempty"`
 	Files             []similarityCachedFile    `json:"files"`
 	Blocks            []similarityCachedBlock   `json:"blocks"`
 	Matches           []similarityCachedMatch   `json:"matches"`
@@ -129,14 +128,7 @@ func (cache similarityScanCache) policyMatches(opts SimilarityOptions, descripti
 		DescriptionEffort: cache.DescriptionEffort,
 	}
 
-	digestLength := 0
-	if descriptions {
-		digestLength = hex.EncodedLen(sha256.Size)
-	}
-
-	return got == want &&
-		len(cache.SourceDigest) == sha256.Size*2 &&
-		len(cache.DescriptionDigest) == digestLength
+	return got == want && len(cache.SourceDigest) == sha256.Size*2
 }
 
 func (cache similarityScanCache) covers(
@@ -388,7 +380,6 @@ func storeSimilarityScanCache(
 		cache.DescriptionSchema = similarityDescriptionPromptSchema
 		cache.DescriptionModel = similarityDescriptionModel
 		cache.DescriptionEffort = similarityDescriptionEffort
-		cache.DescriptionDigest = scan.descriptionDigest
 	}
 
 	for _, match := range scan.rawMatches {

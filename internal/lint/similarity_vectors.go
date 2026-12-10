@@ -74,7 +74,7 @@ func populateSimilarityScanVectors(
 			ready <- restored
 		}
 
-		_, descriptionErr = populateSimilarityDescriptions(
+		descriptionErr = populateSimilarityDescriptions(
 			ctx,
 			descriptionBlocks,
 			descriptionRuntime,

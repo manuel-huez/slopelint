@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -161,7 +162,7 @@ func TestSimilarityDescriptionsCacheSeparateProductionAndTestShapes(t *testing.T
 		},
 	}
 
-	digest, err := populateSimilarityDescriptions(
+	err := populateSimilarityDescriptions(
 		t.Context(),
 		blocks,
 		withDiskRecords(codexRuntime{describer: describer, enabled: true}, cacheRoot),
@@ -170,8 +171,8 @@ func TestSimilarityDescriptionsCacheSeparateProductionAndTestShapes(t *testing.T
 		t.Fatal(err)
 	}
 
-	if len(digest) != 64 || describer.calls != 1 {
-		t.Fatalf("digest=%q calls=%d", digest, describer.calls)
+	if describer.calls != 1 {
+		t.Fatalf("calls=%d", describer.calls)
 	}
 
 	requireSimilarityTextFields(
@@ -199,7 +200,7 @@ func TestSimilarityDescriptionsCacheSeparateProductionAndTestShapes(t *testing.T
 		},
 	}
 
-	reloadedDigest, err := populateSimilarityDescriptions(
+	err = populateSimilarityDescriptions(
 		t.Context(),
 		reloaded,
 		withDiskRecords(codexRuntime{describer: describer, enabled: true}, cacheRoot),
@@ -208,8 +209,9 @@ func TestSimilarityDescriptionsCacheSeparateProductionAndTestShapes(t *testing.T
 		t.Fatal(err)
 	}
 
-	if reloadedDigest != digest || describer.calls != 1 {
-		t.Fatalf("cached digest=%q calls=%d, want %q/1", reloadedDigest, describer.calls, digest)
+	if !slices.Equal(similarityDescriptionHashesForTest(t, reloaded),
+		similarityDescriptionHashesForTest(t, blocks)) || describer.calls != 1 {
+		t.Fatalf("cached descriptions changed or calls=%d, want 1", describer.calls)
 	}
 }
 
@@ -222,7 +224,7 @@ func TestSimilarityDescriptionsPersistCompletedBatchesBeforeFailure(t *testing.T
 		{Identity: "sample.go::second", Content: "func second() {}", ContentHash: "hash-b"},
 	}
 
-	_, err := populateSimilarityDescriptions(
+	err := populateSimilarityDescriptions(
 		t.Context(),
 		blocks,
 		withDiskRecords(codexRuntime{
@@ -236,7 +238,7 @@ func TestSimilarityDescriptionsPersistCompletedBatchesBeforeFailure(t *testing.T
 
 	retry := new(similarityTestDescriber)
 
-	digest, err := populateSimilarityDescriptions(
+	err = populateSimilarityDescriptions(
 		t.Context(),
 		blocks,
 		withDiskRecords(codexRuntime{describer: retry, enabled: true}, cacheRoot),
@@ -245,8 +247,10 @@ func TestSimilarityDescriptionsPersistCompletedBatchesBeforeFailure(t *testing.T
 		t.Fatal(err)
 	}
 
-	if len(digest) != 64 || retry.requests != 1 {
-		t.Fatalf("digest=%q retried requests=%d, want one missing block", digest, retry.requests)
+	similarityDescriptionHashesForTest(t, blocks)
+
+	if retry.requests != 1 {
+		t.Fatalf("retried requests=%d, want one missing block", retry.requests)
 	}
 }
 
@@ -666,7 +670,7 @@ func TestSimilarityDescriptionsReuseRenames(t *testing.T) {
 	runtime := codexRuntime{enabled: true, describer: new(similarityTestDescriber)}
 
 	root := t.TempDir()
-	if _, err := populateSimilarityDescriptions(
+	if err := populateSimilarityDescriptions(
 		t.Context(),
 		[]*similarityBlock{before},
 		withDiskRecords(runtime, root),
@@ -686,7 +690,6 @@ func TestSimilarityDescriptionsReuseRenames(t *testing.T) {
 		Schema:            similarityScanCacheSchema,
 		SimilaritySchema:  similaritySchema,
 		SourceDigest:      before.ContentHash,
-		DescriptionDigest: strings.Repeat("a", 64),
 		Model:             similarityDefaultEmbeddingModel,
 		Threshold:         similaritySameFileThreshold,
 		Descriptions:      true,
@@ -732,7 +735,7 @@ func TestSimilarityDescriptionsReuseRenames(t *testing.T) {
 			describer := new(similarityTestDescriber)
 
 			runtime := codexRuntime{enabled: true, describer: describer}
-			if _, err := populateSimilarityDescriptions(
+			if err := populateSimilarityDescriptions(
 				t.Context(),
 				[]*similarityBlock{after},
 				withDiskRecords(runtime, root),
@@ -779,4 +782,19 @@ func withDiskRecords(runtime codexRuntime, dir string) codexRuntime {
 	runtime.records = &sharedCache{similarityRoot: dir}
 
 	return runtime
+}
+
+func similarityDescriptionHashesForTest(t *testing.T, blocks []*similarityBlock) []string {
+	t.Helper()
+
+	hashes := make([]string, len(blocks))
+	for index, block := range blocks {
+		if similarityDescribed(block.RelativePath) && block.DescriptionHash == "" {
+			t.Fatalf("description missing for %s", block.Identity)
+		}
+
+		hashes[index] = block.DescriptionHash
+	}
+
+	return hashes
 }

@@ -172,9 +172,9 @@ func populateSimilarityDescriptions(
 	ctx context.Context,
 	blocks []*similarityBlock,
 	runtime codexRuntime,
-) (string, error) {
+) error {
 	if !runtime.enabled {
-		return "", nil
+		return nil
 	}
 
 	inputs, keys := indexSimilarityDescriptionInputs(blocks, similarityDescriptionSignatures)
@@ -184,13 +184,11 @@ func populateSimilarityDescriptions(
 		runtime.ready(cached)
 	}
 
-	if len(missing) > 0 {
-		if err := generateSimilarityDescriptions(ctx, missing, inputs, runtime); err != nil {
-			return "", err
-		}
+	if len(missing) == 0 {
+		return nil
 	}
 
-	return similarityDescriptionsDigest(blocks)
+	return generateSimilarityDescriptions(ctx, missing, inputs, runtime)
 }
 
 func populateSimilarityDetails(
@@ -483,29 +481,6 @@ func (collector *similarityDescriptionCollector) validateBatch(
 	return validated, nil
 }
 
-func similarityDescriptionsDigest(blocks []*similarityBlock) (string, error) {
-	hash := sha256.New()
-
-	for _, block := range blocks {
-		if !similarityDescribed(block.RelativePath) {
-			continue
-		}
-
-		if block.DescriptionHash == "" {
-			return "", fmt.Errorf("description missing for %s", block.Identity)
-		}
-
-		_, _ = hash.Write([]byte(block.Identity))
-		_, _ = hash.Write([]byte{0})
-		_, _ = hash.Write([]byte(block.ContentHash))
-		_, _ = hash.Write([]byte{0})
-		_, _ = hash.Write([]byte(block.DescriptionHash))
-		_, _ = hash.Write([]byte{0})
-	}
-
-	return hex.EncodeToString(hash.Sum(nil)), nil
-}
-
 func loadSimilarityDescription(
 	records *sharedCache,
 	key string,
@@ -600,7 +575,7 @@ func reuseRenamedSimilarityDescriptions(
 	opts SimilarityOptions,
 ) error {
 	// Reuse records only from a validated scan with the current model/prompt policy.
-	// Keep exact source keys: renames still invalidate pairs, vectors, and attestations.
+	// Keep exact source keys: renames still invalidate pairs and vectors.
 	if !previous.Descriptions || !previous.policyMatches(opts, previous.Descriptions) {
 		return nil
 	}

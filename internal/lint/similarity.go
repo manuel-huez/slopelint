@@ -224,10 +224,9 @@ type similarityVectorMatrices struct {
 }
 
 type similarityScanResult struct {
-	rawMatches        []similarityMatch
-	cacheRoot         string
-	descriptions      bool
-	descriptionDigest string
+	rawMatches   []similarityMatch
+	cacheRoot    string
+	descriptions bool
 }
 
 type similarityVectorKind uint8
@@ -470,25 +469,23 @@ func similarityMatchesForBlocks(
 	result.descriptions = descriptionRuntime.enabled
 
 	if len(blocks) < similarityMinimumBlocks {
-		result.descriptionDigest, err = similarityDescriptionsDigest(nil)
-		return result, err
+		return result, nil
 	}
 
-	previous, changed, noChangedBlocks := previousSimilarityScan(
-		blocks,
-		previous,
-		descriptionRuntime.enabled,
-		opts,
-	)
+	if !opts.CacheEnabled || !previous.policyMatches(opts, descriptionRuntime.enabled) {
+		previous = similarityScanCache{}
+	}
 
-	if noChangedBlocks {
-		return restoreUnchangedSimilarityScan(
-			result,
-			previous,
-			blocks,
-			changed,
-			descriptionRuntime.enabled,
-		)
+	var changed map[string]struct{}
+	if previous.Schema != 0 {
+		changed = previous.changedBlocks(blocks)
+		previous.restoreBlockMetadata(blocks)
+
+		if len(changed) == 0 {
+			result.rawMatches = previous.restoreMatches(blocks, changed)
+
+			return result, nil
+		}
 	}
 
 	scanBlocks, candidates := blocks, blocks
@@ -527,15 +524,6 @@ func similarityMatchesForBlocks(
 		return similarityScanResult{}, err
 	}
 
-	if descriptionRuntime.enabled {
-		// The digest covers all blocks, including descriptions restored from the
-		// previous scan, not only those described now.
-		result.descriptionDigest, err = similarityDescriptionsDigest(blocks)
-		if err != nil {
-			return similarityScanResult{}, err
-		}
-	}
-
 	result.rawMatches = scanSimilarityPairs(
 		scanBlocks,
 		vectors,
@@ -551,48 +539,6 @@ func similarityMatchesForBlocks(
 	}
 
 	return result, nil
-}
-
-func restoreUnchangedSimilarityScan(
-	result similarityScanResult,
-	previous similarityScanCache,
-	blocks []*similarityBlock,
-	changed map[string]struct{},
-	descriptions bool,
-) (similarityScanResult, error) {
-	result.descriptionDigest = previous.DescriptionDigest
-	if descriptions && len(previous.Blocks) != len(blocks) {
-		var err error
-
-		result.descriptionDigest, err = similarityDescriptionsDigest(blocks)
-		if err != nil {
-			return similarityScanResult{}, err
-		}
-	}
-
-	result.rawMatches = previous.restoreMatches(blocks, changed)
-
-	return result, nil
-}
-
-func previousSimilarityScan(
-	blocks []*similarityBlock,
-	previous similarityScanCache,
-	descriptions bool,
-	opts SimilarityOptions,
-) (similarityScanCache, map[string]struct{}, bool) {
-	if !opts.CacheEnabled || previous.Schema == 0 {
-		return similarityScanCache{}, nil, false
-	}
-
-	if !previous.policyMatches(opts, descriptions) {
-		return similarityScanCache{}, nil, false
-	}
-
-	changed := previous.changedBlocks(blocks)
-	previous.restoreBlockMetadata(blocks)
-
-	return previous, changed, len(changed) == 0
 }
 
 func changedSimilarityBlocks(

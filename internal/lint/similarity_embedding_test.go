@@ -606,10 +606,10 @@ func TestSimilarityScanEmbedsBeforeDescriptionsFinish(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			_, digestErr := similarityDescriptionsDigest(blocks)
-			if digestErr != nil ||
-				len(vectors.Description.Values) != 2*vectors.Description.Dimensions {
-				t.Fatalf("incomplete scan: digest error=%v, vectors=%+v", digestErr, vectors)
+			similarityDescriptionHashesForTest(t, blocks)
+
+			if len(vectors.Description.Values) != 2*vectors.Description.Dimensions {
+				t.Fatalf("incomplete scan: vectors=%+v", vectors)
 			}
 		})
 	}
@@ -728,10 +728,7 @@ func TestSimilarityScanReusesCachedAndRestoredDescriptions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	wantDigest, err := similarityDescriptionsDigest(blocks)
-	if err != nil {
-		t.Fatal(err)
-	}
+	wantDescriptions := similarityDescriptionHashesForTest(t, blocks)
 
 	blocks[0].Description = ""
 	blocks[0].DescriptionHash = ""
@@ -750,12 +747,9 @@ func TestSimilarityScanReusesCachedAndRestoredDescriptions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	digest, err := similarityDescriptionsDigest(blocks)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if describer.calls != 0 || digest != wantDigest || !reflect.DeepEqual(got, want) {
+	if describer.calls != 0 ||
+		!slices.Equal(similarityDescriptionHashesForTest(t, blocks), wantDescriptions) ||
+		!reflect.DeepEqual(got, want) {
 		t.Fatalf(
 			"cache/restored replay changed results or generated descriptions: calls=%d",
 			describer.calls,

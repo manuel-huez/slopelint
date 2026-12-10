@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Lists unused ignore directives that cover rules with no reports.","flow_signature":"A complete ignore set checks covered, unused directives and returns issues with location-specific messages.","boundary_signature":"Nil or incomplete sets return nil; file-wide rules use file location wording."}

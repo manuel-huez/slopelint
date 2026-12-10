@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records alias candidates and writes found in selected syntax node forms.","flow_signature":"A syntax node selects assignment, increment, range, address, or call handling and updates alias tracking.","boundary_signature":"Unrecognized node forms leave candidate and write maps unchanged."}

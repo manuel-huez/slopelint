@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds an ignore directive to the set's ordered and lookup indexes.","flow_signature":"A directive is appended and indexed by file, target line, and rule; file-wide rules also get a file index entry.","boundary_signature":"File-wide indexing applies only to owner-file and wide-directory rules."}

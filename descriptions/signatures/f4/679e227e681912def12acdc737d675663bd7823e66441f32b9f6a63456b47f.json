@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns script and target Go source file paths in accumulated order.","flow_signature":"Clones script paths, then appends joined directories and names from Go and Cgo files.","boundary_signature":"The result starts as a clone, so appending files does not modify the script slice."}

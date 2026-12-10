@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a block contains a branch statement with the requested token.","flow_signature":"Searches the block for branch nodes and matches their token against the supplied token.","boundary_signature":"Returns false when no matching branch statement is found."}

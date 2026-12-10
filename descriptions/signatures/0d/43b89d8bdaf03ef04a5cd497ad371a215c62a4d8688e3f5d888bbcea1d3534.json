@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects interface method uses for call arguments with known parameter target types.","flow_signature":"Signature parameters gate iteration; each argument with a resolved target type contributes methods to the result map.","boundary_signature":"Nil or empty parameters return an empty map."}

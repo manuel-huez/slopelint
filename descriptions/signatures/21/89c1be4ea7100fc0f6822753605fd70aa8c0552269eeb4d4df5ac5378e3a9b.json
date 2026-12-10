@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds decode targets for reflected type parameters with valid indices.","flow_signature":"Skips out-of-range indices and disallowed pointer-only types, then appends targets using each decode's metadata.","boundary_signature":"Returns nil when there are no decodes."}

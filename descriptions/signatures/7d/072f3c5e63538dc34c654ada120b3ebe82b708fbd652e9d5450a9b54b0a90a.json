@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Refines a symbolic boolean to the requested truth value and returns compatible states.","flow_signature":"Leaves state unchanged for nonboolean symbols; otherwise sets an exact value and applies its binding condition.","boundary_signature":"Returns no states when exact assignment fails."}

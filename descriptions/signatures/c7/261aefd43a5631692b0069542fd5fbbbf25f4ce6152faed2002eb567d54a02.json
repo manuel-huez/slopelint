@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Add referenced dependency targets from identifiers and selected fields into a set.","flow_signature":"AST uses and selector selections resolve targets, then non-self targets are inserted.","boundary_signature":"The current target index is excluded; existing set entries remain deduplicated."}

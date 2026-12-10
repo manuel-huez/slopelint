@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the element type of an array, slice, or map, when available.","flow_signature":"The input type is unaliased; array, slice, and map types yield their element type.","boundary_signature":"Nil and all other underlying types return nil."}

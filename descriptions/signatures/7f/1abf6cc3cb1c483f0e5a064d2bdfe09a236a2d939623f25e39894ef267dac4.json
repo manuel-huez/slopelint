@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Accepts signatures with no parameters and one error-like result shape.","flow_signature":"The sole result qualifies when it is an error type or a slice whose element is an error type.","boundary_signature":"Any parameter or result count other than zero and one returns false."}

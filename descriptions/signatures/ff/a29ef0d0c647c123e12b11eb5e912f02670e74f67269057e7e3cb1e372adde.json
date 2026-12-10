@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a smell record using the node position, kind, and message.","flow_signature":"Builds a smell from the supplied node and text fields, then appends it to the checker.","boundary_signature":"A nil node is passed to the position helper; its handling is not shown."}

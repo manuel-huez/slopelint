@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extracts defined variables from a nonempty list of identifier expressions.","flow_signature":"Rejects non-identifiers, blank identifiers, or non-variable definitions; otherwise returns the variables.","boundary_signature":"An empty expression list returns nil and false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reviews requests in balanced batches and returns the task’s error result.","flow_signature":"Requests group by family, sort by source length and identifier, then pass to task execution.","boundary_signature":"Family order is sorted; equal source lengths sort by identifier."}

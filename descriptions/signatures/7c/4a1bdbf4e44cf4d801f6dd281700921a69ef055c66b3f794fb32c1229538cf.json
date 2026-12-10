@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds uses found within a syntax node to the graph root set.","flow_signature":"Package and node are analyzed for uses; each returned key is inserted into the roots map.","boundary_signature":""}

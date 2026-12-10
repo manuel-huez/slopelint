@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Measures a simple nested if chain and returns its depth.","flow_signature":"Eligible if statements increment depth; a sole nested if continues the chain.","boundary_signature":"Initialization, else branches, attached comments, or empty bodies return zero."}

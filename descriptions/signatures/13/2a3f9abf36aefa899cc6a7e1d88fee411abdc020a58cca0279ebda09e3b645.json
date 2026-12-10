@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies whether a binary expression meets the allowed safety rules.","flow_signature":"Operand fields and operator text select logical, equality, or numeric comparison checks, then return a boolean.","boundary_signature":"Unknown operators and non-nullish loose equality return false."}

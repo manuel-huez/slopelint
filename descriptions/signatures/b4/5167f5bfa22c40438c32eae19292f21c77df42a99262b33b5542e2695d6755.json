@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns type digests for requested import paths or an import error.","flow_signature":"Each path is imported, using a fresh importer when it contains a space; its type digest is stored.","boundary_signature":"The first import failure returns nil and a wrapped error."}

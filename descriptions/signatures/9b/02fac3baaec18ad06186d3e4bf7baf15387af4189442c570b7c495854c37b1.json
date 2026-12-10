@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds production files in import cycles and returns one issue per component.","flow_signature":"File paths are cleaned and sorted, then graph components become issues in returned order.","boundary_signature":"Fewer than the minimum file pair returns nil issues without an error."}

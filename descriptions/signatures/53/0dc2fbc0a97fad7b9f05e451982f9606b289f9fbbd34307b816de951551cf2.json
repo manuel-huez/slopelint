@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Refines states for equality when a recognized scalar relation is found.","flow_signature":"Tries call refinement, then symbol-scalar matching in both operand orders, otherwise returns the input state.","boundary_signature":"Unmatched expressions return one state unchanged."}

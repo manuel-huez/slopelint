@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Formats a function declaration without its documentation and returns the rendered text.","flow_signature":"Copies the declaration, clears its documentation, formats it into a buffer, then returns the text.","boundary_signature":"Formatting errors return an empty string and a wrapped error."}

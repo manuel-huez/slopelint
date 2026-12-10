@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds signatures appearing at least the configured minimum number of times.","flow_signature":"Function signatures are counted; a signature enters the result exactly when its count reaches the minimum.","boundary_signature":"Repeated occurrences after the threshold do not change membership."}

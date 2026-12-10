@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a function record to the file and records its block when anchored.","flow_signature":"Syntax node data builds a function record; an anchor sets position and block symbol before append.","boundary_signature":"Without an anchor, the record is marked literal and no block is recorded."}

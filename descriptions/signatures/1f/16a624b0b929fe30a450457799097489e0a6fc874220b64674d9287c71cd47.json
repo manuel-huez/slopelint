@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Add type and value specifications from a declaration to the index.","flow_signature":"Each declaration specification is dispatched by kind, passing the linter, mode, and declaration token where needed.","boundary_signature":"Other specification kinds are ignored."}

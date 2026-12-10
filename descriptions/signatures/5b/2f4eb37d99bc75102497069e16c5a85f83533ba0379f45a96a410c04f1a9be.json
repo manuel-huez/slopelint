@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a block contains a return outside nested function literals.","flow_signature":"The syntax tree is inspected until a return is found, while nested function literals are skipped.","boundary_signature":"A return only inside a nested function literal does not count."}

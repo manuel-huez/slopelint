@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Create a cache key from content and description settings.","flow_signature":"Test status selects kind; settings and content hash form a fingerprint that is SHA256 encoded.","boundary_signature":"Details mode contributes a boolean field to the fingerprint."}

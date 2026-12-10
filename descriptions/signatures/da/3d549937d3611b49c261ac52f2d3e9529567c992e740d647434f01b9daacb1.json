@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a type contains any type parameter present in an index map.","flow_signature":"An empty index map returns false; otherwise the type is searched for matching parameters.","boundary_signature":"Nil type parameters cannot match; an empty map avoids searching the type."}

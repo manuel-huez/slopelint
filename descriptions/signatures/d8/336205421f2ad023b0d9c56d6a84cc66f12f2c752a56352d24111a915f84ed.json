@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a stable key from an object package, name, and encoded type.","flow_signature":"A nil object yields a fixed marker; otherwise package, object name, and type key are joined.","boundary_signature":"Nil objects return the literal marker \u003cnil\u003e."}

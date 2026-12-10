@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns labeled normalized states, omitting labels without retained states.","flow_signature":"Input labels map to normalized state slices; nonempty results populate a new map.","boundary_signature":"Empty input or no retained states returns nil."}

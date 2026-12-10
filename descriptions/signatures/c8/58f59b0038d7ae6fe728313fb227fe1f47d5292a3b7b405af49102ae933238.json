@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects and combines behavior effects found within statement syntax trees.","flow_signature":"Each statement tree is inspected, node effects are ORed, and descent follows each node result.","boundary_signature":""}

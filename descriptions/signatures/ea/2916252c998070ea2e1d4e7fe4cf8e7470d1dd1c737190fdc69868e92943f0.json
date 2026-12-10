@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a type is a constant-capable basic type or a struct.","flow_signature":"Checks the underlying type; accepts basic types with the constant flag and all structs.","boundary_signature":"All other underlying type kinds return false."}

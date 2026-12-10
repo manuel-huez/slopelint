@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Formats the logical negation of a condition as source text.","flow_signature":"Parentheses are removed; existing negation unwraps, otherwise language-specific negation wraps the condition text.","boundary_signature":"Python uses “not”; other languages use “!”."}

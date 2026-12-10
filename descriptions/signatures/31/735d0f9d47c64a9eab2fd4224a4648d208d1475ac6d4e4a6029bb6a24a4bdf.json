@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports size findings for package files using their source positions and classifications.","flow_signature":"Package files supply line and classification data; production files add declarations, then size findings are reported.","boundary_signature":""}

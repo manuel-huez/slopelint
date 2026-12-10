@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collect normalizable definitions found inside a block.","flow_signature":"Inspect identifiers, resolve each definition, and add normalizable objects to a set.","boundary_signature":"Returns an empty map when no qualifying definitions occur."}

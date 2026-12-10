@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Lists package named types whose underlying type is not an interface.","flow_signature":"Type declarations are resolved through package definitions, then named non-interface types are appended.","boundary_signature":"No qualifying type declarations produce a non-nil empty slice."}

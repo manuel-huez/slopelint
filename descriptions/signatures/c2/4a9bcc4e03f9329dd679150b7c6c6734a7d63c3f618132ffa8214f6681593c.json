@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether every branch of an if statement raises and an else exists.","flow_signature":"The consequence, each elif consequence, and else body must raise before the result is true.","boundary_signature":"Without an else branch, the result is false."}

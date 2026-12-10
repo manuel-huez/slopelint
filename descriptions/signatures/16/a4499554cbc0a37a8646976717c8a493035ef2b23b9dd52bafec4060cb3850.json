@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds a selector through nested generic index expressions or returns none.","flow_signature":"Index and index-list nodes recurse through their base expression; selector nodes return directly.","boundary_signature":"Other expression forms return nil."}

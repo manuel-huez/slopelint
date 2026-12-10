@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines truth results across states when every state agrees.","flow_signature":"Each state is evaluated; unanimous true or false is returned with the first copied evidence.","boundary_signature":"Empty input yields unknown without evidence; mixed or unknown results also yield unknown."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the type object for an unparenthesized identifier expression, or nil.","flow_signature":"Expression is unparenthesized and type-checked as an identifier before object lookup.","boundary_signature":"Non-identifier expressions return nil without object lookup."}

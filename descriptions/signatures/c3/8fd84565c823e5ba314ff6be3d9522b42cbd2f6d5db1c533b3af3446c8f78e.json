@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds formatting parameter uses associated with a slice expression, or returns none.","flow_signature":"Expression references resolve slice aliases; composite literals and append calls use specialized analysis.","boundary_signature":"Unrecognized expressions return nil."}

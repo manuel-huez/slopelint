@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a block contains a node accepted by the match function.","flow_signature":"Traversal stops at the first match and skips function literal bodies.","boundary_signature":"Nodes inside nested function literals are never examined."}

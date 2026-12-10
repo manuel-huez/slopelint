@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Applies branch and alias rules while walking named syntax nodes.","flow_signature":"Named nodes select statement, if-chain, or switch checks, then recursively visit named children.","boundary_signature":"Unnamed nodes return immediately without checks or child traversal."}

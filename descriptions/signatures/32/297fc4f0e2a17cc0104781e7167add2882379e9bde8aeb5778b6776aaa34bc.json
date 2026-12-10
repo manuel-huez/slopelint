@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a function declaration qualifies as a trivial forwarder.","flow_signature":"Rejects missing bodies, type parameters, selected exported declarations, then checks the statement count.","boundary_signature":"Rejects exported functions and exported codec hook methods."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Find matching pairs among blocks and return them in sorted order.","flow_signature":"Block count and optional changed identities select scan jobs; workers collect matches, then results are sorted.","boundary_signature":"Returns nil when fewer than the minimum number of blocks are supplied."}

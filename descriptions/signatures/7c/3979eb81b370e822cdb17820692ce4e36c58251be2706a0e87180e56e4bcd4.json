@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Validates each configured similarity description list and returns the first error.","flow_signature":"Rules are checked in order using each name, values, and bounds; successful completion returns nil.","boundary_signature":"Validation stops at the first returned error."}

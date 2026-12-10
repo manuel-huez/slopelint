@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Build summaries for functions whose behavior can be encoded.","flow_signature":"Function relationships form components; encode single nonrecursive functions and summarize recursive components into a map.","boundary_signature":"An unencodable nonrecursive function receives no summary entry."}

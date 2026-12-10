@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the sorted integer keys from a set represented by a map.","flow_signature":"Copies map keys into a slice, sorts ascending, and returns the result.","boundary_signature":"An empty map returns nil rather than an allocated empty slice."}

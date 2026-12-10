@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a finding once for each distinct source position, kind, and message.","flow_signature":"Builds a key from formatted position and labels, skips seen keys, then appends the finding.","boundary_signature":"Duplicate keys leave the findings slice unchanged."}

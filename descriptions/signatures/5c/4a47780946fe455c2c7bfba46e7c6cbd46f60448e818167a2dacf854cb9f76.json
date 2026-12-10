@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Queues a block once unless an enclosing source span is already queued.","flow_signature":"Ancestor spans are checked first, then the node span is stored and a pending block is appended.","boundary_signature":"An already queued ancestor span causes an immediate return without adding a block."}

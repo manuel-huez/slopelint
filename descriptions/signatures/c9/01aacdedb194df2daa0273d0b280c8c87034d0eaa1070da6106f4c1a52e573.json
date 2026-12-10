@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps receiver and function type parameter names to their type parameter objects.","flow_signature":"A nonnil signature contributes receiver type parameters and function type parameters to a name-keyed map.","boundary_signature":"A nil signature returns an empty map."}

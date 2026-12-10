@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Create a pointer type from a single argument to an unparenthesized new call.","flow_signature":"Require one argument and the identifier new, resolve its type expression, then return a pointer type.","boundary_signature":"Nil calls, wrong arity, other callees, or unresolved types return nil."}

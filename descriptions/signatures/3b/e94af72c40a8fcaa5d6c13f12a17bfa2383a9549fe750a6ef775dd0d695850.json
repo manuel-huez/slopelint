@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Add explicit guard contracts to a call summary and normalize it.","flow_signature":"Append contracts for the key when present, normalize the combined guards, then normalize the summary.","boundary_signature":"No explicit contracts leaves the existing Always slice unappended."}

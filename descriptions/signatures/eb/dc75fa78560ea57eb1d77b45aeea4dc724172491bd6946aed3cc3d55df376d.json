@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Loads and returns a validated stamp from the root directory.","flow_signature":"The joined file path is read and decoded; a nonzero schema yields the stamp.","boundary_signature":"A missing file returns a zero stamp without error; read, decode, or schema errors fail."}

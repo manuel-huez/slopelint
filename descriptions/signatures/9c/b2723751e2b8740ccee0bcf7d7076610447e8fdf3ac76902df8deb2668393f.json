@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Processes reflected fields of a named struct for the requested use mode.","flow_signature":"Named struct input is resolved, guarded by a seen entry, then its owned fields are walked.","boundary_signature":"Non-struct types or already-entered named types return without walking fields."}

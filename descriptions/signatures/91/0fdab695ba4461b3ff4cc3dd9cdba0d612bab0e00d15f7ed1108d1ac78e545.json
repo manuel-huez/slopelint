@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the key for a selected struct field when the selection refers to one.","flow_signature":"Selection object is checked as a field variable; qualifying fields use their owner and name to form a key.","boundary_signature":"Non-field objects return an empty string."}

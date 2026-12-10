@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Selects a fallback serialization tag from the supplied name and path.","flow_signature":"XML substring matches take priority, then YAML matches; otherwise the JSON tag is returned.","boundary_signature":"Matching is case-sensitive because substring checks use the original strings."}

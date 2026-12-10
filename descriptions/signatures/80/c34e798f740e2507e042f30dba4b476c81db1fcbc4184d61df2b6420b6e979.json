@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns result types in declared order, repeating each type for its result names.","flow_signature":"Result fields resolve their types and append each once per name, or once when unnamed.","boundary_signature":"A function type without result fields returns nil."}

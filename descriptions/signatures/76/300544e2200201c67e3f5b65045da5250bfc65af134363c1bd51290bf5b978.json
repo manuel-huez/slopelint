@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a runner with package query, finding sink, and validation state.","flow_signature":"Uses package data to initialize query, sink, and effects fields with empty tracking maps.","boundary_signature":"The package is dereferenced without a nil check."}

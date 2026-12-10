@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns function objects found in a loaded package.","flow_signature":"Copies files, file set, type package, and type information into a flowcheck package, then delegates lookup.","boundary_signature":""}

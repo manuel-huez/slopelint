@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a repository analysis cache descriptor or returns an error.","flow_signature":"Enabled options resolve the cache root and key, then build a JSON path from the key and source root.","boundary_signature":"Disabled caching returns its error before root or key calculation."}

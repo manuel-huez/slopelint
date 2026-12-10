@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a block contains a recognized testing failure call.","flow_signature":"Inspects calls until one resolves to a testing package function with a recognized failure name.","boundary_signature":"Stops visiting after a match and returns false when no matching call appears."}

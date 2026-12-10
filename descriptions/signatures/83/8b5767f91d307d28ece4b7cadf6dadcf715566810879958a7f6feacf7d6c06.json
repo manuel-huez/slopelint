@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies value-receiver methods whose JSON marshaling only produces a string.","flow_signature":"Receiver type, registered text marshaler, receiver object, and body checks gate the returned type name.","boundary_signature":"Any failed check returns an empty name and false."}

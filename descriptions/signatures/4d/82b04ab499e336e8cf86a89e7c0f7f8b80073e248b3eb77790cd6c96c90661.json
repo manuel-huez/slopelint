@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Add a runtime import record from a usable import declaration.","flow_signature":"Non-type-only declarations with a source are unquoted, then nonempty paths append position and path.","boundary_signature":"Type-only imports, missing sources, and empty paths add no record."}

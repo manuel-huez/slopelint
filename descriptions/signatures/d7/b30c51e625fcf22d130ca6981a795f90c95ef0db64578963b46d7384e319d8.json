@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies slices whose element type is an interface with no methods.","flow_signature":"The unaliased underlying type must be a slice whose unaliased element interface has zero methods.","boundary_signature":"Non-slices and element types that are not empty interfaces return false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Orders issue entries by source filename, line, column, then message.","flow_signature":"The issue slice is sorted lexically by each position field, with message text breaking complete position ties.","boundary_signature":"The input slice is reordered in place."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"test","boundary_signature":"","contract_signature":"Package loading returns loaded packages in the order of resolved targets.","scenario_signature":"Package metadata resolves targets and every package load job succeeds.","oracle_signature":"Load all resolved targets concurrently and return the populated package slice."}

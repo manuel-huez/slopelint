@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a use is followed by a supported non-optional chain.","flow_signature":"Accepts member, subscript, or call parents, then checks the source slice for an optional-chain prefix.","boundary_signature":"Returns false for other parent types or when the suffix begins with ?. ."}

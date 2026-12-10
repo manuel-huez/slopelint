@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"test","boundary_signature":"","contract_signature":"Repository linting accepts a CGo package when CGo is enabled.","scenario_signature":"CGo is enabled and the package defines a C function called through an imported C package.","oracle_signature":"Run repository linting and confirm it returns no error."}

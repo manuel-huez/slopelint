@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts production functions by recognized receiver type name.","flow_signature":"Functions with one receiver field and a recognized receiver type increment that name's count.","boundary_signature":"Functions without exactly one receiver field or without a recognized type are skipped."}

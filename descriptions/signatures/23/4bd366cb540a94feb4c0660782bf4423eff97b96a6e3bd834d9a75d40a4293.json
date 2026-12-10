@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns prefix invalidations from writes in a loop body and post statement.","flow_signature":"Visits body statements and the optional post statement, then returns collected writes if any.","boundary_signature":"Returns nil when no writes are collected."}

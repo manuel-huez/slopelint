@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether fields have plain shape and exactly one recognized status field.","flow_signature":"Each field must be untagged and singly named; recognized names increment the count before comparison.","boundary_signature":"Any tag or field with other than one name returns false immediately."}

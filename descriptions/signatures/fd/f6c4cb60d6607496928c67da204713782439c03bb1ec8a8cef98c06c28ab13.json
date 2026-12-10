@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Removes selected alias keys and their reverse links from shared state.","flow_signature":"A prefix and mode select matching keys; each selected key is removed from peer sets and the alias map.","boundary_signature":"Descendants-only mode preserves the exact prefix key."}

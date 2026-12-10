@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report leaking fields for working structs that retain private fields.","flow_signature":"Structs pass working and private-field checks; each field with leaks is reported.","boundary_signature":"Structs failing either outer check and fields with no leaks produce no report."}

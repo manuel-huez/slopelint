@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Converts stored call facts into a normalized call summary.","flow_signature":"Always facts and parallel parameters are copied; indexed result conditions become normalized result summaries.","boundary_signature":"Results stays nil when no result facts exist."}

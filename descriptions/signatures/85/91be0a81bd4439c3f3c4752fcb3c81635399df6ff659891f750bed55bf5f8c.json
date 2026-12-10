@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines two use maps into a cloned map with deduplicated values.","flow_signature":"The first map is cloned; second-map values are appended by key and deduplicated before return.","boundary_signature":"Keys only in the second map are added to the output."}

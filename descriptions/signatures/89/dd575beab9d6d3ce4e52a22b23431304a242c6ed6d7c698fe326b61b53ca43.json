@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the element type for pointer, slice, or array inputs","flow_signature":"Aliases are removed, then pointer, slice, or array types yield their element and true","boundary_signature":"Other type forms return nil and false"}

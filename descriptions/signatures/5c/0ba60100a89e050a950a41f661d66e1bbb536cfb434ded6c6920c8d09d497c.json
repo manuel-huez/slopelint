@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a syntax node contains an identifier bound to any supplied object.","flow_signature":"AST inspection resolves each identifier object and stops once the object set contains a match.","boundary_signature":"An empty object set returns false without inspecting the node."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a call uses one of five recognized mutating built-ins.","flow_signature":"An unparenthesized identifier resolves to a built-in; its name is checked against the recognized set.","boundary_signature":"Non-identifiers, non-built-ins, and unlisted built-ins return false."}

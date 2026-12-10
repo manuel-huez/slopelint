@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects paths from recognized plain import children into the import list.","flow_signature":"Reads each named child, extracts dotted or aliased import targets, and appends nonempty paths at the node position.","boundary_signature":"Unrecognized children and empty targets add no imports."}

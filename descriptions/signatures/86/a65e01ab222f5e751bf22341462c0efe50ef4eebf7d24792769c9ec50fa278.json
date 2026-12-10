@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns interface method uses from a function literal’s return paths.","flow_signature":"A valid literal body and signature pass to return-use analysis; its map is returned.","boundary_signature":"Nil literal, nil body, or unavailable signature returns nil."}

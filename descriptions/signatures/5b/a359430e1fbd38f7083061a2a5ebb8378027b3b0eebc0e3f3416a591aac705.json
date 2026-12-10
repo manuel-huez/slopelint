@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the fixed test value represented by a selector expression.","flow_signature":"Constant selectors yield a fixed marker; otherwise the base fixed value supplies the named field when present.","boundary_signature":"An absent field returns an unfixed value."}

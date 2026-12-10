@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Processes statements before a position and returns the updated reflected state.","flow_signature":"Statements before the position update state in order; nil statements and statements at or after it are skipped.","boundary_signature":"Statements positioned at the limit are excluded."}

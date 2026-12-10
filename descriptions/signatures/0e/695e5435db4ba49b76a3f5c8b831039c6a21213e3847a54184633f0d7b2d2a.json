@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return largest statement blocks from a node body, with source line numbers.","flow_signature":"Named body children except comments become line and size records, then LargestStatements selects results.","boundary_signature":"A missing body returns nil; comment children do not produce blocks."}

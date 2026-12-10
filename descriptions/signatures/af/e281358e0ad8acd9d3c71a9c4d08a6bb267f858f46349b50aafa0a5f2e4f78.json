@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Run normalization checks on every function body in the package files.","flow_signature":"Each file is inspected; function declarations and literals have their bodies checked, then traversal skips their children.","boundary_signature":""}

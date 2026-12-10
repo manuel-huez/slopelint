@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a cache key encoding content, vector kind, chunking choice, and model.","flow_signature":"Prefixes encode chunking and description kind; model, schema, and content form the hashed key.","boundary_signature":"Changing any encoded input can change the returned key."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a directed alias relationship to state","flow_signature":"Initialize the alias map and left-side set when nil, then insert the right-side value","boundary_signature":"Repeated insertion leaves the set containing one entry"}

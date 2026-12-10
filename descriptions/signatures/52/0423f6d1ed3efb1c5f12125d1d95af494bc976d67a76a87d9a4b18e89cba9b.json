@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a review declaration for grouped tests and returns any declaration error.","flow_signature":"Test cases supply source ranges and helper calls; sorted helpers and test lines form the numbered request.","boundary_signature":"An empty test group panics when its first test is accessed."}

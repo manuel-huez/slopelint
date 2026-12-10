@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns states after applying side effects from a send statement's channel and value.","flow_signature":"Incoming states pass through channel-expression effects, then value-expression effects, and are returned.","boundary_signature":""}

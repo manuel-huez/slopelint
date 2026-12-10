@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Restores cached similarity matches whose blocks still exist and remain unchanged.","flow_signature":"Changed identities and missing blocks are skipped; surviving cache entries regain block references and scores.","boundary_signature":""}

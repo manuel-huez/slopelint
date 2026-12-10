@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Remove empty cache directories beneath a root path.","flow_signature":"Walk the root, collect eligible descendant directories, reverse their order, then attempt removal.","boundary_signature":"Skips the root and lock-named directories; ignores walk and removal errors."}

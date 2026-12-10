@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Find the tracked parameter index for a direct identifier call target.","flow_signature":"Parentheses are removed from the call target; an identifier's object is looked up in the index map.","boundary_signature":"Non-identifiers return index zero and false; a missing map entry returns false."}

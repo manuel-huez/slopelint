@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Runs the default checks for a package and returns their findings.","flow_signature":"Builds a rule environment, runs each configured check, then returns collected findings.","boundary_signature":""}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts supplied names and records qualifying prefixes for constant declarations.","flow_signature":"Each name increments the count; constant rules also increment a nonempty extracted prefix count.","boundary_signature":"Non-constant rules skip prefix extraction and counting."}

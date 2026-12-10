@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns parameter uses associated with an expression's resolved variable reference.","flow_signature":"A resolvable expression selects its alias entries; unresolved expressions return nil.","boundary_signature":"No matching reference returns nil."}

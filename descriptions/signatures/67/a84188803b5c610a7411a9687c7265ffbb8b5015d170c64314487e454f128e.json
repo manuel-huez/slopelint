@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds argument uses for a parameter position in a call expression.","flow_signature":"Use metadata selects an argument, variadic slice, or variadic argument path; matching uses are returned.","boundary_signature":"An index beyond the argument count returns nil."}

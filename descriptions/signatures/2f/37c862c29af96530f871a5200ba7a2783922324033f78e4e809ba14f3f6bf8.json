@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Remove duplicate return states while preserving the first occurrence of each state and return-kind pair.","flow_signature":"State hash and return-kind hash form a key; unseen keys append their state to output.","boundary_signature":"An empty input returns nil."}

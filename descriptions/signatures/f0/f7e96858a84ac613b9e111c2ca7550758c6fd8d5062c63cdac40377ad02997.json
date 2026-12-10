@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects guarded structs and maps their fields to corresponding variables.","flow_signature":"Production declarations skip generated files, select type specs, and append each built struct.","boundary_signature":"Returns empty collections when no qualifying structs are built."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Loads ignore directives for the files in an analysis pass.","flow_signature":"Pass files are converted to filenames using the file set, then passed together to the ignore loader.","boundary_signature":""}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a result binding with sorted, compact roots and normalized contracts.","flow_signature":"Roots are sorted and compacted; true, false, nil, and non-nil contracts are normalized.","boundary_signature":"Duplicate roots are removed after sorting."}

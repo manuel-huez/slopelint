@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the builtin name for a direct identifier call, or an empty string.","flow_signature":"The unparenthesized call target must be an identifier resolving to a builtin.","boundary_signature":"Selectors, other expressions, and non-builtin identifiers return an empty string."}

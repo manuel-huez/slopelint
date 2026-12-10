@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a package node as a root use and records its related edges.","flow_signature":"The root use is appended before its edges are added from the supplied collector and node.","boundary_signature":""}

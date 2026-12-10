@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the element type and addressability for supported sequential containers.","flow_signature":"After removing aliases, pointers and slices yield addressable elements; arrays retain input addressability.","boundary_signature":"Other types return nil, unaddressable status, and false."}

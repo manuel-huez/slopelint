@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return the directory of the first package file with a known source filename.","flow_signature":"Files are checked in order; the first nonempty package-position filename yields its containing directory.","boundary_signature":"Returns an empty string when no file has a nonempty filename."}

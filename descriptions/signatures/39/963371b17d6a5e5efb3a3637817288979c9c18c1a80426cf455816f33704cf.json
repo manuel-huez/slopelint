@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the reflection tag selected from a recognized codec fallback function.","flow_signature":"Fallback name and path are checked in order for XML, YAML, then JSON markers.","boundary_signature":"No fallback match or no recognized marker returns an empty string and false."}

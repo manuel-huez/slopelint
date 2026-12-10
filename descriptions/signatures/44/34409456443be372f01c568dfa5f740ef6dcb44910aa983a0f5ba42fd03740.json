@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds function references in production files and returns their generic origins.","flow_signature":"Production syntax is traversed; function identifiers outside direct call positions add their origins to a set.","boundary_signature":"Returns an empty map when no qualifying references occur."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a statement declares a given name in its scope.","flow_signature":"Short declarations inspect left sides; declaration statements inspect value names, then return whether a match exists.","boundary_signature":"Other statements and unmatched names return false."}

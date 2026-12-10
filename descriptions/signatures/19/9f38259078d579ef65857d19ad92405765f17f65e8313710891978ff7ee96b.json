@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns name words after removing selected alias and temporary-value terms.","flow_signature":"Words are filtered by exact membership in a fixed set, preserving the remaining order.","boundary_signature":"Filtering removes every matching occurrence, including repeated words."}

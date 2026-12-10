@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Executes a conditional statement and returns the resulting control-flow states.","flow_signature":"Initializes incoming states, refines them by the condition, then combines branch outcomes.","boundary_signature":"Returns empty flow when initialization leaves no states."}

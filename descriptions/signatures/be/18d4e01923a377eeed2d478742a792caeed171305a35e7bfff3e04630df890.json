@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Update path states after an increment or decrement statement.","flow_signature":"Apply expression side effects, clone each state, invalidate its left-hand expression, then normalize states.","boundary_signature":"Each state is cloned before its left-hand expression is invalidated."}

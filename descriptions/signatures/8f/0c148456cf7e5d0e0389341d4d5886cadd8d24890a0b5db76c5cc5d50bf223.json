@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks cached block identity, test status, and normalized package directory consistency.","flow_signature":"The relative path yields a slash-normalized directory; three stored fields must match derived values.","boundary_signature":"A path at the root expects an empty package directory."}

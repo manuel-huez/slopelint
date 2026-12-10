@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects conditional and fallback branches associated with a statement.","flow_signature":"A syntax node starts the branch list; chained alternatives are followed and their bodies are returned in order.","boundary_signature":"A node inside an else clause returns nil."}

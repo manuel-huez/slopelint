@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognize calls that convert one argument to an empty interface.","flow_signature":"A single argument is required; the unparenthesized callee must be the identifier any or an empty interface type.","boundary_signature":"Nil calls, other argument counts, and other callee forms return false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Map each declared struct field origin to its associated type index.","flow_signature":"Type specs resolve to struct definitions; each field origin receives the index associated with its type.","boundary_signature":"Non-type definitions and non-struct underlying types contribute no fields."}

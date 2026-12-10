@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a normalized placeholder and type key for an eligible object.","flow_signature":"Object eligibility selects canonical-key handling, defined-object numbering, or an existing function binding.","boundary_signature":"Objects without a canonical key return two empty strings."}

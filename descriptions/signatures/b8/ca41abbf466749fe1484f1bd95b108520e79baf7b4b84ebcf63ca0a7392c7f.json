@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a slash-normalized path relative to the given root when possible.","flow_signature":"An empty root normalizes the path directly; otherwise relative-path calculation precedes slash conversion.","boundary_signature":"Relative-path errors return an empty string and a wrapped error."}

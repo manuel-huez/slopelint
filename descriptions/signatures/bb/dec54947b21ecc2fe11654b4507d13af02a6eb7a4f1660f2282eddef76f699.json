@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates package loading context with import paths mapped to directories.","flow_signature":"Each package path is trimmed using module data when available, converted from slash form, and mapped.","boundary_signature":"A nonempty module version adds an at-sign and version to the trimmed path."}

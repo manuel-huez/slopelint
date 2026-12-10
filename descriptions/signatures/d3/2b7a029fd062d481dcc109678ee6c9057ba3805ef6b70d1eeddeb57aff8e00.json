@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"test","boundary_signature":"","contract_signature":"Repository analysis preserves fields used by an unkeyed composite literal.","scenario_signature":"A live entrypoint constructs a two-field struct with positional values.","oracle_signature":"Run repository analysis; confirm neither struct field is reported dead."}

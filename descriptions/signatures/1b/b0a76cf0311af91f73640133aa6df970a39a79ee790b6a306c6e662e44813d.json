@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Visits calls in an expression and records their write effects.","flow_signature":"Expression nodes are inspected; function literals stop descent while call nodes are passed to the write handler.","boundary_signature":"Nested function literal bodies are not inspected."}

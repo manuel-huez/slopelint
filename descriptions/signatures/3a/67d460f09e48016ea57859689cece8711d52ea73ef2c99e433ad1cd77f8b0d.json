@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether cached files, blocks, matches, and findings satisfy validation rules.","flow_signature":"Validates cache layers in order, checks unique match IDs and findings, then returns validity.","boundary_signature":"Rejects matches without findings and any invalid or duplicate match."}

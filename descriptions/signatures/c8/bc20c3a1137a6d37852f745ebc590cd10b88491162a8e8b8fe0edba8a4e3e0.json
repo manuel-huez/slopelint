@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Copies return-kind entries into a new map, returning nil when the input has no entries.","flow_signature":"Nonempty input allocates a same-sized map and copies all key-value pairs.","boundary_signature":"An empty or nil input map returns nil."}

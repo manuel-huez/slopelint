@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the imported name represented by a supported Python import node.","flow_signature":"Dotted names and identifiers return node text; aliased imports return the name field text.","boundary_signature":"Other node kinds return an empty string."}

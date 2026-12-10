@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects reflected type parameter decodes from every result type in a signature.","flow_signature":"Result positions are traversed in order; each result type is checked using settable decode context.","boundary_signature":"Signatures with no results make no collection calls."}

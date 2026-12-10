@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns names declared by type and value specifications in input order.","flow_signature":"Type specs contribute one name; value specs contribute every listed name, while other specs are skipped.","boundary_signature":"Nil or empty specifications produce a nil names slice."}

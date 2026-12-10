@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Selects similarity behavior from environment settings or returns a validation error.","flow_signature":"A normalized explicit setting selects a mode; absent settings use recognized environment signals.","boundary_signature":"An unrecognized explicit value returns local mode with an error."}

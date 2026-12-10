@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds named field objects to a set, excluding blank identifier names.","flow_signature":"Each field name is checked; non-blank names contribute their corresponding objects to the output map.","boundary_signature":"A nil field list leaves the output map unchanged."}

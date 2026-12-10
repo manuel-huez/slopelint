@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extracts a key from a return statement's non-comment named children.","flow_signature":"Non-return nodes fail; return children are gathered and passed to the key builder.","boundary_signature":"A non-return node returns an empty key and false."}

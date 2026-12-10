@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether an object can be normalized based on its kind and scope.","flow_signature":"Labels qualify; non-field variables qualify only when package-less or outside package scope; other objects fail.","boundary_signature":"Fields and non-variable, non-label objects return false."}

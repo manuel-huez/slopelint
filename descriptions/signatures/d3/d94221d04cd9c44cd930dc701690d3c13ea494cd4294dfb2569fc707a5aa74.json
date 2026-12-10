@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines interface-method uses found in a composite literal's collection and struct forms.","flow_signature":"A non-nil literal gathers both use maps and merges their keys into one result map.","boundary_signature":"A nil literal returns nil."}

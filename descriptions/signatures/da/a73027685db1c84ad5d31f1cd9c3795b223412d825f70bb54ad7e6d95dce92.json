@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the alternate boolean branch statements, comments, and success status.","flow_signature":"Branch structure or a following return selects statements and associated comments.","boundary_signature":"A following return qualifies only when it has no attached comment."}

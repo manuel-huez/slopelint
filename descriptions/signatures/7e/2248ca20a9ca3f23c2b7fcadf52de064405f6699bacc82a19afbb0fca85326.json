@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the identifier naming a supported call expression or nil.","flow_signature":"Unparenthesized identifiers return directly; selector expressions return their selected identifier.","boundary_signature":"Other expression forms return nil."}

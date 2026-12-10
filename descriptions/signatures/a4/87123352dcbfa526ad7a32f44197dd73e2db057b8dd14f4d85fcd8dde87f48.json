@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a block contains a return statement accepted by the supplied predicate.","flow_signature":"AST traversal checks returns and skips nested function literals; the first matching return sets true.","boundary_signature":"Returns inside function literals do not count."}

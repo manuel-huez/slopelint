@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether an implemented interface declares a method with the same name.","flow_signature":"Each interface is checked for receiver implementation, then its methods are searched by name.","boundary_signature":"Interfaces the receiver does not implement are skipped."}

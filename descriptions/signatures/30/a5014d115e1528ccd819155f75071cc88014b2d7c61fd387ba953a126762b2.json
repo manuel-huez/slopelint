@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a cache entry with exports and positioned issues, or returns an error.","flow_signature":"Issues are positioned through the file set and converted with the source root; success fills the entry.","boundary_signature":"Issue conversion errors return an empty cache entry and the error."}

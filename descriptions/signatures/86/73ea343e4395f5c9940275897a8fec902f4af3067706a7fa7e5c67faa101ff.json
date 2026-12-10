@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns script findings after reading and analyzing the supplied file.","flow_signature":"File path and root determine source metadata; parsing and size checks produce positioned issues.","boundary_signature":"Read or relative-path errors return nil issues; syntax errors become findings."}

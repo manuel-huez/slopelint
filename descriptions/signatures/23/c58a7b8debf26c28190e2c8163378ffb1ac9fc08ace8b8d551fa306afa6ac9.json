@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects findings from calls, nested lookups, and pairwise comparisons in a range loop.","flow_signature":"A loop scope feeds call analysis, nested lookup analysis, then pairwise comparison analysis.","boundary_signature":""}

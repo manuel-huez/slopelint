@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Normalizes all text fields and string lists in the description in place.","flow_signature":"A description receives text and list normalization for each stored content field, then retains the updated values.","boundary_signature":""}

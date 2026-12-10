@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns statements inside recognized blocks, or the branch as one item.","flow_signature":"Checks the branch type, extracts statements for block types, then wraps other branches in a one-item slice.","boundary_signature":"A nil branch is not handled and may panic when its type is read."}

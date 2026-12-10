@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds conditional branches that can become a direct return or assignment expression.","flow_signature":"Opposite boolean branch values select the condition or its negation after rendering the condition.","boundary_signature":"Equal branch values produce no finding."}

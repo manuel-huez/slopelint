@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds an initial string docstring and records its source location and status.","flow_signature":"Body children skip comments; an initial string or single-string statement is recorded and returned.","boundary_signature":"Nil body or any other first meaningful child returns nil."}

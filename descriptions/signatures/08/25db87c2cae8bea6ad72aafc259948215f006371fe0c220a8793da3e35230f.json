@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the production function whose body contains a call position.","flow_signature":"A nil call returns nil; otherwise production functions are checked in order for a body containing its position.","boundary_signature":"Nil calls, or calls outside all nonnil function bodies, return nil."}

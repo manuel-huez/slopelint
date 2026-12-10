@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"test","boundary_signature":"","contract_signature":"Issue ordering compares line numbers numerically, placing line two before line ten.","scenario_signature":"Two issues share a file set and occur on lines ten and two.","oracle_signature":"Sort the issues and check the first message belongs to line two."}

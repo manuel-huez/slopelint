@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a struct type with recursively substituted field types and preserved tags.","flow_signature":"Each field type is substituted using the replacement map and seen set, then fields and tags form a new struct.","boundary_signature":""}

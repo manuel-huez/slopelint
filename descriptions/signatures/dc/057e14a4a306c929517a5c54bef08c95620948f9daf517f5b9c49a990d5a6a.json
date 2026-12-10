@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Merges two marshal return states by combining and deduplicating values and slices.","flow_signature":"The first state is cloned; entries from the second are appended per key and deduplicated in both maps.","boundary_signature":"Map iteration order is unspecified."}

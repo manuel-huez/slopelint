@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the recognized call chain as text components, or nil when unsupported.","flow_signature":"Follows member, attribute, call, await, and parenthesis nodes recursively to collect names.","boundary_signature":"A nil node or unrecognized node kind returns nil."}

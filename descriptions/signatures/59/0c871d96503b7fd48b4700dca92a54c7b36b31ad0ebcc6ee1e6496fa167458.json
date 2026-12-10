@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds reflected decode-hook uses for a type and reports whether a hook use was added.","flow_signature":"Codec tag and context select reflected hook names and fields, which are passed with the type to the shared helper.","boundary_signature":"The helper's boolean result is returned unchanged."}

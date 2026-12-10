@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classify whether a syntax node has observable effects.","flow_signature":"Node kind selects write checks, call effects, or nonmutation effects; function literals are excluded.","boundary_signature":"Function literals return false; other handled nodes return true."}

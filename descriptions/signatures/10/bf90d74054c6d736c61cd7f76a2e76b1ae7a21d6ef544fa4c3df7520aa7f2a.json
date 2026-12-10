@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns function literals associated with a reflected call argument.","flow_signature":"A direct literal is returned immediately; an identifier resolves its object and earlier assignments.","boundary_signature":"Unknown expressions or missing package type data return nil."}

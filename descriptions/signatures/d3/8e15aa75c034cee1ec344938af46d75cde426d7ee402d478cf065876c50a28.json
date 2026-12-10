@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return the highest node below the root ancestor, or nil when none exists.","flow_signature":"The node and its ancestors are checked until the current node's parent is directly beneath the root.","boundary_signature":"A nil node or a chain without such a parent relationship returns nil."}

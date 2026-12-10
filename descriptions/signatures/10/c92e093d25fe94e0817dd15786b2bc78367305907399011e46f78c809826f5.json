@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the named type of a reflected custom hook method receiver.","flow_signature":"A present receiver type is resolved and passed to named type extraction.","boundary_signature":"Nil declarations, missing receivers, or empty receiver lists return nil."}

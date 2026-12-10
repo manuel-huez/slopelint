@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a node lies within a production file marked generated.","flow_signature":"Checks production file position ranges and returns the generated-file result for the first containing file.","boundary_signature":"Nodes outside all production file ranges return false."}

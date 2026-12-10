@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Visits call expressions in a syntax tree outside function literals.","flow_signature":"Ignores nil inputs, inspects nodes, skips function literal subtrees, and invokes the visitor for each call.","boundary_signature":"A nil node or visitor causes an immediate return."}

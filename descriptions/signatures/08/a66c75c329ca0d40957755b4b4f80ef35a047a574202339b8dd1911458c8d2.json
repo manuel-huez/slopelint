@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Produces a hexadecimal SHA-256 fingerprint key from JSON-encoded input.","flow_signature":"Input is JSON-marshaled, hashed with SHA-256, then encoded as lowercase hexadecimal.","boundary_signature":"Marshal errors return an empty string and the error."}

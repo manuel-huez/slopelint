@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies formatting validation as pure or work-producing based on argument types.","flow_signature":"Each argument type is unaliased; any non-basic type yields work, otherwise the result is pure.","boundary_signature":"An empty argument list returns pure."}

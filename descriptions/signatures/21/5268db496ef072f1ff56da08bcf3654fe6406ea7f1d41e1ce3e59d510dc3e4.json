@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report whether a call invokes a named built-in function.","flow_signature":"The unparenthesized call target must be an identifier with the requested name and resolve as a built-in.","boundary_signature":"Non-identifiers, name mismatches, and non-built-in identifiers return false."}

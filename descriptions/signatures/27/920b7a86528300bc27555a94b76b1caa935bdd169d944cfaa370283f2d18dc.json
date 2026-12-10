@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Splits grouped tests into units that meet size and line savings rules.","flow_signature":"Tests accumulate until a test-count or line limit triggers a flush; qualifying units are returned.","boundary_signature":"Singleton units and units below minimum saved lines are discarded."}

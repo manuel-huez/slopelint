@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies whether one expression is a call and returns that call.","flow_signature":"Requires exactly one expression, removes parentheses, then returns it when it is a call expression.","boundary_signature":"Any other expression count or expression kind returns nil and false."}

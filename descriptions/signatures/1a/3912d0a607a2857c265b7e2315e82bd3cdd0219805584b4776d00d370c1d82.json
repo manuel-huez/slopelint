@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Copies exact evidence and exclusion evidence into a distinct fact value.","flow_signature":"A nonnil exact value is copied; a nonempty exclusion map is allocated and copied.","boundary_signature":"Nil exact evidence and an empty exclusion map remain nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognize a single-condition loop body that exits after matching two objects.","flow_signature":"A one-statement body must be an uninitialized if without else comparing the objects and branching or returning.","boundary_signature":"Any body shape that fails these checks returns false."}

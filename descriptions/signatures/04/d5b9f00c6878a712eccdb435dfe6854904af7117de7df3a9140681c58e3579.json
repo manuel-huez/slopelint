@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the types of tuple variables in tuple order.","flow_signature":"Tuple variables are traversed in order and their types are appended to the result slice.","boundary_signature":"An empty tuple returns an allocated empty slice."}

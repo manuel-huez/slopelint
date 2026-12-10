@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports a finding when a helper function has a generic name.","flow_signature":"Function name is checked first; generic names produce a finding at the name position with the reason.","boundary_signature":"Non-generic names produce no report."}

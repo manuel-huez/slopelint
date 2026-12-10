@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns deduplicated caller parameter uses derived from each supplied use.","flow_signature":"Expands every use with alias and slice state plus call context, appends results, then deduplicates.","boundary_signature":"An empty use list returns an empty slice with zero length."}

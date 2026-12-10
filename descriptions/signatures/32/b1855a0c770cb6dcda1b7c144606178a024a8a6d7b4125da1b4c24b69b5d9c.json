@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collect concrete stringer uses from a function, function literal, or value declaration.","flow_signature":"Supported syntax nodes yield statements or values, which are analyzed into a set of use keys.","boundary_signature":"A declaration without a body and unsupported node kinds return nil."}

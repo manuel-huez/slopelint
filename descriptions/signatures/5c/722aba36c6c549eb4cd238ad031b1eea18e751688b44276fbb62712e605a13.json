@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a declaration line range for a hook, limited to its start line when too long.","flow_signature":"Gets the hook's start and end lines, then collapses the range to one line when it exceeds the limit.","boundary_signature":"The line-count limit includes both start and end lines."}

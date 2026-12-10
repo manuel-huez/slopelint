@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Find the reflected alias target named type declared within a syntax node.","flow_signature":"Syntax traversal checks each type declaration and stops when alias target lookup returns a non-nil type.","boundary_signature":"Returns nil when no declaration has a target."}

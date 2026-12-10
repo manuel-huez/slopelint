@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether source positions separate two declaration nodes by more than one line.","flow_signature":"Previous end and current start line numbers are compared; a gap greater than one returns true.","boundary_signature":"Adjacent lines and nodes on the same line return false."}

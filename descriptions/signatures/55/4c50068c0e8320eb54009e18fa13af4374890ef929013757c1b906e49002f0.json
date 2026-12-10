@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognizes functions with no parameters and one string result.","flow_signature":"Function type must be a signature with zero parameters and one result whose unaliased underlying type is string.","boundary_signature":"Non-signatures, nil signatures, or mismatched tuple sizes return false."}

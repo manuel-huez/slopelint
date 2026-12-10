@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Convert a call summary into a fact with ordered result contracts.","flow_signature":"Copy unconditional and parallel parameter facts, then append result facts by sorted result index.","boundary_signature":"Returns a pointer even when the summary has no result entries."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns unique guard contracts in deterministic key order.","flow_signature":"Maps contracts by key, sorts distinct keys, then builds the ordered result.","boundary_signature":"Returns nil for an empty input slice."}

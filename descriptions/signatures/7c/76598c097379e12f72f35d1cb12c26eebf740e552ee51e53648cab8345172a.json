@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the function object only for eligible private declarations with bodies.","flow_signature":"Rejects missing bodies, exported names, type parameters, and init functions, then resolves the declaration object.","boundary_signature":"Returns nil and false when any exclusion applies."}

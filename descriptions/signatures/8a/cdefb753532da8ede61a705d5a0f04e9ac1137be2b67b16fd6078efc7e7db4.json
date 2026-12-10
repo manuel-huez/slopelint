@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether an expression is a field chain rooted at a receiver.","flow_signature":"Each selector must resolve to a field; its base must identify the receiver or continue the chain.","boundary_signature":"Non-field selectors or missing selection metadata return false."}

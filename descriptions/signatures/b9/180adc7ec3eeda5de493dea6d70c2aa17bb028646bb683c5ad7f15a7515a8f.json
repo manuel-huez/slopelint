@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reads a valid compressed similarity cache and reports whether it was accepted.","flow_signature":"Opens and decompresses the file, decodes JSON, validates the cache, then returns it.","boundary_signature":"Open, decompression, decoding, or validation errors return an empty cache and false."}

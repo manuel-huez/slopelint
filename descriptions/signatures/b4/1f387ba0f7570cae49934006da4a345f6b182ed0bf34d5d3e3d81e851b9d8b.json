@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Lists eligible cache snapshots in stable modification time and path order.","flow_signature":"Directory entries are filtered to files with the cache suffix, then sorted by timestamp and path.","boundary_signature":"Read errors return nil; entry metadata errors and directories are skipped."}

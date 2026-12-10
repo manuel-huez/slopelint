@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports when a guard before a final range loop is redundant.","flow_signature":"Statement context and guard shape are checked; a matching empty-range guard produces a finding.","boundary_signature":"Only applies in a result-free function body when the loop is penultimate."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Keeps a function live when it is unavailable, unreportable, an error hook, or a marker method.","flow_signature":"Nil object or failed reportability check short-circuits; otherwise hook and marker checks decide.","boundary_signature":"Nil object returns true without calling later checks."}

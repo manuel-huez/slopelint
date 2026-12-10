@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolves an import to matching file indices for the selected source language.","flow_signature":"TypeScript imports use the TypeScript resolver and return one matching index; other languages use the Python resolver.","boundary_signature":"An unresolved TypeScript import returns nil."}

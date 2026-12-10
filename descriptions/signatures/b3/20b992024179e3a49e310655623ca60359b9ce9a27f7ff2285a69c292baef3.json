@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a type contains any type parameter present in replacements.","flow_signature":"An empty replacement map returns false; otherwise a matching-parameter search determines the result.","boundary_signature":"No replacements short-circuit to false."}

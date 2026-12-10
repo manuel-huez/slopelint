@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports private production functions that use functional options.","flow_signature":"Production function use counts are computed; qualifying functions produce an API report.","boundary_signature":"Functions that fail the functional-options check are skipped."}

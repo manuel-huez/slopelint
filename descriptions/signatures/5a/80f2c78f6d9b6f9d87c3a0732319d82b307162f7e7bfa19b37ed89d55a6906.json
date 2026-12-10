@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the first comment index whose line is not less than the requested line.","flow_signature":"Binary search compares each comment’s line with the target and returns the insertion index.","boundary_signature":"When no line matches, the returned index is the insertion point."}

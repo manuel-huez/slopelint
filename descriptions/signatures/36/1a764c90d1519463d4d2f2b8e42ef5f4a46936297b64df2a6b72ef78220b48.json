@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies calls whose resolved function name is in the cleanup-name set.","flow_signature":"Call resolution yields a function; five exact names return true and all other names return false.","boundary_signature":"Unresolved calls return false."}

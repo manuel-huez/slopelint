@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a stable analysis cache key from package inputs and build settings.","flow_signature":"Build settings, source digests, imports, and runtime details form a sorted fingerprint key.","boundary_signature":"Build identifier errors return an empty key and the original error."}

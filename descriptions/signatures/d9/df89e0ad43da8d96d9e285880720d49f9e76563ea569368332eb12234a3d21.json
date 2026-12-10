@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognize a conditional whose sole body statement is a failure return.","flow_signature":"A plain if with one return statement passes only when that return meets the failure check.","boundary_signature":"Any other statement shape or non-failure return yields nil and false."}

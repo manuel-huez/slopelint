@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies identifiers that serve as declarations, selector names, or field names.","flow_signature":"Identifier and parent-node inputs are matched against declaration, selector, and field positions.","boundary_signature":"Empty stack, non-identifiers, and other parent types return false."}

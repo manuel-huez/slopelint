@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the first positioned serial marker found in documentation comments.","flow_signature":"Comment group is scanned in order; a nonempty marker reason yields one positioned item.","boundary_signature":"Nil groups or absent qualifying markers return nil."}

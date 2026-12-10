@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns imported cache facts ordered by dependency key with cloned fact values.","flow_signature":"Map keys are sorted; each associated fact is cloned before its dependency record is appended.","boundary_signature":"The result is empty when the input map has no entries."}

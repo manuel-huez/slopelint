@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the underlying object for supported expression forms, or returns nil.","flow_signature":"Parentheses are removed; identifiers resolve directly, while selectors, indexes, pointers, and address expressions recurse.","boundary_signature":"Unsupported expression forms return nil."}

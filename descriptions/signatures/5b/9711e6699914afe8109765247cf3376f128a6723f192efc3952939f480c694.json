@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Produces normalized guard contracts by combining selected return states.","flow_signature":"Returns are filtered by result kind, normalized, merged when multiple remain, then converted to contracts.","boundary_signature":"No matching states returns nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reviews requested declarations and returns the collector's completion error.","flow_signature":"Counts families, reviews requests and test groups, then retries second votes before completion.","boundary_signature":"Returns the first reviewer error; status messages go to standard error."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Scan a declaration and record its selector and accessor field uses.","flow_signature":"Caller context is derived first, then preorder traversal records selector fields and accessor calls.","boundary_signature":""}

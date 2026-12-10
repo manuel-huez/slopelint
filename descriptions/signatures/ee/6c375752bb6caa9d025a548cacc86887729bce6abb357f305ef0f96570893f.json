@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Looks up a behavior summary for a function, following its alias when present.","flow_signature":"An alias replaces the function key; the summary map lookup returns its value and status.","boundary_signature":"A missing summary returns the map's zero value and false."}

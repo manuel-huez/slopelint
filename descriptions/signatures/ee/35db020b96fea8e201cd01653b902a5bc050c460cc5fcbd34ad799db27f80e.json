@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects reflected call uses from an expression node into an output set.","flow_signature":"A nonnil output set enables inspection; each reflected call is passed with the current state to the collector.","boundary_signature":"A nil output set returns immediately without inspecting the node."}

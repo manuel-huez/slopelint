@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether an expression forwards a particular object.","flow_signature":"Direct object identity is checked first, followed by field selection, type conversion, and zero-argument method call.","boundary_signature":"Returns true immediately for a direct object reference."}

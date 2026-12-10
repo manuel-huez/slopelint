@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return unique alias edge names in lexicographic order.","flow_signature":"Nested alias keys and peers produce edge names, duplicates are skipped, and the result is sorted.","boundary_signature":"Map iteration order does not affect the sorted result."}

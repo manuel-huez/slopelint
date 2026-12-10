@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a syntax node contains a call node from either supported grammar.","flow_signature":"Containment traversal tests node types against the grammar and returns whether a call is found.","boundary_signature":""}

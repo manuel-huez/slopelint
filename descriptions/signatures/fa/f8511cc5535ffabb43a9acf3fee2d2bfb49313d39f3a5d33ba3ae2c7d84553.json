@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Select similarity blocks within the maximum locality tier of changed blocks.","flow_signature":"Derive changed blocks, compare each block's locality tier against them, and append qualifying blocks in input order.","boundary_signature":"Returns an empty non-nil slice when no blocks qualify."}

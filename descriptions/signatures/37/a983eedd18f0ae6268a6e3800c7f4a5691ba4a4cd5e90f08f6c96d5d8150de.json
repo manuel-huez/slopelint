@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Applies equality and inequality contracts in sequence, returning deduplicated states.","flow_signature":"Each contract sets an exact value or adds an exclusion; successful states continue through the sequence.","boundary_signature":"A contradictory contract returns no states."}

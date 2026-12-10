@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a return statement has a result that may signal failure.","flow_signature":"No return results count as failure; otherwise each result is checked against its corresponding declared result.","boundary_signature":"Result and declared-result lengths must align for indexed checks."}

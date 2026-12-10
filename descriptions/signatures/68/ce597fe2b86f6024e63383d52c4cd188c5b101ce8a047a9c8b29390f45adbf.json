@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extract trimmed contract text after removing supported comment wrappers and prefix.","flow_signature":"Text loses leading comment markers and trailing wrapper whitespace before prefix recognition and trimmed extraction.","boundary_signature":"Missing prefix returns an empty string and false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolves the parameter type for an argument position","flow_signature":"Variadic positions map to the final parameter; valid positions return its type, with slice elements selected","boundary_signature":"An argument beyond the parameter list returns nil and false"}

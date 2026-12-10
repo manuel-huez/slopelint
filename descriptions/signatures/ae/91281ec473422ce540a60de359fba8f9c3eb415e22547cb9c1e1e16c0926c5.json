@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a loaded package with syntax and type data, or returns an error.","flow_signature":"Package metadata supplies source files; parsing and type checking produce the loaded package.","boundary_signature":"File discovery, parsing, or type checking errors return nil with the error."}

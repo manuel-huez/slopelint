@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns one embedding vector per input or an error from the remote request.","flow_signature":"Input strings become a JSON request; a timed POST is sent, then response data is decoded.","boundary_signature":"Empty input returns a non-nil empty slice and nil error without sending a request."}

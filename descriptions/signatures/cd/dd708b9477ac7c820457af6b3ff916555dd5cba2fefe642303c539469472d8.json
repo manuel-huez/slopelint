@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether a builtin call mutates its first argument.","flow_signature":"Resolve an unparenthesized identifier as a builtin, then match its name and first argument identity.","boundary_signature":"Only append, delete, clear, close, and copy return true."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Initializes and stores an owned similarity embedder when one is absent.","flow_signature":"An existing embedder succeeds immediately; otherwise environment configuration and model create an embedder.","boundary_signature":"Creation errors propagate without storing an embedder."}

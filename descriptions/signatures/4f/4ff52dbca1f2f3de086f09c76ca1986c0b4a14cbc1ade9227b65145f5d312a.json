@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps each cached block identity to its content hash.","flow_signature":"Blocks are traversed in input order and each identity key receives its content hash.","boundary_signature":"Repeated identities overwrite earlier hashes; an empty input returns an empty nonnil map."}

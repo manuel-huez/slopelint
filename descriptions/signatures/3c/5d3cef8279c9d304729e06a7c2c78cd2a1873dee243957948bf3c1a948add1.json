@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Evaluates an expression across states and returns its combined truth value with evidence.","flow_signature":"Each state evaluates the same expression; the collected truth values and evidence produce the aggregate result.","boundary_signature":""}

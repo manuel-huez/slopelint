@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decides whether a function qualifies for dead-code reporting in the selected mode.","flow_signature":"Body presence, special function names, package name, and mode determine the reportability result.","boundary_signature":"Functions without bodies and init functions are never reportable."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether any call argument resolves to a reflected-wrapper parameter index.","flow_signature":"Call arguments are checked in order; the first parameter-index match returns true.","boundary_signature":"No matching argument returns false."}

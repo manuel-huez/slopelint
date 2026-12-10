@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a path-to-hash map when cached file entries pass validation.","flow_signature":"Each path and hash is checked; valid entries are stored by path before success is returned.","boundary_signature":"Empty or nonlocal paths, wrong hash lengths, and duplicate paths return nil and false."}

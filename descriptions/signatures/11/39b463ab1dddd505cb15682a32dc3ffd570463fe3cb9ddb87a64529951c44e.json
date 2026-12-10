@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Provides direct inner range statements paired with their value objects","flow_signature":"A nonnil outer value enables scanning direct body statements; range value objects are yielded until stopped","boundary_signature":"Nil outer value yields nothing; a false yield result stops iteration"}

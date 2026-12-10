@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether a syntax node represents a raising statement or construct.","flow_signature":"Node type selects direct raise, recursive block or statement checks, call exit checks, conditional checks, or false.","boundary_signature":"Unrecognized node types return false."}

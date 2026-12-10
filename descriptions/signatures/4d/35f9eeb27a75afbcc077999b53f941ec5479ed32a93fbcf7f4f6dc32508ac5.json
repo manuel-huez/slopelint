@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines function and block behavior candidates for a package.","flow_signature":"Build function candidates from package analysis and comparable signatures, then append block candidates.","boundary_signature":"The append preserves function candidates first, followed by block candidates."}

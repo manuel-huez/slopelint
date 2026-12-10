@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a function literal once and returns the updated collection state.","flow_signature":"A nonnil literal initializes tracking if needed, then enters the seen set and ordered list.","boundary_signature":"Nil or previously seen literals leave the state unchanged."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a function symbol with its receiver type when formatting succeeds.","flow_signature":"Functions without receivers use their names; receiver types are formatted and joined to the function name.","boundary_signature":"Formatting errors fall back to the function name alone."}

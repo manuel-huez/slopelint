@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the call-like node represented by a simple statement sequence.","flow_signature":"Statement count and shape select a direct child or matching alias assignment value.","boundary_signature":"Unsupported shapes or mismatched returned aliases yield nil."}

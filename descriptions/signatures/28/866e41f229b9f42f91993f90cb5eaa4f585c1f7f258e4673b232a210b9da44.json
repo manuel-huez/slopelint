@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Detects generated-file markers within the configured number of leading lines.","flow_signature":"Source bytes become text; each leading line is checked for any supported marker, then the scan stops.","boundary_signature":"Markers after the configured leading lines do not count."}

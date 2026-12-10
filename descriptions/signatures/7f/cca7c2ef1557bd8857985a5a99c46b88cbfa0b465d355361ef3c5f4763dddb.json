@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a directed edge between distinct nonempty keys in the edge map.","flow_signature":"Valid endpoints initialize the source set if needed, then insert the destination as a set entry.","boundary_signature":"Empty endpoints and self-edges are ignored."}

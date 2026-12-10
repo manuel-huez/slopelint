@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collect sentinel returns found in assignments within a callback body.","flow_signature":"AST traversal appends returns derived from assignments and skips nested function literals.","boundary_signature":"An empty body produces an empty result."}

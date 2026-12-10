@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Stores standalone analysis results in the cache and returns any error.","flow_signature":"A nil cache returns success; otherwise issues and dependencies build an entry that is written to the cache path.","boundary_signature":"Entry-building or cache-writing errors propagate unchanged."}

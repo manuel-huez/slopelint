@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a struct has an unseen unexported non-anonymous field.","flow_signature":"Field collection succeeds when any field is unexported, non-anonymous, and unseen outside.","boundary_signature":"Returns false when no field satisfies all three conditions."}

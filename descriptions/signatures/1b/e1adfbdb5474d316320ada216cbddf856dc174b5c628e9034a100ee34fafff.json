@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognize a failure guard whose condition validates a tracked input object.","flow_signature":"Failure guard, validation condition, and use of a tracked object must all hold to return the if.","boundary_signature":"Any failed check returns nil and false."}

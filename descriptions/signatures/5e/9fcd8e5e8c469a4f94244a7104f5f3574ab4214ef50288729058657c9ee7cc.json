@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether every unnamed child has an allowed membership operator.","flow_signature":"Unnamed children are checked against five accepted operator texts; any other text returns false.","boundary_signature":"Nodes with no unnamed children return true."}

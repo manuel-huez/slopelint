@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Stores bytes atomically, records the reference, and tracks the written path.","flow_signature":"Non-nil receiver writes to its disk path, adds the reference, then appends the path under lock.","boundary_signature":"Nil receiver returns nil without writing; write errors stop later updates."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Runs a task for a batch and returns its decoded results or the first error.","flow_signature":"The batch builds a prompt and schema, execution produces bytes, and decoding maps them to results.","boundary_signature":"Prompt-building or execution errors return nil results immediately."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds a named type matching a reflected hook receiver, or returns nil.","flow_signature":"Valid inputs select hook names; each resolved receiver is compared with its function’s target type.","boundary_signature":"Nil prerequisites return nil; no matching receiver and target also returns nil."}

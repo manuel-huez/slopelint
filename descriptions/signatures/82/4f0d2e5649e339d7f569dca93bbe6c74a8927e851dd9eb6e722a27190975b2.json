@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collect interface methods used by asserted types in a type switch, or return nil.","flow_signature":"A valid switch source and body lead case assertion types into an output set.","boundary_signature":"Nil statements, bodies, or source types return nil."}

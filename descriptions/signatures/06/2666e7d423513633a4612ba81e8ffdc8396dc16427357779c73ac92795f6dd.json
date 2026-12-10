@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns behavior clone findings for a single package.","flow_signature":"Package analysis builds summaries and candidates, filters comparable signatures, then reports clone findings for that package.","boundary_signature":"The package is placed in a one-element analysis input."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether an AST subtree contains a branch statement.","flow_signature":"AST inspection sets a flag on branch nodes, stops further traversal, and returns the flag.","boundary_signature":"A nil node yields false."}

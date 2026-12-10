@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the first state produced by applying always facts for a call.","flow_signature":"Call-specific always facts are applied; the first resulting state is returned when present.","boundary_signature":"No resulting states returns a zero state and false."}

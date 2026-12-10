@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Build a stable string key describing a structure's fields and tags.","flow_signature":"Fields are serialized in declaration order with package, name, embedding, type key, and quoted tag.","boundary_signature":"Marks the structure as visiting during encoding and removes that mark on return."}

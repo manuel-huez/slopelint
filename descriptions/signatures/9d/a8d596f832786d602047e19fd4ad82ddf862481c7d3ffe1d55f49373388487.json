@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"test","boundary_signature":"","contract_signature":"Similarity result validation fails on errors or any nonempty issue list.","scenario_signature":"A helper receives an error and a list of similarity issues from a check.","oracle_signature":"Check the error first, then require the issue list to have zero entries."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns reflected wrapper argument uses and whether inspection succeeded.","flow_signature":"Function and wrapper kind are inspected with a fresh seen set; the uses and inspection flag are returned.","boundary_signature":"Additional internal inspection output is discarded."}

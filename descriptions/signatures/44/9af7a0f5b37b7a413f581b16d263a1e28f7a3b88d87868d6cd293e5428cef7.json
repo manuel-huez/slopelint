@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Updates and returns analysis state after processing a statement.","flow_signature":"Statement form selects assignment, declaration, return, branch, loop, or block handling, then yields updated state.","boundary_signature":"Unmatched statement forms leave the input state unchanged."}

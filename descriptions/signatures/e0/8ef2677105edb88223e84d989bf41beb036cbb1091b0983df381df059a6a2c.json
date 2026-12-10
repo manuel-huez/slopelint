@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Refines states for OR expressions according to the requested truth result.","flow_signature":"Each expression splits still-false states; matching states accumulate, then normalize within budget.","boundary_signature":"An empty list yields the input state only when true is requested."}

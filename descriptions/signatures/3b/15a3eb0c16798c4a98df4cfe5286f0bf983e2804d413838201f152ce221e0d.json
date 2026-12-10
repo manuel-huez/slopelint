@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Stores repository analysis issues and may prune cache entries afterward.","flow_signature":"Cache creation uses analysis inputs; on success issues are stored and non-CI settings allow pruning.","boundary_signature":"Cache creation errors stop processing; store errors are ignored."}

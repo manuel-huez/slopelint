@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds lookup state for reusing prior file results against current files.","flow_signature":"Prior paths and content hashes populate reuse indexes, while current paths populate a separate hash map.","boundary_signature":"No file matching or reuse decision occurs during construction."}

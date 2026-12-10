@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolves and deduplicates slice expressions from an accepted append call.","flow_signature":"Accepted calls map arguments through slice-state and expression-state resolvers, then deduplicate the results.","boundary_signature":"Calls that fail the append-call check return nil and false."}

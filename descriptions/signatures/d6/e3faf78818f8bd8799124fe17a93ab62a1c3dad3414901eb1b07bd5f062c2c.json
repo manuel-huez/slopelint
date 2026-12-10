@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns interface method uses for supported syntax nodes, or nil for other nodes.","flow_signature":"AST node type selects a call, assertion, declaration, assignment, or literal scan and returns its uses.","boundary_signature":"Unsupported node types return nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Merge concrete value and slice types into a keyed summary and report whether it changed.","flow_signature":"A key and type lists extend existing deduplicated entries; changed lists replace or remove stored values.","boundary_signature":"Unknown keys are left untouched and return false."}

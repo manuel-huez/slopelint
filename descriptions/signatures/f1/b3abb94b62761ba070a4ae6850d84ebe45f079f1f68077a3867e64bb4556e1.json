@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the Jaccard similarity between two sets of unsigned shingles.","flow_signature":"Empty input sets yield zero; otherwise shared elements are divided by the union count.","boundary_signature":"Either empty set returns zero, including when both sets are empty."}

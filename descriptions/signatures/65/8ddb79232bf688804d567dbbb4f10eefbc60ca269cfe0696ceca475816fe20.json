@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the indexed named argument child from a call node.","flow_signature":"Argument field is retrieved; an in-range index returns its named child.","boundary_signature":"Missing argument fields or indexes at or beyond the child count return nil."}

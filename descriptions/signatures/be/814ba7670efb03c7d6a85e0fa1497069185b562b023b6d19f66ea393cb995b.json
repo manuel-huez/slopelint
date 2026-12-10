@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the reversed comparison operator when mapped, otherwise the original operator.","flow_signature":"Greater and lesser comparisons swap direction while preserving strictness; other tokens pass through unchanged.","boundary_signature":"Non-comparison tokens are returned unchanged."}

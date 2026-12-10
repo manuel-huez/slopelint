@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports a boolean expression when its truth value is known across states.","flow_signature":"Expression truth and supporting evidence determine whether an always-true or always-false finding is reported.","boundary_signature":"Nil evidence and unknown truth values produce no report."}

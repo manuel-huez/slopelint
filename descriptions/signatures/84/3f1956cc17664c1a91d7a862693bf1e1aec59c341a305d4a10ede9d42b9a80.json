@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects reflected type parameter uses beneath a pointer type.","flow_signature":"Pointer element is passed to the recursive collector with codec, output, seen set, and updated context.","boundary_signature":"Decode target context becomes settable decode context before recursion."}

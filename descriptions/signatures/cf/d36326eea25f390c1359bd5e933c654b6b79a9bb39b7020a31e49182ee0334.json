@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects unique forwarded parameter uses found in reflected calls.","flow_signature":"Reflected calls are inspected, forwarded uses are derived from flow state, then appended uniquely.","boundary_signature":"Mutates the supplied seen set and output slice through the append helper."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Converts a syntax node start point into a one-based line and column position.","flow_signature":"Node start byte and row-column point become an offset with line and column incremented.","boundary_signature":"Line and column are one-based; byte offset remains unchanged."}

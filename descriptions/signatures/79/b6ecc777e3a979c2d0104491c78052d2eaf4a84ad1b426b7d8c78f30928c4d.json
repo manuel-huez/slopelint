@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Detect assertion calls whose value arguments are fixed constants.","flow_signature":"Check the first value after testing arguments; unary assertions need one fixed value, others need two.","boundary_signature":"Calls missing required value arguments return false."}

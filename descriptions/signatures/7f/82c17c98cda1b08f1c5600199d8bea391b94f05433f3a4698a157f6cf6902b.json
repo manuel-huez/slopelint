@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks runnable test functions for parallel use across test files.","flow_signature":"Test declarations are scanned; each runnable function is checked using a shared parallel walk.","boundary_signature":"Declarations that are not functions or not runnable tests are skipped."}

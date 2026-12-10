@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Writes grouped lint issues to a writer and returns its write error.","flow_signature":"Issues group by kind; sorted groups include guide text, counts, fixes, and formatted positions.","boundary_signature":"An empty issue list writes an empty string; map group order is sorted by kind."}

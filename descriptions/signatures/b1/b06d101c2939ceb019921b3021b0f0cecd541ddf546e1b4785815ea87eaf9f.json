@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a type or its pointer type implements the error interface.","flow_signature":"The type is checked first, then an unaliased pointer underlying type is checked if available.","boundary_signature":"Pointer checking occurs only when the unaliased underlying type is a pointer."}

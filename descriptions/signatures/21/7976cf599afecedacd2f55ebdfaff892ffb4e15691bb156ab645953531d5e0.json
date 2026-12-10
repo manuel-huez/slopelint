@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether any test detail field contains content or any list has entries.","flow_signature":"Checks scalar fields for nonempty strings and list fields for positive lengths, returning on the first match.","boundary_signature":"Nil and empty lists both count as absent."}

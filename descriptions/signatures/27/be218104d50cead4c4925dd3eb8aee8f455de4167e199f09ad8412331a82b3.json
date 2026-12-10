@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a path base exactly matches a recognized codec token","flow_signature":"The fallback path base is compared with each fixed token; a match returns true","boundary_signature":"Matching is exact; unrecognized bases return false"}

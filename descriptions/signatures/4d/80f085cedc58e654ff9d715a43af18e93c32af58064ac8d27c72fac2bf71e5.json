@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports when a nonempty guard before a single range loop is redundant.","flow_signature":"A plain if containing one range is checked for a preceding nonempty guard, then yields a finding.","boundary_signature":"Any failed syntax or guard check returns an empty finding and false."}

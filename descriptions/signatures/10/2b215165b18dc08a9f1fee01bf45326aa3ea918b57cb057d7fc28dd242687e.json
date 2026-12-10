@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Accepts signatures matching either supported context-based JSON hook shape.","flow_signature":"The hook name selects required parameter and result counts, types, and ordering; unknown names return false.","boundary_signature":"Only the two named hook forms can return true."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a function returns a non-boolean value, boolean flag, and error.","flow_signature":"Result count must match the configured triple, then each position is checked against its required type.","boundary_signature":"Nil results or any other result count return false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a test body lacks a detected failure path.","flow_signature":"Testing package lookup and interface validation precede scanning the body for failure calls.","boundary_signature":"Missing TB, invalid interface type, or an initial Skip method statement returns false."}

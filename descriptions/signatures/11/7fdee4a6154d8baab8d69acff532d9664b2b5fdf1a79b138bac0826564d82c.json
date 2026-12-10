@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Describe source files with relative paths, content hashes, and byte sizes.","flow_signature":"Read each path and compute its local relative path, SHA256 digest, slash form, and byte count.","boundary_signature":"Read errors propagate; nonlocal paths disable caching."}

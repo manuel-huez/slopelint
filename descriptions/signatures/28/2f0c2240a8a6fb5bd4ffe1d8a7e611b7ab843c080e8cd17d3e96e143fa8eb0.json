@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Visits syntax nodes positioned strictly between two token positions.","flow_signature":"AST traversal prunes nodes outside the interval and nodes crossing its start; remaining nodes reach the visitor.","boundary_signature":"Nodes ending at the start or beginning at the end are excluded."}

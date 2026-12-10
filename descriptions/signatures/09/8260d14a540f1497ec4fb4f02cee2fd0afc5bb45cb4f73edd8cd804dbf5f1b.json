@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts distinct caller-local variables referenced within call arguments.","flow_signature":"Call arguments are inspected for variable uses whose positions fall within the caller declaration.","boundary_signature":"Repeated references to the same variable count once."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports distinct external leak locations for a field with caller labels.","flow_signature":"Leak sites are sorted by position, deduplicated by rendered position, then summarized in one report.","boundary_signature":"An empty leak list reaches unique[0] and panics."}

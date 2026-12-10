@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a function body consists solely of a direct builtin panic call.","flow_signature":"One expression statement must contain an identifier call resolved as the builtin panic.","boundary_signature":"Any body with other statement shapes or a different callee returns false."}

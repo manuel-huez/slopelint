@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines a tri-state truth value for a supported expression or returns unknown.","flow_signature":"Expression structure selects scalar, symbol, call, negation, or binary evaluation and evidence.","boundary_signature":"Unsupported expression forms return unknown truth with no evidence."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Looks up a named field type and reports whether the lookup found a field.","flow_signature":"The type and name drive lookup; only a field variable returns its type with true.","boundary_signature":"Methods, missing objects, and non-field variables return nil with false."}

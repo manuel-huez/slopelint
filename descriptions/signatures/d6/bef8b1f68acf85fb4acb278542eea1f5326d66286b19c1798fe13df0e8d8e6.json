@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns findings for calls in a loop body using a scope for its declared variables.","flow_signature":"A defining assignment contributes its left-hand expressions; the loop body scope feeds call analysis.","boundary_signature":"Non-defining or absent initialization contributes no variables."}

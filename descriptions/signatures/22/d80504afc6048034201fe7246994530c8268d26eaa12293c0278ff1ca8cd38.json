@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reads a commit tree and returns paths mapped to blob identifiers.","flow_signature":"An empty commit returns an empty map; otherwise parsed tree records add valid blob paths.","boundary_signature":"Tree command errors return nil and the error; non-blob records are skipped."}

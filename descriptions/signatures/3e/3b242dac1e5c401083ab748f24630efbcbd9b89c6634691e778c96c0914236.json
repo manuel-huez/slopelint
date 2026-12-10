@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a receiver type name from an identifier, optionally beneath pointer expressions.","flow_signature":"Identifier expressions provide their name; pointer expressions recurse into the pointed expression.","boundary_signature":"Other expression forms return an empty string and false."}

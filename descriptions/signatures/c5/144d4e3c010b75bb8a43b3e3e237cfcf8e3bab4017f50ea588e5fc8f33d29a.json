@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extracts a Python module path or relative level from a syntax node.","flow_signature":"Relative imports count dots in prefix parts and retain dotted paths; dotted modules provide their text directly.","boundary_signature":"Unsupported module node types return a zero import and false."}

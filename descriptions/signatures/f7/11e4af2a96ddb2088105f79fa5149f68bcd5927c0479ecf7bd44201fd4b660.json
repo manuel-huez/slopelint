@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the production declaration corresponding to a function or returns nil.","flow_signature":"A nonnil function yields a key matched against production declaration objects in order.","boundary_signature":"Nil functions, empty keys, or absent matches return nil."}

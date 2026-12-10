@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return finding issues and a stamp describing the similarity check outcome.","flow_signature":"Copy each finding's issue in order, then create a stamp from check data, counts, description state, and options.","boundary_signature":"The issue slice is non-nil even when findings is empty."}

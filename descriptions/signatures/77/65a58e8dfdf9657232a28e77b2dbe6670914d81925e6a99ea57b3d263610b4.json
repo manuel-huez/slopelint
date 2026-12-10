@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports oversized type dependency cycles and returns each type's tangle index.","flow_signature":"Package types form graph components; components above the limit get a sorted-name report anchored at the first name.","boundary_signature":"Components at or below the limit produce no report."}

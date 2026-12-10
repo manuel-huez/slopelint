@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies a syntax class as a test class from its name or superclass text.","flow_signature":"The class qualifies when its name starts with Test or its superclass text contains TestCase.","boundary_signature":""}

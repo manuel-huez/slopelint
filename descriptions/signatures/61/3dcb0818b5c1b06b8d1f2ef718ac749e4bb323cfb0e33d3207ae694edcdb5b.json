@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns map key and element types when the unaliased underlying type is a map.","flow_signature":"The alias is removed, its underlying type is asserted as a map, then key and element types return.","boundary_signature":"Non-map underlying types return two nil types and false."}

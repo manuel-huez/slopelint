@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines concrete values, slices, and unknowns from two states.","flow_signature":"Each corresponding map or unknown set is merged, then returned in a new state.","boundary_signature":""}

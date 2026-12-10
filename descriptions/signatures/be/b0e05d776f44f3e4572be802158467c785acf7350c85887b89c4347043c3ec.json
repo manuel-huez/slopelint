@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolve a cached issue to its source file when its content identifier is unambiguous.","flow_signature":"Filename hint is accepted only among matching content files; otherwise a sole content candidate is returned.","boundary_signature":"Ambiguous or absent content candidates return nil."}

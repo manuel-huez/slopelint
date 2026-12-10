@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Processes expressions used by a return statement in the current scan state.","flow_signature":"Return expressions are derived from type information and scan state, then each expression is checked.","boundary_signature":""}

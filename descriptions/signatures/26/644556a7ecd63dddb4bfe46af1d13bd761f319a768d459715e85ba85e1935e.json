@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Selects contracts associated with a specified return kind","flow_signature":"Return kind chooses the matching true, false, nil, or non-nil contract slice","boundary_signature":"Unspecified and unrecognized return kinds produce nil"}

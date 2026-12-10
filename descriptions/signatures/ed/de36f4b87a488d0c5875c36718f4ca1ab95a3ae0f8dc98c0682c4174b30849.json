@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decides whether directory walking should continue at a given path.","flow_signature":"Keeps the root, skips ignored directories and directories containing a module file, otherwise continues.","boundary_signature":"Returns a stat error unless it reports that the module file does not exist."}

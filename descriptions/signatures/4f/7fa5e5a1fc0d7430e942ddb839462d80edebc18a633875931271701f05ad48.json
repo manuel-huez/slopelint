@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Build positioned comment items for groups within the requested line range.","flow_signature":"Comment groups within inclusive bounds become relative line items, with adjacent suppression groups merged.","boundary_signature":"Groups outside either line bound are omitted."}

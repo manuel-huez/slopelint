@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds parameter uses associated with one assigned result, separating direct and slice uses.","flow_signature":"Right-hand expressions select a call result or expression; matching uses return in separate groups.","boundary_signature":"No matching right-hand expression returns two nil slices."}

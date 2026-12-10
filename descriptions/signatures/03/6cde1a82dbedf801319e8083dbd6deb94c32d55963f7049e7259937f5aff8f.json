@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Runs package checks and returns the findings they collect.","flow_signature":"A shared rule environment receives checks in sequence, including type-tangle results used by field-leak analysis.","boundary_signature":"The returned findings slice comes directly from the rule environment."}

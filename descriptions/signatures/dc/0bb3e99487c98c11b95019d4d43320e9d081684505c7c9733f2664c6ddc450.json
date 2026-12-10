@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the last named child matching a requested node kind, or nil.","flow_signature":"Named children are visited from last to first; the first matching kind is returned.","boundary_signature":"No matching child returns nil; child order is searched in reverse."}

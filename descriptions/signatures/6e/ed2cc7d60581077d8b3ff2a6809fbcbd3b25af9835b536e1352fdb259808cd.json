@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognize binary checks that signal preparation failure.","flow_signature":"Accept error-versus-nil inequality or boolean-versus-false equality, with operands in either order.","boundary_signature":"Other operators and opposite equality forms return false."}

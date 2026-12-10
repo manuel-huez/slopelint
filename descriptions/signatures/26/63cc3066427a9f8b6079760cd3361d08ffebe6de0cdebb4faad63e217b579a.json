@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds redundant length guards before appending a guarded variadic slice.","flow_signature":"A statement must be a plain if with a nonempty length proof and one assignment appending that slice.","boundary_signature":"Any failed condition returns an empty finding and false."}

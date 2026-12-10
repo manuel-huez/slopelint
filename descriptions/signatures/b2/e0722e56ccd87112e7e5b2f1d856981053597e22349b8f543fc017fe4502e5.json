@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Propagates tracked slice parameter uses to a range statement value variable.","flow_signature":"Finds tracked uses in the range expression, then assigns them to the value variable.","boundary_signature":"Leaves state unchanged when the range expression has no tracked uses."}

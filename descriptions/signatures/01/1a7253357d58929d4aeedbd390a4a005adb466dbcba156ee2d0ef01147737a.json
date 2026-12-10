@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extracts a source type name from supported syntax expressions","flow_signature":"Unparenthesize, then read an identifier or selector name, or recurse through pointer and index forms","boundary_signature":"Unsupported expression forms return an empty string"}

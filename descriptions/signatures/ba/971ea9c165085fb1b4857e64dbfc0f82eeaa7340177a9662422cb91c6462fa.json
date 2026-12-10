@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Validate a production description and return the first validation error or nil.","flow_signature":"Description fields undergo word, list, and test field checks before validation succeeds.","boundary_signature":"Test detail fields or test signatures cause a production description error."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a return statement suppresses an error.","flow_signature":"An empty result list suppresses errors; otherwise any result identifier matching the nil text triggers true.","boundary_signature":"Only identifier results with the exact nil text name count."}

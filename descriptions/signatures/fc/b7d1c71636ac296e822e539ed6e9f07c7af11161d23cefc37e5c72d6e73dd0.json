@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a node to traversal state and marks it as active on the stack.","flow_signature":"The node receives the next index and low value, advances the counter, then joins the active stack.","boundary_signature":""}

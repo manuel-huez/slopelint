@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Encodes a union type as a stable string of its term type keys.","flow_signature":"Each term adds an optional tilde prefix; sorted parts join with vertical bars.","boundary_signature":"Empty unions produce an empty string."}

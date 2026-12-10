@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a signature matches a named reflected hook form.","flow_signature":"A special tag and context-hook match succeed first; otherwise a name validator is looked up and applied.","boundary_signature":"Unknown names have no validator and return false."}

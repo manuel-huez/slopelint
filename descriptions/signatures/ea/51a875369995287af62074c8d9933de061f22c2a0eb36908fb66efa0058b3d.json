@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns basic blocks in reachable traversal order followed by unreachable blocks.","flow_signature":"Function blocks are traversed from the first block through successors, then unseen blocks are sorted by index.","boundary_signature":"A function with no blocks returns nil."}

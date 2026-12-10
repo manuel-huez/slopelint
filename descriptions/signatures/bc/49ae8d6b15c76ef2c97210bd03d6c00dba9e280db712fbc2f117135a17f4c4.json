@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns findings produced for calls found in the current loop body.","flow_signature":"Current-loop nodes are inspected; each call updates the finding slice through the rule handler.","boundary_signature":"No matching calls produce a nil findings slice."}

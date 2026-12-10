@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the identifier naming a generic callee through indexing or a selector.","flow_signature":"Index expressions recurse through their base; identifiers return directly, and selectors return their selected identifier.","boundary_signature":"Other expression forms return nil."}

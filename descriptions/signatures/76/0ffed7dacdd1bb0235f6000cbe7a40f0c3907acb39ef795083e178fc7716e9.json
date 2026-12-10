@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a set of integer indexes from the first argument up to the argument count.","flow_signature":"The index loop inserts each value beginning at the first index while it remains below the count.","boundary_signature":"If the first index is at least the count, returns an empty nonnil map."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects reflected type parameter uses from struct field types.","flow_signature":"Decode target context stops immediately; otherwise each field type is recursively visited.","boundary_signature":"Decode target context produces no traversal."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports conditional branches that discard an unchecked error value.","flow_signature":"Scans a block and nested function literals, tests error conditions and later reads, then reports candidates.","boundary_signature":"Does nothing for a nil block."}

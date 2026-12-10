@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return the statements contained in a syntax body.","flow_signature":"Block bodies use the statement extractor; every other body is returned as a one-element slice.","boundary_signature":"Non-block bodies retain the original node as the sole element."}

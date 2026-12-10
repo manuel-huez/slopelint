@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Index a function declaration as live root uses or as a dead-code candidate.","flow_signature":"The function definition is resolved and liveness checked, then indexed through the matching path.","boundary_signature":"Live functions add root uses and return without adding a candidate."}

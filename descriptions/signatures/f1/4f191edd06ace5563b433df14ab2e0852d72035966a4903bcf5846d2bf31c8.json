@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Renders statement lists as joined text, using braces for an empty list.","flow_signature":"Each statement is rendered in order; rendered strings are joined with newline separators.","boundary_signature":"An empty list returns the literal two-character string {}."}

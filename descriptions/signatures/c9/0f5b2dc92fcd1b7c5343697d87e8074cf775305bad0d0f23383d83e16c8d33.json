@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extracts untyped assignment sides from a syntax node when its shape qualifies.","flow_signature":"A single-child statement is unwrapped; assignment kind and nonnil sides with no type field determine success.","boundary_signature":"Typed assignments and nodes without both sides return false."}

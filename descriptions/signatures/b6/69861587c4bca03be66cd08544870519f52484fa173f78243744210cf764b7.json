@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Create an empty concrete flow state for tracked values, slices, and unknowns.","flow_signature":"Return a state with three initialized empty maps for value types, slice types, and unknown references.","boundary_signature":""}

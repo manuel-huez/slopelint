@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Loads bytes for a path from pending data or a stored blob.","flow_signature":"A nonnil reference locks, loads its index, checks pending data, then reads the mapped blob.","boundary_signature":"Nil references, unavailable indexes, missing entries, or blob read errors return nil and false."}

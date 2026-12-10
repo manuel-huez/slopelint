@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a type is a pointer to a named type from a given package and name.","flow_signature":"Aliases are removed, the type must be a pointer, and its element is checked against the requested named type.","boundary_signature":"Non-pointer types return false."}

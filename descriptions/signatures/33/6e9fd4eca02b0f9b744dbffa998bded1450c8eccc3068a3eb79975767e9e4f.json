@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the struct field matching a keyed composite literal identifier.","flow_signature":"An identifier key is compared with field names in order, and the matching field is returned.","boundary_signature":"Non-identifier or nil keys return nil; unmatched names also return nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report whether a block contains an unsupported goto jump outside nested function literals.","flow_signature":"AST traversal skips function literals and marks goto branches unsupported, stopping further inspection.","boundary_signature":"Other branch tokens do not set the unsupported result."}

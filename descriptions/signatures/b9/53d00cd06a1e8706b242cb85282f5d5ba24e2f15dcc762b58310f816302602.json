@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns hook names selected by tag, operation mode, and hook context.","flow_signature":"A normalized tag selects a codec, then decode or marshal mode and value, attribute, or map-key context select names.","boundary_signature":"Unknown tags and unsupported mode-context pairs return nil."}

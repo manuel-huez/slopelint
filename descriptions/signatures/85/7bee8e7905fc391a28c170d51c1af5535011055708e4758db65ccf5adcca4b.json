@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Selects a candidate source index related to the target, or reports no match.","flow_signature":"Package-local boundary candidates are preferred; otherwise cross-package candidates are checked in order.","boundary_signature":"Returns -1 when no local or fallback candidate qualifies."}

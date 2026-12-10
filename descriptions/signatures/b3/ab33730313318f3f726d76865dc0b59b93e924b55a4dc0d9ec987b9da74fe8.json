@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns units of related tests after grouping close tests and cutting each group.","flow_signature":"Test pairs join when close; grouped members pass through a cut step to produce units.","boundary_signature":"Fewer than the minimum file-test count returns nil."}

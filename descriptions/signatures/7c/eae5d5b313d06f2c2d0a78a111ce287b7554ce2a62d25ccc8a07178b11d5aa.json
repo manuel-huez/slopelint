@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects concrete formatting flow uses and returns the resulting flow state.","flow_signature":"Initial state, statements, and flow operations are passed to the block walker.","boundary_signature":""}

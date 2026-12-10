@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns resolved Go file paths or an error when no files are supplied.","flow_signature":"Absolute paths remain unchanged; relative paths join the package directory, preserving input order.","boundary_signature":"An empty file list returns nil and an error."}

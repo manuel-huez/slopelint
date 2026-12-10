@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports a boolean mode parameter with its position and a diagnostic message.","flow_signature":"Parameter name is used when present; otherwise its one-based index forms the reported label.","boundary_signature":"The report uses a formatted positional label when the parameter name is empty."}

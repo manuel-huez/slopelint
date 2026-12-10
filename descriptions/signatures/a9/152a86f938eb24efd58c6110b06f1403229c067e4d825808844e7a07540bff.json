@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Applies detailed or hashed description data to every similarity block.","flow_signature":"Description detail selects direct canonical text; otherwise embedding text and a SHA-256 hash are assigned to each block.","boundary_signature":"Detailed mode sets only detail text."}

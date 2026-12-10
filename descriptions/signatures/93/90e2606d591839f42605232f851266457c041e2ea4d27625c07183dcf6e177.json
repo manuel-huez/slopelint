@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Merge path-to-identifier entries into the record reference.","flow_signature":"For each entry, clear its pending path and store its identifier when absent or lexically smaller.","boundary_signature":"Existing identifiers that are lexically smaller remain unchanged."}

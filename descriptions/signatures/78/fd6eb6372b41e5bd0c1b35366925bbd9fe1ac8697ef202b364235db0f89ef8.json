@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a stable string key from roots and conditional bound contracts.","flow_signature":"Roots are comma-separated before four contract groups are appended with pipe separators.","boundary_signature":"The result preserves root order and uses the same delimiters between contract groups."}

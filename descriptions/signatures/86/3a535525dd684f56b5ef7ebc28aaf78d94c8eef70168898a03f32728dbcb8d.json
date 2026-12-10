@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts non-nil syntax nodes while excluding function literal subtrees.","flow_signature":"Inspects the syntax tree, skips each function literal subtree, then counts every other non-nil node.","boundary_signature":"A nil root produces zero; nodes inside function literals do not contribute."}

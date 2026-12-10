@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Selects the argument index used for a reflected function call.","flow_signature":"Package codec and function metadata select a configured index; absent metadata uses the last call argument.","boundary_signature":"An unset configured index also falls back to the last argument."}

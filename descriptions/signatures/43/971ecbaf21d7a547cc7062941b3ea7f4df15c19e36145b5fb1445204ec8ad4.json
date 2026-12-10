@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds an issue describing similar symbols and locates it at the left symbol.","flow_signature":"Symbol data forms a message; member count and first detail control optional group and detail text.","boundary_signature":"Details appear only when the first member has a nonempty description."}

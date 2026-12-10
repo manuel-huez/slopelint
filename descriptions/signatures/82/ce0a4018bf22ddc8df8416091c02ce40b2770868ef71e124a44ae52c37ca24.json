@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Walks a for statement's flow and returns the merged entry and body states.","flow_signature":"Initialization updates state; condition is observed; cloned state flows through body and post before merging.","boundary_signature":"A missing initializer skips the initialization walk."}

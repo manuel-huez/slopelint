@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Map usable source import names to codec metadata for recognized codec package paths.","flow_signature":"Import paths are unquoted and resolved, then nonempty source names map to codec records.","boundary_signature":"Malformed paths, unrecognized codecs, and empty names are skipped."}

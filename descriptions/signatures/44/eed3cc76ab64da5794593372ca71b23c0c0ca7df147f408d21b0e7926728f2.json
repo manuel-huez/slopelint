@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a comma-separated description of enabled behavior effects.","flow_signature":"Effect flags select labels in fixed order; enabled labels join into a string.","boundary_signature":"No enabled flags return the literal string none."}

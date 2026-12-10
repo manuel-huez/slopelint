@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns updated format and argument positions after width or precision text.","flow_signature":"Format bytes at the current position advance past a star or consecutive ASCII digits.","boundary_signature":"An index at or beyond byte length leaves both positions unchanged."}

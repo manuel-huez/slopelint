@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a syntax subtree contains an identifier bound to the target object.","flow_signature":"AST inspection compares each identifier's resolved object with the target and stops after a match.","boundary_signature":"Returns false when no identifier resolves to the target."}

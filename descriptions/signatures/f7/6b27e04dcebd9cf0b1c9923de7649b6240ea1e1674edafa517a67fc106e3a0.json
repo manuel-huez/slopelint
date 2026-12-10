@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether an expression tree contains a runtime target constant.","flow_signature":"AST inspection checks each expression after unparenthesizing and stops once a match is found.","boundary_signature":"Nil expressions return false; traversal ends early after the first match."}

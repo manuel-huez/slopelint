@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record corresponding expression pairs when both expression lists have equal length.","flow_signature":"Equal-length left and right lists are traversed by index and each pair is recorded.","boundary_signature":"Unequal list lengths cause an immediate return without recording pairs."}

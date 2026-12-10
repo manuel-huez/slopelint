@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Merges labeled state slices into a destination map.","flow_signature":"Returns the destination for empty sources, allocates it if nil, then appends each source slice by label.","boundary_signature":"A nil destination stays nil when the source is empty."}

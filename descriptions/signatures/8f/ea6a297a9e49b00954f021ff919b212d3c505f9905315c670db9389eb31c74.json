@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Copies a map of expression slices while preserving its keys and expression order.","flow_signature":"Each source entry is added to a new map with a separately copied expression slice.","boundary_signature":"An empty source yields a nonnil empty map."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the sole statement as a range loop when exactly one statement is present.","flow_signature":"A one-element statement slice is type-checked; its range statement is returned with the assertion result.","boundary_signature":"Empty or multi-statement slices return nil and false."}

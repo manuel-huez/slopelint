@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a filename matches any supplied source path pattern.","flow_signature":"Each pattern matches a suffix after a literal dot-star prefix, or matches the full filename exactly.","boundary_signature":"An unmatched filename returns false; matching is case-sensitive."}

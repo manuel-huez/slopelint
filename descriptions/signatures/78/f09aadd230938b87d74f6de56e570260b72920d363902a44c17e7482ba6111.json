@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a function-like syntax node may lack results based on its kind.","flow_signature":"Function node kind selects true for listed declarations and expressions, with a special method check.","boundary_signature":"Getter methods return false; unknown node kinds also return false."}

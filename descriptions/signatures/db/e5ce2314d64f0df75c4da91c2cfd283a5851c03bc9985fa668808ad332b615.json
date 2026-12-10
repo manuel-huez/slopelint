@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Normalizes a call summary and removes empty result entries.","flow_signature":"Always contracts normalize first; result summaries normalize, empty entries drop, and remaining indices persist.","boundary_signature":"An empty input or fully empty result map becomes nil."}

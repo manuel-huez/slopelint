@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects candidate fixed aliases from a function body and resolves them.","flow_signature":"Inspects every AST node to collect alias candidates and writes, then resolves the collected candidates.","boundary_signature":""}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Updates variable alias and slice-use state from assignment expressions.","flow_signature":"Left-side variables are matched to uses from a state snapshot, then alias or slice mappings are replaced.","boundary_signature":"Variables with no matching uses have both prior mappings deleted."}

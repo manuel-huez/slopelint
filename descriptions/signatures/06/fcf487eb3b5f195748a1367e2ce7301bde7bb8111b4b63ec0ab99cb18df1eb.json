@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Copy a map and its type slices into a separate map.","flow_signature":"Iterate source entries and append each slice into a newly allocated result map.","boundary_signature":"Nil source produces a non-nil empty map."}

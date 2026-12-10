@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the nearest enclosing function node, or nil when none is found.","flow_signature":"Walks parent nodes upward and returns the first recognized Go-style or Python function node.","boundary_signature":"A node with no matching ancestor returns nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Runs similarity description work and returns its error, if any.","flow_signature":"Requests become batches; the completion callback is assigned before running the task with acceptance callback.","boundary_signature":""}

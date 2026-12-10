@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Compare two named types by object key when both have valid objects.","flow_signature":"Nil types or objects fail comparison; otherwise equality of the two object keys determines the result.","boundary_signature":"Either nil type or nil type object returns false."}

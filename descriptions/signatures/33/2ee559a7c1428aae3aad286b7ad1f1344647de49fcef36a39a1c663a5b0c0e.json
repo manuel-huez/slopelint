@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognizes selected predicate functions from the strings package","flow_signature":"Require the strings package path, then accept only five named predicate functions","boundary_signature":"Nil package or a different package path returns false"}

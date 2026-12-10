@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Copies guard contract fields into a slice of fact records.","flow_signature":"Each contract maps target and value fields into one output record, with its path copied.","boundary_signature":"No contracts returns nil; copied paths do not share their backing slice with inputs."}

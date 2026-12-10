@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds a matching implementation for an interface method on a source type.","flow_signature":"Method lookup uses the source type and method name, then checks the signature.","boundary_signature":"Nil methods, missing functions, or signature mismatches return nil."}

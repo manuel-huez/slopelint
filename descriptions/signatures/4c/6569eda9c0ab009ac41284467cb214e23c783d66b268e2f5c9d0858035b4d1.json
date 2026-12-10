@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects behavior candidates from qualifying contiguous statement windows.","flow_signature":"Windows span configured lengths and starts; accepted block candidates are appended in traversal order.","boundary_signature":"Windows longer than the statement list are skipped."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks restatements in function and general declarations across package files.","flow_signature":"Each file declaration is dispatched by declaration kind to the matching restatement check.","boundary_signature":"Other declaration kinds are ignored."}

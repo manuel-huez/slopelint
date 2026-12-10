@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Find the type associated with an identifier in source parameters or local type parameters.","flow_signature":"Return the source parameter type when present; otherwise look up the local type parameter type.","boundary_signature":"Returns nil when neither lookup finds a type."}

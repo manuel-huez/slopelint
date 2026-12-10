@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Replaces tracked concrete-type state for a variable reference based on its assigned type.","flow_signature":"Prior value, slice, and unknown entries are deleted; nil, interface-like, and concrete types set distinct state.","boundary_signature":"A nil type leaves all three entries absent."}

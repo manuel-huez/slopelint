@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a constant is an empty string or zero integer of its type.","flow_signature":"The unaliased underlying type and constant kind are checked against string or integer zero.","boundary_signature":"Unknown, boolean, floating, complex, and non-basic types return false."}

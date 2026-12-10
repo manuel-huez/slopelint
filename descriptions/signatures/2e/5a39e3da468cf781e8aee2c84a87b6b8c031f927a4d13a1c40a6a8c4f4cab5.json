@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the root identifier of a supported assignment expression.","flow_signature":"Unwraps parentheses and follows selector, index, indexed type, or pointer bases until an identifier appears.","boundary_signature":"Returns nil for unsupported expression forms or a nil expression."}

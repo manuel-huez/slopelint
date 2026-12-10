@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether caching is enabled by the environment setting.","flow_signature":"The setting is trimmed; empty values enable caching, while lowercased false-like values disable it.","boundary_signature":"Only zero, false, off, and no disable caching."}

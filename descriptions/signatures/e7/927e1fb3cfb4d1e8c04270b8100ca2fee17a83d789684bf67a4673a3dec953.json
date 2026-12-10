@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a shortest discovered cycle through the selected vertex.","flow_signature":"Allowed vertices and adjacency lists drive breadth-first search, producing a cycle path.","boundary_signature":"No cycle yields the two-vertex slice containing the start twice."}

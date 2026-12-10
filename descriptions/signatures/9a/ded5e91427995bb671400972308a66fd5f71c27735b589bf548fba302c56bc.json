@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns result map indices in ascending order, or nil when none exist.","flow_signature":"Map keys fill a slice, integer sorting orders them, and the slice is returned.","boundary_signature":"An empty map returns nil rather than an empty slice."}

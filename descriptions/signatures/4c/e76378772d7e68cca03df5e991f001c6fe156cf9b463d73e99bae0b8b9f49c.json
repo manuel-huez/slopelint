@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a type implements the supplied testing interface.","flow_signature":"Nil, basic, and tuple types return false; other types are checked for interface implementation.","boundary_signature":"A nil type is rejected with basic and tuple types."}

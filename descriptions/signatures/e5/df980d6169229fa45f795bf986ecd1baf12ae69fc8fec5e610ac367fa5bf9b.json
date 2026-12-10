@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"test","boundary_signature":"","contract_signature":"JSON v2 unmarshalling hooks are kept from being reported as dead code.","scenario_signature":"A live loader uses JSON v2 to decode types with pointer unmarshalling methods.","oracle_signature":"Run linting and confirm neither unmarshalling method appears in the findings."}

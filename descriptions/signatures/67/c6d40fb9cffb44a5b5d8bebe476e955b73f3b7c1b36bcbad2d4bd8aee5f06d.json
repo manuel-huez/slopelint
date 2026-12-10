@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Analyzes YAML marshal return state across switch case clauses.","flow_signature":"Case bodies are scanned from cloned state, then their resulting states are merged.","boundary_signature":""}

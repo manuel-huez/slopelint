@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Update function literal state using a type switch statement.","flow_signature":"Process optional initialization and assignment statements in order, then evaluate the switch case clauses.","boundary_signature":"Each absent initialization or assignment leaves the incoming state unchanged."}

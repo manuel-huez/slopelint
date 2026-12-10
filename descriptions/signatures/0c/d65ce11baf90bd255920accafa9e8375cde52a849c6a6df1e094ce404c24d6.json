@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Orders similarity matches by left identity and then right identity.","flow_signature":"In-place sorting compares left identities first, then compares right identities when left values match.","boundary_signature":"Equal identity pairs have no further ordering criterion."}

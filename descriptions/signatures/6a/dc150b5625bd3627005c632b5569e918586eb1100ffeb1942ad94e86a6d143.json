@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts statement sizes beneath a syntax tree node.","flow_signature":"Named children that qualify as statements contribute their size; other children are traversed recursively.","boundary_signature":"Comment children are excluded from direct statement counting."}

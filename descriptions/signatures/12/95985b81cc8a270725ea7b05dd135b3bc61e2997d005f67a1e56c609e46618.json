@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extracts a constant string value from typed expression information.","flow_signature":"Expression type information is checked; string constants return their value and true.","boundary_signature":"Nil or non-string constant values return an empty string and false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Copies codec functions and assigns a default codec function to named entries.","flow_signature":"Input map entries are copied, then each supplied name maps to the first-argument codec function.","boundary_signature":"Repeated names overwrite earlier entries, including copied entries."}

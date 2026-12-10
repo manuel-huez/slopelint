@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Parses an integer scalar as a signed 64-bit value and reports success.","flow_signature":"Integer-kind text is parsed in base ten with 64-bit bounds, then returned with true.","boundary_signature":"Non-integer kinds and parse failures return zero and false."}

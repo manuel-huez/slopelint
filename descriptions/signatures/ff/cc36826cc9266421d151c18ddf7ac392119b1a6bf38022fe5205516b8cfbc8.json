@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds listed package files and reports whether an ignored-file scan is needed.","flow_signature":"Package file groups become rooted file entries; Cgo or Swig files set the scan flag.","boundary_signature":"A package listing error returns false with a wrapped error before adding files."}

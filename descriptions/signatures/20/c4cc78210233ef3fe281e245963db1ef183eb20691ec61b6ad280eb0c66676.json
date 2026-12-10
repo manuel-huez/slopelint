@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns parameter variable objects when every field name resolves","flow_signature":"Nil fields or unnamed entries stop processing; named entries resolve to variables and append in order","boundary_signature":"Returns nil on the first unnamed field or unresolved non-variable object"}

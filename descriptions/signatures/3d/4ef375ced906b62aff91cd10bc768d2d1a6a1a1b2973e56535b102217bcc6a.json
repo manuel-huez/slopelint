@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collect assignment and value declaration bindings within the current loop body.","flow_signature":"Loop body traversal records each assignment's targets and values and each value declaration's names and values.","boundary_signature":"Returns a non-nil empty slice when no bindings are found."}

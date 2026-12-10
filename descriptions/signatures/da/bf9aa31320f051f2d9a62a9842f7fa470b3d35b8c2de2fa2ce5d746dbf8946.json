@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects distinct parameter uses from elements of a slice-typed composite literal.","flow_signature":"A slice type check gates element traversal, then expression uses are deduplicated and returned.","boundary_signature":"Returns nil when the literal type is not an accepted slice type."}

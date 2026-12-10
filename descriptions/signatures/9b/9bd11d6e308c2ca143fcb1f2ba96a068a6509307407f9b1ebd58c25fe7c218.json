@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Formats a receiver summary with method totals, file count, and positive embedded counts.","flow_signature":"Counts and embedded entries produce sorted text; own-method count selects the applicable summary wording.","boundary_signature":"Zero positive embedded counts omits embedded details."}

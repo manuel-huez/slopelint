@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record parameter indexes whose arguments supply invoked function values.","flow_signature":"A direct invoked parameter is recorded first; otherwise callee indexes select arguments that wrap tracked parameters.","boundary_signature":"Indexes beyond the argument count are skipped."}

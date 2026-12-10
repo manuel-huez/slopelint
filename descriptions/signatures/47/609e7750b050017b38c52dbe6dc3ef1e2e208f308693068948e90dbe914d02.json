@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the function object for a declaration name when one is present.","flow_signature":"Looks up the declared name's object, asserts function type, then returns it with a non-nil status.","boundary_signature":"Wrong object type or nil function returns false."}

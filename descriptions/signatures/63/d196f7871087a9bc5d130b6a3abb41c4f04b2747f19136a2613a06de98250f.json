@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Converts a token position into an outline position with offset, line, and column.","flow_signature":"The package file set resolves the token position, whose offset, line, and column are copied into the result.","boundary_signature":""}

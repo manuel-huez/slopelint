@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a binary condition uses supported safe guard operations.","flow_signature":"Accepts logical, equality, and ordering operators only when their required operands pass safety checks.","boundary_signature":"All other operators return false."}

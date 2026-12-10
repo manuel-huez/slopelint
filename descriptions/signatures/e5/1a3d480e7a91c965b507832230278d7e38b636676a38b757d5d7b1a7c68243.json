@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns repository root, shared Git directory identity, and object format.","flow_signature":"A directory selects Git metadata; three output fields are cleaned and assembled into a location.","boundary_signature":"Git failure or an unexpected field count returns an error."}

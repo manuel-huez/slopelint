@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Replays cached repository analysis and reports whether a cache entry was available.","flow_signature":"Cache load failure returns nil and false; a loaded entry is replayed with callback and source root.","boundary_signature":"A cache miss does not invoke replay and returns no issues."}

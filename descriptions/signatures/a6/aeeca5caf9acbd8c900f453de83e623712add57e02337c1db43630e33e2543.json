@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extracts normalized non-noise words from text","flow_signature":"Lowercase text, split on non-letter and non-digit runes, filter empty and noise words, then return results","boundary_signature":"Returns nil when splitting produces no parts; rune classes control splitting"}

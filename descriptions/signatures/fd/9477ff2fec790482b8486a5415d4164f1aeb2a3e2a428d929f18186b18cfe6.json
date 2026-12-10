@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Formats explanatory text for zero, one, or multiple movable closures.","flow_signature":"Closure count selects empty text, singular wording with one block, or plural wording with a block list.","boundary_signature":"No closures produce an empty string."}

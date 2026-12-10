@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns flow results with normalized continuation and labeled branch states.","flow_signature":"Budget normalization applies to next, continues, and labeled maps; returns pass through unchanged.","boundary_signature":"Return states are not normalized by this method."}

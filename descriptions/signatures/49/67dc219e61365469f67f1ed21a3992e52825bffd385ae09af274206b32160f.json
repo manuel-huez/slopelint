@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extracts a call expression from an expression statement.","flow_signature":"Checks the statement type, removes parentheses from its expression, then returns the call and success flag.","boundary_signature":"Non-expression statements and expressions that are not calls return nil and false."}

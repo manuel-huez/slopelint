@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"test","boundary_signature":"","contract_signature":"Linting loaded packages preserves their input order.","scenario_signature":"Two loaded packages are reversed before linting.","oracle_signature":"Record package paths before and after linting and confirm the sequences are equal."}

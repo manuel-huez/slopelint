@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether any statement declares names according to its grammar node type.","flow_signature":"Statements are tested in order against declaration node types; the first match returns true.","boundary_signature":"An empty list or no matching type returns false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns sorted prefixes whose counts meet the configured minimum size.","flow_signature":"Map entries with counts at least the minimum are collected, then sorted lexicographically.","boundary_signature":"Prefixes below the inclusive threshold are omitted."}

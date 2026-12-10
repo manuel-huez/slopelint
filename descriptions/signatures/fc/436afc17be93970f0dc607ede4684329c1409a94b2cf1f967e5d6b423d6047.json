@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a child symbol with an extended key and name, inherited root, and supplied type.","flow_signature":"The field text is appended to the parent key and name; the root is copied and the provided type is assigned.","boundary_signature":""}

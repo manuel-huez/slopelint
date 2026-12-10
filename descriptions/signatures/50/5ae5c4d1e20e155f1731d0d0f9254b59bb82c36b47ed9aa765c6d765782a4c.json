@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records discovered type and function structures and traversal events from syntax nodes.","flow_signature":"Node kind selects class, named function, bound function, or event handling, then visits remaining children.","boundary_signature":"A class is recorded only when it has a name."}

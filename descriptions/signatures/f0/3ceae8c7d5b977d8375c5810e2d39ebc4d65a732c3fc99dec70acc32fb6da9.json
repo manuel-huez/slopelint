@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Find parameter uses passed through an append-like formatting call, returning deduplicated uses.","flow_signature":"A recognized call maps slice and ordinary arguments to parameter uses, then removes comparable duplicates.","boundary_signature":"Unrecognized calls return nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a case clause ends with a fallthrough branch.","flow_signature":"Checks the final body statement and returns true only when it is a branch using the fallthrough token.","boundary_signature":"Empty bodies and all other final statements return false."}

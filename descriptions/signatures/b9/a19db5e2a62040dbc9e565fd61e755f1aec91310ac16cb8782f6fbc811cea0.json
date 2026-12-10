@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies a safe single-return guard at a valid statement index.","flow_signature":"A plain if with a safe condition and one return statement yields its position and return key.","boundary_signature":"Out-of-range indices or any structural check failure return false."}

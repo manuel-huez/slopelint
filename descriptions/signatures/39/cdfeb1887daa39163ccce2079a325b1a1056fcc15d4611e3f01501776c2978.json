@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a block contains a binary comparison between two objects.","flow_signature":"Block traversal tests binary expressions with the object comparison helper and returns whether one matches.","boundary_signature":""}

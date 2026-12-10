@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the identifier and expression for a single untyped value declaration.","flow_signature":"A value specification with one name, one value, and no explicit type yields both nodes.","boundary_signature":"Other specification kinds or shapes return nil values and false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a standalone analysis cache entry from exports, dependencies, and issues.","flow_signature":"Stores exports and dependencies, converts issues using their positions, then returns the populated entry.","boundary_signature":"Issue conversion failure returns an empty entry with the error."}

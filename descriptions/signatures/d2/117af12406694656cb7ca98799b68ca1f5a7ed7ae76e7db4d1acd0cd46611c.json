@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a function declaration as a dead-code candidate with its owner and metadata.","flow_signature":"Gets the origin object, derives an optional receiver owner, then adds the candidate to the graph.","boundary_signature":"The owner remains empty when the origin has no recognized receiver."}

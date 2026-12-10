@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates return states by adding each classified kind at the given index.","flow_signature":"Each classified result gets cloned base kinds, an indexed kind entry, and its original state.","boundary_signature":"Nil cloned kinds become a new map before the indexed kind is stored."}

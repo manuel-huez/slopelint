@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Validates a description against policy fields and kind specific content rules.","flow_signature":"Policy mismatch errors first; otherwise kind and detail flags select production or test validation.","boundary_signature":"Unknown kinds return an error containing the supplied kind."}

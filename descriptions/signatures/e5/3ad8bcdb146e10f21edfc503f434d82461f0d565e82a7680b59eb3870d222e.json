@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects type parameter decodes from a call and delegated function paths.","flow_signature":"Call syntax is checked for a decode target, then matching type parameter uses are appended.","boundary_signature":"An invalid target argument index stops processing that call."}

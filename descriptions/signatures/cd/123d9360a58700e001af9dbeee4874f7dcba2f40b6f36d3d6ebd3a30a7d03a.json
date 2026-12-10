@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a function declaration implements a marker interface method.","flow_signature":"A recognized marker signature and non-nil linter allow receiver-type interface checking.","boundary_signature":"Nil linter or invalid marker signature returns false."}

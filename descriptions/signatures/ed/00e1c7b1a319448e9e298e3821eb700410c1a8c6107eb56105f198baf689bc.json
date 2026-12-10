@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns alias relationships shared by every state as a symmetric map.","flow_signature":"Alias edges are intersected across states, split into pairs, then stored in both directions.","boundary_signature":"An empty intersection returns nil; an empty state slice panics on first-element access."}

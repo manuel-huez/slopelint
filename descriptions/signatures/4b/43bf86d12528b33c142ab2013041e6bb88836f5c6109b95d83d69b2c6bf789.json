@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether a syntax argument represents a nonzero or unparsable delay.","flow_signature":"Nil arguments return false; otherwise underscores are removed before parsing a 64-bit float.","boundary_signature":"Parse errors return true; parsed zero, including negative zero, returns false."}

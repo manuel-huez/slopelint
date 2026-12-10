@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Evaluates supported strict or inclusive integer comparisons and returns the boolean result.","flow_signature":"The comparison token selects greater, greater-or-equal, less, or less-or-equal evaluation of the two integers.","boundary_signature":"Unsupported tokens return false."}

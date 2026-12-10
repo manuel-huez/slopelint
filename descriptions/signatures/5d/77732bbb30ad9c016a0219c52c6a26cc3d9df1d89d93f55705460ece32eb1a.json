@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns type parameters for function or named type objects, otherwise nil.","flow_signature":"An object is type-switched; valid function signatures and named types provide their parameter lists.","boundary_signature":"Other object kinds and failed or nil type assertions return nil."}

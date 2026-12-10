@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies allocation, concurrency, and deferred execution effects that do not mutate state.","flow_signature":"Node kind maps composite literals, concurrent statements, defer statements, and receive operators to effect flags.","boundary_signature":"All other node kinds return zero effects."}

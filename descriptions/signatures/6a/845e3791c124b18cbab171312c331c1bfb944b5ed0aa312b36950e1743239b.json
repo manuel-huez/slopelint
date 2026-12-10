@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a call targets the built-in append function.","flow_signature":"The unparenthesized function expression must be an identifier named append and resolve to a builtin.","boundary_signature":"An identifier named append alone is insufficient when it does not resolve to a builtin."}

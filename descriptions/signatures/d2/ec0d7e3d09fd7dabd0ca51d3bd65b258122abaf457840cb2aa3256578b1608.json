@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a concrete formatting expression can remain unknown.","flow_signature":"Known variable references use state analysis; other expressions are unknown only when their reflected type is a non-nil interface.","boundary_signature":"A missing reflected type returns false."}

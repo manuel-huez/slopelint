@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps normalizable objects in a function body to generated sequential labels.","flow_signature":"The AST walk skips function literals; each first-seen eligible object receives the next label.","boundary_signature":"Objects inside nested function literals are excluded."}

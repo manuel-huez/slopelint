@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Binds symbols from call result expressions when matching call bindings exist.","flow_signature":"Each result expression is resolved to a symbol, then its indexed call binding is stored under the symbol key.","boundary_signature":"Expressions without symbols or matching bindings are skipped."}

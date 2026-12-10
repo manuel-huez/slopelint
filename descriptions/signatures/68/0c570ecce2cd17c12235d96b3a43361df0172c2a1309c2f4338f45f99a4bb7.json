@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reads bytes for an identifier using a lazily started blob reader.","flow_signature":"A missing reader is started from the directory, then reads the requested identifier.","boundary_signature":"Reader startup errors return nil and stop before the read."}

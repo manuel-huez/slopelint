@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns state after processing a switch initializer and its case clauses.","flow_signature":"Switch initializer updates the incoming state when present; case clauses then produce the returned state.","boundary_signature":"Without an initializer, case clauses receive the original state."}

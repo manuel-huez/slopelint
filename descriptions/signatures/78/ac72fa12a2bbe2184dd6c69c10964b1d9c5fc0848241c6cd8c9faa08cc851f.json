@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies whether a statement has one of the listed structured control forms.","flow_signature":"Returns true for loop, range, switch, type switch, or select statements; otherwise returns false.","boundary_signature":""}

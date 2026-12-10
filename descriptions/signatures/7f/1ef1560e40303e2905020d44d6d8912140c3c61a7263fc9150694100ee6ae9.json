@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a grouped test finding from verdict details and matching unit tests.","flow_signature":"Verdict test names are matched in unit order; advice and fix text form the issue message.","boundary_signature":"No matched tests leaves the position access without an element and panics."}

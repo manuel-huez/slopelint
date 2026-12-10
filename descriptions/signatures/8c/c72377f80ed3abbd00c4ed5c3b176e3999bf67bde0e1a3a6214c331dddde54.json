@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return executable path, size, and modification time, or the encountered error.","flow_signature":"Get the executable path, stat that path, and return its path and file metadata.","boundary_signature":"Executable lookup or file stat errors stop processing and return an empty stamp."}

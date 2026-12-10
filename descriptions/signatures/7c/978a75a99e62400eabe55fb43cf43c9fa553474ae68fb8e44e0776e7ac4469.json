@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether arguments request an analysis driver option or configuration file.","flow_signature":"Scans arguments until the separator, recognizing listed flags, help, or names ending in .cfg.","boundary_signature":"Stops scanning at --; later arguments cannot trigger a positive result."}

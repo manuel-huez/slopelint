@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Selects the length refinement for a comparison outcome when a rule matches.","flow_signature":"Comparison operator and limit select a rule, then the requested truth outcome selects refinement.","boundary_signature":"No matching rule returns the unknown refinement."}

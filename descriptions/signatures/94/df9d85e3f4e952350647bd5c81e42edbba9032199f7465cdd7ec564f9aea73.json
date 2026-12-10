@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return the last function literal among a call's named arguments.","flow_signature":"Named arguments are scanned backward; the first child with a function kind is returned.","boundary_signature":"Returns nil when arguments are absent or contain no function-kind child."}

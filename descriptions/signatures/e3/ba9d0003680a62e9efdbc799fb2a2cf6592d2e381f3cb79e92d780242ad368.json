@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns identifier nodes whose text matches a requested name within a syntax node.","flow_signature":"Identifier traversal checks each node's text and appends matches to the result slice in traversal order.","boundary_signature":"No matching identifiers produce a nil slice."}

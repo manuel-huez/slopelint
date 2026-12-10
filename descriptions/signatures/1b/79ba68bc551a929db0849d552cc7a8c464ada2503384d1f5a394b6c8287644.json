@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether statements contain exactly one bare return.","flow_signature":"Require one statement, assert it is a return, and require zero result expressions.","boundary_signature":"Any other statement count or valued return returns false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a symbol and scalar only when both expressions yield valid values.","flow_signature":"Symbol expression is checked first, then scalar expression; both successful results are returned with true.","boundary_signature":"Failure of either lookup returns zero values and false."}

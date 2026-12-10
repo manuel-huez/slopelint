@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether two object sets contain exactly the same members.","flow_signature":"Equal sizes are required; every object in the first map must also exist in the second.","boundary_signature":"Different sizes or any missing member returns false."}

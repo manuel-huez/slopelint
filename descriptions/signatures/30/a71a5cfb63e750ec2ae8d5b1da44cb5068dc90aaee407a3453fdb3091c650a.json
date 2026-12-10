@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects reflected type parameter decodes from eligible pointer parameters.","flow_signature":"Parameters with encoded input types are skipped; remaining pointer types are traversed in settable decode context.","boundary_signature":""}

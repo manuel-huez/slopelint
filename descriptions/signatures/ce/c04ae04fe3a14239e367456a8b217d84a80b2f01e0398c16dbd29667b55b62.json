@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects interface method uses from values in a composite literal.","flow_signature":"Element type determines eligibility; keyed values are unwrapped before methods are added.","boundary_signature":"An unresolved element type returns nil; otherwise an empty set may be returned."}

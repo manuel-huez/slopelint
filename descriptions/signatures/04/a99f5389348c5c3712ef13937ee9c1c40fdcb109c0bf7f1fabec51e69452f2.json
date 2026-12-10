@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether a file header contains a generated-code marker.","flow_signature":"Open the path, read up to a limit, then scan up to a line limit for three marker phrases.","boundary_signature":"Open or read errors return false; scanning stops at the configured byte and line limits."}

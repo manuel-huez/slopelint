@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether an interface declares a method named String with the required signature.","flow_signature":"Nil interfaces fail; methods are scanned until a matching name and signature succeeds.","boundary_signature":"A nil interface or no qualifying method returns false."}

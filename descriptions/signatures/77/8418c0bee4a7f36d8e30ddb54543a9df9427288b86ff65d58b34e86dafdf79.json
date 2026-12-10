@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Walks statement lists contained in case and communication clauses.","flow_signature":"Each case or communication clause passes its body statements to the list walker with an empty block context.","boundary_signature":"Other clause types are ignored."}

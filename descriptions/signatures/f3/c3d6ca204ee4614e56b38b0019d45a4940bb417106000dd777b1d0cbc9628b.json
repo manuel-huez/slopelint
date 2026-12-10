@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a call's callee or any argument is rooted at a given value.","flow_signature":"Call fields choose function then constructor; a non-identifier rooted callee succeeds, otherwise arguments are checked.","boundary_signature":"Missing arguments return false after the callee check."}

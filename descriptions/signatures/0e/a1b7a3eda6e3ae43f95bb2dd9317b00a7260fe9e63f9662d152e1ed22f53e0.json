@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolves a function object from supported call expression forms.","flow_signature":"Identifier, selector, or indexed expressions are inspected; available function objects are returned.","boundary_signature":"Unsupported expressions and unresolved objects return nil."}

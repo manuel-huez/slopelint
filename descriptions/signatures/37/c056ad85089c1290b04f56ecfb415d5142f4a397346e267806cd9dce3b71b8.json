@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns parameter uses associated with a caller variadic slice expression.","flow_signature":"Slice and slice-alias analysis runs first; ordinary parameter-use analysis runs only when it finds none.","boundary_signature":"A nonempty slice-use result suppresses ordinary expression analysis."}

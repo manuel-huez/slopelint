@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Create a key by rendering return expressions and joining them with a zero byte.","flow_signature":"Return results are rendered in order, then concatenated with zero-byte separators.","boundary_signature":"No return expressions produce an empty key."}

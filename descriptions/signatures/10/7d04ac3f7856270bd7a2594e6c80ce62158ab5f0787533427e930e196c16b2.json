@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a method matches a reflected hook signature and supplied name.","flow_signature":"A non-nil function with signature type passes its signature, hook tag, and name to the matcher.","boundary_signature":"Nil functions and non-signature function types return false."}

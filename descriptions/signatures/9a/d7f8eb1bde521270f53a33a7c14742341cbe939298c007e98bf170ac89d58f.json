@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the indexed target associated with a type, function, or variable object.","flow_signature":"Object kind selects the type, function-owner, or field-owner index; a found entry returns its target.","boundary_signature":"Other object kinds and missing entries return zero and false."}

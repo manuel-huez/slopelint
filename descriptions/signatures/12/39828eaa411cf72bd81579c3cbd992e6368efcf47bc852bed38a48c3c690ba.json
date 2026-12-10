@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects reflected type parameter uses from a map key and element.","flow_signature":"The key is traversed outside decode-target context; the element is always traversed in the supplied context.","boundary_signature":"Decode-target context skips collection from the map key."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Choose a preferred file path from direct candidates or use a fallback.","flow_signature":"Index candidates by base name, select the first preferred match, or return the first candidate.","boundary_signature":"With no direct candidates, returns fallback unchanged."}

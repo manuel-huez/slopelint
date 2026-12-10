@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Opens cache records when enabled, returning nil when caching is disabled.","flow_signature":"Enabled options resolve the disk cache root, then pair it with a source root reference.","boundary_signature":"Cache root errors propagate; disabled caching returns nil and no error."}

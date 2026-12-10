@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a description contains any production detail fields.","flow_signature":"Checks whether purpose is nonempty or any input, output, processing, or effect list has elements.","boundary_signature":"Error entries also make the result true."}

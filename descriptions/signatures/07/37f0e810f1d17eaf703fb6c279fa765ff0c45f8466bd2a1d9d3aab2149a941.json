@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolves repository files for a package using available Go source file lists.","flow_signature":"Go and cgo files are combined; compiled files are used only when that combined list is empty, then resolved.","boundary_signature":"An empty combined Go and cgo list selects compiled files."}

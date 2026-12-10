@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the named receiver type for a function, when available.","flow_signature":"A nonnil function with signature and receiver passes its receiver type to named-type resolution.","boundary_signature":"Nil function, missing signature, or absent receiver returns nil."}

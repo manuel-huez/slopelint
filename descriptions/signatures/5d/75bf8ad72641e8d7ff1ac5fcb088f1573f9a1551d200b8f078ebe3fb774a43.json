@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a stored stamp matches the supplied similarity policy options.","flow_signature":"Schema, model, threshold, optional review policy, and description policy must all match.","boundary_signature":"A nil review field is accepted; a non-nil field must equal the current policy."}

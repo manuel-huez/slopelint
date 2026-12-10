@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a call targets a named function in a specified package.","flow_signature":"Resolves the called function, then compares its package path and function name.","boundary_signature":"Returns false when resolution fails or the function has no package."}

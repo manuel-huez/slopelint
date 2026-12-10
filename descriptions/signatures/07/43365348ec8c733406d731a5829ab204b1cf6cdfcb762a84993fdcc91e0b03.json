@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Tests whether two guard-contract slices have equal lengths and matching keys.","flow_signature":"Lengths are checked first; corresponding contract keys are compared in order.","boundary_signature":"Different lengths or any differing key returns false."}

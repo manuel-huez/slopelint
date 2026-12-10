@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collect reflected type parameter decodes using the supplied type and context.","flow_signature":"Type, codec, parameter indexes, output, and context pass to the collector with a fresh visited set.","boundary_signature":"The visited set starts empty for every call."}

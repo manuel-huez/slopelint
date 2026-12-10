@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extract plain parameter names when the parameter shape is supported.","flow_signature":"Accept absent parameters or one identifier; otherwise collect names from valid required identifier parameters.","boundary_signature":"Returns nil and false when any parameter has an unsupported shape."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Copies block metadata into a new slice of cached block records.","flow_signature":"Each input block supplies fields copied into a corresponding cached record; the completed slice preserves input order.","boundary_signature":"An empty input produces a non-nil empty slice."}

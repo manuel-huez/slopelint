@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Accepts expressions that match the scanner's supported validation forms.","flow_signature":"The unparenthesized expression is checked by syntax kind; supported operators require valid operands.","boundary_signature":"Unsupported binary operators and expression kinds return false."}

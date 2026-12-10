@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolve a call to its function object and stable object key.","flow_signature":"Resolve the unwrapped call target; when found, return its object and key with a true status.","boundary_signature":"Unresolved targets return nil, empty text, and false."}

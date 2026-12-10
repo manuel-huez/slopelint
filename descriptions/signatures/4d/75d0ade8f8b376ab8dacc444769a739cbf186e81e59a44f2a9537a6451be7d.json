@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Produces a stable string representation of indexed return kinds.","flow_signature":"Map indices are sorted, then each index and kind becomes a delimited string entry.","boundary_signature":"An empty map returns an empty string."}

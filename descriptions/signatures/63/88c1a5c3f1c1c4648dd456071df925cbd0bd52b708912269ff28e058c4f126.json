@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognizes signatures with one exact byte-slice parameter and one error result.","flow_signature":"Checks parameter and result counts, then tests the sole parameter type and sole result type.","boundary_signature":"Returns false unless both tuples have exactly one element."}

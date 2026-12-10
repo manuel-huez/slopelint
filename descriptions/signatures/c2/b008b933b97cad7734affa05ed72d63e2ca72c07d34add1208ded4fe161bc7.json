@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Store issues in the repository analysis cache and return any storage error.","flow_signature":"Non-nil caches build an entry from issues and source root, then write it to the cache path.","boundary_signature":"A nil cache returns nil without building or writing an entry."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a dead-code package from package data and generated declarations.","flow_signature":"Generated production files contribute declarations, then package fields and that set form the result.","boundary_signature":""}

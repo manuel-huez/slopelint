@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Refines states for a logical conjunction according to the requested truth value.","flow_signature":"True requires both operands true; false combines false left states with true-left, false-right states.","boundary_signature":"False-path results are normalized through the state budget."}

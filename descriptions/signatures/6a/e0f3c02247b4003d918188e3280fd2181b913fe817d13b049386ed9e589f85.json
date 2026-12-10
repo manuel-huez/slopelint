@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds generic marshal type parameter uses within a function body.","flow_signature":"A source codec scan inspects calls; recognized argument identifiers contribute matching uses.","boundary_signature":"An unavailable scan returns nil; no matches produce a nonnil empty slice."}

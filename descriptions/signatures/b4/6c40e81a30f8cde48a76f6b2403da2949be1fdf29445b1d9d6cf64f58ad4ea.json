@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a signature has no parameters and returns byte-slice data plus error.","flow_signature":"Require zero parameters, two results, an exact byte-slice first result, and an error second result.","boundary_signature":"Returns false when any tuple length or result type check fails."}

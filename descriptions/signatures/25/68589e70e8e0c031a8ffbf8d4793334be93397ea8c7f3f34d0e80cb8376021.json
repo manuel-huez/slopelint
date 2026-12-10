@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Summarize calls and other references for each local function name.","flow_signature":"Function names seed use records; identifier references outside definitions count as calls only in call position.","boundary_signature":"Duplicate names share a record and mark it as having other uses."}

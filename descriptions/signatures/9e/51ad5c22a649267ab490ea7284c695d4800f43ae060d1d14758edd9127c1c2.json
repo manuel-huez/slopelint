@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a rendered string for an AST node, reusing cached output when present.","flow_signature":"Node lookup checks the render cache; misses render with the file set and store the result.","boundary_signature":"A cache hit returns its stored string without rendering again."}

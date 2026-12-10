@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Fetches a remote record, merges its tree, or returns a fetch-related error.","flow_signature":"Remote fetch success resolves a commit and tree, then merges it into the record.","boundary_signature":"A missing remote reference is treated as success without resolving or merging."}

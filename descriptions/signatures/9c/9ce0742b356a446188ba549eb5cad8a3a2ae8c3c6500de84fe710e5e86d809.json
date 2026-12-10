@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies selector expressions accepted as validation expressions.","flow_signature":"Constants qualify directly; field selections qualify only when their receiver passes validation.","boundary_signature":"Missing selections and non-field selections return false."}

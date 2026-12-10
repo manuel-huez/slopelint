@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a stable key for a named type and its type arguments.","flow_signature":"A named type contributes package path and type name; encoded arguments are comma-separated inside brackets.","boundary_signature":"Uses the builtin package path when the type has no package."}

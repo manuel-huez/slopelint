@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates guard contracts from recognized state facts and their bound targets.","flow_signature":"Sorted fact keys map to targets; exact values and exclusions append equality or inequality contracts.","boundary_signature":"Facts without a target binding produce no contracts."}

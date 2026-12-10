@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps delegated formatting parameter uses back to caller arguments","flow_signature":"Resolve the callee declaration, trace forwarded uses, map them through call arguments, then deduplicate","boundary_signature":"Returns nil when the function has no package or declaration"}

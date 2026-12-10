@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Groups source comments that satisfy adjacency and line layout conditions.","flow_signature":"Comments sort by byte start, then compatible neighboring comments join the current group.","boundary_signature":"Docstrings start separate groups; gaps with more than one newline prevent joining."}

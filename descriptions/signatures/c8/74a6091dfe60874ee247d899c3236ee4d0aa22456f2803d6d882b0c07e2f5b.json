@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the target type when a call has an eligible conversion form.","flow_signature":"One argument and function or interface target determine the returned type.","boundary_signature":"Nil calls, wrong argument counts, missing types, or noninterface targets return nil."}

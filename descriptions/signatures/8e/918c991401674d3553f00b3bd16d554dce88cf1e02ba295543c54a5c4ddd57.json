@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Formats evidence text describing a call's guard contract for a symbol.","flow_signature":"Call, symbol, and contract supply rendered function, symbol name, comparison operator, and contract value in one string.","boundary_signature":"Want-equal selects ==; all other cases use !=."}

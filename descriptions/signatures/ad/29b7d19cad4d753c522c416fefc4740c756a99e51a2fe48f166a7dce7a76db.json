@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records trim-space normalization calls in a function body, including nested function bodies.","flow_signature":"Body traversal recurses into function literals; recognized normalization calls are recorded and not traversed further.","boundary_signature":"A nil body produces no records."}

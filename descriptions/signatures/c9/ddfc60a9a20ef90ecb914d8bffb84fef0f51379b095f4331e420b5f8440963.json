@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a type's valid string method key to the output set.","flow_signature":"Looks up the String method, checks its function type and signature, then inserts its key.","boundary_signature":"Leaves the set unchanged when lookup fails or the signature is invalid."}

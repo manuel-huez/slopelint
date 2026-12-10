@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Refines a state with equality or inequality evidence and returns resulting states.","flow_signature":"Equality sets an exact scalar; inequality adds an exclusion, then each path applies the corresponding binding.","boundary_signature":"Contradictory refinement returns nil states."}

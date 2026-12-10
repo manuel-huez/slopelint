@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a prefixed key invalidates a predicate path fact.","flow_signature":"The key must contain the path marker; the prefix root is cut at its first separator and matched against the key.","boundary_signature":"Returns false when either marker or separator is absent."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Converts similarity matches into findings and returns them in order.","flow_signature":"Each match supplies a pair and issue; the resulting finding is appended to the output slice.","boundary_signature":"An empty input produces a non-nil empty slice."}

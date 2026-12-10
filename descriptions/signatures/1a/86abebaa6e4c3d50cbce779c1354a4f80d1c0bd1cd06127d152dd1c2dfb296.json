@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Find a local type parameter declaration's type for supported declaration nodes.","flow_signature":"Value and short assignment declarations delegate type lookup; other node kinds return no type.","boundary_signature":"Unsupported node kinds return nil and false."}

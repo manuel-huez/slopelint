@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Provides operations for tracking parameter aliases and slices through assignments, ranges, and state merges.","flow_signature":"Type information and a set of seen functions feed callbacks that update alias state, create empty state, clone it, and merge maps.","boundary_signature":""}

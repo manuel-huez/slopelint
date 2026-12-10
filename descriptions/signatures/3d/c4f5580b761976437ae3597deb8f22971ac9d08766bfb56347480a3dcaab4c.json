@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a positioned issue unless an issue with the same key was reported.","flow_signature":"Position fields, kind, and message form a key; unseen keys append an issue with the file set.","boundary_signature":"Repeated keys leave the issue list unchanged."}

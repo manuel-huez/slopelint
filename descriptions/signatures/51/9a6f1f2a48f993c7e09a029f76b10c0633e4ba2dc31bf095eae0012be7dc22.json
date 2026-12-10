@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Computes a similarity threshold from tier, shift, and test-pair status","flow_signature":"Tier selects a base threshold; shift adjusts it, and test pairs apply an offset capped at maximum","boundary_signature":"Unknown tiers use the distant threshold; test adjustment is capped above"}

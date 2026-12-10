@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds reflected attribute hook uses for supported struct field modes.","flow_signature":"Field use mode selects decode or marshal hook registration with codec metadata and output set.","boundary_signature":"Unrecognized modes leave the output set unchanged."}

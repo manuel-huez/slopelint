@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a parent syntax expression can mutate or write through its child.","flow_signature":"Parent node form checks assignment targets, increment operands, address or channel receive operands, sends, or builtin arguments.","boundary_signature":"Unlisted parent forms return false."}

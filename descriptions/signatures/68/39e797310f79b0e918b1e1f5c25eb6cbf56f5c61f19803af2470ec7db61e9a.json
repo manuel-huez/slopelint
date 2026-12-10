@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns findings produced while scanning a function body.","flow_signature":"Collects receiver and parameter objects, reports body and guard findings, then walks statements.","boundary_signature":"A nil body is not checked and may cause a panic when its statement list is read."}

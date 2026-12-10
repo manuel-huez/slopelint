@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Binds each type parameter to its prefix and zero-based index label.","flow_signature":"A non-nil parameter list assigns prefix plus each index to the matching parameter entry.","boundary_signature":"A nil parameter list causes no changes."}

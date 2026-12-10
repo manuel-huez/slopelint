@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a source parameter name is shadowed within a statement.","flow_signature":"Statement forms delegate to nested checks; other forms return the current shadow state.","boundary_signature":"Unknown statement forms preserve the supplied shadow state."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Compares two type slices for equal length and pairwise identical types.","flow_signature":"Lengths are checked first, then corresponding types are compared in order using type identity.","boundary_signature":"Different lengths or any nonidentical pair return false."}

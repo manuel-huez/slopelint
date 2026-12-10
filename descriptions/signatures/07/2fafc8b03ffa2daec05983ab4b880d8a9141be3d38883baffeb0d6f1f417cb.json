@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a non-nil expression may carry failure into the result type.","flow_signature":"Rejects nil expressions or failure-ineligible results, then checks assignability or expression failure capability.","boundary_signature":"Nil expressions always return false."}

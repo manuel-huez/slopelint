@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"test","boundary_signature":"","contract_signature":"A constant group with mixed naming prefixes receives a mixed-prefix finding.","scenario_signature":"One constant group contains status, phase, and mode prefixes.","oracle_signature":"Lint the source; confirm the mixed-prefix message appears and its issue kind is present."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether grouped tests meet line and shared-call overlap limits.","flow_signature":"Line totals are checked first; shared calls must meet count and proportional overlap thresholds.","boundary_signature":"Groups over the line limit or with zero shared calls return false."}

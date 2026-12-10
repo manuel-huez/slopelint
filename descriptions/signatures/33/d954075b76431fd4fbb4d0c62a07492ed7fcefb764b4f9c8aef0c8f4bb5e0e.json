@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports a generic naming issue for a name that meets the generic-name rule.","flow_signature":"Name text is checked; a match emits a formatted report with the supplied reason.","boundary_signature":"A name that fails the generic-name check produces no report."}

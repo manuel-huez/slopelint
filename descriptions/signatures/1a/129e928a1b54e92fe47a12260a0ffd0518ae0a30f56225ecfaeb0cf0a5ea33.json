@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report whether any struct field type contains a matching reflected type parameter.","flow_signature":"Check field types in sequence and return true at the first recursive match; otherwise return false.","boundary_signature":"An empty struct yields false."}

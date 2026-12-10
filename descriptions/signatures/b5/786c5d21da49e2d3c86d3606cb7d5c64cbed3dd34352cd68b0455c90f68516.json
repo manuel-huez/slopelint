@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a call expression invokes the panic builtin.","flow_signature":"The unparenthesized callee must be an identifier resolving to a builtin named panic.","boundary_signature":"Selectors, other callee forms, and non-panic builtins return false."}

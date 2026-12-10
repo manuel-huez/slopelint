@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return comments located within a selected branch arm.","flow_signature":"Start at the arm keyword or prior arm body end, then query comments through the current body end.","boundary_signature":"The first arm starts at its keyword; later arms start after the previous body."}

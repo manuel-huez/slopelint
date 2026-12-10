@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a prompt and schema for a batch of description requests.","flow_signature":"Serializes indexed content, then selects production or test output by kind and detail flag.","boundary_signature":"Returns a marshal error; an empty batch panics when reading its first item."}

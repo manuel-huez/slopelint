@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the source type name of a method receiver, or an empty string.","flow_signature":"A declaration with a receiver entry passes its first receiver type to source type naming.","boundary_signature":"Nil declarations, absent receivers, or empty receiver lists return an empty string."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns interface method uses for a type assertion, or nil when its target type is absent.","flow_signature":"Assertion source and target types feed the method collector, whose results populate a set.","boundary_signature":"Nil assertions and assertions without a target type return nil."}

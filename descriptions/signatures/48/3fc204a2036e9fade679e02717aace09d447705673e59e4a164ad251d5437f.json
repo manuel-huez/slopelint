@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report whether any unexported production function returns a result containing the given identifier.","flow_signature":"Production functions are checked for an unexported name and a result type containing the identifier.","boundary_signature":"No matching function returns false."}

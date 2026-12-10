@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Visit syntax nodes with the current ancestor sequence.","flow_signature":"Inspect nodes depth first; invoke the callback, then retain visited nodes only when it permits descent.","boundary_signature":"Nil visits remove one ancestor; callback false prunes descent."}

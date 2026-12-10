@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether an expression contains a binary comparison of two objects.","flow_signature":"Syntax nodes are inspected until a binary expression compares the supplied objects.","boundary_signature":"Returns false when traversal finds no matching binary expression."}

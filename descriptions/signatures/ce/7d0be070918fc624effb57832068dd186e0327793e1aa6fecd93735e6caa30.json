@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects test context declarations from enclosing calls, blocks, and program nodes.","flow_signature":"Ancestors contribute matching suite lines and hook lines; sorted declarations form the result.","boundary_signature":""}

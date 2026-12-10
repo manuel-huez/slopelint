@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines fixed test values from a sequence of call arguments.","flow_signature":"A fixed result starts true, then merges each argument's fixed value in order and returns the combined value.","boundary_signature":""}

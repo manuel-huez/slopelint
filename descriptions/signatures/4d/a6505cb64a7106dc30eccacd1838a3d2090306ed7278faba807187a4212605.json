@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report whether ranging over an expression does nothing when it is empty.","flow_signature":"The unaliased underlying type is checked; arrays, maps, slices, and strings return true.","boundary_signature":"Other underlying types return false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a similarity block with identity, content metadata, position, and structural tokens.","flow_signature":"Content is normalized into tokens; sufficient tokens produce a block with path parts and a content hash.","boundary_signature":"Content below the minimum token count returns nil."}

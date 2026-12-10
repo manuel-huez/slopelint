@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns exported analysis cache entries sorted by function key.","flow_signature":"Converts each export into a cache entry, then sorts entries by function key.","boundary_signature":"No exports produce a nil slice; equal keys have no specified relative order."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Store a similarity description under its selected record path.","flow_signature":"Description is JSON encoded; its Detail flag selects the record kind before storage.","boundary_signature":"Marshal errors return without storage; storage errors are returned."}

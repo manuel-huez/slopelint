@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether the tracked parameter name is shadowed at a position in a block.","flow_signature":"Finds the statement containing the position and delegates its shadow check, otherwise returns current status.","boundary_signature":"A nil block returns the current shadow status."}

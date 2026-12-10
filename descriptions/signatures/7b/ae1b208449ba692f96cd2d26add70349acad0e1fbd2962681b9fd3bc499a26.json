@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps generic type parameters to supplied type arguments when indexes are available.","flow_signature":"Type arguments and parameter indexes are checked, then in-range indexed pairs populate the replacement map.","boundary_signature":"Nil or empty arguments, or absent indexes, return nil."}

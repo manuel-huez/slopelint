@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Formats names as a comma-separated list with an optional remainder count.","flow_signature":"At or below the limit, all names are joined; above it, the prefix and remaining count are formatted.","boundary_signature":"A negative limit with nonempty names can panic when slicing the prefix."}

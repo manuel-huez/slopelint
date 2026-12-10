@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns distinct non-nil receiver types from candidate declarations.","flow_signature":"Gets each receiver, skips nil values and repeated type strings, then appends first occurrences.","boundary_signature":"Deduplication uses type strings; output order follows candidate order."}

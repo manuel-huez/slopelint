@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether an import or export clause has only type specifiers.","flow_signature":"Child clauses count specifiers and typed specifiers; success requires a positive equal count.","boundary_signature":"Any clause count failure returns false; zero specifiers also returns false."}

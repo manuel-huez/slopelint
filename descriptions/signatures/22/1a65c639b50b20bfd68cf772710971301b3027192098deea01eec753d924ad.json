@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a comment word matches an identifier word by equality or suffix removal.","flow_signature":"Exact equality succeeds; otherwise removing each listed suffix from the comment word is checked.","boundary_signature":"Only s, ed, and ing suffixes are considered."}

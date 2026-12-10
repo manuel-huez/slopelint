@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records reflected struct field uses and follows eligible field types","flow_signature":"Each field passes ignore and export checks; attribute hooks or mode-specific traversal record uses","boundary_signature":"Ignored fields are skipped; unexported non-anonymous fields are not traversed"}

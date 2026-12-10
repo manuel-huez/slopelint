@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds formatted-call uses of tracked parameters and returns unique uses.","flow_signature":"Resolves the call target, follows delegated calls or maps format arguments, then deduplicates results.","boundary_signature":"Returns nil when the call target or its package is unavailable."}

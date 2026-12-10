@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds flow operations that collect formatting-related uses from returned expressions.","flow_signature":"Base parameter operations are extended so return statements collect result uses into supplied state.","boundary_signature":"Expression visits do nothing."}

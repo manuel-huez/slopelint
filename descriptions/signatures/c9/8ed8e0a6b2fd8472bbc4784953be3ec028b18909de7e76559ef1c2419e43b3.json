@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Searches named syntax descendants for a match while honoring skipped nodes.","flow_signature":"Nil, unnamed, or skipped nodes fail; matching nodes succeed, then named children are searched recursively.","boundary_signature":"A skipped node's descendants are not searched."}

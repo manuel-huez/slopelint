@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Scans production declarations for uses of guarded fields.","flow_signature":"Production files are traversed, generated files skipped, and each remaining declaration is scanned.","boundary_signature":"Generated files are excluded from scanning."}

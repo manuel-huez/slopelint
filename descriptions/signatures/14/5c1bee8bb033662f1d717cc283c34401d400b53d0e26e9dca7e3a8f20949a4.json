@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Indexes uses from production declarations, treating generated declarations as roots.","flow_signature":"Generated declarations add root uses; other declarations are indexed according to the selected mode.","boundary_signature":""}

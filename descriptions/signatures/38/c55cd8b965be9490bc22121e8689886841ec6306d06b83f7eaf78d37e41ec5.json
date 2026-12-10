@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a reflected marshal hook use when a matching method exists.","flow_signature":"Type, names, tag, and addressability select a hook; a match is added and returns true.","boundary_signature":"No matching hook returns false without adding a use."}

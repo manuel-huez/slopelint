@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return generic type arguments reflected for a call when available.","flow_signature":"Call callee instance supplies type arguments; otherwise a selected method's receiver supplies named type arguments.","boundary_signature":"Missing instance, selector, or selection returns nil."}

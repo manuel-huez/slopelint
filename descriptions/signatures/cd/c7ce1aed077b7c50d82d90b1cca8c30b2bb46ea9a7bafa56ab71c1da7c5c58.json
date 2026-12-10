@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Selects a cache root from a supplied directory or the user cache location.","flow_signature":"Returns a nonempty directory directly; otherwise obtains the user cache directory and appends the cache folder.","boundary_signature":"Propagates user cache lookup errors with an empty result."}

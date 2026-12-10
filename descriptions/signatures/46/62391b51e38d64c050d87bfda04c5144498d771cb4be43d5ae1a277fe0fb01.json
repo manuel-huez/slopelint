@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports a private function comment that restates the function identifier.","flow_signature":"Exported functions and non-restatement comments exit early; matching comment text triggers a report.","boundary_signature":"Exported functions are never reported by this check."}

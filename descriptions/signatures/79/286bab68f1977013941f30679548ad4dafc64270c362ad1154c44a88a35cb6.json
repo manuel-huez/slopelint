@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record marshal-related function uses for a reflected type.","flow_signature":"Try a marshal hook, then recurse through sequential elements, map keys and values, or named struct fields.","boundary_signature":"A found hook stops further type traversal after recording its use and return uses."}

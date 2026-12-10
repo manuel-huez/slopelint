@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a name starts with Is followed by an uppercase, digit, or underscore rune.","flow_signature":"The Is prefix is removed, then the first rune of the remaining string determines the result.","boundary_signature":"A missing prefix or empty remainder returns false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts production-package function uses and caches counts by function object key.","flow_signature":"Production expressions exclude declaration and selector names, count resolved function objects, then cache the map.","boundary_signature":"An existing non-nil cache is returned directly."}

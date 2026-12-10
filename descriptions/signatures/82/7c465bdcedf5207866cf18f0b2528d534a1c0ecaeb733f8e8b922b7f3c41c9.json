@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether ranging over an expression has no effect when it is nil.","flow_signature":"The expression's unaliased underlying type returns true for maps or slices and false for other types.","boundary_signature":""}

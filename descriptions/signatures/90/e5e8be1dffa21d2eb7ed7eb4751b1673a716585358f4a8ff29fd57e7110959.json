@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Copy a map of parameter use slices into a separate map.","flow_signature":"Each source key receives a newly appended slice containing the same use elements.","boundary_signature":"An empty source produces an allocated empty map."}

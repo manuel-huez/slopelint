@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Keeps only exact and negative evidence shared by two input facts.","flow_signature":"Equal non-nil exact values are copied; negative entries retain keys found in both maps.","boundary_signature":"An empty intersection leaves negative evidence nil; unequal or missing exact values are omitted."}

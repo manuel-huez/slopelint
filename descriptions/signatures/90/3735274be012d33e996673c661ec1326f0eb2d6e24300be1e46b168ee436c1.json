@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether an expression contains a call outside nested function literals.","flow_signature":"AST inspection stops at function literals and records the first call expression encountered.","boundary_signature":"Calls inside nested function literals do not count."}

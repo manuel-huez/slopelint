@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines two sets of concrete unknown references into a new set.","flow_signature":"The first set is cloned, then keys from the second set are added before returning.","boundary_signature":"Duplicate keys collapse; neither input map is directly modified."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a function result field has the requested identifier type.","flow_signature":"Result fields are checked for direct identifier types; a matching name returns true.","boundary_signature":"Nil results or no direct identifier match return false."}

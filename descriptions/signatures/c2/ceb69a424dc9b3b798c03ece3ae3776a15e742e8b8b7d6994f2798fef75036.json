@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Remove one pointer layer and aliases from a type, or return its unaliased form.","flow_signature":"A nonnil type is unaliased, then pointer elements are unaliased while other types remain unchanged.","boundary_signature":"Nil input returns nil."}

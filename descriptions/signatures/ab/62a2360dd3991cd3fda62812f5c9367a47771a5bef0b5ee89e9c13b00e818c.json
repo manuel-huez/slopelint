@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Format a source position as filename and line, or return the unknown marker.","flow_signature":"Resolve the token position through the file set, return the marker if invalid, otherwise format filename and line.","boundary_signature":"Invalid positions return the unknown marker."}

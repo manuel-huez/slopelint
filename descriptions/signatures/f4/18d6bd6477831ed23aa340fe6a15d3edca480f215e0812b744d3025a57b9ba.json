@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Lint a repository and return sorted issues or an error.","flow_signature":"Similarity checks and repository scans produce filtered, sorted issues, then persist successful results.","boundary_signature":"Preflight, scan, and analysis errors return nil issues without persisting results."}

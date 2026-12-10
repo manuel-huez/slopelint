@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns strongly connected function groups found across the supplied function graph.","flow_signature":"Functions traverse once through graph edges; traversal state collects components and returns them.","boundary_signature":"Functions absent from the edge map still receive a visit."}

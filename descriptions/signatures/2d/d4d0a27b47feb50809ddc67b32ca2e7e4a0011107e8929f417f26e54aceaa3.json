@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Merges states from case clauses and includes the original state without a default.","flow_signature":"Each case receives a clone of the input state, clause results merge, then the input may merge.","boundary_signature":"A nil body returns a clone; non-case statements are skipped."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a reflected hook object key and reports whether a hook exists.","flow_signature":"Type, candidate names, and tag resolve a method; a nonempty object key is added to the set.","boundary_signature":"No method returns false; an empty key still returns true without adding an entry."}

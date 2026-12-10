@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds adjacent switch cases whose rendered bodies and comments match.","flow_signature":"Case clauses are compared in order; matching neighboring bodies and comments produce findings.","boundary_signature":"Non-case entries and clauses with fallthrough reset the previous-case comparison."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies possible true and false return states for a boolean expression.","flow_signature":"A boolean expression refines the input state for both outcomes and returns each classified state.","boundary_signature":"Non-boolean expressions return nil and false."}

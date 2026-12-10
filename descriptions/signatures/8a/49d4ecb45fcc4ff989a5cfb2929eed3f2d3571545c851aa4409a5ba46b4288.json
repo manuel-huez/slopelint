@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether a temporary alias name matches its right-hand leaf name pattern.","flow_signature":"A valid leaf is compared by alias words and matching leading underscore status.","boundary_signature":"Returns false when no leaf exists or the alias name has no words."}

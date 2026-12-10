@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns named statement children excluding comments and the designated value child.","flow_signature":"Named children are checked against the comment type and value field before collection.","boundary_signature":"Returns nil when no child qualifies."}

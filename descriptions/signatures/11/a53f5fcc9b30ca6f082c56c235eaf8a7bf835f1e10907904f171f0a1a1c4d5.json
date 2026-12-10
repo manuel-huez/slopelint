@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns candidate base directories for resolving an import.","flow_signature":"Nonpositive relative depth returns root and its source directory; positive depth ascends from the file directory.","boundary_signature":"Positive depth ascends exactly relative minus one parent directories."}

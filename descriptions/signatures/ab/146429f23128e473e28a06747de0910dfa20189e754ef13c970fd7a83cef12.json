@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Measures validation effects for a statement, treating simple return guards by their conditions.","flow_signature":"A single-return if without else combines initializer and condition effects; other statements use their full node effect.","boundary_signature":""}

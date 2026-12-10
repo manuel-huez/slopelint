@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Loads similarity inputs and returns their root, digest, stamp, and scripts.","flow_signature":"Package and script inputs produce a root, source digest, and stamp for the result.","boundary_signature":"Any loading error returns an empty result and that error."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reads and parses a script file, then returns its accepted content blocks.","flow_signature":"File path supplies bytes for parsing; each parsed block becomes a result when construction succeeds.","boundary_signature":"Read or parse errors return immediately with nil blocks."}

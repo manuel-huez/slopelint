@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Stores a scan cache as compressed JSON at the requested path and returns write errors.","flow_signature":"The cache is JSON-encoded into a gzip stream, closed, then its bytes are written atomically.","boundary_signature":"Encoding, gzip close, or atomic write errors are returned immediately."}

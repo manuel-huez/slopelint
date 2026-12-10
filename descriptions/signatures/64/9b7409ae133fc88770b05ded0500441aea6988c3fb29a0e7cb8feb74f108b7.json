@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts direct parallel calls and helper calls within a statement block","flow_signature":"A parameter object and body statements identify matching package calls or helper calls, which increment the count","boundary_signature":"Nil parameter returns zero without inspecting statements"}

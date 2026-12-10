@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds positioned test items through a callback and returns its first error.","flow_signature":"Each test yields source lines and a positioned item, then invokes the callback at its start line.","boundary_signature":"A callback error stops processing and is returned unchanged."}

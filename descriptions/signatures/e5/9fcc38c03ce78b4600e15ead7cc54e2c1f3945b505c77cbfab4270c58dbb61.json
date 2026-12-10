@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Orders declarations by source filename, line, column, then name.","flow_signature":"Source positions are compared in sequence, with the declaration name deciding ties after matching locations.","boundary_signature":""}

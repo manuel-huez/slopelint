@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Runs flow and package checks, reports findings, and stores exported flow results.","flow_signature":"External summaries configure flow analysis, structure findings are reported per function, then package checks run.","boundary_signature":""}

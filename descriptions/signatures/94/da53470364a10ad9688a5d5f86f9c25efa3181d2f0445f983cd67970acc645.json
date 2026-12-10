@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognize process-stop calls from the os and log packages.","flow_signature":"Resolve the called function, require a package, then match os Exit or log names beginning with Fatal.","boundary_signature":"Unresolved calls and functions without package metadata return false."}

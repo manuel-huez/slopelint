@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Loads ignore directives from distinct cleaned file paths into a new set.","flow_signature":"Each path is cleaned and deduplicated; readable files are parsed into target and file indexes.","boundary_signature":"Unreadable files are skipped, and duplicate cleaned paths are read only once."}

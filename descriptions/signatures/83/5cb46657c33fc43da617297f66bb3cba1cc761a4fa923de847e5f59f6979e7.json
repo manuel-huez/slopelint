@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns an if statement only when it has no initializer, else branch, or attached comment.","flow_signature":"The statement must be an if node and pass all three shape checks to return the node with true.","boundary_signature":"Any failed check returns nil and false."}

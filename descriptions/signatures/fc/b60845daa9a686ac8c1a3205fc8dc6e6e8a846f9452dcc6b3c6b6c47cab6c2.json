@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines concrete variable states from live production function summaries.","flow_signature":"Missing live summaries return the base state; otherwise each live function is analyzed from a cloned base and merged.","boundary_signature":"A nil live-summary map returns the original base state."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies whether a syntax node satisfies the accepted condition rules.","flow_signature":"Node kind selects recursive checks for grouped, negated, boolean, binary, comparison, or operand forms.","boundary_signature":"Parenthesized conditions qualify only with exactly one named child."}

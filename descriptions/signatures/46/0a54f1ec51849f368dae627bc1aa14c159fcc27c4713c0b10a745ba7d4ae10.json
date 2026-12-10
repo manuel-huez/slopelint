@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a syntax subtree contains any named identifier outside a skipped node.","flow_signature":"The skipped node is excluded, then identifier text and named descendants are checked recursively.","boundary_signature":"The skip applies to the whole matching node and its subtree."}

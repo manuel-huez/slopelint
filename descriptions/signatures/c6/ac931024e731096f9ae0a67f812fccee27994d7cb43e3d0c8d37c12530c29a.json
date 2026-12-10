@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Visits each function literal body once to process its statements.","flow_signature":"Previously seen literals return immediately; new literals are recorded before each body statement is visited.","boundary_signature":"Repeated literals are skipped without visiting their statements again."}

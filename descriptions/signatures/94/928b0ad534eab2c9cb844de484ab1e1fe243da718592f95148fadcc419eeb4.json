@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Executes statements across flow states and returns each resulting control-flow category.","flow_signature":"Input states are normalized, statements run until no next states remain, and result categories are normalized.","boundary_signature":"Processing stops when no next states remain."}

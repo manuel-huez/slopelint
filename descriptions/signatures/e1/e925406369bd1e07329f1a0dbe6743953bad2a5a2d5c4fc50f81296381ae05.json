@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies nodes enclosed by a test call with a function argument.","flow_signature":"Ancestor calls are checked for a test root, non-suite form, and final function argument.","boundary_signature":"Returns false when no enclosing call meets all three conditions."}

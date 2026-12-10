@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Parses supported scalar text into a typed value and success flag.","flow_signature":"Recognizes nil and booleans, then tries quoted strings and base-ten signed 64-bit integers.","boundary_signature":"Unrecognized text returns a zero scalar and false."}

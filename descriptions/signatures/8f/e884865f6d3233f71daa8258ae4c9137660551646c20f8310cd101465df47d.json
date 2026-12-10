@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Renames supported identifiers and records originals for later restoration.","flow_signature":"Syntax nodes pass through support checks; mapped identifiers receive placeholders and are recorded.","boundary_signature":"Unsupported calls set the flag and stop traversal at that node."}

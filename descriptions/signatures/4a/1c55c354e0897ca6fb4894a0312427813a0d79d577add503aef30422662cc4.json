@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records alias writes for every target identified as a pointer receiver.","flow_signature":"Call-derived pointer receiver targets are each passed to alias-write recording with no expression value.","boundary_signature":"No targets produces no writes; the method does not return a result."}

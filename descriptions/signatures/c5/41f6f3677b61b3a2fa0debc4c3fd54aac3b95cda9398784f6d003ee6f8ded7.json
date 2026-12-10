@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a parent indexing or slicing expression uses the child as its base.","flow_signature":"Index, type-index, slice, and range nodes compare their base expression with the child.","boundary_signature":"Other parent node forms return false."}

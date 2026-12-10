@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds script import edges and source positions for resolved dependencies.","flow_signature":"Production paths are read and parsed; valid imports resolve to sorted, deduplicated target indices.","boundary_signature":"Read or parse errors return nil edges, nil positions, and the error."}

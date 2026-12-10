@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Count passes as one plus production declaration value names across packages.","flow_signature":"Package declarations contribute the lengths of value specification name lists to an initial count of one.","boundary_signature":"No qualifying names leaves the result at one."}

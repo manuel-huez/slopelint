@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Walk a type switch and return the updated flow state.","flow_signature":"Walk the optional initializer, process the switch assignment expression, then walk its cases.","boundary_signature":"When no initializer exists, the incoming state passes directly to expression processing."}

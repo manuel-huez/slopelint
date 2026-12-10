@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a map from source function parameter names to their types.","flow_signature":"Parameter bindings are traversed in order, then each name maps to its binding type.","boundary_signature":"Repeated names overwrite earlier types; an empty map is returned when there are no bindings."}

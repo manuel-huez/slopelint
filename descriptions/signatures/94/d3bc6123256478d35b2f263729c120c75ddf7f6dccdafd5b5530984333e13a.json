@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Formats a behavior match as a readable description with its reported effects.","flow_signature":"Match kinds select function or block wording; package equality controls package and source-position details.","boundary_signature":"Different packages add the source package path and position."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognizes a body that returns JSON marshaling of the receiver's string call.","flow_signature":"Requires one return value, one call argument, the specified package function, and a receiver string call.","boundary_signature":"Any failed structural or call check returns false."}

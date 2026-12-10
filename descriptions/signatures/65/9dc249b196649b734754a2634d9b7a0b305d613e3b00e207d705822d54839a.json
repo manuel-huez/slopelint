@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds structured statements that qualify as behavior candidates and returns them.","flow_signature":"Statement position sets a node threshold; qualifying structured statements are converted into candidates.","boundary_signature":"Adjacent structured statements use the lower node threshold."}

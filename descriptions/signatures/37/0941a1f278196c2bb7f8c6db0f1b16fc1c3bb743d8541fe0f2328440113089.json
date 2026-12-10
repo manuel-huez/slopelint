@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Converts supported constant values to scalar values and reports whether conversion succeeds.","flow_signature":"Checks the constant kind, maps booleans, strings, and integers, then returns the scalar.","boundary_signature":"Rejects nil, unknown, float, and complex values."}

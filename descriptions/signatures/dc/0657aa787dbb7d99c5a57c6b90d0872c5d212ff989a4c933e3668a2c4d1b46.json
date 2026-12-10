@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the first named alias target in production declarations, or returns nil.","flow_signature":"Declarations and specs are scanned in order; each spec is checked for a target matching the supplied type.","boundary_signature":"Returns immediately at the first match; otherwise returns nil."}

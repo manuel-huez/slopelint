@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extracts a leaf name from an identifier or selector expression.","flow_signature":"Identifiers yield their name and selectors yield the selected name; other expressions fail.","boundary_signature":"Unsupported expression kinds return an empty string and false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the stable set of reachable objects after repeatedly updating graph edges.","flow_signature":"Reachability is recomputed after summary reset and edge indexing until consecutive live-object maps are equal.","boundary_signature":"The loop has no fixed iteration limit."}

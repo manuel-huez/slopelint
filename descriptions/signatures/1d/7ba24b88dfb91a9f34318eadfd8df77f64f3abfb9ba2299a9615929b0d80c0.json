@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the inverse ordering token for supported comparison operators.","flow_signature":"An ordering token is matched to its opposite direction; unsupported tokens pass through unchanged.","boundary_signature":"Equality and other non-ordering tokens are returned unchanged."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolve an expression to its loop variable object when it is a named identifier.","flow_signature":"Parentheses are removed, then a nonblank identifier resolves through type information and returns its object.","boundary_signature":"Non-identifiers and blank identifiers return nil."}

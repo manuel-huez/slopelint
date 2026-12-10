@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Selects one declaration from each source component and returns the selected declarations.","flow_signature":"Component edges mark incoming components; each source component contributes its least-comparing declaration.","boundary_signature":"Components with incoming edges are omitted."}

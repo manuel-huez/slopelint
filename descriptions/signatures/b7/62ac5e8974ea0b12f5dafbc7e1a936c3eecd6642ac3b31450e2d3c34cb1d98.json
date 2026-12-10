@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Invalidates state entries affected by an assignment target expression.","flow_signature":"A direct symbol invalidates its prefix; otherwise each expression root invalidates its prefix.","boundary_signature":"Returns after direct-symbol invalidation without processing expression roots."}

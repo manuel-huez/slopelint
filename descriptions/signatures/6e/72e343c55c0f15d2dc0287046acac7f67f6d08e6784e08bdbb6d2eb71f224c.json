@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a syntax subtree contains a return value or yield.","flow_signature":"The subtree is searched while nested function and class nodes are excluded from return checks.","boundary_signature":"A return counts only when its first named child exists and is not a comment."}

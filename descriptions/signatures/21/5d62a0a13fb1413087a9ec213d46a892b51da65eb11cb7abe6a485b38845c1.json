@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a lookup from function objects to declarations with bodies across files.","flow_signature":"Scans file declarations and stores each function with a body under its defined object.","boundary_signature":"Declarations without bodies are omitted from the lookup."}

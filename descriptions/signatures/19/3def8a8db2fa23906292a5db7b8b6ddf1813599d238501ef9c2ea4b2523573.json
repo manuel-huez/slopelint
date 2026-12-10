@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the named type owning a selected struct field, or nil.","flow_signature":"The receiver type follows the selection index path through struct fields, returning the named type at the final index.","boundary_signature":"Invalid field indices or non-struct path steps return nil."}

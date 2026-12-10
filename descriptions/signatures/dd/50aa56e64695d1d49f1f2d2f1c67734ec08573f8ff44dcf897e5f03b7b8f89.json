@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records mutation-root objects found among loop binding assignment targets.","flow_signature":"Each binding target resolves to a mutation root, which is added to the mutated-object set.","boundary_signature":"Targets without a resolvable mutation root add nothing."}

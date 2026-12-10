@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report whether a target node occurs within a root syntax tree.","flow_signature":"A nonnil root is inspected until node identity matches the target or traversal ends.","boundary_signature":"A nil root returns false."}

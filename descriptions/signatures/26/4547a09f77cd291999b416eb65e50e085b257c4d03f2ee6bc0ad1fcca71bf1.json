@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the receiver variable when the field list has one named receiver.","flow_signature":"Checks for one field and one name, looks up its object, then returns it when it is a variable.","boundary_signature":"Nil lists, other counts, or a non-variable object return nil."}

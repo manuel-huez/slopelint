@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects interface method uses from return statements in a function body.","flow_signature":"Checks result types, inspects returns outside nested functions, and records methods for matching result values.","boundary_signature":"Nil bodies or signatures without results return nil."}

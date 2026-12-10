@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a set of distinct directed alias edges from state relationships.","flow_signature":"Each alias pair becomes an edge name unless both endpoints are equal.","boundary_signature":"Self-alias pairs are excluded; map iteration order is unspecified."}

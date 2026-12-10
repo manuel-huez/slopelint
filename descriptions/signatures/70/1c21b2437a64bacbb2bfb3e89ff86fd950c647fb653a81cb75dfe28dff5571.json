@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects reflected type parameter uses unless the context is a decode target.","flow_signature":"Decode-target context exits immediately; other contexts pass inputs to the collector.","boundary_signature":"Decode-target context leaves the output and seen set untouched."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds a named source type in a conversion call matching a target type.","flow_signature":"Checks call context, inspects single-argument conversions, and returns a matching argument type.","boundary_signature":"Nil calls or missing targets return nil; traversal stops after a match."}

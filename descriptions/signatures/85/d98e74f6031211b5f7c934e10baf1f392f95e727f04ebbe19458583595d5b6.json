@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolves fixed aliases until an iteration adds no new aliases.","flow_signature":"Repeatedly evaluates unresolved candidate expressions, stores fixed values, and stops when a pass makes no changes.","boundary_signature":"Map iteration order is unspecified; it returns without a value."}

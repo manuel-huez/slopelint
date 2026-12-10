@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Provides a flow analysis package using the linter package's files and type data.","flow_signature":"Package file set, files, type package, and type information populate a newly allocated analysis package.","boundary_signature":""}

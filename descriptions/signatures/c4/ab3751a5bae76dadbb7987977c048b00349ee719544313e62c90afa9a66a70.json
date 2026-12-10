@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the byte offset of a node's line end in source.","flow_signature":"Start at the node end byte, find the next newline, and return its offset or source length.","boundary_signature":"The returned offset excludes the newline; without one, it is the source byte length."}

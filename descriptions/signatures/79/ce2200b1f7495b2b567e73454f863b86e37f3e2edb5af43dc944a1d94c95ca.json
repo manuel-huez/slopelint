@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Detect whether a syntax node contains a block associated with a suppress call.","flow_signature":"Containment checks for a Python block node and a call node whose final chain name is suppress.","boundary_signature":"The result follows the containment helper's match."}

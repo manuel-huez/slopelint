@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects distinct concrete types appended by a recognized formatting call.","flow_signature":"Recognized append calls resolve argument slice and value types, then return deduplicated types.","boundary_signature":"Calls that fail the append-call check return nil."}

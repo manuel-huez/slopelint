@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a selected method has a value receiver with copy-reading behavior.","flow_signature":"The method receiver type is checked; pointer, map, slice, channel, and interface types return false.","boundary_signature":"Missing method objects or receivers return false."}

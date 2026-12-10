@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a map from each supplied function to its distinct referenced local callees.","flow_signature":"Known functions and aliases guide operand inspection; accepted callees are appended once per function.","boundary_signature":"Functions with no accepted callee have no map entry."}

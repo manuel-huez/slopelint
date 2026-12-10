@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a similarity pair from a match's identifiers, identities, and content hashes.","flow_signature":"Match fields supply the pair identifier and both sides' identities and hashes directly.","boundary_signature":""}

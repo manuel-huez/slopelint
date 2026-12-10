@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports test panic calls placed directly after a fatal testing call.","flow_signature":"Test blocks are inspected for Fatal or Fatalf statements followed by a builtin panic expression statement.","boundary_signature":"Only immediately adjacent statements in the same block qualify."}

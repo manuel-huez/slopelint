@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts clauses plus the largest statement count within any clause body.","flow_signature":"Each case or communication clause supplies statements; the maximum body count is added to clause count.","boundary_signature":"Communication clauses include their communication statement in the count."}

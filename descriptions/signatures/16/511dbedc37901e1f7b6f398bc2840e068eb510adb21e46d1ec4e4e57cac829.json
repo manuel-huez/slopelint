@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the index of the first matching normalization occurrence.","flow_signature":"Occurrence keys and dependency object sets are compared in order; a match returns its index.","boundary_signature":"No matching key and object set returns negative one."}

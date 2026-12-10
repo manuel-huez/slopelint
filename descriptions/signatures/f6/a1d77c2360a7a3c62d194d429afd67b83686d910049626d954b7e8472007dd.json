@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns type arguments for a named type after removing aliases and one pointer layer.","flow_signature":"The input type is unaliased, optionally dereferenced once, and checked for a named type.","boundary_signature":"Non-named types return nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records symbols or expression roots affected by a left-hand side.","flow_signature":"A direct symbol records its full key and stops; otherwise every root found in the expression is recorded.","boundary_signature":"Symbol lookup failure falls back to roots in the expression."}

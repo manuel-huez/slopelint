@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Splits eligible local helper functions that have exactly one recognized call.","flow_signature":"Top-level functions and uses are collected; qualifying single-use helpers are split at their call.","boundary_signature":"Forwarding helpers, other uses, or mismatched name counts are skipped."}

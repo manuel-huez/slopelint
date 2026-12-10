@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns unknown formatting types for a slice element, or nil for non-slice types.","flow_signature":"The unaliased underlying type is checked for a slice; its element type is then passed to the type query.","boundary_signature":"Non-slice types return nil."}

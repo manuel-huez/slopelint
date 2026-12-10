@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns map keys in ascending string order.","flow_signature":"Keys are collected from the map, sorted lexically, then returned as a slice.","boundary_signature":"An empty map produces a non-nil empty slice."}

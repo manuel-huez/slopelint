@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether an expression refers to a boolean preparation identifier.","flow_signature":"Identifier type is obtained, unaliased, and checked for boolean basic kind to produce a boolean result.","boundary_signature":"Missing or non-basic type information returns false."}

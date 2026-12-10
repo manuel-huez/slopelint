@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Refines a state for a case list, returning the resulting branch states.","flow_signature":"Without a tag, the list is refined as OR; with a tag, equality expressions are built and refined as OR.","boundary_signature":"A tagged case compares the tag to every listed expression using equality."}

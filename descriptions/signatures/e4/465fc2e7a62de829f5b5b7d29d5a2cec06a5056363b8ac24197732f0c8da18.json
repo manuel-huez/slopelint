@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Applies a callback to each function declaration in handwritten production files.","flow_signature":"Skips generated files, scans declarations in the rest, and calls the callback for functions.","boundary_signature":"Generated files contribute no declarations."}

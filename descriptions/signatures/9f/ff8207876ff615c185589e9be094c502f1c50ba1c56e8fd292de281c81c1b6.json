@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a signature returns a boolean and optionally an error.","flow_signature":"Result lists of one or two values qualify when the first is boolean and any second value is an error.","boundary_signature":"Nil, empty, or longer result lists return false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"test","boundary_signature":"","contract_signature":"A panic after a testing fatal call is reported as unreachable test ceremony","scenario_signature":"A test helper calls fatal and then panics","oracle_signature":"Lint the test fixture and verify the unreachable panic finding appears"}

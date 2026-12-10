@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return an independent map containing the same keys as the input set.","flow_signature":"Each source key is inserted into a newly allocated map with an empty struct value.","boundary_signature":"An empty source produces a non-nil empty map."}

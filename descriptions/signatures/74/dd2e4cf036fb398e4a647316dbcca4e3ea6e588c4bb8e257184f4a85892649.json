@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Appends parameter uses that are not already present in the seen set.","flow_signature":"Uses are checked in order, then unseen entries are recorded and appended to the output.","boundary_signature":"Existing entries are skipped; appended order follows the input slice."}

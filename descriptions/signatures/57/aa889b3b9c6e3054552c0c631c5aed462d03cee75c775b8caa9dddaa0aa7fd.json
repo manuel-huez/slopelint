@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether statements form a sequence of simple validation guards.","flow_signature":"Require every statement to be an if without init or else and with one return statement body.","boundary_signature":"An empty statement slice returns true."}

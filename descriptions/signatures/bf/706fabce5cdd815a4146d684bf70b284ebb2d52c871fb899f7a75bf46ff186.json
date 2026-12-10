@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns states after applying contracts for a symbol's bound condition and return kind.","flow_signature":"A binding lookup selects condition contracts, which are applied to the supplied state.","boundary_signature":"Without a binding, the original state is returned as a one-element slice."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Selects blocks whose identities occur in the changed identity set.","flow_signature":"Blocks are scanned in input order; matching identities are appended to the returned slice.","boundary_signature":"No matches returns an allocated empty slice."}

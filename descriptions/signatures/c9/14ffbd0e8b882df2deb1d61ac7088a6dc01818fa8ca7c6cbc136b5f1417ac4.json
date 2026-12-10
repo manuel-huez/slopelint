@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns remaining requests with no matching result and not marked done.","flow_signature":"Collects result identifiers, clones the request slice, then deletes matched or completed requests.","boundary_signature":"The input slice remains unchanged; identifier matching uses string keys."}

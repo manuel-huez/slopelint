@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Renders a case clause header as default, one expression, or a value count.","flow_signature":"The clause list length selects the literal default, rendered expression, or decimal count label.","boundary_signature":"Multiple values are summarized by count; their expressions are not rendered."}

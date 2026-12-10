@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Indexes a function or general declaration using the matching declaration handler.","flow_signature":"Function declarations call the function handler; general declarations call the general handler with mode.","boundary_signature":"Other declaration kinds produce no handler call."}

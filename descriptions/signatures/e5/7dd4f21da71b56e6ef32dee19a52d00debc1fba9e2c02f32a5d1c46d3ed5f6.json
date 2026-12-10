@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns validated cached type digests and paths that need refresh.","flow_signature":"Cache directory and package paths produce decoded digest entries, with absent or invalid files marked missing.","boundary_signature":"Root lookup failure returns nil digests and all requested paths missing."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records fake timer use and qualifying synchronous sleep calls during traversal.","flow_signature":"The call chain marks fake timers; an exact Bun sleepSync chain records qualifying delays.","boundary_signature":"Sleep positions are recorded only when the first argument is a real delay."}

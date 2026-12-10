@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the first matching hook method on a named type or its pointer type.","flow_signature":"Each candidate name checks value then pointer methods, returning the first matching signature.","boundary_signature":"Unnamed or otherwise non-named types return nil."}

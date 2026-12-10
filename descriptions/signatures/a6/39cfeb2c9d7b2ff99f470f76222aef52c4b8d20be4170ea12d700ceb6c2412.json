@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a struct-field key from named type package path, type name, and field.","flow_signature":"Named type metadata is checked for nil values, then its package path and type name form the key.","boundary_signature":"Missing named type, object, or package returns an empty string."}

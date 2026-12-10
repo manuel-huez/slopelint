@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns deduplicated parameter uses found in call arguments from a starting position.","flow_signature":"Arguments from the start index are mapped to uses, concatenated, then deduplicated.","boundary_signature":"A start index at or beyond argument count returns an empty non-nil slice."}

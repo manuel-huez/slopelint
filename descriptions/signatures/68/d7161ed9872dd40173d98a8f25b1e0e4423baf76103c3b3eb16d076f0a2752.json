@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns source files from scripts and loaded packages in sorted path order.","flow_signature":"Script paths are collected first; package files fill absent paths, then unique paths determine output order.","boundary_signature":"A source collection error returns nil files with that error."}

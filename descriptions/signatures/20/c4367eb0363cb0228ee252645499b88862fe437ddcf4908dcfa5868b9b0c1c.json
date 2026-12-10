@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Renders an AST node to source text and caches successful formatting results.","flow_signature":"Returns cached text when present; otherwise formats the node, stores the text, and returns it.","boundary_signature":"Formatting errors return the unknown-expression marker without caching it."}

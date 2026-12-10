@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a package pattern's directory contains Go files.","flow_signature":"Simple patterns return true; other roots join with the directory and check files recursively when marked.","boundary_signature":"A nested root with go.mod returns false unless it equals the cleaned directory."}

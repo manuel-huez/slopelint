@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Writes comma-separated type keys for the entries of a tuple.","flow_signature":"Each tuple entry contributes its type key to the builder, with commas before entries after the first.","boundary_signature":"A nil tuple writes nothing."}

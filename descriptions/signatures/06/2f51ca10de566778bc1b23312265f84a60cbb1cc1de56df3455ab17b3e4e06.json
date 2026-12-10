@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks a string list's item count and validates each item's text.","flow_signature":"The list length is checked against inclusive limits, then each value is validated with its indexed label.","boundary_signature":"Count or text failure returns an error at the first failing check."}

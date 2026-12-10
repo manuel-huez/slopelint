@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return a function's lowercased name and package path when the function exists.","flow_signature":"A non-nil function supplies its lowercased name and, when available, lowercased package path.","boundary_signature":"Nil input returns two empty strings and false."}

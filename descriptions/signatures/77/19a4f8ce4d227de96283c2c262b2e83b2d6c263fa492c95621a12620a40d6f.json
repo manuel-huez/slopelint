@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns findings for supported statement forms, or nil when none apply.","flow_signature":"If, loop, range, and switch statements dispatch to matching rules; switches also check redundant boolean defaults.","boundary_signature":"Unsupported statement types return nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"test","boundary_signature":"","contract_signature":"Opening records with enabled caching returns a non-nil reference without an error.","scenario_signature":"A records directory is opened with its cache directory set to a child path.","oracle_signature":"Open the records; require no error and a non-nil reference."}

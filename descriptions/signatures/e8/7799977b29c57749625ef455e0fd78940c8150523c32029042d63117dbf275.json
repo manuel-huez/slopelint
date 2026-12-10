@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a canonical text representation of a description for comparison or output.","flow_signature":"Kind and detail status select labeled fields; nonempty values join with newline separators.","boundary_signature":"Empty scalar fields are omitted, while list entries remain even when empty."}

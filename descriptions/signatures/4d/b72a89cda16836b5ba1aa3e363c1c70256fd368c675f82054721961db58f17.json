@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Split content into overlapping chunks while preserving UTF-8 rune boundaries.","flow_signature":"Byte-length content stays whole when short; longer input forms bounded chunks with newline-aware ends.","boundary_signature":"Length checks count bytes; long input may produce overlapping chunks."}

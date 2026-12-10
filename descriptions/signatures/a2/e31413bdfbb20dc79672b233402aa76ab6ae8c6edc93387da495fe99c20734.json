@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether patterns and directory identify a scan of the whole source root.","flow_signature":"Patterns must be empty or exactly the all-packages pattern, and absolute directory must equal source root.","boundary_signature":"Path resolution or root discovery errors return false."}

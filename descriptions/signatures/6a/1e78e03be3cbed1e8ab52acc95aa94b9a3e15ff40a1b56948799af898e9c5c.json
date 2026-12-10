@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a stable key from request data and its request-specific policy","flow_signature":"Marshal selected policy and request fields, hash encoded bytes with SHA-256, then return hexadecimal text","boundary_signature":"JSON marshal errors return an empty key and the error"}

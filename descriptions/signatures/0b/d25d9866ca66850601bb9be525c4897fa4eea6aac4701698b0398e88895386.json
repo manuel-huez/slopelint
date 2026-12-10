@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects content digests for package files in sorted order.","flow_signature":"Package syntax files map to token filenames, whose bytes are read, hashed, and sorted.","boundary_signature":"Missing token files or read failures return nil and an error."}

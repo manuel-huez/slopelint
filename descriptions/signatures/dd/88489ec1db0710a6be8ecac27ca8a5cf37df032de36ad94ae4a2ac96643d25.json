@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a linter with package indexes, issue storage, and selected options.","flow_signature":"Nonpositive state limits use the default; package, index, sink, and option flags populate the result.","boundary_signature":"A zero or negative maximum state count is replaced by the default."}

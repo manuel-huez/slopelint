@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps identifier positions inside literal keys to their identifier text.","flow_signature":"Inspects the function, visits each key-value key, and records every identifier position and name.","boundary_signature":"Later entries at the same token position overwrite earlier values."}

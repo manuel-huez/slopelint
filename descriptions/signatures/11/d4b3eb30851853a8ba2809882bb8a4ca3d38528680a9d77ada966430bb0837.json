@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolve a cached issue to a source file when its filename or content uniquely matches.","flow_signature":"A matching filename and hash wins; otherwise exactly one same-hash candidate is returned.","boundary_signature":"Ambiguous or absent content candidates return nil."}

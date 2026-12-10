@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects and deduplicates reflected marshal uses of function type parameters.","flow_signature":"Function metadata is inspected through a callback; successful inspection returns deduplicated uses and true.","boundary_signature":"Failed inspection returns nil and false."}

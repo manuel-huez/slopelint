@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns candidate objects reachable from candidate roots through graph edges.","flow_signature":"Candidate roots seed a worklist; candidate edge targets are marked once until traversal completes.","boundary_signature":"Roots and edge targets outside the candidate set are ignored."}

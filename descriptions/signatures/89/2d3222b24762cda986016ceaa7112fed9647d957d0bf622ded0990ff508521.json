@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Formats statement blocks as a comma-separated list ending with “and”.","flow_signature":"Each block becomes text; all but the last join with commas before the final conjunction.","boundary_signature":"A single block returns its text directly; no blocks panic."}

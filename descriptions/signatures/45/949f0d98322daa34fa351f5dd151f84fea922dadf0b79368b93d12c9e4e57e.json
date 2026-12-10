@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds callbacks for expression, assignment, range, and state handling.","flow_signature":"Callbacks collect expression uses, update assignments and range value types, and expose state operations.","boundary_signature":""}

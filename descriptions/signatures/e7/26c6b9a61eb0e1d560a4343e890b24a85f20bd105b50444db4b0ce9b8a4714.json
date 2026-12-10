@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds package variables referenced by concrete state values, slices, and unknowns.","flow_signature":"Each reference in the three state sets is passed to the package-variable collector.","boundary_signature":"Nil output-map behavior depends on the collector called for each reference."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a state with initialized fact, alias, and binding maps.","flow_signature":"A new state literal allocates three empty maps and returns the state.","boundary_signature":"Each map is non-nil and empty."}

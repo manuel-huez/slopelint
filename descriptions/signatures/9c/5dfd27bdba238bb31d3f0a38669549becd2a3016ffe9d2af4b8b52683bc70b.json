@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the largest statement blocks, ordered by descending statement count.","flow_signature":"A cloned slice drops blocks with at most one statement, stable-sorts by count, then truncates.","boundary_signature":"Returns at most the configured limit; ties retain their input order."}

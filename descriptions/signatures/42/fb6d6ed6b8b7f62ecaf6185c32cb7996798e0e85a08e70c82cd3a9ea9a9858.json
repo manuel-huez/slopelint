@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether an unaliased type or its named underlying type has a pointer-like kind.","flow_signature":"Aliases are removed, named types recurse to their underlying type, and selected kinds return true.","boundary_signature":"All other type kinds return false."}

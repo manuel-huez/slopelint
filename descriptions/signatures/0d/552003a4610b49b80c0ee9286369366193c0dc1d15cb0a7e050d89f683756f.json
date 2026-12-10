@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a map key or element type contains a matching type parameter.","flow_signature":"Checks the key type first and checks the element type only when the key does not match.","boundary_signature":"The second check is skipped when the key already contains a match."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Provides a package view containing indexed files, declarations, type data, and imported parameters.","flow_signature":"Package fields are copied from the linter index and package state into a newly allocated package value.","boundary_signature":""}

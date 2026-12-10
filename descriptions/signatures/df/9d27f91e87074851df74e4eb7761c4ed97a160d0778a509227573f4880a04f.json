@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Walks named syntax nodes using language-specific traversal","flow_signature":"Unnamed nodes stop; comments use comment handling, while other nodes dispatch by language","boundary_signature":"Unnamed nodes cause no traversal or comment handling"}

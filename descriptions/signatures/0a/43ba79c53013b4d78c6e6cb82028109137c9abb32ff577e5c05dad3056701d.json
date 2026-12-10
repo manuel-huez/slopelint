@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Renders a case clause header as default or its rendered expressions joined by commas.","flow_signature":"An empty case list yields default; otherwise each expression is rendered and joined with comma-space.","boundary_signature":"An empty list returns the literal default."}

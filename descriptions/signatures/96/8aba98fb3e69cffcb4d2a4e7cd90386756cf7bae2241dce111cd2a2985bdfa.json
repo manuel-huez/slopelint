@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Routes Python syntax nodes to clock or handler processing by file and node kind.","flow_signature":"Test files send calls and imports to the clock; other non-call, non-import nodes reach the handler.","boundary_signature":"Test non-call and non-import nodes trigger neither branch."}

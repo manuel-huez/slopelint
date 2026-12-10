@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return the origin function signature when available and indicate success.","flow_signature":"A nil function fails; otherwise its origin type is extracted as a signature and returned with a validity flag.","boundary_signature":"A non-signature or nil origin type returns a false flag."}

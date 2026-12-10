@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the sorted transitive alias group containing a key.","flow_signature":"Alias peers are traversed from the key, deduplicated, collected, and sorted lexicographically.","boundary_signature":"The key appears in the result even when it has no peers."}

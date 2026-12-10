@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the first syntax error node found, or nil when none exists.","flow_signature":"The node is checked first, then error-free nodes stop; children are searched in order.","boundary_signature":"If children yield no error despite an error marker, returns the parent node."}

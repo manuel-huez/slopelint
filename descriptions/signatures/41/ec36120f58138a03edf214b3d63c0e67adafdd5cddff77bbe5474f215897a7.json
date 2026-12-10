@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a type encoder with parameter bindings for receiver and function type parameters.","flow_signature":"A signature initializes parameter and visiting maps, then binds receiver parameters before function parameters.","boundary_signature":""}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns codec use details for a recognized reflected function.","flow_signature":"Function package identifies a codec; function metadata determines use details and whether recognition succeeded.","boundary_signature":"Unrecognized package returns false with an empty use value."}

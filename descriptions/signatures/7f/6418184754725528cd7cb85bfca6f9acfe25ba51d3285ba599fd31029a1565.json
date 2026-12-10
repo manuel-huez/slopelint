@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Normalizes description strings and removes entries that become empty.","flow_signature":"Each input string is normalized; nonempty results are appended in input order.","boundary_signature":"Returns a non-nil empty slice when all inputs normalize to empty."}

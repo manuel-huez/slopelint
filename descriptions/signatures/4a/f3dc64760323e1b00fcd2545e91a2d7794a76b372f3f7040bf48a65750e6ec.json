@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Format a candidate source position as a base filename and line number.","flow_signature":"Position lookup yields filename and line text when valid; otherwise the unknown-position value returns.","boundary_signature":"Invalid source positions return the unknown-position value."}

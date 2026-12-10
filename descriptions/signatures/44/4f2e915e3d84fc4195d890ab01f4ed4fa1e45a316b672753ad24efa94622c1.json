@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a map from summarizable function keys to their function objects.","flow_signature":"Each summarizable function contributes its key and object to the output map.","boundary_signature":"Duplicate keys overwrite earlier objects; map iteration order is unspecified."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Copies a result binding and its roots and branch-specific contracts.","flow_signature":"Roots are copied into a new slice, and each true, false, nil, and nonnil contract set is cloned.","boundary_signature":"A nil roots slice produces a nil copied slice."}

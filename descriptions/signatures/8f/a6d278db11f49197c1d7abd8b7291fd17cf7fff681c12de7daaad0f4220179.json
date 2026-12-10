@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a comment falls within a syntax node's line range.","flow_signature":"The first comment at or after the node start line is checked against the node's end line.","boundary_signature":"Returns false when no comment remains or the first comment follows the node."}

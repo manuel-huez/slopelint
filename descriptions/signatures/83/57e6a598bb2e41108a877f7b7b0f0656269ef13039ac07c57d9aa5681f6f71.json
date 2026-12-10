@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a call passes a parameter to a helper that uses it in calls.","flow_signature":"Matching argument positions inspect the local helper recursively or query imported-use indexes.","boundary_signature":"Cycles return false; absent local helpers rely on available imported-use data."}

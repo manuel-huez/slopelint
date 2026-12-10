@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return distinct concrete types found in an any-slice composite literal.","flow_signature":"Require an any-slice type, collect each element expression's concrete types, then deduplicate the result.","boundary_signature":"Returns nil when the composite literal's type is not an any-slice type."}

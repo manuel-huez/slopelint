@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a repository analysis cache entry from issues and a source root.","flow_signature":"Issue positions feed cache-issue construction; successful results populate the entry.","boundary_signature":"Construction errors return a zero entry and the error."}

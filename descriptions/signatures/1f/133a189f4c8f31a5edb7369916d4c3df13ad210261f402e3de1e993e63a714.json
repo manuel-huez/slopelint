@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the name of a single identifier type used as a receiver.","flow_signature":"Checks for one receiver field with an identifier type, then returns its name.","boundary_signature":"Returns an empty string and false for absent, multiple, or non-identifier receiver types."}

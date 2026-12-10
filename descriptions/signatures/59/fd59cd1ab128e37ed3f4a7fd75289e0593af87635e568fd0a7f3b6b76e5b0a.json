@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolve a dotted module path to an indexed Python file and report success.","flow_signature":"Each base directory is joined with the converted module path, then file and package initializer candidates are checked.","boundary_signature":"No indexed candidate returns index zero with false."}

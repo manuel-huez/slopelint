@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Normalizes each guard-contract collection in a result summary and returns the summary.","flow_signature":"True, false, nil, and non-nil contract lists are normalized in place before the summary is returned.","boundary_signature":""}

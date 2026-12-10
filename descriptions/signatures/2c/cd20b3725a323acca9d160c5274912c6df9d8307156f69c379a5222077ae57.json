@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts declared parameters in a function field list","flow_signature":"Each unnamed field adds one; each named field adds its number of names to the total","boundary_signature":"Nil field list returns zero"}

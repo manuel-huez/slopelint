@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether fields include a variadic function signature parameter.","flow_signature":"Each field checks for ellipsis type; its element signature match returns true, otherwise scanning ends false.","boundary_signature":"Nonvariadic fields and variadic nonfunction elements do not match."}

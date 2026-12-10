@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns sorted issues for directories exceeding the member limit.","flow_signature":"Inventory entries above the limit supply sorted paths; each path is converted to an issue.","boundary_signature":"An issue error returns nil and that error, discarding earlier issues."}

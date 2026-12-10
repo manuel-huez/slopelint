@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a syntax node has a direct unnamed type keyword child.","flow_signature":"Direct children are scanned; an unnamed child with exact text type returns true.","boundary_signature":"Named children and matching text in deeper descendants do not count."}

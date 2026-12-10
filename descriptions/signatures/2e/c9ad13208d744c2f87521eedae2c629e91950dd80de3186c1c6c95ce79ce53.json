@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Formats source lines with one-based line numbers","flow_signature":"Iterate lines in order, write each number and line with a newline, then return accumulated text","boundary_signature":"An empty input produces an empty string"}

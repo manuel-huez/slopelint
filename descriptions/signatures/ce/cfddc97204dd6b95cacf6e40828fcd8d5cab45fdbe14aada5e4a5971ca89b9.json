@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether a type matches a supported YAML unmarshal parameter form.","flow_signature":"Accept either named node pointer type or a signature with required arguments and error-only result.","boundary_signature":"Only the two specified package node types satisfy the pointer form."}

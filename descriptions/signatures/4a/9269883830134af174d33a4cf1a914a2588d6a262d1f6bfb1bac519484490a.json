@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a parameter type for an identifier when it is not shadowed.","flow_signature":"Rejects nil identifiers, then looks up the parameter type and checks shadowing before returning it.","boundary_signature":"Missing types or shadowed names return nil."}

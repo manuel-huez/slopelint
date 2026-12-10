@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Visits nodes in a loop body while skipping nested functions and nested loops.","flow_signature":"AST traversal reaches body nodes; nested function literals stop traversal, and only the current loop is traversed.","boundary_signature":"The callback is not applied to nested for or range loops."}

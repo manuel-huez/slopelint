@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds source components among unreachable declarations in the graph.","flow_signature":"Unreachable edges produce finish order and reversed components, which determine returned source components.","boundary_signature":""}

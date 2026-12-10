@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns parameter metadata when at least one parameter is reportable.","flow_signature":"Function parameter objects are collected; each non-boolean is marked reportable and the metadata slice is returned.","boundary_signature":"No parameters or all-boolean parameters return nil."}

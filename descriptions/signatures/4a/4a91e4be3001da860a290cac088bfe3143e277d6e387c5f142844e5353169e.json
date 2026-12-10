@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report whether a type resolves to a boolean basic type.","flow_signature":"Aliases are removed, named types use their underlying type, and basic type information is checked for its boolean flag.","boundary_signature":"Non-basic types return false."}

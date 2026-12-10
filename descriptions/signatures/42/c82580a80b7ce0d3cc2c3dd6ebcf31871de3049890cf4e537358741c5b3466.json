@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a similarity stamp from source metadata, options, and optional description metadata.","flow_signature":"Base fields use source digest, checked block count, and option-derived settings; enabled descriptions add schema, model, effort, and digest.","boundary_signature":""}

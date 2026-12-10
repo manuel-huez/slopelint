@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Converts identifiers into expressions while preserving their order.","flow_signature":"Allocates an expression slice sized to the input, appends each identifier, then returns the slice.","boundary_signature":"Empty input returns a non-nil empty slice."}

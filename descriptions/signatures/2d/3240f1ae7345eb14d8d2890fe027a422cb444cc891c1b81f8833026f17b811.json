@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Sets concrete type candidates for a tracked expression reference and clears its slice state.","flow_signature":"A resolvable expression reference receives the supplied types and loses its slice entry.","boundary_signature":"An expression without a variable reference leaves state unchanged."}

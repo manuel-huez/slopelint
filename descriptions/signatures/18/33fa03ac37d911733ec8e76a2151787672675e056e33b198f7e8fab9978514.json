@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collect variable objects referenced anywhere within a call expression.","flow_signature":"Preorder traversal visits identifiers; identifiers bound to variable objects enter the result set.","boundary_signature":"Identifiers that do not resolve to variables are ignored."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether an unaliased type has an underlying slice of uint8.","flow_signature":"The type must reduce to a slice, then its element must reduce to a basic type whose kind is uint8.","boundary_signature":"Non-slices and non-uint8 element types return false."}

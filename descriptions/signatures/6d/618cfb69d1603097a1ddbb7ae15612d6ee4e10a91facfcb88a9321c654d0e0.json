@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a syntax node can declare at a source position.","flow_signature":"The root always qualifies; selected blocks and control nodes qualify only when they contain the position.","boundary_signature":"Other node kinds return true without checking the position."}

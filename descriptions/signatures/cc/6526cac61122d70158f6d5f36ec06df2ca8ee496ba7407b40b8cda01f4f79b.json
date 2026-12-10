@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolves a symbol along field and length path segments, reporting lookup success.","flow_signature":"Each path segment updates the current symbol through length handling or field lookup; missing fields fail.","boundary_signature":"An unresolved field returns an empty symbol and false."}

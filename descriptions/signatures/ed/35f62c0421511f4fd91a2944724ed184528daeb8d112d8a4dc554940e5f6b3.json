@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds a reflected alias target named within a function or its package.","flow_signature":"The function body is searched first; a missing result falls back to package lookup.","boundary_signature":"A body match prevents the package lookup."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a function key from its origin package path and full name.","flow_signature":"Origin replaces the input; package path defaults empty, then joins with the full name using a pipe.","boundary_signature":"Functions without a package use an empty package path."}

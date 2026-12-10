@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report whether a syntax node is nested under a type-checking conditional.","flow_signature":"Ancestor nodes are checked for conditional statements whose condition matches the recognized type-checking forms.","boundary_signature":"Returns false when no matching conditional ancestor exists."}

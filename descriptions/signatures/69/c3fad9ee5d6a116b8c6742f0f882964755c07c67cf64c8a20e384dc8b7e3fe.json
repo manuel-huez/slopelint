@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a type is a string, byte slice, or reader type.","flow_signature":"Unaliases the type, accepts strings and slices of uint8, otherwise checks for the named reader type.","boundary_signature":"Other basic, slice, or unmatched named types return false."}

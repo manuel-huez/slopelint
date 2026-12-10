@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Encodes a cache as gzip-compressed JSON bytes.","flow_signature":"Cache is JSON-encoded into a gzip writer, which is closed before the buffer bytes are returned.","boundary_signature":"Encoding or writer-close errors return nil bytes with the error."}

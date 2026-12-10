@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decodes compressed JSON into a cache only when decoding and cache validation succeed.","flow_signature":"Byte input is opened as gzip, decoded as JSON, validated, then returned with true.","boundary_signature":"Gzip, JSON, or validation failure returns an empty cache and false."}

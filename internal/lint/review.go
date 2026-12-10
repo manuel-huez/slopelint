@@ -287,14 +287,17 @@ func (review codeReview) generate(
 		languages = append(languages, fmt.Sprintf("%s %d", language, counts[language]))
 	}
 
-	_, _ = fmt.Fprintf(
-		os.Stderr,
-		"slopelint: reviewing %d declarations (%s) with %s (%s reasoning)\n",
-		len(missing),
-		strings.Join(languages, ", "),
-		review.policy.Model,
-		review.policy.Effort,
-	)
+	// CI calls no model, so it announces none.
+	if review.reviewer != (sharedCacheOnly{}) {
+		_, _ = fmt.Fprintf(
+			os.Stderr,
+			"slopelint: reviewing %d declarations (%s) with %s (%s reasoning)\n",
+			len(missing),
+			strings.Join(languages, ", "),
+			review.policy.Model,
+			review.policy.Effort,
+		)
+	}
 
 	// Test groups get a second, separate ask; see combineTestGroupVotes.
 	groups := slices.DeleteFunc(slices.Clone(missing), func(request codeReviewRequest) bool {

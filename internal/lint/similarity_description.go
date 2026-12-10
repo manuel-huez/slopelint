@@ -343,14 +343,17 @@ func generateSimilarityDescriptions(
 		outputKind = "details"
 	}
 
-	_, _ = fmt.Fprintf(
-		os.Stderr,
-		"slopelint: generating %s for %d code blocks with %s (%s reasoning)\n",
-		outputKind,
-		len(missing),
-		similarityDescriptionModel,
-		similarityDescriptionEffort,
-	)
+	// CI calls no model, so it announces none.
+	if runtime.describer != (sharedCacheOnly{}) {
+		_, _ = fmt.Fprintf(
+			os.Stderr,
+			"slopelint: generating %s for %d code blocks with %s (%s reasoning)\n",
+			outputKind,
+			len(missing),
+			similarityDescriptionModel,
+			similarityDescriptionEffort,
+		)
+	}
 
 	requested := make(map[string]similarityDescriptionRequest, len(missing))
 	for _, request := range missing {

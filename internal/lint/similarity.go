@@ -289,7 +289,12 @@ func checkSemanticCode(
 		cancel()
 	}
 
+	// A failed similarity check cancels the review; that cancel is no news.
 	reviewIssues, groups, reviewErr := review.wait()
+	if err != nil && errors.Is(reviewErr, context.Canceled) {
+		reviewErr = nil
+	}
+
 	if err = errors.Join(err, reviewErr); err != nil {
 		return nil, err
 	}

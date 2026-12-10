@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Open and return a shared cache when enabled and available.","flow_signature":"Cache options open local storage; repository metadata may add fetches for two cache references.","boundary_signature":"Disabled caching or local cache failure returns nil; non-Git locations return the local cache."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports fields leaked across multiple functions, with locations and involved functions.","flow_signature":"Struct fields with several leak sites contribute positions, field labels, and callers to a report.","boundary_signature":"Returns without reporting when no leak positions are collected."}

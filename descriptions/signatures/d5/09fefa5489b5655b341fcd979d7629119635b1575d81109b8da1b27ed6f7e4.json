@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a map from slice variables to whether all observed uses are lookup-only.","flow_signature":"Package files supply slice variable uses; observed lookup status updates the map, which is returned.","boundary_signature":"A later false use replaces true; later uses do not replace false."}

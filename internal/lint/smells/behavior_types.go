@@ -121,6 +121,10 @@ func (e *behaviorTypeEncoder) typeKey(typ types.Type) string {
 			return name
 		}
 
+		// A constraint such as P Point[P] names its own type parameter.
+		e.visiting[typ] = true
+		defer delete(e.visiting, typ)
+
 		return "typeparam(" + e.typeKey(typ.Constraint()) + ")"
 	case *types.Tuple:
 		var out strings.Builder

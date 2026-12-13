@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a call is a direct expression, return value, or assignment right side.","flow_signature":"Statement form selects its expression positions; unparenthesized identity determines whether one is the call.","boundary_signature":"Other statement types return false."}

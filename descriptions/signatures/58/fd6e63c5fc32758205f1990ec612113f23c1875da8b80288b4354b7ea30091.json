@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds an identifier's enclosing use expression and nearest non-parenthesis AST node.","flow_signature":"Identifier and node stack form the use; selector names expand to selectors, then parentheses are skipped.","boundary_signature":"An empty or parenthesis-only stack returns a nil parent."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns differing key positions and their weighted difference cost for two hole sets.","flow_signature":"Each key mismatch adds its position and one cost; field-prefixed keys add one extra cost.","boundary_signature":"The method indexes the other key slice at every position in the receiver."}

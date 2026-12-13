@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a field reference using its index or a parametric hole label.","flow_signature":"Pointer types are dereferenced; struct fields with holes use typed labels, otherwise the index is returned.","boundary_signature":"Non-struct types or absent holes use the decimal field index."}

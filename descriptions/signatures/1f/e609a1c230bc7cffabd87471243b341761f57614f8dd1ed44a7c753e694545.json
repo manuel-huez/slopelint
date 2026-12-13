@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the labels at selected positions as one comma-separated string.","flow_signature":"Each requested position selects a label, and the selected labels join in input order.","boundary_signature":""}

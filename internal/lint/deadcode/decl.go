@@ -52,6 +52,11 @@ func (index declIndex) addFuncDecl(
 
 	if l.keepFuncLive(fn, obj, mode) {
 		index.addRootUses(l, fn)
+
+		if mode == deadCodePrivate && obj != nil {
+			index.graph.addConstraintMethodRoots(l.pkg.TypesPkg, obj.Signature().TypeParams())
+		}
+
 		return
 	}
 

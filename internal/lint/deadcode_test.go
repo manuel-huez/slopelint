@@ -802,3 +802,53 @@ func Dedup(rows []string, key func(string) string) []string {
 		t.Fatalf("expected the method outside the constraint reported dead, got:\n%s", joined)
 	}
 }
+
+// Checked alone, as go vet does, a package cannot see the callers in other
+// packages that instantiate its exported generic function.
+func TestPackageDeadCodeKeepsMethodsAnExportedConstraintNeeds(t *testing.T) {
+	t.Parallel()
+
+	tmp := newTestModule(t)
+	writeFile(t, filepath.Join(tmp, "lib", "lib.go"), `package lib
+
+type deduper[D, K any] interface {
+	*D
+	contains(key K) bool
+}
+
+type StringDeduper struct {
+	seen map[string]struct{}
+}
+
+func (d *StringDeduper) contains(key string) bool {
+	_, ok := d.seen[key]
+
+	return ok
+}
+
+func (d *StringDeduper) unusedPrivate() int {
+	return len(d.seen)
+}
+
+func Dedup[K, D any, PD deduper[D, K]](seen PD, keys []K) int {
+	count := 0
+
+	for _, key := range keys {
+		if !seen.contains(key) {
+			count++
+		}
+	}
+
+	return count
+}
+`)
+
+	joined := joinMessages(lintLoadedPackages(loadPackagesForTest(t, tmp), Options{MaxStates: 32}))
+	if strings.Contains(joined, `"contains"`) {
+		t.Fatalf("method an exported generic constraint needs reported dead:\n%s", joined)
+	}
+
+	if !strings.Contains(joined, wantUnusedPrivateMethod) {
+		t.Fatalf("expected the method outside the constraint reported dead, got:\n%s", joined)
+	}
+}

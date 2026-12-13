@@ -28,6 +28,7 @@ type deadCodeDecl struct {
 type deadCodeGraph struct {
 	candidates map[string]deadCodeDecl
 	rootUses   []deadCodeRootUse
+	rootKeys   map[string]struct{}
 	roots      map[string]struct{}
 	edges      map[string]map[string]struct{}
 }
@@ -65,6 +66,7 @@ func findDeadCode(pkgs []*Package, mode deadCodeMode) []Finding {
 	graph := &deadCodeGraph{
 		candidates: make(map[string]deadCodeDecl),
 		rootUses:   make([]deadCodeRootUse, 0),
+		rootKeys:   make(map[string]struct{}),
 		roots:      make(map[string]struct{}),
 		edges:      make(map[string]map[string]struct{}),
 	}
@@ -134,7 +136,7 @@ func (graph *deadCodeGraph) addRootUse(uses *useCollector, pkg *Package, node as
 }
 
 func (graph *deadCodeGraph) indexEdges(uses *useCollector) {
-	graph.roots = make(map[string]struct{})
+	graph.roots = maps.Clone(graph.rootKeys)
 	for _, root := range graph.rootUses {
 		graph.addRootUseEdges(uses, root.pkg, root.node)
 	}

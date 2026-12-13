@@ -12,6 +12,7 @@ import (
 	"go/version"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -571,77 +572,9 @@ const (
 	generatedHeaderReadLimit = 4096
 )
 
-type directoryInventory struct {
-	members     map[string]map[string]struct{}
-	directFiles map[string][]string
-	anyBelow    map[string]string
-}
-
-func (inv *directoryInventory) addFile(root, file string) {
-	rel, err := filepath.Rel(root, file)
-	if err != nil || !filepath.IsLocal(rel) {
-		return
-	}
-
-	parentDir := filepath.Dir(file)
-	inv.directFiles[parentDir] = append(inv.directFiles[parentDir], file)
-
-	parts := strings.Split(filepath.ToSlash(rel), "/")
-	currDir := root
-
-	for idx, part := range parts {
-		entry := part
-		if idx < len(parts)-1 {
-			entry += "/"
-		}
-
-		if inv.members[currDir] == nil {
-			inv.members[currDir] = make(map[string]struct{})
-		}
-
-		inv.members[currDir][entry] = struct{}{}
-
-		if _, ok := inv.anyBelow[currDir]; !ok {
-			inv.anyBelow[currDir] = file
-		}
-
-		if idx < len(parts)-1 {
-			currDir = filepath.Join(currDir, part)
-		}
-	}
-}
-
-func (inv *directoryInventory) issues(root string) ([]Issue, error) {
-	dirs := make([]string, 0, len(inv.members))
-	for dirPath, entries := range inv.members {
-		if len(entries) > wideDirectoryLimit {
-			dirs = append(dirs, dirPath)
-		}
-	}
-
-	slices.Sort(dirs)
-
-	issues := make([]Issue, 0, len(dirs))
-	for _, dirPath := range dirs {
-		issue, err := wideDirectoryIssue(
-			root,
-			dirPath,
-			inv.members[dirPath],
-			inv.directFiles[dirPath],
-			inv.anyBelow[dirPath],
-		)
-		if err != nil {
-			return nil, err
-		}
-
-		issues = append(issues, issue)
-	}
-
-	return issues, nil
-}
-
-// checkWideDirectories reports directories holding more than wideDirectoryLimit
-// direct production source files and subdirectories containing production code.
+// checkWideDirectories reports directories holding more than
+// wideDirectoryLimit production source files directly. Subdirectories do not
+// count: grouping files into them is the fix.
 func checkWideDirectories(scan repoScan, dir string) ([]Issue, error) {
 	root, err := findSourceRoot(dir)
 	if err != nil {
@@ -652,22 +585,48 @@ func checkWideDirectories(scan repoScan, dir string) ([]Issue, error) {
 		}
 	}
 
-	prodFiles := collectProductionPaths(scan)
-	if len(prodFiles) <= wideDirectoryLimit {
-		return nil, nil
+	filesByDir := make(map[string][]string)
+
+	for _, file := range collectProductionPaths(scan) {
+		if rel, err := filepath.Rel(root, file); err == nil && filepath.IsLocal(rel) {
+			filesByDir[filepath.Dir(file)] = append(filesByDir[filepath.Dir(file)], file)
+		}
 	}
 
-	inv := directoryInventory{
-		members:     make(map[string]map[string]struct{}),
-		directFiles: make(map[string][]string),
-		anyBelow:    make(map[string]string),
+	var issues []Issue
+
+	for _, dirPath := range slices.Sorted(maps.Keys(filesByDir)) {
+		files := filesByDir[dirPath]
+		if len(files) <= wideDirectoryLimit {
+			continue
+		}
+
+		display, err := relativeSlashPath(root, dirPath)
+		if err != nil {
+			return nil, err
+		}
+
+		if display == "." || display == "" {
+			display = "./"
+		}
+
+		issues = append(issues, Issue{
+			Kind: wideDirectoryRule,
+			Message: fmt.Sprintf(
+				"directory %q has %d production files (limit %d)",
+				display,
+				len(files),
+				wideDirectoryLimit,
+			),
+			position: token.Position{
+				Filename: pickDirectoryAnchor(dirPath, files),
+				Line:     1,
+				Column:   1,
+			},
+		})
 	}
 
-	for _, file := range prodFiles {
-		inv.addFile(root, file)
-	}
-
-	return inv.issues(root)
+	return issues, nil
 }
 
 func collectProductionPaths(scan repoScan) []string {
@@ -742,52 +701,7 @@ func fileIsGeneratedHeader(path string) bool {
 	return false
 }
 
-func wideDirectoryIssue(
-	root string,
-	dirPath string,
-	entries map[string]struct{},
-	direct []string,
-	fallback string,
-) (Issue, error) {
-	var fileCount, dirCount int
-
-	for entry := range entries {
-		if strings.HasSuffix(entry, "/") {
-			dirCount++
-		} else {
-			fileCount++
-		}
-	}
-
-	display, err := relativeSlashPath(root, dirPath)
-	if err != nil {
-		return Issue{}, err
-	}
-
-	if display == "." || display == "" {
-		display = "./"
-	}
-
-	anchor := pickDirectoryAnchor(dirPath, direct, fallback)
-
-	return Issue{
-		Kind: wideDirectoryRule,
-		Message: fmt.Sprintf(
-			"directory %q has %d production entries (%s; limit %d)",
-			display,
-			len(entries),
-			formatEntryBreakdown(fileCount, dirCount),
-			wideDirectoryLimit,
-		),
-		position: token.Position{Filename: anchor, Line: 1, Column: 1},
-	}, nil
-}
-
-func pickDirectoryAnchor(dirPath string, direct []string, fallback string) string {
-	if len(direct) == 0 {
-		return fallback
-	}
-
+func pickDirectoryAnchor(dirPath string, direct []string) string {
 	byBase := make(map[string]string, len(direct))
 	for _, candidate := range direct {
 		byBase[filepath.Base(candidate)] = candidate
@@ -808,25 +722,4 @@ func pickDirectoryAnchor(dirPath string, direct []string, fallback string) strin
 	}
 
 	return direct[0]
-}
-
-func formatEntryBreakdown(files, dirs int) string {
-	var parts []string
-	if files > 0 {
-		parts = append(parts, pluralCount(files, "file", "files"))
-	}
-
-	if dirs > 0 {
-		parts = append(parts, pluralCount(dirs, "directory", "directories"))
-	}
-
-	return strings.Join(parts, ", ")
-}
-
-func pluralCount(count int, singular, plural string) string {
-	if count == 1 {
-		return "1 " + singular
-	}
-
-	return fmt.Sprintf("%d %s", count, plural)
 }

@@ -70,6 +70,11 @@ func Parse(name string, src []byte) (File, error) {
 		language: language,
 		file:     &file,
 	}
+	if language == Python {
+		w.separateDefs = make(map[uint32]bool)
+		w.markSeparateDefs(root, nil)
+	}
+
 	w.walk(root, "")
 	w.markCallbacks(root)
 	w.finish(root)
@@ -255,6 +260,9 @@ type walker struct {
 	sleepImport string
 	blocks      []pendingBlock
 	blockSpans  map[[2]uint32]bool
+	// separateDefs holds the start bytes of Python defs that count as their
+	// own functions, not toward the function around them.
+	separateDefs map[uint32]bool
 }
 
 // walk records functions, types, and comments. receiver is the class whose
@@ -520,15 +528,16 @@ func (w *walker) params(node *ts.Node, receiver string) int {
 
 	count := 0
 
-	// Python parameters after `*` or `*args` are keyword-only: each call
-	// names them, as it would the fields of an options struct.
+	// Python parameters after `*` or `*args` are keyword-only, and those
+	// with defaults are optional keywords: calls name them, as they would the
+	// fields of an options struct.
 	for index := range list.NamedChildCount() {
 		param := list.NamedChild(index)
 		if param.Type(w.grammar) == "keyword_separator" {
 			break
 		}
 
-		if !w.receiverOrSeparator(param, count == 0 && receiver != "") {
+		if !w.receiverOrSeparator(param, count == 0 && receiver != "") && !w.pythonDefault(param) {
 			count++
 		}
 
@@ -538,6 +547,13 @@ func (w *walker) params(node *ts.Node, receiver string) int {
 	}
 
 	return count
+}
+
+func (w *walker) pythonDefault(param *ts.Node) bool {
+	kind := param.Type(w.grammar)
+
+	return w.language == Python &&
+		(kind == "default_parameter" || kind == "typed_default_parameter")
 }
 
 // receiverOrSeparator reports a parameter-list entry that declares no

@@ -19,7 +19,7 @@ func (w *walker) statements(node *ts.Node) int {
 		if kind := child.Type(w.grammar); kind != commentNode &&
 			(inBlock || strings.HasSuffix(kind, "_statement")) {
 			count += w.statementSize(child)
-		} else {
+		} else if !w.separateDef(child) {
 			count += w.statements(child)
 		}
 	}
@@ -31,6 +31,10 @@ func (w *walker) statements(node *ts.Node) int {
 // counts one per case plus its longest case: a table of short cases reads
 // case by case.
 func (w *walker) statementSize(node *ts.Node) int {
+	if w.separateDef(node) {
+		return 1
+	}
+
 	kind := node.Type(w.grammar)
 	if kind != tsSwitchNode && kind != "match_statement" {
 		return 1 + w.statements(node)
@@ -111,6 +115,10 @@ func (w *walker) movableClosures(node, anchor *ts.Node) []StatementBlock {
 	visit = func(current *ts.Node) {
 		for index := range current.NamedChildCount() {
 			child := current.NamedChild(index)
+			if w.separateDef(child) {
+				continue
+			}
+
 			if !w.closureNode(child) {
 				visit(child)
 				continue
@@ -195,4 +203,65 @@ func (w *walker) usesAny(node, skip *ts.Node, names map[string]bool) bool {
 	}
 
 	return false
+}
+
+// markSeparateDefs records each def nested in a Python function that the
+// function passes as a callback or calls from two or more places. Such a def
+// is the merged repeat, so it counts as its own function, not toward scope.
+func (w *walker) markSeparateDefs(node, scope *ts.Node) {
+	for index := range node.NamedChildCount() {
+		child := node.NamedChild(index)
+
+		switch child.Type(w.grammar) {
+		case pyFunctionNode:
+			if scope != nil && w.reusedIn(scope, child) {
+				w.separateDefs[child.StartByte()] = true
+			}
+
+			w.markSeparateDefs(child, child)
+		case pyClassNode:
+			w.markSeparateDefs(child, nil)
+		default:
+			w.markSeparateDefs(child, scope)
+		}
+	}
+}
+
+// reusedIn reports whether scope, outside def itself, calls def from two or
+// more places or uses it as a value.
+func (w *walker) reusedIn(scope, def *ts.Node) bool {
+	name := w.text(w.field(def, nameField))
+	refs, calls := 0, 0
+
+	var visit func(*ts.Node)
+
+	visit = func(node *ts.Node) {
+		if node.StartByte() == def.StartByte() && node.Type(w.grammar) == pyFunctionNode {
+			return
+		}
+
+		switch node.Type(w.grammar) {
+		case identifierNode:
+			if w.text(node) == name {
+				refs++
+			}
+		case pyCallNode:
+			if callee := w.field(node, "function"); callee != nil &&
+				callee.Type(w.grammar) == identifierNode && w.text(callee) == name {
+				calls++
+			}
+		}
+
+		for index := range node.NamedChildCount() {
+			visit(node.NamedChild(index))
+		}
+	}
+
+	visit(w.field(scope, "body"))
+
+	return calls >= 2 || refs > calls
+}
+
+func (w *walker) separateDef(node *ts.Node) bool {
+	return w.separateDefs[node.StartByte()] && node.Type(w.grammar) == pyFunctionNode
 }

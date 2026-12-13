@@ -392,7 +392,7 @@ var ruleGuides = map[string]ruleGuide{
 		"Delete them, with the code and tests that only exist for them.",
 	},
 	"field_leak": {
-		"Code in two or more functions outside a guarded struct working directly on the same field",
+		"Code in two or more functions outside a guarded struct changing the same field, or reading into it while it changes",
 		"Move the field operations onto methods of the owning struct so callers use a narrow interface.",
 	},
 	"generic_naming": {
@@ -400,7 +400,7 @@ var ruleGuides = map[string]ruleGuide{
 		"Rename the helper for what it does, or inline it.",
 	},
 	"god_receiver": {
-		"Types with over 40 methods, counting functions that take *T first and methods of types they embed or extend, unless other types share them",
+		"Types with over 40 methods, counting functions that take *T first, after any context, and methods of types they embed or extend, unless other types share them",
 		sizeFixFirst + "Then simplify methods more complex than their job, merge methods that differ without need, move methods another type owns, and split the rest by responsibility so each new type owns its own state. Moving methods into an embedded type, or into functions that take the type, is not a fix.",
 	},
 	"guard_complexity": {
@@ -420,15 +420,15 @@ var ruleGuides = map[string]ruleGuide{
 		"Write `//slopelint:ignore <rule> -- <reason>` for a rule that is not a code review rule.",
 	},
 	"long_function": {
-		"Functions over 40 statements; closures inside count, and a switch counts one per case plus its longest case",
+		"Functions over 40 statements; closures inside count, but one called from two places or passed as a Python callback counts as its own function; a switch counts one per case plus its longest case, and an error check that only returns counts as one",
 		sizeFixFirst + "Then give each separate job its own function, starting with the largest statements. Cutting a function into steps that each have one caller only moves the code.",
 	},
 	"long_param_list": {
-		"Functions with over 6 parameters",
+		"Functions with over 6 parameters, not counting Python parameters with defaults",
 		sizeFixFirst + "Then group related parameters into a struct, or split the function.",
 	},
 	"long_result_list": {
-		"Functions with over 3 results",
+		"Functions with over 3 results, not counting a trailing error",
 		sizeFixFirst + "Then return a named struct.",
 	},
 	"loop_external_call": {
@@ -572,7 +572,7 @@ var ruleGuides = map[string]ruleGuide{
 	},
 	"var_grouping": {"Long var blocks", groupingFix},
 	"wide_directory": {
-		"Directories with over 25 production source files and subdirectories",
+		"Directories with over 25 production source files",
 		"Group related files into cohesive subpackages or subdirectories by responsibility.",
 	},
 }

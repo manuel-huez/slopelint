@@ -129,7 +129,7 @@ than the typed Go rules.
 | `behavior_clone` | Functions or blocks with the same behavior | ✅ | – | – |
 | `parametric_clone` | Functions that differ only in one or two constants, fields, or callees | ✅ | – | – |
 | `dead_code` | Unreachable declarations | ✅ | – | – |
-| `field_leak`, `type_tangle` | Two or more outside functions working on the same field of a guarded struct, over 7 mutually dependent types in a package | ✅ | – | – |
+| `field_leak`, `type_tangle` | Two or more outside functions changing, or reading into a changing, field of a guarded struct, over 7 mutually dependent types in a package | ✅ | – | – |
 | `module_cycle` | Circular imports between modules | – | ✅ | ✅ |
 | `const_grouping`, `var_grouping`, `type_grouping`, `mixed_const_prefixes` | Declarations to group | ✅ | – | – |
 
@@ -137,9 +137,9 @@ than the typed Go rules.
 
 | Rules | Finds | Go | TS | Py |
 | --- | --- | :-: | :-: | :-: |
-| `oversized_owner_file`, `long_function`, `long_param_list`, `god_receiver` | Files over 1,000 lines, functions over 40 statements (closures inside count; a switch counts one per case plus its longest case), over 6 params (TS and Python skip a function their file only passes as a callback), types or classes over 40 methods (Go also counts functions that take `*T` first; all count methods of types they embed or extend that no outside type shares) | ✅ | ✅ | ✅ |
-| `wide_directory` | Directories with over 25 production files and subdirectories | ✅ | ✅ | ✅ |
-| `long_result_list` | Over 3 results | ✅ | – | – |
+| `oversized_owner_file`, `long_function`, `long_param_list`, `god_receiver` | Files over 1,000 lines, functions over 40 statements (closures inside count, but a Go closure or Python def called from two places, or a Python def passed as a callback, counts as its own function; a switch counts one per case plus its longest case; a Go error check that only returns counts as one), over 6 params (Python skips those with defaults; TS and Python skip a function their file only passes as a callback), types or classes over 40 methods (Go also counts functions that take `*T` first, after any context; all count methods of types they embed or extend that no outside type shares) | ✅ | ✅ | ✅ |
+| `wide_directory` | Directories with over 25 production files | ✅ | ✅ | ✅ |
+| `long_result_list` | Over 3 results, not counting a trailing `error` | ✅ | – | – |
 
 ### Tests
 

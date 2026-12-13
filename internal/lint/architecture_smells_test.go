@@ -3,6 +3,7 @@ package lint
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -12,6 +13,8 @@ func TestDetectsFieldLeakAndAllowsFieldHidingMethod(t *testing.T) {
 
 	tmp := newTestModule(t)
 	writeFile(t, filepath.Join(tmp, "queue.go"), `package sample
+
+import "context"
 
 type ring struct {
 	items []int
@@ -37,18 +40,38 @@ func (r *ring) setHead(head int) {
 	r.head = head
 }
 
-func admit(r *ring, v int) {
-	r.items = append(r.items, v)
-	r.setHead(1)
-}
-
-func inspect(r *ring) int {
-	return r.rawItems()[0]
-}
-
-func rewire(r *ring) {
-	r.items = nil
+// Functions that take *ring first are its methods in all but name, and a
+// type that embeds *ring is part of it.
+func drain(ctx context.Context, r *ring) {
+	r.items = r.items[:0]
 	r.head = 0
+}
+
+type guard struct{ *ring }
+
+func (g guard) push(v int) {
+	g.items = append(g.items, v)
+	g.head++
+}
+
+// Types that only point at a ring, and functions that take it later, work on
+// it from outside.
+type producer struct{ r *ring }
+
+func (p *producer) admit(v int) {
+	p.r.items = append(p.r.items, v)
+	p.r.setHead(1)
+}
+
+type reader struct{ r *ring }
+
+func (c *reader) inspect() int {
+	return c.r.rawItems()[0]
+}
+
+func rewire(n int, r *ring) {
+	r.items = nil
+	r.head = n
 	r.items = append(r.items, 1)
 }
 `)
@@ -165,13 +188,13 @@ func (w *window) hit() {
 	w.mu.Unlock()
 }
 
-func Expired(w *window, cutoff time.Time) bool {
+func Expired(cutoff time.Time, w *window) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.last.Before(cutoff)
 }
 
-func Pause(w *window) func() {
+func Pause(reason string, w *window) func() {
 	w.mu.Lock()
 	return w.mu.Unlock
 }
@@ -189,6 +212,135 @@ func resetMeter(m *meter) {
 	m.total = 0
 	m.total++
 }
+`)
+
+	writeFile(t, filepath.Join(tmp, "insiders.go"), `package sample
+
+import "strings"
+
+// The one type that holds slot works on it from inside; cell has two holders.
+type slot struct {
+	hits  int
+	spare int
+}
+
+func (s *slot) bump() { s.hits += s.spare }
+
+type board struct{ slots []*slot }
+
+func (b *board) mark(i int)  { b.slots[i].hits++ }
+func (b *board) clear(i int) { b.slots[i].hits = 0 }
+
+type cell struct {
+	hits  int
+	spare int
+}
+
+func (c *cell) bump() { c.hits += c.spare }
+
+type row struct{ cells []*cell }
+
+func (r *row) mark(i int) { r.cells[i].hits++ }
+
+type column struct{ cells []*cell }
+
+func (c *column) mark(i int) { c.cells[i].hits++ }
+
+// Building a pair, in any result position, by a factory method or from a
+// value copy, and writing to a local copy are construction; writing through
+// a pointer, or returning a stored one, is not.
+type pair struct {
+	left  int
+	right int
+	spare int
+}
+
+func (p *pair) sum() int { return p.left + p.right + p.spare }
+
+func parsePair(s string) (string, *pair, error) {
+	p := &pair{}
+	_ = p.sum()
+	p.left = 1
+	return s, p, nil
+}
+
+type pairFactory struct{}
+
+func (pairFactory) make() *pair {
+	p := &pair{}
+	_ = p.sum()
+	p.right = 2
+	return p
+}
+
+func swapped(p pair) pair {
+	p.left, p.right = p.right, p.left
+	return p
+}
+
+func zeroed(pairs []*pair) int {
+	total := 0
+	for _, p := range pairs {
+		c := *p
+		c.left = 0
+		total += c.sum()
+	}
+	return total
+}
+
+func shift(n int, p *pair) { p.left += n }
+func widen(n int, p *pair) { p.left -= n }
+
+type pairCache struct{ current *pair }
+
+func (c *pairCache) take() *pair {
+	c.current.left = 0
+	return c.current
+}
+
+// Reading into fields nothing changes after construction is not work, and
+// neither is calling another package's methods through a pointer.
+type index struct {
+	names map[string]int
+	log   *strings.Builder
+	cache int
+}
+
+func newIndex() *index {
+	return &index{names: map[string]int{"a": 1}, log: &strings.Builder{}}
+}
+
+func (x *index) bump() { x.cache++ }
+
+func lookup(k string, x *index) int {
+	x.log.WriteString(k)
+	return x.names[k]
+}
+
+func first(k string, x *index) string {
+	x.log.WriteString(k)
+	for name := range x.names {
+		return name
+	}
+	return k
+}
+
+// Writing through a pointer field changes the struct pointed to, not the
+// field.
+type tally struct{ count int }
+
+type tallyRef struct {
+	tally *tally
+	spare int
+}
+
+func newTallyRef() *tallyRef { return &tallyRef{tally: &tally{}} }
+
+func (r *tallyRef) bump() { r.spare++ }
+
+func addTally(n int, r *tallyRef) { r.tally.count += n }
+
+func peekTally(n int, r *tallyRef) int { return r.tally.count + n }
 `)
 
 	// An unexported method forwarding to a receiver field's method must not trigger trivial_wrapper.
@@ -222,32 +374,36 @@ func runService(s *service) {
 `)
 
 	issues := lintInDir(t, tmp)
-	joined := joinMessages(issues)
 
-	for _, want := range []string{
-		"fields of ring are worked on outside it in 6 places " +
-			"(fields: items, items via rawItems, head via setHead (+1 more); functions: admit, inspect, rewire)",
-		"fields of window are worked on outside it in 4 places (fields: mu; functions: Expired, Pause)",
-	} {
-		if !strings.Contains(joined, want) {
-			t.Fatalf("expected %q, got:\n%s", want, joined)
+	var got []string
+
+	for _, issue := range issues {
+		if issue.Kind == "field_leak" {
+			got = append(got, issue.Message)
 		}
 	}
 
-	for _, unwanted := range []string{
-		"NewRing",
-		`dto fields`,
-		`ExportedDTO fields`,
-		`Hybrid fields`,
-		`builderTarget fields`,
-		`envHolder fields`,
-		`columnBatch fields`,
-		"fields of meter",
-		`private helper "add" only forwards`,
-	} {
-		if strings.Contains(joined, unwanted) {
-			t.Fatalf("unexpected %q in findings:\n%s", unwanted, joined)
-		}
+	want := []string{
+		"fields of cell are worked on outside it in 2 places (fields: hits; functions: row.mark, column.mark)",
+		"fields of pair are worked on outside it in 3 places (fields: left; functions: shift, widen, pairCache.take)",
+		"fields of ring are worked on outside it in 6 places " +
+			"(fields: items, items via rawItems, head via setHead (+1 more); functions: producer.admit, reader.inspect, rewire)",
+		"fields of window are worked on outside it in 4 places (fields: mu; functions: Expired, Pause)",
+	}
+
+	slices.Sort(got)
+
+	if !slices.Equal(got, want) {
+		t.Fatalf(
+			"field_leak findings:\n%s\nwant:\n%s",
+			strings.Join(got, "\n"),
+			strings.Join(want, "\n"),
+		)
+	}
+
+	joined := joinMessages(issues)
+	if strings.Contains(joined, `private helper "add" only forwards`) {
+		t.Fatalf("unexpected trivial_wrapper in findings:\n%s", joined)
 	}
 }
 
@@ -358,7 +514,7 @@ func TestDetectsScriptModuleCycles(t *testing.T) {
 	}
 }
 
-func TestDetectsWideDirectoryExcludingTests(t *testing.T) {
+func TestDetectsWideDirectoryCountingOnlyProductionFiles(t *testing.T) {
 	t.Parallel()
 
 	dir := newTestModule(t)
@@ -380,6 +536,14 @@ func TestDetectsWideDirectoryExcludingTests(t *testing.T) {
 		)
 	}
 
+	for i := range 5 {
+		writeFile(
+			t,
+			filepath.Join(dir, "pkg", fmt.Sprintf("sub%d", i), "sub.go"),
+			fmt.Sprintf("package sub%d\n\nfunc S() int { return %d }\n", i, i),
+		)
+	}
+
 	issues, err := LintRepository(t.Context(), []string{allPackagesPattern}, dir, Options{}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -387,7 +551,7 @@ func TestDetectsWideDirectoryExcludingTests(t *testing.T) {
 
 	if hasIssueKind(issues, wideDirectoryRule) {
 		t.Fatalf(
-			"unexpected wide_directory at 25 prod files (+ 25 tests):\n%s",
+			"unexpected wide_directory at 25 prod files (+ 25 tests, 5 subdirectories):\n%s",
 			joinMessages(issues),
 		)
 	}
@@ -404,7 +568,7 @@ func TestDetectsWideDirectoryExcludingTests(t *testing.T) {
 	}
 
 	joined := joinMessages(issues)
-	if !strings.Contains(joined, `directory "pkg" has 26 production entries (26 files; limit 25)`) {
+	if !strings.Contains(joined, `directory "pkg" has 26 production files (limit 25)`) {
 		t.Fatalf("expected wide_directory at 26 prod files, got:\n%s", joined)
 	}
 }

@@ -129,14 +129,15 @@ func joinFacts(a, b fact) fact {
 
 func intersectBindings(states []state) map[string]resultBinding {
 	out := make(map[string]resultBinding)
+	first, rest := states[0], states[1:]
 
-	for key, binding := range states[0].bindings {
+	for key, binding := range first.bindings {
 		hash := bindingHash(binding)
 		same := true
 
-		for i := 1; i < len(states); i++ {
-			other, ok := states[i].bindings[key]
-			if !ok || bindingHash(other) != hash {
+		for _, other := range rest {
+			theirs, ok := other.bindings[key]
+			if !ok || bindingHash(theirs) != hash {
 				same = false
 				break
 			}

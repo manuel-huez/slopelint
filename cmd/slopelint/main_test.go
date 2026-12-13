@@ -261,7 +261,10 @@ func Second(a, b, c, d, e, f, g int) int { return a * b * c * d * e * f * g }
 	}
 
 	text := stderr.String()
-	if strings.Count(text, "long_param_list: Functions with over 6 parameters (2)\n  Fix: ") != 1 ||
+
+	header := "long_param_list: Functions with over 6 parameters, " +
+		"not counting Python parameters with defaults (2)\n  Fix: "
+	if strings.Count(text, header) != 1 ||
 		!strings.Contains(text, `sample.go:3:6: function "First" has 7 parameters`) ||
 		!strings.Contains(text, `sample.go:5:6: function "Second" has 7 parameters`) {
 		t.Fatalf("grouped output:\n%s", text)

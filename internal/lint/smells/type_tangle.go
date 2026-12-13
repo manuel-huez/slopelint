@@ -263,25 +263,27 @@ func methodOwnerTypeName(pkg *types.Package, sig *types.Signature) *types.TypeNa
 	return namedPackageType(pkg, recv.Type())
 }
 
-// constructorTypeName returns the package named type that a free constructor
-// function builds (returns T or *T while taking neither T nor *T as a param).
-func constructorTypeName(pkg *types.Package, sig *types.Signature) *types.TypeName {
-	if sig.Recv() != nil || sig.Results().Len() == 0 {
-		return nil
-	}
-
-	built := namedPackageType(pkg, sig.Results().At(0).Type())
-	if built == nil {
+// pointerParamOwner returns the package type a plain function takes a
+// pointer to first, after any context.Context: such a function is a method of
+// that type in all but name.
+func pointerParamOwner(pkg *types.Package, sig *types.Signature) *types.TypeName {
+	if sig.Recv() != nil {
 		return nil
 	}
 
 	for param := range sig.Params().Variables() {
-		if namedPackageType(pkg, param.Type()) == built {
+		if namedTypeIs(param.Type(), "context", "Context") {
+			continue
+		}
+
+		if _, ok := types.Unalias(param.Type()).(*types.Pointer); !ok {
 			return nil
 		}
+
+		return namedPackageType(pkg, param.Type())
 	}
 
-	return built
+	return nil
 }
 
 func namedPackageType(pkg *types.Package, typ types.Type) *types.TypeName {

@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestFunctionSizeCountsSwitchesAndFindsMovableClosures(t *testing.T) {
+func TestFunctionSizeCountsSwitchesReusedDefsAndFindsMovableClosures(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {
@@ -66,6 +66,29 @@ func TestFunctionSizeCountsSwitchesAndFindsMovableClosures(t *testing.T) {
 `,
 			statements: 8,
 			movable:    []StatementBlock{{Line: 4, Statements: 3}},
+		},
+		{
+			// A def passed as a callback or called twice counts apart; one
+			// called once still counts toward its function.
+			name: "fill.py",
+			src: `def fill(rows):
+    def candidates(slot):
+        found = slot.split()
+        return found
+
+    def label(row):
+        name = row.name
+        return name
+
+    def tidy(row):
+        text = row.text
+        return text
+
+    run(rows, candidates)
+    return [label(rows[0]), label(rows[1]), tidy(rows[2])]
+`,
+			statements: 7,
+			movable:    []StatementBlock{{Line: 10, Statements: 2}},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

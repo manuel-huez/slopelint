@@ -379,7 +379,7 @@ func (l sizeLimitCheck) outlineDecls(file *ast.File, out *outline.File) {
 			}
 		case *ast.FuncDecl:
 			if !out.Generated {
-				out.Funcs = append(out.Funcs, l.outlineFunc(decl))
+				out.Funcs = append(out.Funcs, l.outlineFuncs(decl)...)
 			}
 		}
 	}
@@ -416,49 +416,68 @@ func (l sizeLimitCheck) structTypes(spec *ast.TypeSpec) ([]string, []string) {
 	return embeds, fields
 }
 
-func (l sizeLimitCheck) outlineFunc(fn *ast.FuncDecl) outline.Func {
+// outlineFuncs outlines fn, and apart from it each closure fn keeps in a
+// local and calls from two or more places: such a closure is the merged
+// repeat, so it counts as its own function, not toward fn.
+func (l sizeLimitCheck) outlineFuncs(fn *ast.FuncDecl) []outline.Func {
+	size := funcSize{info: l.pkg.TypesInfo, separate: l.reusedClosures(fn.Body)}
+	signature := l.pkg.TypesInfo.Defs[fn.Name].(*types.Func).Signature()
 	out := outline.Func{
 		Name:       fn.Name.Name,
 		Pos:        l.outlinePos(fn.Name.Pos()),
-		Statements: statementCount(fn.Body),
-		Largest:    l.largestStatements(fn.Body),
-		Movable:    l.movableClosures(fn),
+		Statements: size.block(fn.Body),
+		Largest:    l.largestStatements(size, fn.Body),
+		Movable:    l.movableClosures(size, fn),
 		Params:     funcParamCount(fn.Type.Params),
-		Results:    funcParamCount(fn.Type.Results),
+		Results:    resultCount(signature),
 		Body:       fn.Body != nil,
+		Receiver:   l.receiverName(signature),
 	}
 
-	signature := l.pkg.TypesInfo.Defs[fn.Name].(*types.Func).Signature()
-	if recv := signature.Recv(); recv != nil {
-		typ := types.Unalias(recv.Type())
-		if ptr, ok := typ.(*types.Pointer); ok {
-			typ = types.Unalias(ptr.Elem())
+	funcs := []outline.Func{out}
+
+	for lit, name := range size.separate {
+		funcs = append(funcs, outline.Func{
+			Name:       name,
+			Pos:        l.outlinePos(lit.Pos()),
+			Statements: size.block(lit.Body),
+			Largest:    l.largestStatements(size, lit.Body),
+			Params:     funcParamCount(lit.Type.Params),
+			Results:    resultCount(l.pkg.TypesInfo.TypeOf(lit).(*types.Signature)),
+			Body:       true,
+		})
+	}
+
+	return funcs
+}
+
+// resultCount counts results without a trailing error: that is how Go
+// reports failure, not another value to group.
+func resultCount(signature *types.Signature) int {
+	count := signature.Results().Len()
+	if count > 0 && isErrorType(signature.Results().At(count-1).Type()) {
+		count--
+	}
+
+	return count
+}
+
+// receiverName names the type that owns a method. A function that takes a
+// pointer to a package type first is a method in all but name, so turning
+// methods into such functions does not shrink the type.
+func (l sizeLimitCheck) receiverName(signature *types.Signature) string {
+	owner := methodOwnerTypeName(l.pkg.TypesPkg, signature)
+	if owner == nil && signature.Params().Len() > 0 {
+		if _, ok := types.Unalias(signature.Params().At(0).Type()).(*types.Pointer); ok {
+			owner = namedPackageType(l.pkg.TypesPkg, signature.Params().At(0).Type())
 		}
-
-		// Origin maps generic receivers such as Set[T] to their base type.
-		out.Receiver = typ.(*types.Named).Origin().Obj().Name()
-
-		return out
 	}
 
-	// A function that takes a pointer to a package type first is a method in
-	// all but name, so turning methods into such functions does not shrink
-	// the type.
-	if signature.Params().Len() == 0 {
-		return out
+	if owner == nil {
+		return ""
 	}
 
-	ptr, ok := types.Unalias(signature.Params().At(0).Type()).(*types.Pointer)
-	if !ok {
-		return out
-	}
-
-	if named, ok := types.Unalias(ptr.Elem()).(*types.Named); ok &&
-		named.Obj().Pkg() == l.pkg.TypesPkg {
-		out.Receiver = named.Origin().Obj().Name()
-	}
-
-	return out
+	return owner.Name()
 }
 
 func (l sizeLimitCheck) outlinePos(pos token.Pos) outline.Pos {
@@ -467,45 +486,62 @@ func (l sizeLimitCheck) outlinePos(pos token.Pos) outline.Pos {
 	return outline.Pos{Offset: position.Offset, Line: position.Line, Column: position.Column}
 }
 
-// statementCount counts the statements in body, nested blocks and closures
-// included. Blocks only group statements, and a switch counts one per case
-// plus its longest case: a table of short cases reads case by case.
-func statementCount(body *ast.BlockStmt) int {
+// funcSize counts the statements in a function, nested blocks and closures
+// included. Blocks only group statements, a switch counts one per case plus
+// its longest case, since a table of short cases reads case by case, and an
+// error check that only returns counts as one statement. Closures in
+// separate count apart.
+const reusedClosureCalls = 2
+
+type funcSize struct {
+	info     *types.Info
+	separate map[*ast.FuncLit]string
+}
+
+func (s funcSize) block(body *ast.BlockStmt) int {
 	if body == nil {
 		return 0
 	}
 
 	count := 0
 	for _, stmt := range body.List {
-		count += stmtSize(stmt)
+		count += s.stmt(stmt)
 	}
 
 	return count
 }
 
-func stmtSize(stmt ast.Stmt) int {
+func (s funcSize) stmt(stmt ast.Stmt) int {
 	switch stmt := stmt.(type) {
 	case nil, *ast.EmptyStmt:
 		return 0
 	case *ast.BlockStmt:
-		return statementCount(stmt)
+		return s.block(stmt)
 	case *ast.SwitchStmt:
-		return 1 + stmtSize(stmt.Init) + clauseSize(stmt.Body)
+		return 1 + s.stmt(stmt.Init) + s.clauses(stmt.Body)
 	case *ast.TypeSwitchStmt:
-		return 1 + stmtSize(stmt.Init) + clauseSize(stmt.Body)
+		return 1 + s.stmt(stmt.Init) + s.clauses(stmt.Body)
 	case *ast.SelectStmt:
-		return 1 + clauseSize(stmt.Body)
+		return 1 + s.clauses(stmt.Body)
+	case *ast.IfStmt:
+		if ret := s.errorReturn(stmt); ret != nil {
+			return s.stmt(stmt.Init) + s.stmt(ret)
+		}
 	}
 
 	count := 1
 
 	ast.Inspect(stmt, func(node ast.Node) bool {
+		if lit, ok := node.(*ast.FuncLit); ok && s.separate[lit] != "" {
+			return false
+		}
+
 		inner, ok := node.(ast.Stmt)
 		if !ok || inner == stmt {
 			return true
 		}
 
-		count += stmtSize(inner)
+		count += s.stmt(inner)
 
 		return false
 	})
@@ -513,7 +549,19 @@ func stmtSize(stmt ast.Stmt) int {
 	return count
 }
 
-func clauseSize(body *ast.BlockStmt) int {
+// errorReturn returns the only statement of an `if err != nil` check that
+// only returns.
+func (s funcSize) errorReturn(stmt *ast.IfStmt) *ast.ReturnStmt {
+	if stmt.Else != nil || len(stmt.Body.List) != 1 || nonNilErrorCheck(s.info, stmt.Cond) == nil {
+		return nil
+	}
+
+	ret, _ := stmt.Body.List[0].(*ast.ReturnStmt)
+
+	return ret
+}
+
+func (s funcSize) clauses(body *ast.BlockStmt) int {
 	longest := 0
 
 	for _, clause := range body.List {
@@ -526,13 +574,84 @@ func clauseSize(body *ast.BlockStmt) int {
 			stmts = append([]ast.Stmt{clause.Comm}, clause.Body...)
 		}
 
-		longest = max(longest, statementCount(&ast.BlockStmt{List: stmts}))
+		longest = max(longest, s.block(&ast.BlockStmt{List: stmts}))
 	}
 
 	return len(body.List) + longest
 }
 
-func (l sizeLimitCheck) largestStatements(body *ast.BlockStmt) []outline.StatementBlock {
+// reusedClosures maps each closure that body keeps in a local and calls from
+// two or more places outside the closure itself to that local's name.
+func (l sizeLimitCheck) reusedClosures(body *ast.BlockStmt) map[*ast.FuncLit]string {
+	if body == nil {
+		return nil
+	}
+
+	held := l.heldClosures(body)
+	calls := make(map[*ast.FuncLit]int)
+
+	ast.Inspect(body, func(node ast.Node) bool {
+		call, ok := node.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+
+		ident, _ := ast.Unparen(call.Fun).(*ast.Ident)
+
+		lit := held[l.pkg.TypesInfo.Uses[ident]]
+		if lit != nil && (call.Pos() < lit.Pos() || call.Pos() >= lit.End()) {
+			calls[lit]++
+		}
+
+		return true
+	})
+
+	separate := make(map[*ast.FuncLit]string)
+
+	for obj, lit := range held {
+		if calls[lit] >= reusedClosureCalls {
+			separate[lit] = obj.Name()
+		}
+	}
+
+	return separate
+}
+
+func (l sizeLimitCheck) heldClosures(body *ast.BlockStmt) map[types.Object]*ast.FuncLit {
+	held := make(map[types.Object]*ast.FuncLit)
+	hold := func(name *ast.Ident, value ast.Expr) {
+		if lit, ok := ast.Unparen(value).(*ast.FuncLit); ok && name != nil {
+			held[l.pkg.TypesInfo.ObjectOf(name)] = lit
+		}
+	}
+
+	ast.Inspect(body, func(node ast.Node) bool {
+		switch node := node.(type) {
+		case *ast.AssignStmt:
+			if len(node.Lhs) == len(node.Rhs) {
+				for index, name := range node.Lhs {
+					ident, _ := name.(*ast.Ident)
+					hold(ident, node.Rhs[index])
+				}
+			}
+		case *ast.ValueSpec:
+			if len(node.Names) == len(node.Values) {
+				for index, name := range node.Names {
+					hold(name, node.Values[index])
+				}
+			}
+		}
+
+		return true
+	})
+
+	return held
+}
+
+func (l sizeLimitCheck) largestStatements(
+	size funcSize,
+	body *ast.BlockStmt,
+) []outline.StatementBlock {
 	if body == nil {
 		return nil
 	}
@@ -542,7 +661,7 @@ func (l sizeLimitCheck) largestStatements(body *ast.BlockStmt) []outline.Stateme
 	for _, stmt := range body.List {
 		blocks = append(blocks, outline.StatementBlock{
 			Line:       l.pkg.FSet.Position(stmt.Pos()).Line,
-			Statements: stmtSize(stmt),
+			Statements: size.stmt(stmt),
 		})
 	}
 
@@ -551,7 +670,7 @@ func (l sizeLimitCheck) largestStatements(body *ast.BlockStmt) []outline.Stateme
 
 // movableClosures returns the closures in fn that use nothing fn declares,
 // so they can move out of it and stop counting toward its size.
-func (l sizeLimitCheck) movableClosures(fn *ast.FuncDecl) []outline.StatementBlock {
+func (l sizeLimitCheck) movableClosures(size funcSize, fn *ast.FuncDecl) []outline.StatementBlock {
 	if fn.Body == nil {
 		return nil
 	}
@@ -564,13 +683,17 @@ func (l sizeLimitCheck) movableClosures(fn *ast.FuncDecl) []outline.StatementBlo
 			return true
 		}
 
+		if size.separate[lit] != "" {
+			return false
+		}
+
 		if l.capturesFrom(lit, fn) {
 			return true
 		}
 
 		closures = append(closures, outline.StatementBlock{
 			Line:       l.pkg.FSet.Position(lit.Pos()).Line,
-			Statements: statementCount(lit.Body),
+			Statements: size.block(lit.Body),
 		})
 
 		return false

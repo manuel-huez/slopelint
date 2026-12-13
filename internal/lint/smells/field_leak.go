@@ -14,6 +14,7 @@ type fieldLeakCheck struct {
 	ruleEnv
 
 	tangleOf map[*types.TypeName]int
+	holderOf map[*types.TypeName]*types.TypeName
 }
 
 type guardedStruct struct {
@@ -26,14 +27,29 @@ type guardedField struct {
 	owner       *guardedStruct
 	field       *types.Var
 	seenOutside bool
-	leaks       []fieldLeakSite
+	// changed reports a write outside construction, which makes reads that
+	// reach into the field work on live state.
+	changed bool
+	leaks   []fieldLeakSite
 }
 
 type fieldLeakSite struct {
 	pos     token.Pos
 	caller  string
 	through string
+	read    bool
 }
+
+type fieldWork int
+
+const (
+	noWork fieldWork = iota
+	// readWork indexes, ranges over, or reads unexported parts of the field.
+	readWork
+	// writeWork changes the field, takes its address, or calls a method that
+	// may change it.
+	writeWork
+)
 
 type fieldAccessor struct {
 	owner  *types.TypeName
@@ -47,6 +63,8 @@ func (l fieldLeakCheck) check() {
 	if len(structs) == 0 {
 		return
 	}
+
+	l.holderOf = onlyHolders(l.pkg.TypesPkg, structs)
 
 	accessors := l.collectFieldAccessors(fieldByVar)
 	l.scanFieldUses(fieldByVar, accessors)
@@ -220,6 +238,18 @@ func (l fieldLeakCheck) directReceiverField(
 		return nil
 	}
 
+	tracked := l.selectedField(sel, fieldByVar)
+	if tracked == nil || tracked.owner.owner != owner {
+		return nil
+	}
+
+	return tracked
+}
+
+func (l fieldLeakCheck) selectedField(
+	sel *ast.SelectorExpr,
+	fieldByVar map[*types.Var]*guardedField,
+) *guardedField {
 	selection := l.pkg.TypesInfo.Selections[sel]
 	if selection == nil || selection.Kind() != types.FieldVal {
 		return nil
@@ -230,12 +260,7 @@ func (l fieldLeakCheck) directReceiverField(
 		return nil
 	}
 
-	tracked := fieldByVar[fieldVar.Origin()]
-	if tracked == nil || tracked.owner.owner != owner {
-		return nil
-	}
-
-	return tracked
+	return fieldByVar[fieldVar.Origin()]
 }
 
 func (l fieldLeakCheck) scanFieldUses(
@@ -254,8 +279,11 @@ func (l fieldLeakCheck) scanFieldUses(
 }
 
 type fieldCallerContext struct {
-	owner       *types.TypeName
-	constructed *types.TypeName
+	owner *types.TypeName
+	// takes is the type the function takes a pointer to first, which makes
+	// it a method of that type in all but name.
+	takes       *types.TypeName
+	built       []*types.TypeName
 	freshLocals map[*types.Var]token.Pos
 	name        string
 	isAccessor  bool
@@ -283,7 +311,8 @@ func (l fieldLeakCheck) callerContext(
 	}
 
 	ctx.owner = methodOwnerTypeName(l.pkg.TypesPkg, obj.Signature())
-	ctx.constructed = constructorTypeName(l.pkg.TypesPkg, obj.Signature())
+	ctx.takes = pointerParamOwner(l.pkg.TypesPkg, obj.Signature())
+	ctx.built = l.builtTypes(fn, obj.Signature())
 	_, ctx.isAccessor = accessors[obj.Origin()]
 
 	if ctx.owner != nil {
@@ -291,6 +320,49 @@ func (l fieldLeakCheck) callerContext(
 	}
 
 	return ctx
+}
+
+// builtTypes returns the package types a function builds: those it returns,
+// in any result position, as a value copy or after allocating one, without
+// taking a pointer to them. Constructors, factory methods, and transforms of
+// a value copy build; a method that returns a stored pointer does not.
+func (l fieldLeakCheck) builtTypes(fn *ast.FuncDecl, sig *types.Signature) []*types.TypeName {
+	taken := make(map[*types.TypeName]bool)
+
+	for param := range sig.Params().Variables() {
+		if isPointer(param.Type()) {
+			taken[namedPackageType(l.pkg.TypesPkg, param.Type())] = true
+		}
+	}
+
+	if recv := sig.Recv(); recv != nil {
+		taken[namedPackageType(l.pkg.TypesPkg, recv.Type())] = true
+	}
+
+	allocated := make(map[*types.TypeName]bool)
+
+	if fn.Body != nil {
+		ast.Inspect(fn.Body, func(node ast.Node) bool {
+			expr, ok := node.(ast.Expr)
+			if ok && isFreshStructExpr(expr, l.pkg.TypesInfo, l.pkg.TypesPkg) {
+				allocated[namedPackageType(l.pkg.TypesPkg, l.pkg.TypesInfo.TypeOf(expr))] = true
+			}
+
+			return true
+		})
+	}
+
+	var built []*types.TypeName
+
+	for result := range sig.Results().Variables() {
+		typ := namedPackageType(l.pkg.TypesPkg, result.Type())
+		if typ != nil && !taken[typ] && (!isPointer(result.Type()) || allocated[typ]) {
+			taken[typ] = true
+			built = append(built, typ)
+		}
+	}
+
+	return built
 }
 
 // collectFreshLocalStructs maps each local variable initialized from a fresh
@@ -433,11 +505,9 @@ func isDirectFieldSelectionBase(ident *ast.Ident, stack []ast.Node, info *types.
 	return selection != nil && selection.Kind() == types.FieldVal
 }
 
+// isLocalStructInit reports a field use on a local value copy of a struct, or
+// on a fresh local struct before it first escapes.
 func (l fieldLeakCheck) isLocalStructInit(sel *ast.SelectorExpr, ctx fieldCallerContext) bool {
-	if len(ctx.freshLocals) == 0 {
-		return false
-	}
-
 	ident, ok := ast.Unparen(sel.X).(*ast.Ident)
 	if !ok {
 		return false
@@ -446,6 +516,11 @@ func (l fieldLeakCheck) isLocalStructInit(sel *ast.SelectorExpr, ctx fieldCaller
 	v, ok := l.pkg.TypesInfo.Uses[ident].(*types.Var)
 	if !ok {
 		return false
+	}
+
+	if _, isValue := types.Unalias(v.Type()).(*types.Named); isValue &&
+		v.Parent() != nil && v.Parent() != l.pkg.TypesPkg.Scope() {
+		return true
 	}
 
 	firstEscape, tracked := ctx.freshLocals[v]
@@ -481,23 +556,20 @@ func (l fieldLeakCheck) recordSelectorFieldUse(
 	ctx fieldCallerContext,
 	fieldByVar map[*types.Var]*guardedField,
 ) {
-	selection := l.pkg.TypesInfo.Selections[sel]
-	if selection == nil || selection.Kind() != types.FieldVal {
-		return
-	}
-
-	fieldVar, ok := selection.Obj().(*types.Var)
-	if !ok {
-		return
-	}
-
-	tracked := fieldByVar[fieldVar.Origin()]
+	tracked := l.selectedField(sel, fieldByVar)
 	if tracked == nil {
 		return
 	}
 
 	owner := tracked.owner.owner
-	if l.isFieldInsider(ctx, owner) || l.isLocalStructInit(sel, ctx) {
+	work := l.fieldWork(sel, stack)
+	construction := l.builds(ctx, owner) || l.isLocalStructInit(sel, ctx)
+
+	if work == writeWork && !construction {
+		tracked.changed = true
+	}
+
+	if construction || l.isFieldInsider(ctx, owner) {
 		if ctx.owner == owner && !ctx.isAccessor {
 			tracked.owner.working = true
 		}
@@ -505,9 +577,15 @@ func (l fieldLeakCheck) recordSelectorFieldUse(
 		return
 	}
 
-	tracked.seenOutside = true
-	if !tracked.field.Exported() && exprWorksOnField(sel, stack, l.pkg.TypesInfo) {
-		tracked.leaks = append(tracked.leaks, fieldLeakSite{pos: sel.Sel.Pos(), caller: ctx.name})
+	tracked.useOutside(fieldLeakSite{pos: sel.Sel.Pos(), caller: ctx.name}, work)
+}
+
+func (field *guardedField) useOutside(site fieldLeakSite, work fieldWork) {
+	field.seenOutside = true
+
+	if !field.field.Exported() && work != noWork {
+		site.read = work == readWork
+		field.leaks = append(field.leaks, site)
 	}
 }
 
@@ -523,82 +601,167 @@ func (l fieldLeakCheck) recordAccessorFieldUse(
 	}
 
 	acc, ok := accessors[callee.Origin()]
-	if !ok || l.isFieldInsider(ctx, acc.owner) {
+	if !ok || l.builds(ctx, acc.owner) || l.isFieldInsider(ctx, acc.owner) {
 		return
 	}
 
-	acc.field.seenOutside = true
-	if !acc.field.field.Exported() &&
-		(acc.setter || exprWorksOnField(call, stack, l.pkg.TypesInfo)) {
-		acc.field.leaks = append(acc.field.leaks, fieldLeakSite{
-			pos:     call.Pos(),
-			caller:  ctx.name,
-			through: acc.name,
-		})
+	work := l.fieldWork(call, stack)
+	if acc.setter {
+		work = writeWork
 	}
+
+	acc.field.useOutside(fieldLeakSite{pos: call.Pos(), caller: ctx.name, through: acc.name}, work)
 }
 
+func (l fieldLeakCheck) builds(ctx fieldCallerContext, owner *types.TypeName) bool {
+	holder := l.holderOf[owner]
+
+	return slices.ContainsFunc(ctx.built, func(built *types.TypeName) bool {
+		return built == owner || built == holder
+	})
+}
+
+// isFieldInsider reports whether the function is a method, in name or by its
+// first pointer parameter, of owner, of the one type that holds owner, of a
+// type that embeds *owner, or of a type in owner's tangle.
 func (l fieldLeakCheck) isFieldInsider(ctx fieldCallerContext, owner *types.TypeName) bool {
-	if ctx.owner == owner || ctx.constructed == owner {
-		return true
-	}
-
-	if ctx.owner == nil {
-		return false
-	}
-
 	tangle := l.tangleOf[owner]
 
-	return tangle != 0 && l.tangleOf[ctx.owner] == tangle
+	for _, member := range []*types.TypeName{ctx.owner, ctx.takes} {
+		if member != nil && (member == owner || member == l.holderOf[owner] ||
+			embedsPointerTo(member, owner) || tangle != 0 && l.tangleOf[member] == tangle) {
+			return true
+		}
+	}
+
+	return false
 }
 
-// exprWorksOnField reports whether an outer expression mutates, borrows,
-// indexes, ranges over, calls a method on, or reaches into unexported parts of
-// expr rather than just reading a value or an exported read-only sub-field.
-func exprWorksOnField(expr ast.Expr, stack []ast.Node, info *types.Info) bool {
+// onlyHolders maps each struct to the one package type that holds it, by
+// value or as the elements of a slice, array or map field. A pointer field
+// shares the struct with others, so it does not hold it.
+func onlyHolders(pkg *types.Package, structs []*guardedStruct) map[*types.TypeName]*types.TypeName {
+	holders := make(map[*types.TypeName][]*types.TypeName)
+
+	for _, entry := range structs {
+		for _, field := range entry.fields {
+			typ := types.Unalias(field.field.Type())
+
+			switch container := typ.(type) {
+			case *types.Pointer:
+				continue
+			case *types.Slice:
+				typ = container.Elem()
+			case *types.Array:
+				typ = container.Elem()
+			case *types.Map:
+				typ = container.Elem()
+			}
+
+			held := namedPackageType(pkg, typ)
+			if held != nil && held != entry.owner && !slices.Contains(holders[held], entry.owner) {
+				holders[held] = append(holders[held], entry.owner)
+			}
+		}
+	}
+
+	only := make(map[*types.TypeName]*types.TypeName)
+
+	for held, list := range holders {
+		if len(list) == 1 {
+			only[held] = list[0]
+		}
+	}
+
+	return only
+}
+
+func embedsPointerTo(embedder, owner *types.TypeName) bool {
+	st, ok := embedder.Type().Underlying().(*types.Struct)
+	if !ok {
+		return false
+	}
+
+	for field := range st.Fields() {
+		if ptr, isPtr := types.Unalias(field.Type()).(*types.Pointer); isPtr && field.Anonymous() &&
+			namedPackageType(owner.Pkg(), ptr) == owner {
+			return true
+		}
+	}
+
+	return false
+}
+
+func (l fieldLeakCheck) fieldWork(expr ast.Expr, stack []ast.Node) fieldWork {
+	if exprIsMutated(expr, stack, l.pkg.TypesInfo) {
+		return writeWork
+	}
+
 	child, parentIdx := unwrapParentParens(expr, stack)
 	if parentIdx < 0 {
-		return false
+		return noWork
 	}
 
-	parent := stack[parentIdx]
-	if parentMutatesChild(parent, child, info) || parentIndexesChild(parent, child) {
-		return true
+	switch parent := stack[parentIdx].(type) {
+	case *ast.SelectorExpr:
+		if parent.X == child {
+			return l.selectorWork(parent, stack[:parentIdx])
+		}
+	case *ast.StarExpr:
+		if parent.X == child {
+			return l.fieldWork(parent, stack[:parentIdx])
+		}
+	default:
+		if parentIndexesChild(parent, child) {
+			return readWork
+		}
 	}
 
-	if sel, ok := parent.(*ast.SelectorExpr); ok && sel.X == child {
-		return selectorWorksOnField(sel, stack[:parentIdx], info)
-	}
-
-	star, ok := parent.(*ast.StarExpr)
-
-	return ok && star.X == child && exprWorksOnField(star, stack[:parentIdx], info)
+	return noWork
 }
 
-// selectorWorksOnField flags method calls and unexported sub-field accesses on
-// a struct field, while allowing pure reads: value-receiver methods (such as
-// time.Time.Before) and exported sub-fields (such as shared context pointers
-// like l.pkg.TypesInfo or q.info.Uses[id]).
-func selectorWorksOnField(sel *ast.SelectorExpr, stack []ast.Node, info *types.Info) bool {
-	selection := info.Selections[sel]
+// selectorWork reports what a method call or sub-field access does with a
+// field. Value-receiver methods (such as time.Time.Before) read a copy, and
+// exported methods of another package's type behind a pointer work on that
+// type's state. Exported sub-fields (such as shared context pointers like
+// l.pkg.TypesInfo or q.info.Uses[id]) count only when they are changed.
+func (l fieldLeakCheck) selectorWork(sel *ast.SelectorExpr, stack []ast.Node) fieldWork {
+	selection := l.pkg.TypesInfo.Selections[sel]
 	if selection == nil {
-		return false
+		return noWork
 	}
 
 	if selection.Kind() == types.MethodVal {
-		return !valueMethodReadsCopy(selection)
+		if valueMethodReadsCopy(selection) || l.foreignPointerMethod(selection) {
+			return noWork
+		}
+
+		return writeWork
 	}
 
-	if selection.Kind() != types.FieldVal {
-		return true
+	// Through a pointer, a write to a sub-field changes the struct pointed
+	// to, not this field.
+	work := l.fieldWork(sel, stack)
+	if isPointer(selection.Recv()) {
+		work = min(work, readWork)
 	}
 
 	subField, ok := selection.Obj().(*types.Var)
 	if !ok || !subField.Exported() {
-		return true
+		return max(work, readWork)
 	}
 
-	return exprIsMutated(sel, stack, info)
+	if work == writeWork {
+		return writeWork
+	}
+
+	return noWork
+}
+
+func (l fieldLeakCheck) foreignPointerMethod(selection *types.Selection) bool {
+	method := selection.Obj()
+
+	return isPointer(selection.Recv()) && method.Exported() && method.Pkg() != l.pkg.TypesPkg
 }
 
 // valueMethodReadsCopy reports whether a method gets a copy of a plain value,
@@ -640,10 +803,17 @@ func exprIsMutated(expr ast.Expr, stack []ast.Node, info *types.Info) bool {
 	case *ast.StarExpr:
 		return parent.X == child && exprIsMutated(parent, stack[:parentIdx], info)
 	case *ast.SelectorExpr:
-		return parent.X == child && exprIsMutated(parent, stack[:parentIdx], info)
+		return parent.X == child && !isPointer(info.TypeOf(child)) &&
+			exprIsMutated(parent, stack[:parentIdx], info)
 	default:
 		return false
 	}
+}
+
+func isPointer(typ types.Type) bool {
+	_, ok := types.Unalias(typ).(*types.Pointer)
+
+	return ok
 }
 
 func parentMutatesChild(parent ast.Node, child ast.Expr, info *types.Info) bool {
@@ -725,6 +895,8 @@ func (l fieldLeakCheck) reportFieldLeaks(structs []*guardedStruct) {
 // because one leaky struct is one design problem however many fields and
 // functions it touches. A field worked on by one outside function only is
 // skipped: a method would move that code, not remove a repeat.
+// Reads that reach into a field count only when the field changes after
+// construction.
 func (l fieldLeakCheck) reportStructLeaks(entry *guardedStruct) {
 	var (
 		first     token.Pos
@@ -734,11 +906,14 @@ func (l fieldLeakCheck) reportStructLeaks(entry *guardedStruct) {
 	)
 
 	for _, field := range entry.fields {
-		if !leaksFromSeveralFunctions(field.leaks) {
+		leaks := slices.DeleteFunc(slices.Clone(field.leaks), func(site fieldLeakSite) bool {
+			return site.read && !field.changed
+		})
+		if !leaksFromSeveralFunctions(leaks) {
 			continue
 		}
 
-		for _, site := range field.leaks {
+		for _, site := range leaks {
 			if first == token.NoPos || site.pos < first {
 				first = site.pos
 			}

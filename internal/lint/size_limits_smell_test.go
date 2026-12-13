@@ -3,6 +3,7 @@ package lint
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -57,7 +58,7 @@ func sizeLimitSource(header string, statements, params, results int) string {
 		"func results() (" + strings.Repeat(
 		"int, ",
 		results,
-	) + ") { panic(0) }\n"
+	) + "error) { panic(0) }\n"
 }
 
 func TestDetectsFunctionSizeLimits(t *testing.T) {
@@ -205,9 +206,11 @@ func TestSkipsGodReceiverAtLimitTestAndGenerated(t *testing.T) {
 	}
 }
 
-// A switch counts one per case plus its longest case, and only closures
-// that use nothing from their function are named as movable.
-func TestLongFunctionCountsSwitchCasesAndMovableClosures(t *testing.T) {
+// A switch counts one per case plus its longest case, an error check that
+// only returns counts as one statement, a closure called from two places
+// counts apart from its function, and only closures that use nothing from
+// their function are named as movable.
+func TestLongFunctionCountsSwitchCasesErrorChecksAndClosures(t *testing.T) {
 	t.Parallel()
 
 	shortCase := func(index int) string {
@@ -224,10 +227,24 @@ func TestLongFunctionCountsSwitchCasesAndMovableClosures(t *testing.T) {
 		fmt.Fprintf(&long, "\tcase %d:\n%s", index, strings.Repeat("\t\t_ = 0\n", 40))
 	}
 
+	lines := func(count int, line string) string { return strings.Repeat("\t"+line+"\n", count) }
+	closure := func(name string, statements int) string {
+		return "\t" + name + " := func() {\n" + lines(statements, "\t_ = 0") + "\t}\n"
+	}
+
 	tmp := newTestModule(t)
 	writeFile(t, filepath.Join(tmp, "sample.go"), "package sample\n\n"+
 		"func Table(kind int) {\n\tswitch kind {\n"+table.String()+"\t}\n}\n\n"+
-		"func Long(kind int) {\n\tcount := 0\n\tadd := func() { count++ }\n\tadd()\n\tswitch kind {\n"+long.String()+"\t}\n}\n")
+		"func Long(kind int) {\n\tcount := 0\n\tadd := func() { count++ }\n\tadd()\n\tswitch kind {\n"+long.String()+"\t}\n}\n\n"+
+		"func work() error { return nil }\n\n"+
+		"func Checked() error {\n\tvar err error\n"+
+		lines(19, "if err = work(); err != nil {\n\t\treturn err\n\t}")+"\treturn nil\n}\n\n"+
+		"func Handled() error {\n\tvar err error\n"+
+		lines(19, "if err = work(); err != nil {\n\t\t_ = 0\n\t\treturn err\n\t}")+
+		"\treturn nil\n}\n\n"+
+		"func Reused() {\n"+closure("emit", 30)+"\temit()\n\temit()\n"+lines(15, "_ = 0")+"}\n\n"+
+		"func Once() {\n"+closure("emit", 30)+"\temit()\n"+lines(15, "_ = 0")+"}\n\n"+
+		"func Big() {\n"+closure("big", 41)+"\tbig()\n\tbig()\n}\n")
 
 	var got []string
 
@@ -237,8 +254,25 @@ func TestLongFunctionCountsSwitchCasesAndMovableClosures(t *testing.T) {
 		}
 	}
 
-	if len(got) != 1 || !strings.Contains(got[0], `function "Long" has 48 statements`) ||
-		strings.Contains(got[0], "move out") {
-		t.Fatalf("long_function findings = %q, want only Long, with no movable closure", got)
+	slices.Sort(got)
+
+	want := []string{
+		`function "Handled" has 78 statements`,
+		`function "Long" has 48 statements`,
+		`function "Once" has 47 statements`,
+		`function "big" has 41 statements`,
+	}
+	if len(got) != len(want) {
+		t.Fatalf("long_function findings = %q, want %q", got, want)
+	}
+
+	for index, prefix := range want {
+		if !strings.HasPrefix(got[index], prefix) {
+			t.Fatalf("long_function findings = %q, want %q", got, want)
+		}
+	}
+
+	if strings.Contains(got[1], "move out") {
+		t.Fatalf("Long names a closure that uses its locals as movable: %q", got[1])
 	}
 }

@@ -7,7 +7,7 @@ import (
 	"github.com/manuel-huez/slopelint/internal/lint/outline"
 )
 
-func TestLongParamListSkipsCallbacks(t *testing.T) {
+func TestLongParamListSkipsCallbacksAndPythonDefaults(t *testing.T) {
 	t.Parallel()
 
 	file, err := outline.Parse(
@@ -20,8 +20,13 @@ def called(module, query, key, value, mask, dropout, scaling):
     return query
 
 
+def tuned(module, query, key, value, mask, dropout, scaling=1.0, eps: float = 0.1):
+    return query
+
+
 register("local", registered)
 called(1, 2, 3, 4, 5, 6, 7)
+tuned(1, 2, 3, 4, 5, 6)
 `),
 	)
 	if err != nil {

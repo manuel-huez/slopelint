@@ -721,66 +721,61 @@ func (l fieldLeakCheck) reportFieldLeaks(structs []*guardedStruct) {
 	}
 }
 
-type callerFieldLeaks struct {
-	caller string
-	first  token.Pos
-	places map[string]struct{}
-	fields []string
-}
-
-// reportStructLeaks reports each function that works on entry's fields once,
-// so a function that wires many fields of one struct is one finding.
+// reportStructLeaks reports all outside work on entry's fields as one finding,
+// because one leaky struct is one design problem however many fields and
+// functions it touches.
 func (l fieldLeakCheck) reportStructLeaks(entry *guardedStruct) {
-	var groups []*callerFieldLeaks
-
-	byCaller := make(map[string]*callerFieldLeaks)
+	var (
+		first     token.Pos
+		fields    []string
+		functions []string
+		places    = make(map[string]struct{})
+	)
 
 	for _, field := range entry.fields {
 		for _, site := range field.leaks {
-			group := byCaller[site.caller]
-			if group == nil {
-				group = &callerFieldLeaks{
-					caller: site.caller,
-					first:  site.pos,
-					places: make(map[string]struct{}),
-				}
-				byCaller[site.caller] = group
-				groups = append(groups, group)
+			if first == token.NoPos || site.pos < first {
+				first = site.pos
 			}
 
-			group.first = min(group.first, site.pos)
-			group.places[l.positionText(site.pos)] = struct{}{}
+			places[l.positionText(site.pos)] = struct{}{}
 
 			label := field.field.Name()
 			if site.through != "" {
 				label += " via " + site.through
 			}
 
-			if !slices.Contains(group.fields, label) {
-				group.fields = append(group.fields, label)
+			if !slices.Contains(fields, label) {
+				fields = append(fields, label)
+			}
+
+			if !slices.Contains(functions, site.caller) {
+				functions = append(functions, site.caller)
 			}
 		}
 	}
 
-	for _, group := range groups {
-		placeWord := "places"
-		if len(group.places) == 1 {
-			placeWord = "place"
-		}
-
-		l.report(
-			group.first,
-			"field_leak",
-			fmt.Sprintf(
-				"function %q works on %s fields in %d %s (%s)",
-				group.caller,
-				entry.owner.Name(),
-				len(group.places),
-				placeWord,
-				formatListedNames(group.fields, fieldLeakExampleLimit),
-			),
-		)
+	if len(places) == 0 {
+		return
 	}
+
+	placeWord := "places"
+	if len(places) == 1 {
+		placeWord = "place"
+	}
+
+	l.report(
+		first,
+		"field_leak",
+		fmt.Sprintf(
+			"fields of %s are worked on outside it in %d %s (fields: %s; functions: %s)",
+			entry.owner.Name(),
+			len(places),
+			placeWord,
+			formatListedNames(fields, fieldLeakExampleLimit),
+			formatListedNames(functions, fieldLeakExampleLimit),
+		),
+	)
 }
 
 // structKeepsPrivateField reports whether entry keeps at least one unexported

@@ -206,10 +206,9 @@ func runService(s *service) {
 	joined := joinMessages(issues)
 
 	for _, want := range []string{
-		`function "admit" works on ring fields in 2 places (items, head via setHead)`,
-		`function "inspect" works on ring fields in 1 place (items via rawItems)`,
-		`function "rewire" works on ring fields in 3 places (items, head)`,
-		`function "Expired" works on window fields in 2 places (mu)`,
+		"fields of ring are worked on outside it in 6 places " +
+			"(fields: items, items via rawItems, head via setHead (+1 more); functions: admit, inspect, rewire)",
+		"fields of window are worked on outside it in 2 places (fields: mu; functions: Expired)",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("expected %q, got:\n%s", want, joined)

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the first source containing a caller for the helper and returns that source.","flow_signature":"Sources are checked in order; the first nonnil caller returns with its source, otherwise no caller is returned.","boundary_signature":"No match returns a nil caller and a zero-valued source."}

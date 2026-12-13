@@ -3,20 +3,32 @@ package smells
 import (
 	"crypto/sha256"
 	"fmt"
+	"go/ast"
+	"go/constant"
 	"go/token"
+	"go/types"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
+
+	"golang.org/x/tools/go/ssa"
 )
 
 const (
 	behaviorCloneKind     = "behavior_clone"
 	behaviorEffectCount   = 7
 	behaviorMatchCapacity = 1024
+	parametricFieldPrefix = "field:"
+	parametricCloneKind   = "parametric_clone"
+	parametricMaxCost     = 2
+	parametricMinFamily   = 3
+	parametricMinNodes    = 30
+	parametricMinLines    = 5
 )
 
 type behaviorCandidateKind uint8
@@ -48,6 +60,10 @@ type behaviorCandidate struct {
 	kind    behaviorCandidateKind
 	weight  int
 	effects behaviorEffects
+	// coarse and holes are set only for functions large enough for
+	// parametric_clone.
+	coarse string
+	holes  *behaviorHoles
 }
 
 type behaviorMatch struct {
@@ -133,6 +149,13 @@ func (b behaviorPackage) candidates(
 func reportBehaviorClones(candidates []behaviorCandidate) map[*Package][]Finding {
 	covered := make(map[*Package][]behaviorSpan)
 	sinks := make(map[*Package]*findingSink)
+	sinkFor := func(pkg *Package) *findingSink {
+		if sinks[pkg] == nil {
+			sinks[pkg] = newFindingSink(pkg.FSet)
+		}
+
+		return sinks[pkg]
+	}
 
 	for _, match := range exactBehaviorMatches(candidates) {
 		pkg := match.target.pkg
@@ -140,17 +163,22 @@ func reportBehaviorClones(candidates []behaviorCandidate) map[*Package][]Finding
 			continue
 		}
 
-		sink := sinks[pkg]
-		if sink == nil {
-			sink = newFindingSink(pkg.FSet)
-			sinks[pkg] = sink
-		}
-
-		sink.report(match.target.pos, behaviorCloneKind, behaviorCloneMessage(match))
+		sinkFor(pkg).report(match.target.pos, behaviorCloneKind, behaviorCloneMessage(match))
 		covered[pkg] = append(
 			covered[pkg],
 			behaviorSpan{start: match.target.pos, end: match.target.end},
 		)
+	}
+
+	for _, group := range parametricGroups(candidates) {
+		for _, finding := range parametricFindings(group) {
+			pkg := finding.target.pkg
+			if behaviorSpanCovered(finding.target, covered[pkg]) {
+				continue
+			}
+
+			sinkFor(pkg).report(finding.target.pos, parametricCloneKind, finding.message)
+		}
 	}
 
 	findings := make(map[*Package][]Finding, len(sinks))
@@ -415,4 +443,226 @@ func (effects behaviorEffects) String() string {
 	}
 
 	return strings.Join(labels, ", ")
+}
+
+type behaviorHoles struct {
+	index  map[string]int
+	keys   []string
+	labels []string
+}
+
+func (h *behaviorHoles) ref(key, label, typeKey string) string {
+	idx, ok := h.index[key]
+	if !ok {
+		idx = len(h.keys)
+		h.index[key] = idx
+		h.keys = append(h.keys, key)
+		h.labels = append(h.labels, label)
+	}
+
+	return "h" + strconv.Itoa(idx) + ":" + typeKey
+}
+
+// differences returns the holes whose values differ, and the cost of passing
+// them as parameters: a field costs two, since callers pass a pointer or an
+// accessor. Both keys share a coarse key, so they have the same holes.
+func (h *behaviorHoles) differences(other *behaviorHoles) ([]int, int) {
+	holes := make([]int, 0, parametricMaxCost)
+	cost := 0
+
+	for idx, key := range h.keys {
+		if other.keys[idx] != key {
+			holes = append(holes, idx)
+			cost++
+
+			if strings.HasPrefix(key, parametricFieldPrefix) {
+				cost++
+			}
+		}
+	}
+
+	return holes, cost
+}
+
+func (h *behaviorHoles) labelsAt(holes []int) string {
+	labels := make([]string, len(holes))
+	for idx, hole := range holes {
+		labels[idx] = h.labels[hole]
+	}
+
+	return strings.Join(labels, ", ")
+}
+
+func (e *behaviorSSAEncoder) fieldRef(typ types.Type, index int) string {
+	if ptr, ok := typ.Underlying().(*types.Pointer); ok {
+		typ = ptr.Elem()
+	}
+
+	fields, ok := typ.Underlying().(*types.Struct)
+	if e.holes == nil || !ok {
+		return strconv.Itoa(index)
+	}
+
+	field := fields.Field(index)
+	key := parametricFieldPrefix + e.typeKeys.typeKey(typ) + "." + field.Name()
+
+	return e.holes.ref(key, "."+field.Name(), e.typeKeys.typeKey(field.Type()))
+}
+
+func (e *behaviorSSAEncoder) holeRef(value ssa.Value, ref string) string {
+	switch value := value.(type) {
+	case *ssa.Const:
+		if value.Value != nil && value.Value.Kind() != constant.Bool {
+			return e.holes.ref(ref, value.Value.String(), e.typeKeys.typeKey(value.Type()))
+		}
+	case *ssa.Function:
+		if value.Object() != nil {
+			typeKey := e.typeKeys.typeKey(value.Signature) + e.typeArgsKey(value)
+
+			return e.holes.ref(ref, value.Name(), typeKey)
+		}
+	}
+
+	return ref
+}
+
+// typeArgsKey keeps the type arguments of a generic instance, so calls that
+// differ only in type arguments never match.
+func (e *behaviorSSAEncoder) typeArgsKey(fn *ssa.Function) string {
+	var key strings.Builder
+	for _, arg := range fn.TypeArgs() {
+		key.WriteString("," + e.typeKeys.typeKey(arg))
+	}
+
+	return key.String()
+}
+
+// parametricCandidate reports whether a declared function is large enough that
+// merging it with a near copy removes code, not just a few lines.
+func parametricCandidate(function behaviorSSAFunction, encoded behaviorSSAEncoding) bool {
+	decl, ok := function.syntax.(*ast.FuncDecl)
+	if !ok || !encoded.branches || behaviorNodeCount(decl.Body) < parametricMinNodes {
+		return false
+	}
+
+	fset := function.fn.Prog.Fset
+	lines := fset.Position(decl.Body.Rbrace).Line - fset.Position(decl.Body.Lbrace).Line
+
+	return lines > parametricMinLines
+}
+
+type parametricFinding struct {
+	target  *behaviorCandidate
+	message string
+}
+
+// parametricGroups returns the functions that share a coarse key, in candidate
+// order. A member with the same hole values as an earlier one is an exact clone,
+// which behavior_clone reports, so it is left out.
+func parametricGroups(candidates []behaviorCandidate) [][]*behaviorCandidate {
+	byKey := make(map[string]int)
+	groups := make([][]*behaviorCandidate, 0)
+
+	for idx := range candidates {
+		candidate := &candidates[idx]
+		if candidate.holes == nil {
+			continue
+		}
+
+		group, exists := byKey[candidate.coarse]
+		if !exists {
+			byKey[candidate.coarse] = len(groups)
+			groups = append(groups, []*behaviorCandidate{candidate})
+
+			continue
+		}
+
+		if !slices.ContainsFunc(groups[group], func(member *behaviorCandidate) bool {
+			_, cost := member.holes.differences(candidate.holes)
+
+			return cost == 0
+		}) {
+			groups[group] = append(groups[group], candidate)
+		}
+	}
+
+	return slices.DeleteFunc(groups, func(group []*behaviorCandidate) bool {
+		return len(group) < behaviorMinimumCloneCount
+	})
+}
+
+func parametricFindings(group []*behaviorCandidate) []parametricFinding {
+	if hole, ok := parametricFamilyHole(group); ok {
+		names := make([]string, len(group))
+		values := make([]string, len(group))
+
+		for idx, member := range group {
+			names[idx] = fmt.Sprintf("%q", member.name)
+			values[idx] = member.holes.labelsAt([]int{hole})
+		}
+
+		return []parametricFinding{{
+			target: group[0],
+			message: fmt.Sprintf(
+				"functions %s differ only in one value: %s",
+				strings.Join(names, ", "),
+				strings.Join(values, ", "),
+			),
+		}}
+	}
+
+	findings := make([]parametricFinding, 0)
+
+	for targetIdx, target := range group {
+		for _, source := range group[:targetIdx] {
+			holes, cost := source.holes.differences(target.holes)
+			if cost > parametricMaxCost {
+				continue
+			}
+
+			findings = append(findings, parametricFinding{
+				target:  target,
+				message: parametricPairMessage(source, target, holes),
+			})
+
+			break
+		}
+	}
+
+	return findings
+}
+
+func parametricFamilyHole(group []*behaviorCandidate) (int, bool) {
+	if len(group) < parametricMinFamily {
+		return 0, false
+	}
+
+	first, _ := group[0].holes.differences(group[1].holes)
+	for _, member := range group[1:] {
+		if holes, _ := group[0].holes.differences(member.holes); len(holes) != 1 ||
+			len(first) != 1 || holes[0] != first[0] {
+			return 0, false
+		}
+	}
+
+	return first[0], true
+}
+
+func parametricPairMessage(source, target *behaviorCandidate, holes []int) string {
+	where := behaviorPositionText(source)
+	if source.pkg != target.pkg {
+		where = fmt.Sprintf("in package %q at %s", source.pkg.TypesPkg.Path(), where)
+	} else {
+		where = "at " + where
+	}
+
+	return fmt.Sprintf(
+		"function %q repeats %q %s except it uses %s where %q uses %s",
+		target.name,
+		source.name,
+		where,
+		target.holes.labelsAt(holes),
+		source.name,
+		source.holes.labelsAt(holes),
+	)
 }

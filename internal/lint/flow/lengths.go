@@ -221,38 +221,25 @@ func refineLenCompare(
 	wantTrue bool,
 	pos token.Pos,
 ) (state, bool, bool) {
+	value := Scalar{Kind: ScalarInt, Text: zeroIntText}
+
 	switch lenRefinementForCompare(limit, op, wantTrue) {
 	case lenRefineUnknown:
 		return state{}, false, false
 	case lenRefineExactZero:
-		return refineLenToExactZero(st, sym, pos)
+		next, ok := setExact(
+			st,
+			sym,
+			value,
+			evidence{pos: pos, text: relationText(sym, "==", value)},
+		)
+
+		return next, true, ok
 	case lenRefineNotZero:
-		return refineLenToNotZero(st, sym, pos)
+		next, ok := addNot(st, sym, value, evidence{pos: pos, text: relationText(sym, "!=", value)})
+
+		return next, true, ok
 	}
 
 	return state{}, false, false
-}
-
-func refineLenToExactZero(st state, sym symbol, pos token.Pos) (state, bool, bool) {
-	value := Scalar{Kind: ScalarInt, Text: zeroIntText}
-	next, ok := setExact(
-		st,
-		sym,
-		value,
-		evidence{pos: pos, text: relationText(sym, "==", value)},
-	)
-
-	return next, true, ok
-}
-
-func refineLenToNotZero(st state, sym symbol, pos token.Pos) (state, bool, bool) {
-	value := Scalar{Kind: ScalarInt, Text: zeroIntText}
-	next, ok := addNot(
-		st,
-		sym,
-		value,
-		evidence{pos: pos, text: relationText(sym, "!=", value)},
-	)
-
-	return next, true, ok
 }

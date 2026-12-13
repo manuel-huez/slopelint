@@ -126,15 +126,20 @@ func (scan *constValueTestScan) collectStaticValues() {
 		})
 	}
 
-	scan.resolveStaticValues(candidates)
+	scan.resolveFixedValues(candidates, scan.staticValues)
 }
 
-func (scan *constValueTestScan) resolveStaticValues(candidates map[types.Object]ast.Expr) {
+// resolveFixedValues adds each candidate whose value is fixed to resolved,
+// until no more candidates resolve.
+func (scan *constValueTestScan) resolveFixedValues(
+	candidates map[types.Object]ast.Expr,
+	resolved map[types.Object]fixedTestValue,
+) {
 	for {
 		changed := false
 
 		for obj, expr := range candidates {
-			if _, exists := scan.staticValues[obj]; exists {
+			if _, exists := resolved[obj]; exists {
 				continue
 			}
 
@@ -143,7 +148,7 @@ func (scan *constValueTestScan) resolveStaticValues(candidates map[types.Object]
 				continue
 			}
 
-			scan.staticValues[obj] = value
+			resolved[obj] = value
 			changed = true
 		}
 
@@ -314,7 +319,7 @@ func (scan *constValueTestScan) collectFixedAliases() {
 
 		return true
 	})
-	scan.resolveFixedAliases(candidates)
+	scan.resolveFixedValues(candidates, scan.aliases)
 }
 
 func (scan *constValueTestScan) collectAliasCandidate(
@@ -372,30 +377,6 @@ func (scan *constValueTestScan) recordPointerReceiverWrite(
 ) {
 	for _, target := range scan.pointerReceiverTargets(call) {
 		scan.recordAliasWrite(target, nil, candidates, writes)
-	}
-}
-
-func (scan *constValueTestScan) resolveFixedAliases(candidates map[types.Object]ast.Expr) {
-	for {
-		changed := false
-
-		for obj, expr := range candidates {
-			if _, exists := scan.aliases[obj]; exists {
-				continue
-			}
-
-			value := scan.fixedValue(expr)
-			if !value.fixed {
-				continue
-			}
-
-			scan.aliases[obj] = value
-			changed = true
-		}
-
-		if !changed {
-			return
-		}
 	}
 }
 

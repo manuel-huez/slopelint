@@ -609,3 +609,53 @@ func RightOdd(value int) bool {
 		t.Fatalf("expected mutual-recursion clone, got:\n%s", joined)
 	}
 }
+
+func TestParametricCloneReportsFunctionsThatDifferInOneValue(t *testing.T) {
+	t.Parallel()
+
+	tmp := newTestModule(t)
+	writeFile(t, filepath.Join(tmp, "sample.go"), `package sample
+
+import "strings"
+
+func countErrors(lines []string) int {
+	total := 0
+	for _, line := range lines {
+		if strings.HasPrefix(line, "ERROR") && len(line) > 10 {
+			total += len(line)
+		}
+	}
+	return total
+}
+
+func countWarnings(lines []string) int {
+	total := 0
+	for _, line := range lines {
+		if strings.HasPrefix(line, "WARN") && len(line) > 10 {
+			total += len(line)
+		}
+	}
+	return total
+}
+
+func countLong(lines []string) int {
+	total := 0
+	for _, line := range lines {
+		if strings.HasPrefix(line, "WARN") && len(line) > 99 {
+			total += len(line)
+		}
+	}
+	return total
+}
+`)
+
+	joined := joinMessages(lintInDir(t, tmp))
+	for _, want := range []string{
+		`function "countWarnings" repeats "countErrors" at sample.go:5 except it uses "WARN" where "countErrors" uses "ERROR"`,
+		`function "countLong" repeats "countErrors" at sample.go:5 except it uses "WARN", 99 where "countErrors" uses "ERROR", 10`,
+	} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("missing %q, got:\n%s", want, joined)
+		}
+	}
+}

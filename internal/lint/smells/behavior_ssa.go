@@ -58,17 +58,19 @@ func (b behaviorPackage) functionBehaviorCandidatesFrom(
 			continue
 		}
 
-		encoded := newBehaviorSSAEncoder(
+		encoder := newBehaviorSSAEncoder(
 			function.fn,
 			analysis.summaries,
 			analysis.aliases,
 			analysis.objectTargets,
-		).encode()
+		)
+
+		encoded := encoder.encode()
 		if !encoded.ok || encoded.weight < behaviorMinFunctionInstructions {
 			continue
 		}
 
-		candidates = append(candidates, newBehaviorCandidate(behaviorCandidate{
+		candidate := behaviorCandidate{
 			pkg:     b.pkg,
 			key:     "function|" + encoded.text,
 			name:    function.name,
@@ -77,7 +79,15 @@ func (b behaviorPackage) functionBehaviorCandidatesFrom(
 			kind:    behaviorCandidateFunction,
 			weight:  encoded.weight,
 			effects: encoded.effects,
-		}))
+		}
+
+		if parametricCandidate(function, encoded) {
+			encoder.holes = &behaviorHoles{index: make(map[string]int)}
+			candidate.coarse = encoder.encode().text
+			candidate.holes = encoder.holes
+		}
+
+		candidates = append(candidates, newBehaviorCandidate(candidate))
 	}
 
 	return candidates
@@ -334,6 +344,9 @@ type behaviorSSAEncoder struct {
 	blocks        []*ssa.BasicBlock
 	blockIDs      map[*ssa.BasicBlock]int
 	valueIDs      map[ssa.Value]string
+	// holes is nil for exact keys. Coarse keys replace constants, fields, and
+	// named callees with holes numbered by first occurrence.
+	holes *behaviorHoles
 }
 
 func newBehaviorSSAEncoder(
@@ -423,10 +436,11 @@ func behaviorBlockOrder(fn *ssa.Function) []*ssa.BasicBlock {
 // behaviorSSAEncoding is one encoded instruction or function. weight counts
 // meaningful instructions; ok is false for unsupported SSA, which fails closed.
 type behaviorSSAEncoding struct {
-	text    string
-	effects behaviorEffects
-	weight  int
-	ok      bool
+	text     string
+	effects  behaviorEffects
+	weight   int
+	ok       bool
+	branches bool
 }
 
 func behaviorSSAFailClosedOperandOp(
@@ -459,6 +473,8 @@ func (e *behaviorSSAEncoder) encode() behaviorSSAEncoding {
 			out.WriteString(encoded.text)
 			out.WriteByte(';')
 
+			_, branch := instruction.(*ssa.If)
+			result.branches = result.branches || branch || encoded.effects&behaviorEffectCall != 0
 			result.effects |= encoded.effects
 			result.weight += encoded.weight
 		}
@@ -659,7 +675,7 @@ func (e *behaviorSSAEncoder) encodeAccessInstruction(
 		}
 
 		return behaviorSSAFailClosedOperandOp(
-			fmt.Sprintf("fieldaddr(%d,%s)", instruction.Field, arg),
+			"fieldaddr("+e.fieldRef(instruction.X.Type(), instruction.Field)+","+arg+")",
 			effects,
 			ok,
 		)
@@ -667,7 +683,7 @@ func (e *behaviorSSAEncoder) encodeAccessInstruction(
 		arg, ok := e.operands(instruction.X)
 
 		return behaviorSSAFailClosedOperandOp(
-			fmt.Sprintf("field(%d,%s)", instruction.Field, arg),
+			"field("+e.fieldRef(instruction.X.Type(), instruction.Field)+","+arg+")",
 			0,
 			ok,
 		)
@@ -847,7 +863,12 @@ func (e *behaviorSSAEncoder) encodeCall(call *ssa.CallCommon) (string, behaviorE
 			return "", 0, false
 		}
 
-		callee = "invoke:" + e.typeKeys.objectKey(call.Method) + ":" + value
+		method := e.typeKeys.objectKey(call.Method)
+		if e.holes != nil {
+			method = e.holes.ref(method, call.Method.Name(), e.typeKeys.typeKey(call.Method.Type()))
+		}
+
+		callee = "invoke:" + method + ":" + value
 	} else {
 		value, ok := e.valueRef(call.Value)
 		if !ok {
@@ -882,7 +903,7 @@ func (e *behaviorSSAEncoder) callSummary(call *ssa.CallCommon) (behaviorSummary,
 		return e.functionSummary(callee)
 	}
 
-	if call.IsInvoke() && call.Method != nil {
+	if call.IsInvoke() {
 		if target := e.objectTargets[FuncObjectKey(call.Method)]; target != nil {
 			return e.functionSummary(target)
 		}
@@ -927,6 +948,15 @@ func (e *behaviorSSAEncoder) valueRef(value ssa.Value) (string, bool) {
 		return id, true
 	}
 
+	ref, ok := e.exactValueRef(value)
+	if !ok || e.holes == nil {
+		return ref, ok
+	}
+
+	return e.holeRef(value, ref), true
+}
+
+func (e *behaviorSSAEncoder) exactValueRef(value ssa.Value) (string, bool) {
 	switch value := value.(type) {
 	case *ssa.Const:
 		return behaviorConstantKey(value.Value) + ":" + e.typeKeys.typeKey(value.Type()), true
@@ -946,7 +976,7 @@ func (e *behaviorSSAEncoder) valueRef(value ssa.Value) (string, bool) {
 		}
 
 		if obj := value.Object(); obj != nil {
-			return "function:" + e.typeKeys.objectKey(obj), true
+			return "function:" + e.typeKeys.objectKey(obj) + e.typeArgsKey(value), true
 		}
 
 		return "function:" + value.String() + ":" +

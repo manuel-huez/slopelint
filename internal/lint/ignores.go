@@ -473,6 +473,10 @@ var ruleGuides = map[string]ruleGuide{
 		"Files the parser cannot read",
 		"Other rules skip these files. If the code is valid, the tree-sitter grammar has a bug.",
 	},
+	"parametric_clone": {
+		"Functions that differ only in one or two values, fields, or callees",
+		"Keep one function and pass the differing value as a parameter.",
+	},
 	"predicate_signature": {
 		"Is-functions that do not return bool",
 		"Change the signature as the finding says.",

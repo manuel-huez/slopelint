@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Detects generated markers within the configured initial lines of source bytes.","flow_signature":"Source bytes become text, lines are checked for three marker phrases, and scanning stops after the limit.","boundary_signature":"Returns false when no marker occurs within the scanned lines."}

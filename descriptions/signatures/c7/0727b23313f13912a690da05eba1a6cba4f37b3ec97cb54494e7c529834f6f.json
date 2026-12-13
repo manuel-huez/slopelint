@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Encodes identifiers as pending text, normalized variable tokens, or object encodings.","flow_signature":"Identifier name and resolved object select literal text, typed variable token, or object encoding.","boundary_signature":"Blank identifiers and unresolved objects are written as text."}

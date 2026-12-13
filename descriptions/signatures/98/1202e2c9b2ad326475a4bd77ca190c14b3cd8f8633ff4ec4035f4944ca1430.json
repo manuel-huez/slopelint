@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects positions of normalizable object uses inside a function body.","flow_signature":"AST identifiers resolve through use information; accepted objects map to appended source positions.","boundary_signature":"A nil function body yields an empty map."}

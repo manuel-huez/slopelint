@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a statement contains a defer outside nested function literals.","flow_signature":"AST inspection marks defer nodes and stops descending into function literals or after finding one.","boundary_signature":"Defers inside function literals do not count."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Applies bound contracts in sequence and returns the resulting deduplicated states.","flow_signature":"Each contract forms a symbol and applies its equality fact to the current state sequence.","boundary_signature":"State deduplication is applied between contracts."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds extracted source blocks with unique symbols, positions, and processed content.","flow_signature":"Pending blocks use repeat numbering, source line starts, and comment ranges to build block entries.","boundary_signature":"Returns immediately when no blocks are pending."}

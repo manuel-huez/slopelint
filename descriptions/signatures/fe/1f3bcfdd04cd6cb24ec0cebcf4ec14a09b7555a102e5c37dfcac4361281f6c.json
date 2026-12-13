@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the read and write access sets found within a statement.","flow_signature":"A walker starts with empty access maps, inspects the statement, then returns accumulated access effects.","boundary_signature":"The result maps begin empty for each call."}

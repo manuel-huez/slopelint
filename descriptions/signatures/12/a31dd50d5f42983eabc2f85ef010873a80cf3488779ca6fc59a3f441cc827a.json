@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a write key or marks that an unrestricted write occurred.","flow_signature":"An empty key sets the broad-write flag; otherwise a write set is initialized and receives the key.","boundary_signature":"An empty key does not initialize or update the keyed write set."}

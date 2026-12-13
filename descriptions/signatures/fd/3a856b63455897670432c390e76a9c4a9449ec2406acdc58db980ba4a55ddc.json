@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a field selector chain reaches a specified receiver variable.","flow_signature":"A field selector is found, then its base is checked directly or recursively through selectors.","boundary_signature":"Returns false when the expression has no field selector."}

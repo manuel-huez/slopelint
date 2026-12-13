@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects memory effects from every instruction in a function.","flow_signature":"Function blocks and instructions are traversed in order, updating one memory result.","boundary_signature":"Functions with no blocks or instructions return zero-valued memory."}

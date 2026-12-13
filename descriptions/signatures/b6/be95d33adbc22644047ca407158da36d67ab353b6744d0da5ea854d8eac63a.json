@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a field name from a struct type at the requested index, or an empty string.","flow_signature":"One pointer layer is removed; an underlying struct supplies the indexed field name.","boundary_signature":"Non-struct underlying types return an empty string; invalid indexes are unchecked."}

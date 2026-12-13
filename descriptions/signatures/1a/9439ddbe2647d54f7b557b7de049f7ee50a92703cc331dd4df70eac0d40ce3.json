@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a type has an underlying map, slice, or pointer kind.","flow_signature":"A nil type returns false; otherwise its underlying kind determines the result.","boundary_signature":"Only map, slice, and pointer underlying types return true."}

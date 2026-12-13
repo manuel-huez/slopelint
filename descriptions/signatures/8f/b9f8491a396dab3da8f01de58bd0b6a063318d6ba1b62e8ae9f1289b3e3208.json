@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether an external function is classified as pure.","flow_signature":"A function and package are required; package-specific rules take precedence over package-wide status.","boundary_signature":"Nil functions and functions without packages return false."}

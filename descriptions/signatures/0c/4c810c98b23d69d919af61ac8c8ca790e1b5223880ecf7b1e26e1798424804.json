@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return unique receiver types from candidate method declarations.","flow_signature":"Candidate declarations yield receiver types, which are passed through type deduplication.","boundary_signature":"No candidates produce an empty slice after deduplication."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return the name when an expression calls a built-in identifier.","flow_signature":"Unparenthesized callee must be an identifier resolving to a built-in; its identifier name is returned.","boundary_signature":"Other callees and non-built-in identifiers return an empty string."}

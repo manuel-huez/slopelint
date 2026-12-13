@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the sorted set of keys reachable through alias links from a starting key.","flow_signature":"The starting key seeds traversal; unseen peers are queued, then all reached keys are sorted.","boundary_signature":"The starting key appears even when it has no aliases."}

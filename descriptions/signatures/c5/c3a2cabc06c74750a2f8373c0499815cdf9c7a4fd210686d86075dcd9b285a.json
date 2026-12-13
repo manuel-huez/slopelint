@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether two memory effect sets have identical flags and read and write maps.","flow_signature":"Broad read and write flags are compared first, followed by equality of both location maps.","boundary_signature":"Any unequal flag or map makes the result false."}

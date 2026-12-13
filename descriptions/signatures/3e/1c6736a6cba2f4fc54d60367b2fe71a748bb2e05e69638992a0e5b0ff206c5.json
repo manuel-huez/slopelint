@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Render selected statements in computed order and return the renderer.","flow_signature":"Member accesses define input paths; ordered statement tokens are added with an end marker each.","boundary_signature":""}

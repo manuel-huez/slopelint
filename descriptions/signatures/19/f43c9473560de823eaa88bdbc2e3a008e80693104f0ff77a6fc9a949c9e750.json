@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a compact tag describing an AST node's kind and selected structure.","flow_signature":"Node type selects a branch that combines its kind with operators, counts, or presence flags into a string.","boundary_signature":"Unlisted node types return their Go type representation."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report whether a type has one of the listed pointer-like underlying forms.","flow_signature":"Underlying type switches across pointer, collection, callable, interface, and basic kinds.","boundary_signature":"Basic types qualify only when their kind is unsafe pointer."}

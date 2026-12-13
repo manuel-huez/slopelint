@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Create a renderer configured for a key mode and input path predicate.","flow_signature":"Mode determines coarse rendering; renderer stores the predicate and slot map, adding a hole map only in coarse mode.","boundary_signature":"Non-coarse mode leaves the holes field unset."}

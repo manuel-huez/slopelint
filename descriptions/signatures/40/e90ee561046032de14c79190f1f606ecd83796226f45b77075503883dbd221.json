@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts syntax nodes while treating function literals and type nodes as terminal nodes.","flow_signature":"AST inspection increments for visited nodes, stops at selected types, and skips function literal children.","boundary_signature":"Nil nodes and function literals are not counted."}

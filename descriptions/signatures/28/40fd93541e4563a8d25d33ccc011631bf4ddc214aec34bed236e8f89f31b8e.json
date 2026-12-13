@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether two type tuples have equivalent types at every position.","flow_signature":"Tuple lengths must match before corresponding element types are compared in order.","boundary_signature":"Unequal lengths return false; zero-length tuples compare equivalent."}

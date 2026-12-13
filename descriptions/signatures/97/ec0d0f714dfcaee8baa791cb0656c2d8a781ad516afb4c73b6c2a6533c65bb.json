@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Apply an equality or inequality fact and return the resulting state when valid.","flow_signature":"Equality selects exact update; inequality selects exclusion update, then successful state is wrapped in a slice.","boundary_signature":"A failed update returns nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Runs indexed work concurrently and waits until all workers finish.","flow_signature":"Worker count is bounded by processor setting and item count; atomic indexes assign work until exhausted.","boundary_signature":"A zero or negative count starts no workers and returns after waiting."}

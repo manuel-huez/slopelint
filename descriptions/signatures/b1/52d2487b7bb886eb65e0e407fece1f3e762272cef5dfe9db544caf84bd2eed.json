@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classify recognized built-in operations by their reported effect category.","flow_signature":"The built-in name selects no effect, allocation, panic, write, concurrent, or general call effect.","boundary_signature":"Unlisted names receive the general call effect."}

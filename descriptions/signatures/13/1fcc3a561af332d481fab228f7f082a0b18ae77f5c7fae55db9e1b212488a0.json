@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Add a finding for a position, kind, and message only once.","flow_signature":"Position, kind, and message pass through the first-seen check; new combinations append one finding.","boundary_signature":"Repeated identical combinations leave the findings slice unchanged."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Encodes an object reference as a pending key or a typed hole token.","flow_signature":"Canonical object lookup selects a key; object kind may add a coarse type before encoding.","boundary_signature":"Unkeyed objects append a question mark and name, then return without a token."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds string method uses for concrete types passed through calls.","flow_signature":"Resolved calls outside the formatting package are forwarded; formatting calls inspect arguments and type lists.","boundary_signature":"Returns when the called function or its package is nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a predicate that accepts paths untouched by the supplied accesses.","flow_signature":"Each path is checked against accesses; any root write or overlapping path makes the predicate false.","boundary_signature":"A write to the root rejects the path regardless of recorded path overlaps."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a file header contains a generated marker.","flow_signature":"Opens the path, reads up to the header limit, and passes bytes to generated-marker detection.","boundary_signature":"Open or read errors return false; the file is closed after a successful open."}

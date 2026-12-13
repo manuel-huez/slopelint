@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts distinct caller variables used in the arguments of a call.","flow_signature":"Each argument is inspected; variables whose positions fall within the caller declaration are deduplicated.","boundary_signature":"Variables declared outside the caller position range are excluded."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record a read location or mark that an unknown location was read.","flow_signature":"An empty key sets the general-read flag; otherwise a read set is initialized and stores the key.","boundary_signature":"Empty keys set anyRead and do not enter the read map."}

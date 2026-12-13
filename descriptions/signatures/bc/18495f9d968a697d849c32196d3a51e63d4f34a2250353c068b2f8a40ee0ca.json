@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record a report key once for a source position, kind, and message.","flow_signature":"File, line, column, kind, and message form a null-separated key passed to the uniqueness check.","boundary_signature":"Returns the uniqueness check result for the assembled key."}

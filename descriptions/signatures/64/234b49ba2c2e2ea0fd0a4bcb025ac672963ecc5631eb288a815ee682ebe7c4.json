@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Detects whether member keys form an exact repeated sequence for a selected mode.","flow_signature":"Divisors up to half the length are checked; every later key must match its period-offset key.","boundary_signature":"A sequence with no valid repeating period returns false."}

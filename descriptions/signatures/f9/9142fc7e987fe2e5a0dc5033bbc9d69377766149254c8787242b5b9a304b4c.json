@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects statement-list metadata from eligible production functions into block-list results.","flow_signature":"Production functions pass body and generated checks, then each statement list becomes a block list.","boundary_signature":"Skips functions without bodies and generated functions."}

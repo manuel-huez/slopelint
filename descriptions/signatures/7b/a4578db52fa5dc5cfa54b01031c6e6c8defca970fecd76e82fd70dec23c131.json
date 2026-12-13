@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records or delegates access effects for a call expression.","flow_signature":"Type conversions return; built-ins delegate; other calls resolve a function, then bind known memory effects or handle external effects.","boundary_signature":"Unresolved calls add an any-memory effect."}

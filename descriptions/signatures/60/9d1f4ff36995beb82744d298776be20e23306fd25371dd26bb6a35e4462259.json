@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether two paths share a root and matching field prefix.","flow_signature":"Different roots return false; otherwise the shorter field sequence is compared for equality.","boundary_signature":"A path with no fields overlaps another path with the same root."}

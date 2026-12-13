@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Calculates call cost from member exits, inputs, outputs, and fixed node costs.","flow_signature":"Maximum member exit adds an exit check when positive; base, inputs, outputs, and exit form the total.","boundary_signature":"Zero maximum exit adds no exit check nodes."}

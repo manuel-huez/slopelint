@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a stable key string for a field based on its owner type.","flow_signature":"Pointer owners are dereferenced, named owners use origin package and type, and other owners use type text.","boundary_signature":"The field name is appended in both key forms."}

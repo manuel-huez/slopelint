@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns member indices in dependency-safe order, breaking eligible ties by selected keys.","flow_signature":"Cloned members are scanned for ready candidates; the smallest mode key is appended and removed each round.","boundary_signature":"An empty member list returns an empty slice."}

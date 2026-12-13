@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record a write path for an assigned identifier when access tracking accepts it.","flow_signature":"Identifier object and write metadata are checked before its root path is appended.","boundary_signature":"Blank identifiers and identifiers without objects are ignored."}

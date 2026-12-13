@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether a method call uses a field chain rooted at a receiver.","flow_signature":"A nonnil receiver gates method selection; the selected expression is then checked for a receiver-rooted field chain.","boundary_signature":"A nil receiver returns false without selecting the call method."}

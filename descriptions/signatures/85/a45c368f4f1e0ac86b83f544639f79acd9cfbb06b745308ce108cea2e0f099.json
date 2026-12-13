@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the owner type reached before the final selected member.","flow_signature":"Receiver type follows intermediate selection indexes through pointer elements and struct fields, then returns the current owner.","boundary_signature":"A non-struct intermediate owner returns immediately."}

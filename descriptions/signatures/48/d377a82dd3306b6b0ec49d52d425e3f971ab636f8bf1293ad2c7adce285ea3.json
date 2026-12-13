@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collect guarded structures and their fields from production source files.","flow_signature":"Production files skip generated syntax; type declarations build entries that append to the result and field map.","boundary_signature":"Files marked generated are skipped."}

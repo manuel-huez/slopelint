@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Assigns each function a class label from its key and returns the distinct class count.","flow_signature":"Function keys are deduplicated and sorted; sequential labels map back to functions and determine the count.","boundary_signature":"Functions with the same key receive the same label."}

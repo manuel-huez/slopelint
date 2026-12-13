@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts the largest return or branch exit contribution within a statement.","flow_signature":"Inspection skips function literals and updates the maximum from return node counts or branch value one.","boundary_signature":"Nested function literal bodies do not contribute."}

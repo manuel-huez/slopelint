@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds resolved non-nil objects for expressions to an object set.","flow_signature":"Each expression is passed with shared type information to a resolver; non-nil results are inserted into the set.","boundary_signature":"Expressions resolving to nil add nothing."}

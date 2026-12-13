@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records the earliest eligible use position for each tracked variable.","flow_signature":"AST uses are checked against tracked variables; direct field bases are skipped and earlier positions replace later ones.","boundary_signature":"Uses with no tracked variable leave the map unchanged."}

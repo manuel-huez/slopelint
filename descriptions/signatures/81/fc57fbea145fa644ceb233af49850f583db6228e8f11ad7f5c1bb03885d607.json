@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return a canonical key for supported object kinds, or report unsupported objects.","flow_signature":"Object kind selects a built-in, constant, package, function, type, variable, or nil key.","boundary_signature":"Unrecognized object kinds return an empty key and false."}

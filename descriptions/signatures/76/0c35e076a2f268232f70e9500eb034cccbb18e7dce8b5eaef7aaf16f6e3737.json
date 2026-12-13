@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return an identifier and variable when a node directly uses a variable.","flow_signature":"Expression nodes are unparenthesized, then identifier uses are checked for a variable object.","boundary_signature":"Non-identifiers and uses that are not variables return two nil values."}

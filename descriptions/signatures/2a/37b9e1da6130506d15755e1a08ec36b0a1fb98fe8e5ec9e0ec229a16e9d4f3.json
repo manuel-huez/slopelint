@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds instruction read and write effects to a memory summary.","flow_signature":"Instruction kind selects address, map, operand, or call effects, then adds them to the summary.","boundary_signature":"Arrow operations and concurrency instructions add any-memory effects."}

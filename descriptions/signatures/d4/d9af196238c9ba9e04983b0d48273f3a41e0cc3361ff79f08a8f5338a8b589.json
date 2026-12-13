@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Render a slot reference and record its input when first encountered.","flow_signature":"Slot identity reuses an assigned id or allocates one, writes its typed marker, then records first-use data.","boundary_signature":"Definitions append an equals sign and return without adding an input."}

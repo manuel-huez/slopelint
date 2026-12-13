@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps each if statement to the statements that follow it in its containing list.","flow_signature":"AST nodes yield statement lists; each if statement maps to the suffix after its index.","boundary_signature":"Function literal bodies are not inspected."}

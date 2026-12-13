@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a statement record with tokens, effects, access data, and mode-specific keys.","flow_signature":"Statement traversal gathers tokens and metadata, then renders each key mode and hashes its text.","boundary_signature":"Each mode stores a 64-bit FNV-1a hash of rendered tokens."}

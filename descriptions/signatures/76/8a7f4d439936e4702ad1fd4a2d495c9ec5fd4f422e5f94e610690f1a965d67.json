@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Bind callee read and write locations to shared argument locations.","flow_signature":"Each callee key maps parameter prefixes through the supplied resolver; other keys pass through unchanged.","boundary_signature":"Unshared parameter arguments are omitted from the bound memory sets."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns scalar and basic nil or non-empty facts about an expression.","flow_signature":"Unparenthesized scalar values set value and nil status; other expression kinds set selected facts before returning.","boundary_signature":"Unknown calls do not establish non-nil status."}

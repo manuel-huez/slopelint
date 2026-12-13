@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return named concrete types declared across package files.","flow_signature":"Type declarations resolve to named types, then underlying interfaces are filtered out.","boundary_signature":"Unresolved declarations and types with interface underlyings are omitted."}

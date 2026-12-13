@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records loop variables that calls may mutate through their arguments.","flow_signature":"Current-loop nodes are inspected; calls with possibly mutating arguments add mutation-root objects.","boundary_signature":"Calls that cannot mutate arguments add no objects."}

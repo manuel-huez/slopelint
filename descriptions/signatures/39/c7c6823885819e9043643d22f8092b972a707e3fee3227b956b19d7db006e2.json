@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Moves pending text into the token list and clears the pending buffer.","flow_signature":"When pending text has positive length, append one token containing it, then reset the buffer.","boundary_signature":"An empty pending buffer leaves both token list and buffer unchanged."}

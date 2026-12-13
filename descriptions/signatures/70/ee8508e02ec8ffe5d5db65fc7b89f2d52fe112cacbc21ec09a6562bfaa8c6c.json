@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records external call barriers and memory effects in access data.","flow_signature":"Synchronization package calls set a barrier; non-pure calls add any memory, while pure calls inspect pointer-like arguments.","boundary_signature":"A non-pure call returns after marking any memory."}

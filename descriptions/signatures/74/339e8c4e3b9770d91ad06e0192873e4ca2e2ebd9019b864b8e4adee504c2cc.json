@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Renders token sequences into output while recording variable slots and holes.","flow_signature":"Text, variable, path, and hole tokens choose direct output, slot handling, or recursive rendering.","boundary_signature":"Coarse holes use references; every hole also appends a zero byte."}

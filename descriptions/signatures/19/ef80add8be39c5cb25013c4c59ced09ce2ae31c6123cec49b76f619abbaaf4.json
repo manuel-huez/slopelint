@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a selector expression when it has the requested selection kind.","flow_signature":"An unparenthesized selector is checked in type information, then returned when its kind matches.","boundary_signature":"Non-selectors, missing selections, and kind mismatches return nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether two access records conflict through barriers, memory, or writes.","flow_signature":"Either barrier, memory conflict, or read-write conflict makes the result true.","boundary_signature":"Returns false only when both barriers and both conflict checks are false."}

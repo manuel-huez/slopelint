@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return the called function and type arguments when a call has generic type arguments.","flow_signature":"Type arguments are extracted first; a nonempty list returns with the called function.","boundary_signature":"Missing or empty type arguments return nil values and false."}

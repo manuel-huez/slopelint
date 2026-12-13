@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether each used slice variable is accessed only for lookup.","flow_signature":"File traversal filters used variables to slices, checks each use, and combines results by object.","boundary_signature":"Any non-lookup use makes the stored result false; unobserved objects are absent."}

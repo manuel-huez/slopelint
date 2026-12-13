@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Merges another memory summary's broad and location-specific effects into this summary.","flow_signature":"Broad flags are combined with logical OR, then each read and write key is added.","boundary_signature":"Existing effects remain set when the other summary lacks them."}

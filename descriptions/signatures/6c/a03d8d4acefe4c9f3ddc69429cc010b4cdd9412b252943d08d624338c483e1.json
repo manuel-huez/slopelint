@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Map selected expressions to tracked global or field locations.","flow_signature":"Unparenthesized selectors, identifiers, indexes, and slices resolve to global or field keys when recognized.","boundary_signature":"Unrecognized expressions return an empty string."}

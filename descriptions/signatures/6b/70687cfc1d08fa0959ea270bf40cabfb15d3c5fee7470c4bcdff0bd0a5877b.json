@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Mark gaps movable when intervening members and dependencies permit movement.","flow_signature":"Boundary choice and step scan gaps, then dependency checks clear movement eligibility.","boundary_signature":"Member gaps are skipped; a dependency with a member or blocked gap prevents movement."}

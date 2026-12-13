@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Encodes a literal as a typed constant hole with a bounded display label.","flow_signature":"Type information forms the key; exact constant value replaces source spelling when available.","boundary_signature":"Labels exceeding the rune limit are truncated and receive an ellipsis."}

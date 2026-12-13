@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Detect whether two access sets have a read-write or write-write conflict.","flow_signature":"Set intersections test writes against other reads and writes, then reads against other writes.","boundary_signature":"Read-read overlap alone returns false."}

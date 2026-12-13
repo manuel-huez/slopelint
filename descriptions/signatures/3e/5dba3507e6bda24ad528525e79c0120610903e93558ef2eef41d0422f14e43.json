@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return statements held directly by a block, case, or communication clause.","flow_signature":"Node type selects its statement list; unsupported node types produce nil.","boundary_signature":"Unsupported node types return nil."}

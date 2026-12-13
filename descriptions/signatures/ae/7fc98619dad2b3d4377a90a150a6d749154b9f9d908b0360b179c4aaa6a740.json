@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Yield type declarations from a file in source order.","flow_signature":"Declarations are filtered to type groups; each type specification is yielded until the callback stops iteration.","boundary_signature":"A false callback result stops iteration immediately."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report whether a selector chain uses only direct value selections.","flow_signature":"Walk selector bases until a non-selector expression, rejecting missing selections or indirect values.","boundary_signature":"Indirect selection or an indirect base type returns false."}

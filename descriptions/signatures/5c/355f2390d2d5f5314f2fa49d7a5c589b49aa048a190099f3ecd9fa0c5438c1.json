@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a type is a named type from a given package with a given name.","flow_signature":"Removes aliases, checks for a named type, then compares its package path and name.","boundary_signature":"Returns false for non-named types or types without a package."}

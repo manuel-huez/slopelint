@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a loop source calls slices.Chunk.","flow_signature":"Removes parentheses, checks for a call expression, resolves its package and function, then tests both identifiers.","boundary_signature":"Returns false when the source is not a call or resolution fails."}

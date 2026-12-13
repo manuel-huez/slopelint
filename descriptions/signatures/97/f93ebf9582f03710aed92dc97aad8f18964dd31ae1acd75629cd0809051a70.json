@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a loop source is a slices Chunk call","flow_signature":"Unparenthesized source must be a call whose resolved package and name match slices.Chunk","boundary_signature":"Non-call sources, unresolved calls, and other package or function names return false"}

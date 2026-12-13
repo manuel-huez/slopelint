@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports retained root calls when their callee has a recorded contextual caller","flow_signature":"Orphan callees sort by source position; matching callers trigger reports for each retained root","boundary_signature":"Callees without recorded callers produce no reports"}

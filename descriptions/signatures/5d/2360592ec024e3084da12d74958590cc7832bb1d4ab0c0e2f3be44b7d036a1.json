@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Produces a stable textual key describing a type and its structure.","flow_signature":"Type input is unaliased, then encoded by kind with recursive component keys and cycle tracking.","boundary_signature":"Nil input yields \u003cnone\u003e; recursive revisits yield \u003ccycle\u003e."}

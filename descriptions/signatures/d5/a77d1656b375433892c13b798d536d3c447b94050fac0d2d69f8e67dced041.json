@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Selects a preferred direct file as a directory anchor, falling back to the first entry.","flow_signature":"Direct paths are indexed by basename, then preference order selects a match or first path.","boundary_signature":"An empty direct list reaches an out-of-range index."}

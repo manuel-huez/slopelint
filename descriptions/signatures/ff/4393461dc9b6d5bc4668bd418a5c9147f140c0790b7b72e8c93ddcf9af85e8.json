@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a caller's owner type counts as inside the specified owner.","flow_signature":"A nonnil caller owner matches directly, through a holder, pointer embedding, or a shared nonzero tangle.","boundary_signature":"Returns false immediately when the caller has no owner type."}

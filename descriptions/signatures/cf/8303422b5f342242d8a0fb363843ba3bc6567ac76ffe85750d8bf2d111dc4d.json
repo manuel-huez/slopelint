@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the largest statement blocks from a block's top-level statements.","flow_signature":"A block supplies statements with source lines and sizes; the largest statement blocks are returned.","boundary_signature":"A nil block returns nil."}

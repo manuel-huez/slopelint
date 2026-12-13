@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the owner type name derived from a signature's receiver or eligible pointer parameter.","flow_signature":"A signature first resolves its method owner; absent one, the pointer parameter owner supplies the name.","boundary_signature":"No resolved owner returns an empty string."}

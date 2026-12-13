@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts signature results, excluding a final result whose type is error.","flow_signature":"The result list length is read; when its last type is error and the list is nonempty, the count is reduced.","boundary_signature":"A zero-result signature returns zero without checking a final result."}

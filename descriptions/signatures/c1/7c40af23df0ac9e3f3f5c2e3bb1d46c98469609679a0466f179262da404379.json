@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks guarded struct fields for leaks and reports detected leaks.","flow_signature":"Collect guarded structs, identify holders and accessors, scan uses, then report field leaks.","boundary_signature":"Returns immediately when no guarded structs are found."}

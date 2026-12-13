@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts source statements while skipping comments and separately handled definitions.","flow_signature":"Syntax node children are counted when block members or statement nodes; other children recurse unless separate definitions.","boundary_signature":"Comments are excluded from the count."}

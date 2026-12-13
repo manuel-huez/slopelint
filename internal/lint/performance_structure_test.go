@@ -446,3 +446,28 @@ func f(requests []*http.Request, client *http.Client, wrapped wrappedClient, ali
 		t.Fatalf("want five client calls and no header reads, got %v", calls)
 	}
 }
+
+func TestSkipsExternalCallPerChunk(t *testing.T) {
+	t.Parallel()
+
+	tmp := newTestModule(t)
+	writeFile(t, filepath.Join(tmp, "go.mod"), "module example.com/sample\n\ngo 1.23\n")
+	writeFile(t, filepath.Join(tmp, "sample.go"), `package sample
+
+import (
+	"net/http"
+	"slices"
+	"strings"
+)
+
+func f(ids []string, client *http.Client) {
+	for chunk := range slices.Chunk(ids, 100) {
+		client.Get("https://example.com/?ids=" + strings.Join(chunk, ","))
+	}
+}
+`)
+
+	if joined := joinMessages(lintInDir(t, tmp)); strings.Contains(joined, "can become N+1 work") {
+		t.Fatalf("unexpected loop_external_call finding for one call per chunk, got:\n%s", joined)
+	}
+}

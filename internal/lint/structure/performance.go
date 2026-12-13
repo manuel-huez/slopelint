@@ -15,6 +15,7 @@ import (
 const (
 	lookupLoopMaxBodyStmts = 4
 	membershipScanMinArgs  = 2
+	slicesPkgPath          = "slices"
 )
 
 type loopScope struct {
@@ -166,6 +167,7 @@ func (r loopRules) appendLoopCallFindings(
 	}
 
 	if kind, ok := externalCallKind(info, call); ok && scope.usesDependent(call) &&
+		!scope.rangesOverBatches() &&
 		!strings.HasSuffix(r.q.pkg.FSet.Position(call.Pos()).Filename, "_test.go") {
 		out = append(out, Finding{
 			Pos:  call.Pos(),
@@ -187,9 +189,22 @@ func (r loopRules) appendLoopCallFindings(
 	return out
 }
 
+// rangesOverBatches reports whether the loop ranges over slices.Chunk, so each
+// iteration is already one batch and one call per iteration is the batching.
+func (s loopScope) rangesOverBatches() bool {
+	call, ok := ast.Unparen(s.source).(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+
+	name, pkgPath, ok := callPackageFunc(s.info, call)
+
+	return ok && pkgPath == slicesPkgPath && name == "Chunk"
+}
+
 func membershipScanCall(info *types.Info, call *ast.CallExpr) (ast.Expr, string, bool) {
 	name, pkgPath, ok := callPackageFunc(info, call)
-	if !ok || pkgPath != "slices" || len(call.Args) < membershipScanMinArgs {
+	if !ok || pkgPath != slicesPkgPath || len(call.Args) < membershipScanMinArgs {
 		return nil, "", false
 	}
 
@@ -214,7 +229,7 @@ func sortCallTarget(info *types.Info, call *ast.CallExpr) (ast.Expr, string, boo
 		}
 	}
 
-	if pkgPath == "slices" {
+	if pkgPath == slicesPkgPath {
 		switch name {
 		case "Sort", "SortFunc", "SortStableFunc":
 			return call.Args[0], "slices." + name, true

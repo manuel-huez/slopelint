@@ -27,7 +27,8 @@ func (l errorCheck) checkPanics() {
 				return false
 			case *ast.CallExpr:
 				if len(node.Args) != 1 || !isBuiltinCall(l.pkg.TypesInfo, node, panicText) ||
-					!isErrorType(l.pkg.TypesInfo.TypeOf(node.Args[0])) {
+					!isErrorType(l.pkg.TypesInfo.TypeOf(node.Args[0])) ||
+					l.panicErrorCannotOccur(fn.Body, node.Args[0]) {
 					return true
 				}
 
@@ -44,6 +45,83 @@ func (l errorCheck) checkPanics() {
 
 			return true
 		})
+	}
+}
+
+// panicErrorCannotOccur reports whether every assignment of the panicked error
+// variable comes from json.Marshal of a value that always encodes, so the
+// panic only guards an error that cannot happen.
+func (l errorCheck) panicErrorCannotOccur(body *ast.BlockStmt, arg ast.Expr) bool {
+	ident, ok := ast.Unparen(arg).(*ast.Ident)
+	if !ok {
+		return false
+	}
+
+	errVar, ok := l.pkg.TypesInfo.Uses[ident].(*types.Var)
+	if !ok {
+		return false
+	}
+
+	assigned, safe := false, true
+
+	ast.Inspect(body, func(n ast.Node) bool {
+		assign, ok := n.(*ast.AssignStmt)
+		if !ok || !safe {
+			return safe
+		}
+
+		for idx, lhs := range assign.Lhs {
+			id, ok := lhs.(*ast.Ident)
+			if !ok || l.pkg.TypesInfo.ObjectOf(id) != errVar {
+				continue
+			}
+
+			assigned = true
+			safe = idx == len(assign.Lhs)-1 && len(assign.Rhs) == 1 &&
+				l.isAlwaysEncodingMarshal(assign.Rhs[0])
+		}
+
+		return safe
+	})
+
+	return assigned && safe
+}
+
+func (l errorCheck) isAlwaysEncodingMarshal(expr ast.Expr) bool {
+	call, ok := ast.Unparen(expr).(*ast.CallExpr)
+	if !ok || len(call.Args) != 1 {
+		return false
+	}
+
+	callee, _, ok := calledFunc(l.pkg.TypesInfo, call)
+	if !ok || callee.Pkg() == nil || callee.Pkg().Path() != "encoding/json" {
+		return false
+	}
+
+	if callee.Name() != "Marshal" {
+		return false
+	}
+
+	return alwaysEncodes(l.pkg.TypesInfo.TypeOf(call.Args[0]))
+}
+
+// alwaysEncodes reports whether encoding/json can never fail on t: unnamed
+// strings, bools and integers, and slices, arrays and string-keyed maps of
+// them. Named types may define a failing MarshalJSON, and floats fail on NaN.
+func alwaysEncodes(t types.Type) bool {
+	switch t := t.(type) {
+	case *types.Basic:
+		return t.Info()&(types.IsString|types.IsBoolean|types.IsInteger) != 0
+	case *types.Slice:
+		return alwaysEncodes(t.Elem())
+	case *types.Array:
+		return alwaysEncodes(t.Elem())
+	case *types.Map:
+		key, ok := t.Key().(*types.Basic)
+
+		return ok && key.Info()&types.IsString != 0 && alwaysEncodes(t.Elem())
+	default:
+		return false
 	}
 }
 

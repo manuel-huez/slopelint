@@ -204,8 +204,30 @@ func mustValue() string {
 			kind:     "prod_must_panic",
 			failure2: "expected prod_must_panic kind, got %#v",
 		},
+		{
+			name: "DetectsProductionErrorPanicWhenMarshalCanFail",
+			source: `package sample
+
+import "encoding/json"
+
+func encodeScores(scores map[string]float64) []byte {
+	body, err := json.Marshal(scores)
+	if err != nil {
+		panic(err)
+	}
+
+	return body
+}
+`,
+			want:     `production function "encodeScores" panics with error "err"`,
+			failure:  "expected production-error-panic finding for json.Marshal of floats, got:\n%s",
+			kind:     "prod_must_panic",
+			failure2: "expected prod_must_panic kind, got %#v",
+		},
 	})
 }
+
+const panicsWithError = "panics with error"
 
 type skipsAPISmellsCase struct {
 	name, path, source, want, failure string
@@ -298,8 +320,29 @@ func testMustValue() {
 	}
 }
 `,
-			want:    `panics with error`,
+			want:    panicsWithError,
 			failure: "unexpected production-error-panic finding in test file, got:\n%s",
+		},
+		{
+			name: "SkipsProductionErrorPanicWhenMarshalCannotFail",
+			path: similarityTestFilename,
+			source: `package sample
+
+import "encoding/json"
+
+type Source string
+
+func subject(source Source, text string) []byte {
+	body, err := json.Marshal([]string{string(source), text})
+	if err != nil {
+		panic(err)
+	}
+
+	return body
+}
+`,
+			want:    panicsWithError,
+			failure: "unexpected production-error-panic finding for json.Marshal of []string, got:\n%s",
 		},
 		{
 			name: "SkipsProductionErrorPanicWhenPanicIsShadowed",
@@ -314,7 +357,7 @@ func run() {
 	panic(err)
 }
 `,
-			want:    `panics with error`,
+			want:    panicsWithError,
 			failure: "unexpected production-error-panic finding for shadowed panic, got:\n%s",
 		},
 	})

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Add declared types and eligible functions to a file outline.","flow_signature":"Declarations select type specs or functions, then append extracted outline entries.","boundary_signature":"Non-type declarations are skipped; generated files do not add functions."}

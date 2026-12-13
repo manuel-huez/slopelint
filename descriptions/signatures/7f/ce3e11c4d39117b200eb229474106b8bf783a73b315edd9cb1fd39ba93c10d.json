@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Formats a call location using its line and, when needed, file name.","flow_signature":"Gets the call position; same-file calls use a line label, while other calls use base file name and line.","boundary_signature":"Different filenames are reduced to their base name before formatting."}

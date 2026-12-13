@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Format helper fragment names and statement counts as appended text.","flow_signature":"Each fragment becomes a name and count pair, then pairs join with commas.","boundary_signature":"An empty fragment list returns an empty string."}

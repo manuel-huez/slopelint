@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Map callers to reachable helper fragments with their statement counts.","flow_signature":"Marked call relationships seed a queue, then traversal records each reachable helper once.","boundary_signature":"Callers without marked helpers are absent from the returned map."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Explain when a helper call forms a fragment worth reporting to its caller.","flow_signature":"Call context and variable effects pass exclusion checks, then selected cases produce an explanation.","boundary_signature":"Calls in go or defer statements always produce an empty explanation."}

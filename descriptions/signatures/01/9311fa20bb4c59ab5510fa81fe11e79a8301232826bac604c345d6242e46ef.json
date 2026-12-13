@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a helper and caller have matching receiver ownership.","flow_signature":"Accepts non-method helpers; otherwise resolves both receiver type names and compares them.","boundary_signature":"Methods require both declarations to have receiver types that resolve successfully."}

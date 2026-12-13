@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Find non-error caller variables assigned from a direct single-result call.","flow_signature":"A single-right-side assignment is checked for identifier targets owned by the caller.","boundary_signature":"Other parent nodes, assignment operators, or multiple right sides return nil."}

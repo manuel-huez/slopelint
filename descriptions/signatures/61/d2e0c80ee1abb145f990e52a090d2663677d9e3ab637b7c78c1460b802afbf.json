@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return a variable object only when it belongs to the caller function.","flow_signature":"A non-field variable within the caller's source positions is returned; other objects yield nil.","boundary_signature":"Variables at or beyond the caller end position are rejected."}

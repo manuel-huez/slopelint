@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether a call is the sole direct statement in a case clause.","flow_signature":"The nearest case clause qualifies when its only body statement directly contains the call.","boundary_signature":"Missing case clauses or nonmatching sole statements return false."}

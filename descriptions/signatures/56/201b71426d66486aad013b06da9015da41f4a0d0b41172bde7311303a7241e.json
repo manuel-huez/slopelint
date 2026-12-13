@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collect formatting result uses and return the resulting analysis state.","flow_signature":"A valid function declaration seeds parameter flow, then return statements add result uses.","boundary_signature":"Invalid declarations, signatures, or recursive visits return an empty state."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether a statement directly contains a specified call.","flow_signature":"Expression, return, and assignment statements match only when their expression is the call.","boundary_signature":"Assignments require exactly one right-side expression; other statement kinds return false."}

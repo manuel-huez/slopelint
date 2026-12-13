@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects distinct caller variables referenced by a set of expressions.","flow_signature":"Inspects each expression, resolves identifiers to caller variables, and appends each variable only once.","boundary_signature":"Returns an empty slice when no qualifying identifiers occur."}

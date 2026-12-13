@@ -723,7 +723,8 @@ func (l fieldLeakCheck) reportFieldLeaks(structs []*guardedStruct) {
 
 // reportStructLeaks reports all outside work on entry's fields as one finding,
 // because one leaky struct is one design problem however many fields and
-// functions it touches.
+// functions it touches. A field worked on by one outside function only is
+// skipped: a method would move that code, not remove a repeat.
 func (l fieldLeakCheck) reportStructLeaks(entry *guardedStruct) {
 	var (
 		first     token.Pos
@@ -733,6 +734,10 @@ func (l fieldLeakCheck) reportStructLeaks(entry *guardedStruct) {
 	)
 
 	for _, field := range entry.fields {
+		if !leaksFromSeveralFunctions(field.leaks) {
+			continue
+		}
+
 		for _, site := range field.leaks {
 			if first == token.NoPos || site.pos < first {
 				first = site.pos
@@ -776,6 +781,12 @@ func (l fieldLeakCheck) reportStructLeaks(entry *guardedStruct) {
 			formatListedNames(functions, fieldLeakExampleLimit),
 		),
 	)
+}
+
+func leaksFromSeveralFunctions(leaks []fieldLeakSite) bool {
+	return slices.ContainsFunc(leaks, func(site fieldLeakSite) bool {
+		return site.caller != leaks[0].caller
+	})
 }
 
 // structKeepsPrivateField reports whether entry keeps at least one unexported

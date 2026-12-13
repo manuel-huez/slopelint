@@ -128,7 +128,7 @@ than the typed Go rules.
 | `detached_context` | `context.Background()` or `context.TODO()` where the function or its caller already has a context | ✅ | – | – |
 | `behavior_clone` | Functions or blocks with the same behavior | ✅ | – | – |
 | `dead_code` | Unreachable declarations | ✅ | – | – |
-| `field_leak`, `type_tangle` | Outsiders working on a guarded struct's fields, over 7 mutually dependent types in a package | ✅ | – | – |
+| `field_leak`, `type_tangle` | Two or more outside functions working on the same field of a guarded struct, over 7 mutually dependent types in a package | ✅ | – | – |
 | `module_cycle` | Circular imports between modules | – | ✅ | ✅ |
 | `const_grouping`, `var_grouping`, `type_grouping`, `mixed_const_prefixes` | Declarations to group | ✅ | – | – |
 

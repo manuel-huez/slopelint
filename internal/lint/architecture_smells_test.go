@@ -170,6 +170,25 @@ func Expired(w *window, cutoff time.Time) bool {
 	defer w.mu.Unlock()
 	return w.last.Before(cutoff)
 }
+
+func Pause(w *window) func() {
+	w.mu.Lock()
+	return w.mu.Unlock
+}
+
+// One outside function working on a field is not reported: a method would
+// only move that code.
+type meter struct {
+	total int
+	spare int
+}
+
+func (m *meter) add(v int) { m.total += v + m.spare }
+
+func resetMeter(m *meter) {
+	m.total = 0
+	m.total++
+}
 `)
 
 	// An unexported method forwarding to a receiver field's method must not trigger trivial_wrapper.
@@ -208,7 +227,7 @@ func runService(s *service) {
 	for _, want := range []string{
 		"fields of ring are worked on outside it in 6 places " +
 			"(fields: items, items via rawItems, head via setHead (+1 more); functions: admit, inspect, rewire)",
-		"fields of window are worked on outside it in 2 places (fields: mu; functions: Expired)",
+		"fields of window are worked on outside it in 4 places (fields: mu; functions: Expired, Pause)",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("expected %q, got:\n%s", want, joined)
@@ -223,6 +242,7 @@ func runService(s *service) {
 		`builderTarget fields`,
 		`envHolder fields`,
 		`columnBatch fields`,
+		"fields of meter",
 		`private helper "add" only forwards`,
 	} {
 		if strings.Contains(joined, unwanted) {

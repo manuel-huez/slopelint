@@ -392,7 +392,7 @@ var ruleGuides = map[string]ruleGuide{
 		"Delete them, with the code and tests that only exist for them.",
 	},
 	"field_leak": {
-		"Code outside a guarded struct working directly on its fields",
+		"Code in two or more functions outside a guarded struct working directly on the same field",
 		"Move the field operations onto methods of the owning struct so callers use a narrow interface.",
 	},
 	"generic_naming": {

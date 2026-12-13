@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps variable objects to function literals assigned within a syntax body.","flow_signature":"Inspects assignments and value declarations, pairs equal-length names and values, then returns held literals.","boundary_signature":"Unmatched name and value counts skip pairing for that declaration."}

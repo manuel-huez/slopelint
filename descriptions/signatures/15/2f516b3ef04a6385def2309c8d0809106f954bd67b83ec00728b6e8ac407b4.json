@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolves a selector expression to its tracked field record.","flow_signature":"Checks field selection metadata and variable identity, then looks up the variable origin in the tracking map.","boundary_signature":"Missing or non-field selection metadata and non-variable objects return nil."}

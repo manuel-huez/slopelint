@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Marks an outside field use and stores eligible access details.","flow_signature":"Sets the outside-use flag, then appends the site for unexported fields with nonempty work.","boundary_signature":"Exported fields or no-work uses set the flag but do not append a leak site."}

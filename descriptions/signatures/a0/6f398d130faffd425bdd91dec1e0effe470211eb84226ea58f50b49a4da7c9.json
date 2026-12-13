@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns findings for unused declarations across the supplied packages under the selected mode.","flow_signature":"Package inputs build declaration, use, and reflection indexes; graph edges resolve before findings are returned.","boundary_signature":"Nil packages are skipped during indexing."}

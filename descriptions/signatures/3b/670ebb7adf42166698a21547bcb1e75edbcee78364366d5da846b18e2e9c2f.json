@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Marks methods shared by every requested name on pointer method sets as root keys.","flow_signature":"Package scope types are filtered for non-alias type names; complete method matches add their object keys.","boundary_signature":"A missing method clears that type's keys."}

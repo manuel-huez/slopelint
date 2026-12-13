@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the root object of supported identifier-based expressions.","flow_signature":"Unwraps parentheses and follows selector, index, or pointer operands until it reaches an identifier.","boundary_signature":"Unsupported expression forms return nil."}

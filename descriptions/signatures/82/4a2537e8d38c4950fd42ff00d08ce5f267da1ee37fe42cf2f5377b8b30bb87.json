@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines two parameter facts, retaining only properties true or equal in both.","flow_signature":"Non-nil and nonempty flags use conjunction; equal non-nil values preserve the first value.","boundary_signature":"Different values or a missing value leave the combined value unset."}

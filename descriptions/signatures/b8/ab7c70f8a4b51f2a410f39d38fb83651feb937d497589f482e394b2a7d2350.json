@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks a function body for repeated normalization expressions.","flow_signature":"For a non-nil body, builds a walk with free conversions and scans its statements.","boundary_signature":"A nil body causes no work."}

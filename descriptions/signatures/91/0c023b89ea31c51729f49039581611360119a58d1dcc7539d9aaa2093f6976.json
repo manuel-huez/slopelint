@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the production declaration corresponding to a function object.","flow_signature":"A nonempty object key is compared with keys for production declarations until a matching function is found.","boundary_signature":"An empty key or no matching declaration returns nil."}

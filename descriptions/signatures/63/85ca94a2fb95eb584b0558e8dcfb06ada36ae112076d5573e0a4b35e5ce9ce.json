@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether the body writes an object that the loop also reads.","flow_signature":"Assignments, increments, and address operations supply targets; a shared root object sets true.","boundary_signature":"Short-circuits inspection after the first matching write."}

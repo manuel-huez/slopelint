@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a syntax node contains a use of one object.","flow_signature":"Inspection stops after finding an identifier whose recorded use matches the target object.","boundary_signature":"Returns false when traversal finds no matching use."}

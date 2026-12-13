@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds known argument constraints from analysis state to an existing parameter fact.","flow_signature":"Argument symbols locate state facts, which add exact values, nonnil status, or nonempty status.","boundary_signature":"Unresolvable arguments leave the supplied fact unchanged."}

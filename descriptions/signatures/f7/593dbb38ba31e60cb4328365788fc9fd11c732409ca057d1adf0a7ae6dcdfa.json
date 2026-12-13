@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the function signature of a call's callee when its type supports one.","flow_signature":"The callee type is retrieved, unaliased, and checked for an underlying signature before returning it.","boundary_signature":"Missing types and non-signature types return nil."}

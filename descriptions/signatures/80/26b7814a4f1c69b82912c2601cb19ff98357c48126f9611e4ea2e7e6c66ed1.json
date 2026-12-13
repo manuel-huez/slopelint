@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether dependency writes occur within a specified node interval.","flow_signature":"Inspects nodes between positions, checks each for dependency writes, and returns whether any were found.","boundary_signature":"Inspection stops after the first detected write."}

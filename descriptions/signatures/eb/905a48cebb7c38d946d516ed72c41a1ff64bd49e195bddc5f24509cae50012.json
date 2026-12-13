@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports findings while walking supported caller seed paths.","flow_signature":"Each seed with supported jumps creates a path walker, adds seed evidence when absent, and executes its body.","boundary_signature":"Seeds with unsupported jumps are skipped."}

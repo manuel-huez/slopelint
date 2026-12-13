@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates an integer symbol for the length of a base symbol.","flow_signature":"Combines the base key and name with length metadata, root, integer type, and nil-length property.","boundary_signature":"The result retains the base root and marks nil-length behavior from the base type."}

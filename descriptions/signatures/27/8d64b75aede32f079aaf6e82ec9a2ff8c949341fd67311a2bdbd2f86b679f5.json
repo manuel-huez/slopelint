@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether dependencies may change after a prior occurrence.","flow_signature":"Checks prior statement writes, intervening normalization writes, then enclosing loops for dependency changes.","boundary_signature":"Returns true on the first detected write; otherwise returns false."}

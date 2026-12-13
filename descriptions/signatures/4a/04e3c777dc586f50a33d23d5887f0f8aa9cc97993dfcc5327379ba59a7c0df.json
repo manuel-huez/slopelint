@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds a production function declaration containing a matching reflected call.","flow_signature":"Rejects an empty method name, then scans declarations and returns the first matching function.","boundary_signature":"Returns nil for an empty name or when no declaration matches."}

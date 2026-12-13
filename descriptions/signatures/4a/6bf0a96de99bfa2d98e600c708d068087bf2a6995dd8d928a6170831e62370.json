@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a symbol with its length path removed from key and name.","flow_signature":"The path suffix is trimmed from the key, and the length wrapper is trimmed from the name.","boundary_signature":"String trimming leaves the input value unchanged when the specified prefix or suffix is absent."}

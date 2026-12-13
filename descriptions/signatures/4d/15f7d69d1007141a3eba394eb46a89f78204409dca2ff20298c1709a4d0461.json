@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the identifier at the base of a supported callee expression.","flow_signature":"Parentheses are removed; identifiers and selectors return directly, while indexed callees recurse through their base.","boundary_signature":"Unsupported callee forms return nil."}

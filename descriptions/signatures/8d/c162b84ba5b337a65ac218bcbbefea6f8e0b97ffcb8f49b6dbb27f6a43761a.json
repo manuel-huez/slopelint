@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Walks statement trees and returns accumulated repeat occurrences.","flow_signature":"A statement selects traversal by syntax kind; nested expressions and bodies update the occurrence set.","boundary_signature":"Loop context is pushed for each loop body and removed after its post statement."}

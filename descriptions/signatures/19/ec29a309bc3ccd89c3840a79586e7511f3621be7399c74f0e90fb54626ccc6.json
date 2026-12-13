@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Updates caller facts by storing the first set or meeting later sets elementwise.","flow_signature":"Unseen targets store incoming facts and become seen; later facts meet corresponding stored entries.","boundary_signature":"First input is assigned directly without copying."}

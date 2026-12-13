@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Invalidates stored facts rooted in any supplied object key.","flow_signature":"Each fact key yields a root; matching roots trigger invalidation of that root's prefix.","boundary_signature":"An empty root set leaves all stored facts unchanged."}

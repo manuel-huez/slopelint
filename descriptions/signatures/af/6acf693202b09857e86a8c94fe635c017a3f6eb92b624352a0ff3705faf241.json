@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether an expression names a specific built-in function.","flow_signature":"Finds its identifier, checks the requested name, then checks whether its use is a built-in.","boundary_signature":"A missing identifier, different name, or non-built-in use returns false."}

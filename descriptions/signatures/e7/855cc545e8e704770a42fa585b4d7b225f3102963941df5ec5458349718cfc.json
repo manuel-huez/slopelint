@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Observes a call and returns state after applying call invalidation.","flow_signature":"Optionally records the call with current state, then delegates using a fresh function literal set.","boundary_signature":"Without a caller observer, it still delegates with the fresh set."}

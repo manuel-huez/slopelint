@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Visits calls within a syntax node while excluding nested function literal bodies.","flow_signature":"Syntax inspection invokes the visitor for each call encountered in the node.","boundary_signature":"Nil input produces no visits."}

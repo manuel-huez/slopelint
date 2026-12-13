@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps generic type parameters to available reflected type arguments.","flow_signature":"Finds parameter indexes, then maps each parameter whose index fits the supplied type list.","boundary_signature":"An empty type list or no parameter indexes returns nil."}

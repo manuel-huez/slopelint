@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts identifier uses of one object across supplied statements.","flow_signature":"Each statement is inspected; identifiers whose recorded use is the target object increment the count.","boundary_signature":"Returns zero when no matching uses occur."}

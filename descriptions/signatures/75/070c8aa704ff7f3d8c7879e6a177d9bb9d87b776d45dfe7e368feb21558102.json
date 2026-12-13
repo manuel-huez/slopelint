@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether moved syntax uses a name declared within the loop syntax.","flow_signature":"Declared identifier names are collected, then used names in moved syntax are checked against them.","boundary_signature":"Stops inspecting moved syntax after the first matching name."}

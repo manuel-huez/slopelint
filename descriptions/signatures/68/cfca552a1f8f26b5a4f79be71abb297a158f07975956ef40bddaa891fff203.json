@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a type can have a nil value and a length.","flow_signature":"Nil types fail immediately; underlying slices, maps, and channels return true.","boundary_signature":"All other underlying types, including pointers, return false."}

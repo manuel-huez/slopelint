@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies conversions from byte or rune slices to string types.","flow_signature":"Checks one argument and type conversion, then requires string output and a slice of byte or rune elements.","boundary_signature":"Wrong argument count, nonconversion calls, or missing types return false."}

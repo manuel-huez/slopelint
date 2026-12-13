@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns decode targets for generic call type arguments when available.","flow_signature":"Call type arguments are read; inspected decode parameters or fallback results map them into targets.","boundary_signature":"Missing or empty type arguments return nil."}

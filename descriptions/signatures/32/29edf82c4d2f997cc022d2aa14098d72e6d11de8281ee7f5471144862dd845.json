@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a block contains a qualifying early exit statement.","flow_signature":"Inspection detects returns, gotos, labeled branches, or breaks that escape the current block.","boundary_signature":"Function literal bodies are skipped; inner-loop breaks do not qualify."}

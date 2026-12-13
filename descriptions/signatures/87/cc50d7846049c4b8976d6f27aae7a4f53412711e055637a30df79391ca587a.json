@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the exact text of a recognized identifier or constant expression.","flow_signature":"Unresolved standalone identifiers return their names; typed constants return exact values.","boundary_signature":"Expressions without either recognized form return an empty string."}

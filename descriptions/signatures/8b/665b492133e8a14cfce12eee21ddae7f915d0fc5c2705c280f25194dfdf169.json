@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether an expression is a selected method expression.","flow_signature":"Parentheses are removed; a selector qualifies when its recorded selection has method-expression kind.","boundary_signature":"Returns false for non-selectors, missing selections, or other selection kinds."}

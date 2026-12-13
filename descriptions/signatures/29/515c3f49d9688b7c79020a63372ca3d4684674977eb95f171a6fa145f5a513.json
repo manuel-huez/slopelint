@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds a reflected alias target matching a custom hook receiver.","flow_signature":"A named type and call select hook methods; each receiver is compared with its resolved target until one matches.","boundary_signature":"Nil required inputs return nil; no matching receiver also returns nil."}

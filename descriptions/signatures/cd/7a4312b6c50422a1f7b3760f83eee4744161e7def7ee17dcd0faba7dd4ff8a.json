@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns variable objects referenced within an expression.","flow_signature":"Expression nodes are traversed in preorder, and each identifier resolving to a variable is added to a set.","boundary_signature":"Non-variable identifiers are omitted; map iteration order is unspecified."}

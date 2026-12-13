@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Invalidates state facts rooted at addresses taken outside function literals.","flow_signature":"Finds address expressions, gathers their roots, clones each state, and invalidates each root prefix.","boundary_signature":"With no roots, returns the original state slice without cloning."}

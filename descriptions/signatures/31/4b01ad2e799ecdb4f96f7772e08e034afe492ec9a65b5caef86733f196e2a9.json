@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a block contains a branch statement outside nested function literals.","flow_signature":"Inspects nodes until it finds a branch, while skipping each function literal subtree.","boundary_signature":"A branch inside a function literal does not count."}

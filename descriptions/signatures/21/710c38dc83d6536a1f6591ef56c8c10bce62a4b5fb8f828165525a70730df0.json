@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the function object defined for a declaration when available.","flow_signature":"Checks for a declaration name, then retrieves its definition and returns it as a function object.","boundary_signature":"Missing name or non-function definition returns nil."}

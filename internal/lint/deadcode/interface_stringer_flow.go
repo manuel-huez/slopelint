@@ -47,57 +47,29 @@ func (params fmtParamFlow) fmtStringerForwardedParamUses(
 	}
 
 	state := fmtStringerParamStateForSignature(sig)
-	seen := make(map[fmtStringerParamUse]struct{})
 	out := make([]fmtStringerParamUse, 0)
 
-	walkFmtStringerFlowBlock(
-		state,
-		decl.Body.List,
-		params.fmtStringerParamFlowOps(pkg.TypesInfo, funcsSeen, seen, &out),
-	)
+	ops := params.fmtStringerBaseParamFlowOps(pkg.TypesInfo, funcsSeen)
+	ops.expr = func(state fmtStringerParamState, node ast.Node) {
+		inspectReflectedCalls(node, func(call *ast.CallExpr) {
+			out = append(out, params.fmtStringerForwardedCallParamUses(
+				pkg.TypesInfo,
+				state.aliases,
+				state.slices,
+				call,
+				funcsSeen,
+			)...)
+		})
+	}
 
+	walkFmtStringerFlowBlock(state, decl.Body.List, ops)
+
+	out = dedupeComparable(out, 0)
 	if key != "" {
 		params.forwarded[key] = out
 	}
 
 	return out
-}
-
-func (params fmtParamFlow) fmtStringerParamFlowOps(
-	info *types.Info,
-	funcsSeen map[string]struct{},
-	seen map[fmtStringerParamUse]struct{},
-	out *[]fmtStringerParamUse,
-) fmtStringerFlowOps[fmtStringerParamState] {
-	ops := params.fmtStringerBaseParamFlowOps(info, funcsSeen)
-	ops.expr = func(state fmtStringerParamState, node ast.Node) {
-		params.collectFmtStringerParamExprUses(info, state, node, funcsSeen, seen, out)
-	}
-
-	return ops
-}
-
-func (params fmtParamFlow) collectFmtStringerParamExprUses(
-	info *types.Info,
-	state fmtStringerParamState,
-	node ast.Node,
-	funcsSeen map[string]struct{},
-	seen map[fmtStringerParamUse]struct{},
-	out *[]fmtStringerParamUse,
-) {
-	inspectReflectedCalls(node, func(call *ast.CallExpr) {
-		appendUniqueFmtStringerParamUses(
-			seen,
-			out,
-			params.fmtStringerForwardedCallParamUses(
-				info,
-				state.aliases,
-				state.slices,
-				call,
-				funcsSeen,
-			),
-		)
-	})
 }
 
 func updateFmtStringerParamRangeValue(
@@ -163,21 +135,6 @@ func mergeFmtStringerParamUseMaps(
 	}
 
 	return out
-}
-
-func appendUniqueFmtStringerParamUses(
-	seen map[fmtStringerParamUse]struct{},
-	out *[]fmtStringerParamUse,
-	uses []fmtStringerParamUse,
-) {
-	for _, use := range uses {
-		if _, ok := seen[use]; ok {
-			continue
-		}
-
-		seen[use] = struct{}{}
-		*out = append(*out, use)
-	}
 }
 
 func fmtStringerParamStateForSignature(sig *types.Signature) fmtStringerParamState {
@@ -384,32 +341,26 @@ func (params fmtParamFlow) fmtStringerForwardedResultUses(
 	namedResults := fmtStringerNamedResults(pkg.TypesInfo, decl, sig.Results().Len())
 	out := emptyFmtStringerResultState()
 
-	walkFmtStringerFlowBlock(
-		state,
-		decl.Body.List,
-		params.fmtStringerResultFlowOps(pkg.TypesInfo, funcsSeen, namedResults, &out),
-	)
+	ops := params.fmtStringerBaseParamFlowOps(pkg.TypesInfo, funcsSeen)
+	ops.expr = func(fmtStringerParamState, ast.Node) {}
+	ops.returns = func(state fmtStringerParamState, stmt *ast.ReturnStmt) {
+		params.collectFmtStringerResultUses(
+			pkg.TypesInfo,
+			state,
+			stmt,
+			namedResults,
+			&out,
+			funcsSeen,
+		)
+	}
+
+	walkFmtStringerFlowBlock(state, decl.Body.List, ops)
 
 	if key != "" {
 		params.results[key] = out
 	}
 
 	return out
-}
-
-func (params fmtParamFlow) fmtStringerResultFlowOps(
-	info *types.Info,
-	funcsSeen map[string]struct{},
-	namedResults []*types.Var,
-	out *fmtStringerResultState,
-) fmtStringerFlowOps[fmtStringerParamState] {
-	ops := params.fmtStringerBaseParamFlowOps(info, funcsSeen)
-	ops.expr = func(fmtStringerParamState, ast.Node) {}
-	ops.returns = func(state fmtStringerParamState, stmt *ast.ReturnStmt) {
-		params.collectFmtStringerResultUses(info, state, stmt, namedResults, out, funcsSeen)
-	}
-
-	return ops
 }
 
 func (params fmtParamFlow) fmtStringerBaseParamFlowOps(

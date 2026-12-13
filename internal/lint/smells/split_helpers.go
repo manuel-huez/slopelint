@@ -7,7 +7,7 @@ import (
 )
 
 // SplitHelperCandidate marks a private function that one other function in
-// the same file calls once, with no other use. Candidates are not findings:
+// the package calls once, with no other use. Candidates are not findings:
 // code review reads the helper with its caller and judges whether it has a
 // job of its own or is a piece of the caller cut out to shorten it. The
 // message states facts about the call for that review.
@@ -56,10 +56,10 @@ func (l splitHelperCheck) check() {
 }
 
 // splitFrom reports whether helper could be a piece of caller: another
-// function in the same file, and a plain function or a method of the same
+// function in the package, and a plain function or a method of the same
 // type. A method of another type already has an owner.
 func (l splitHelperCheck) splitFrom(helper, caller *ast.FuncDecl) bool {
-	if helper == caller || l.pkg.FSet.File(helper.Pos()) != l.pkg.FSet.File(caller.Pos()) {
+	if helper == caller {
 		return false
 	}
 

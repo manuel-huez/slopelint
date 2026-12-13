@@ -69,8 +69,9 @@ const (
 	// combineTestGroupVotes.
 	codeReviewTestGroupVersion = 2
 	// codeReviewSplitHelperVersion 3 only advises inlining a fragment, and a
-	// fragment needs two votes; see combineFindingVotes.
-	codeReviewSplitHelperVersion = 3
+	// fragment needs two votes; see combineFindingVotes. 4 also sends helpers
+	// whose caller is in another file of the package.
+	codeReviewSplitHelperVersion = 4
 )
 
 var codeReviewCurrentPolicy = codeReviewPolicy{

@@ -195,28 +195,6 @@ func (decls *funcDeclIndex) reflectedWrapperFunc(fn *types.Func) (reflectedWrapp
 	return reflectedWrapperSource{pkg: pkg, decl: decl, paramIndexes: paramIndexes}, true
 }
 
-func (wrappers reflectedWrappers) collectReflectedWrapperCall(
-	pkg *Package,
-	call *ast.CallExpr,
-	paramIndexes map[types.Object]int,
-	funcsSeen map[string]struct{},
-	kind reflectedWrapperKind,
-	out *[]reflectedWrapperArgUse,
-) bool {
-	if collectDirectReflectedWrapperCall(pkg, call, paramIndexes, kind, out) {
-		return true
-	}
-
-	return wrappers.collectDelegatedReflectedWrapperCall(
-		pkg,
-		call,
-		paramIndexes,
-		funcsSeen,
-		kind,
-		out,
-	)
-}
-
 func collectDirectReflectedWrapperCall(
 	pkg *Package,
 	call *ast.CallExpr,
@@ -259,7 +237,7 @@ func collectDirectReflectedWrapperCall(
 	return true
 }
 
-func (wrappers reflectedWrappers) collectDelegatedReflectedWrapperCall(
+func (wrappers reflectedWrappers) collectReflectedWrapperCall(
 	pkg *Package,
 	call *ast.CallExpr,
 	paramIndexes map[types.Object]int,
@@ -267,7 +245,8 @@ func (wrappers reflectedWrappers) collectDelegatedReflectedWrapperCall(
 	kind reflectedWrapperKind,
 	out *[]reflectedWrapperArgUse,
 ) bool {
-	if !reflectedWrapperCallPassesParam(pkg, call, paramIndexes) {
+	if collectDirectReflectedWrapperCall(pkg, call, paramIndexes, kind, out) ||
+		!reflectedWrapperCallPassesParam(pkg, call, paramIndexes) {
 		return true
 	}
 

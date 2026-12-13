@@ -103,12 +103,15 @@ func nameFallbackGenericDecodeTypeParamDecodes(
 	collectFallbackGenericDecodeParamDecodes(sig, codec, indexes, &out)
 
 	if resultTag, ok := genericDecodeExplicitFallbackTag(fn); ok {
-		collectFallbackGenericDecodeResultDecodes(
-			sig,
-			reflectedCodecUseForTag(resultTag),
-			indexes,
-			&out,
-		)
+		for index := range tupleLen(sig.Results()) {
+			collectReflectedTypeParamDecodes(
+				sig.Results().At(index).Type(),
+				reflectedCodecUseForTag(resultTag),
+				indexes,
+				&out,
+				reflectedSettableDecodeContext,
+			)
+		}
 	}
 
 	out = dedupeComparable(out, reflectedDedupeMinLen)
@@ -223,23 +226,6 @@ func collectFallbackGenericDecodeParamDecodes(
 				reflectedSettableDecodeContext,
 			)
 		}
-	}
-}
-
-func collectFallbackGenericDecodeResultDecodes(
-	sig *types.Signature,
-	codec reflectedCodecUse,
-	indexes map[*types.TypeParam]int,
-	out *[]reflectedTypeParamUse,
-) {
-	for index := range tupleLen(sig.Results()) {
-		collectReflectedTypeParamDecodes(
-			sig.Results().At(index).Type(),
-			codec,
-			indexes,
-			out,
-			reflectedSettableDecodeContext,
-		)
 	}
 }
 

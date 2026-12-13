@@ -10,6 +10,11 @@ import (
 
 func TestCodeReviewSendsSplitHelpersWithCaller(t *testing.T) {
 	tmp, _ := newReviewTestModule(t)
+	writeFile(t, filepath.Join(tmp, "spread.go"), "package sample\n\n"+
+		"func Spread(values []int) int {\n\treturn spreadPart(values) + 1\n}\n")
+	writeFile(t, filepath.Join(tmp, "spread_part.go"), "package sample\n\n"+
+		"func spreadPart(values []int) int {\n\treturn len(values) * 2\n}\n")
+
 	model := new(reviewTestModel)
 
 	if _, err := lintWithReviewForTest(t, tmp, t.TempDir(), model); err != nil {
@@ -28,6 +33,7 @@ func TestCodeReviewSendsSplitHelpersWithCaller(t *testing.T) {
 	}
 
 	want := []string{
+		"1| func Spread(values []int) int { / only Spread calls it, once; the call passes 1 of Spread's variables, and it returns 1 values",
 		"1| func Totals(values []int) (int, int) { / only Totals calls it, once; the call passes 1 of Totals's variables, and it returns 2 values",
 		"1| func addressed(path string) { / only addressed calls it, once; the call passes 1 of addressed's variables, and it returns 0 values",
 	}

@@ -45,6 +45,12 @@ func admit(r *ring, v int) {
 func inspect(r *ring) int {
 	return r.rawItems()[0]
 }
+
+func rewire(r *ring) {
+	r.items = nil
+	r.head = 0
+	r.items = append(r.items, 1)
+}
 `)
 
 	// A data struct with no kept unexported fields (including exported-only DTOs) must not trigger field_leak.
@@ -200,9 +206,10 @@ func runService(s *service) {
 	joined := joinMessages(issues)
 
 	for _, want := range []string{
-		`field "ring.items" is worked on outside ring in 2 places`,
-		`field "ring.head" is worked on outside ring in 1 place (admit via setHead)`,
-		`field "window.mu" is worked on outside window`,
+		`function "admit" works on ring fields in 2 places (items, head via setHead)`,
+		`function "inspect" works on ring fields in 1 place (items via rawItems)`,
+		`function "rewire" works on ring fields in 3 places (items, head)`,
+		`function "Expired" works on window fields in 2 places (mu)`,
 	} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("expected %q, got:\n%s", want, joined)
@@ -211,13 +218,12 @@ func runService(s *service) {
 
 	for _, unwanted := range []string{
 		"NewRing",
-		`field "dto.`,
-		`field "ExportedDTO.`,
-		`field "Hybrid.Header"`,
-		`field "builderTarget.items"`,
-		`field "envHolder.ctx"`,
-		`field "columnBatch.values"`,
-		`field "window.last"`,
+		`dto fields`,
+		`ExportedDTO fields`,
+		`Hybrid fields`,
+		`builderTarget fields`,
+		`envHolder fields`,
+		`columnBatch fields`,
 		`private helper "add" only forwards`,
 	} {
 		if strings.Contains(joined, unwanted) {

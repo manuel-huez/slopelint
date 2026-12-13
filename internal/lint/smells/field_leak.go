@@ -1,7 +1,6 @@
 package smells
 
 import (
-	"cmp"
 	"fmt"
 	"go/ast"
 	"go/token"
@@ -716,17 +715,71 @@ func mutatingBuiltinArg(info *types.Info, call *ast.CallExpr, arg ast.Expr) bool
 
 func (l fieldLeakCheck) reportFieldLeaks(structs []*guardedStruct) {
 	for _, entry := range structs {
-		if !entry.working || !structKeepsPrivateField(entry) {
-			continue
+		if entry.working && structKeepsPrivateField(entry) {
+			l.reportStructLeaks(entry)
 		}
+	}
+}
 
-		for _, field := range entry.fields {
-			if len(field.leaks) == 0 {
-				continue
+type callerFieldLeaks struct {
+	caller string
+	first  token.Pos
+	places map[string]struct{}
+	fields []string
+}
+
+// reportStructLeaks reports each function that works on entry's fields once,
+// so a function that wires many fields of one struct is one finding.
+func (l fieldLeakCheck) reportStructLeaks(entry *guardedStruct) {
+	var groups []*callerFieldLeaks
+
+	byCaller := make(map[string]*callerFieldLeaks)
+
+	for _, field := range entry.fields {
+		for _, site := range field.leaks {
+			group := byCaller[site.caller]
+			if group == nil {
+				group = &callerFieldLeaks{
+					caller: site.caller,
+					first:  site.pos,
+					places: make(map[string]struct{}),
+				}
+				byCaller[site.caller] = group
+				groups = append(groups, group)
 			}
 
-			l.reportFieldLeak(entry.owner.Name(), field)
+			group.first = min(group.first, site.pos)
+			group.places[l.positionText(site.pos)] = struct{}{}
+
+			label := field.field.Name()
+			if site.through != "" {
+				label += " via " + site.through
+			}
+
+			if !slices.Contains(group.fields, label) {
+				group.fields = append(group.fields, label)
+			}
 		}
+	}
+
+	for _, group := range groups {
+		placeWord := "places"
+		if len(group.places) == 1 {
+			placeWord = "place"
+		}
+
+		l.report(
+			group.first,
+			"field_leak",
+			fmt.Sprintf(
+				"function %q works on %s fields in %d %s (%s)",
+				group.caller,
+				entry.owner.Name(),
+				len(group.places),
+				placeWord,
+				formatListedNames(group.fields, fieldLeakExampleLimit),
+			),
+		)
 	}
 }
 
@@ -737,56 +790,4 @@ func structKeepsPrivateField(entry *guardedStruct) bool {
 	return slices.ContainsFunc(entry.fields, func(field *guardedField) bool {
 		return !field.field.Exported() && !field.field.Anonymous() && !field.seenOutside
 	})
-}
-
-func (l fieldLeakCheck) reportFieldLeak(typeName string, field *guardedField) {
-	slices.SortFunc(field.leaks, func(a, b fieldLeakSite) int {
-		return cmp.Compare(a.pos, b.pos)
-	})
-
-	var (
-		unique  []fieldLeakSite
-		callers []string
-		seenPos = make(map[string]struct{})
-		seenFn  = make(map[string]struct{})
-	)
-
-	for _, site := range field.leaks {
-		key := l.positionText(site.pos)
-		if _, ok := seenPos[key]; ok {
-			continue
-		}
-
-		seenPos[key] = struct{}{}
-
-		unique = append(unique, site)
-
-		label := site.caller
-		if site.through != "" {
-			label += " via " + site.through
-		}
-
-		if _, ok := seenFn[label]; !ok {
-			seenFn[label] = struct{}{}
-			callers = append(callers, label)
-		}
-	}
-
-	placeWord := "places"
-	if len(unique) == 1 {
-		placeWord = "place"
-	}
-
-	l.report(
-		unique[0].pos,
-		"field_leak",
-		fmt.Sprintf(
-			"field %q is worked on outside %s in %d %s (%s)",
-			typeName+"."+field.field.Name(),
-			typeName,
-			len(unique),
-			placeWord,
-			formatListedNames(callers, fieldLeakExampleLimit),
-		),
-	)
 }

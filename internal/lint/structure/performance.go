@@ -141,16 +141,8 @@ func (r loopRules) appendLoopCallFindings(
 ) []Finding {
 	info := scope.info
 
-	if collection, helper, ok := membershipScanCall(info, call); ok && scope.invariant(collection) {
-		out = append(out, Finding{
-			Pos:  call.Pos(),
-			Kind: "loop_membership_scan",
-			Message: fmt.Sprintf(
-				`%s scans invariant collection %s inside loop`,
-				helper,
-				r.q.render(collection),
-			),
-		})
+	if finding, ok := r.membershipScan(scope, call); ok {
+		out = append(out, finding)
 	}
 
 	if target, helper, ok := sortCallTarget(info, call); ok &&
@@ -187,6 +179,23 @@ func (r loopRules) appendLoopCallFindings(
 	}
 
 	return out
+}
+
+func (r loopRules) membershipScan(scope loopScope, call *ast.CallExpr) (Finding, bool) {
+	collection, helper, ok := membershipScanCall(scope.info, call)
+	if !ok || !scope.invariant(collection) || !r.q.ownsLookupOnlySlice(collection) {
+		return Finding{}, false
+	}
+
+	return Finding{
+		Pos:  call.Pos(),
+		Kind: "loop_membership_scan",
+		Message: fmt.Sprintf(
+			`%s scans invariant collection %s inside loop`,
+			helper,
+			r.q.render(collection),
+		),
+	}, true
 }
 
 // rangesOverBatches reports whether the loop ranges over slices.Chunk, so each

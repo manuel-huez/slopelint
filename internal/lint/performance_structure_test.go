@@ -19,7 +19,9 @@ func TestDetectsExplicitGenericMembershipScanInsideLoop(t *testing.T) {
 
 import "slices"
 
-func f(items []string, allowed []string) {
+var allowed = []string{"a", "b"}
+
+func f(items []string) {
 	for _, item := range items {
 		if slices.Contains[[]string, string](allowed, item) {
 			println(item)
@@ -76,7 +78,9 @@ func allowedFor(item string) []string {
 	return []string{item}
 }
 
-func f(items []string, allowed []string) {
+var allowed []string
+
+func f(items []string) {
 	for _, item := range items {
 		allowed = allowedFor(item)
 		if slices.Contains(allowed, "admin") {
@@ -125,6 +129,54 @@ func f(items []string, allowed []string) {
 `,
 			forbidden: membershipScanFinding,
 			failure:   "unexpected membership scan finding after helper mutation, got:\n%s",
+		},
+		{
+			name: "SkipsMembershipScanOfParameter",
+			source: `package sample
+
+import "slices"
+
+func f(items []string, allowed []string) {
+	for _, item := range items {
+		if slices.Contains(allowed, item) {
+			println(item)
+		}
+	}
+}
+`,
+			forbidden: membershipScanFinding,
+			failure:   "unexpected membership scan finding for a parameter, got:\n%s",
+		},
+		{
+			name: "SkipsMembershipScanOfSliceWhoseOrderIsUsed",
+			source: `package sample
+
+import (
+	"slices"
+	"strings"
+)
+
+type line struct {
+	symbols []string
+}
+
+func (l *line) label() string {
+	return strings.Join(l.symbols, "/")
+}
+
+func (l *line) count(items []string) int {
+	n := 0
+	for _, item := range items {
+		if slices.Contains(l.symbols, item) {
+			n++
+		}
+	}
+
+	return n
+}
+`,
+			forbidden: membershipScanFinding,
+			failure:   "unexpected membership scan finding for an ordered slice, got:\n%s",
 		},
 		{
 			name: "SkipsSortInsideLoopWhenComparatorVarUsesLoopValue",
@@ -261,7 +313,9 @@ func TestDetectsLoopInvariantAndNestedWork(t *testing.T) {
 
 import "slices"
 
-func f(items []string, allowed []string) {
+var allowed = []string{"a", "b"}
+
+func f(items []string) {
 	for _, item := range items {
 		if slices.Contains(allowed, item) {
 			println(item)
@@ -271,6 +325,41 @@ func f(items []string, allowed []string) {
 `,
 			want:     `slices.Contains scans invariant collection allowed inside loop`,
 			failure:  "expected membership scan finding, got:\n%s",
+			kind:     "loop_membership_scan",
+			failure2: "expected loop_membership_scan kind, got %#v",
+		},
+		{
+			name: "DetectsMembershipScanOfLookupOnlyField",
+			source: `package sample
+
+import "slices"
+
+type filter struct {
+	allowed []string
+}
+
+func newFilter(values []string) *filter {
+	f := &filter{allowed: values[:0]}
+	for _, value := range values {
+		f.allowed = append(f.allowed, value)
+	}
+
+	return f
+}
+
+func (f *filter) keep(items []string) []string {
+	var out []string
+	for _, item := range items {
+		if slices.Contains(f.allowed, item) {
+			out = append(out, item)
+		}
+	}
+
+	return out
+}
+`,
+			want:     `slices.Contains scans invariant collection f.allowed inside loop`,
+			failure:  "expected membership scan finding for a lookup-only field, got:\n%s",
 			kind:     "loop_membership_scan",
 			failure2: "expected loop_membership_scan kind, got %#v",
 		},

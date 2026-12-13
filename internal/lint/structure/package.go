@@ -180,6 +180,9 @@ func (s *findingSink) since(start int) []Finding {
 type pkgQuery struct {
 	pkg         *Package
 	renderCache map[ast.Node]string
+	// lookupOnly marks slice variables whose every use is a lookup, a length
+	// or building the slice; it is built on first use.
+	lookupOnly map[types.Object]bool
 }
 
 func (q *pkgQuery) render(node ast.Node) string {

@@ -383,6 +383,10 @@ var ruleGuides = map[string]ruleGuide{
 		"Nested ifs at the end of a function",
 		"Turn the conditions into early returns at the top.",
 	},
+	"detached_context": {
+		"New root contexts where a caller's context is available",
+		"Derive from the context the function or its caller has, such as ctx, cmd.Context() or r.Context(); start root contexts only in main.",
+	},
 	"dead_code": {
 		"Declarations nothing reachable uses",
 		"Delete them, with the code and tests that only exist for them.",

@@ -79,6 +79,7 @@ func RunPackage(pkg *Package) []Finding {
 	apiCheck{env}.checkOptionalResultTriples()
 	errorCheck{env}.checkPanics()
 	errorCheck{env}.checkSentinelBreaks()
+	detachedContextCheck{env}.check()
 	tangleOf := typeTangleCheck{env}.check()
 	fieldLeakCheck{ruleEnv: env, tangleOf: tangleOf}.check()
 

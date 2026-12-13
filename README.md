@@ -125,6 +125,7 @@ than the typed Go rules.
 | `loop_membership_scan`, `loop_sort`, `loop_invariant_work`, `loop_external_call`, `nested_lookup_loop`, `pairwise_comparison_loop` | Slow work inside loops | ✅ | – | – |
 | `api_overkill`, `result_wrapper`, `predicate_signature`, `unused_private_param`, `bool_mode_param`, `optional_result_triple` | Overbuilt signatures and APIs | ✅ | – | – |
 | `prod_must_panic`, `sentinel_error_break` | Panics in production code, sentinel errors used for control flow | ✅ | – | – |
+| `detached_context` | `context.Background()` or `context.TODO()` where the function or its caller already has a context | ✅ | – | – |
 | `behavior_clone` | Functions or blocks with the same behavior | ✅ | – | – |
 | `dead_code` | Unreachable declarations | ✅ | – | – |
 | `field_leak`, `type_tangle` | Outsiders working on a guarded struct's fields, over 7 mutually dependent types in a package | ✅ | – | – |

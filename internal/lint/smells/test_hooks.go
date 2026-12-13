@@ -243,30 +243,48 @@ func (l tableTestCheck) checkUnnamedLargeTables() {
 			continue
 		}
 
-		ast.Inspect(file, func(n ast.Node) bool {
-			lit, ok := n.(*ast.CompositeLit)
-			if !ok {
-				return true
+		for _, decl := range file.Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok && !isTestEntryFunc(fn) {
+				// A helper's table is fixture data, not scenarios to name.
+				continue
 			}
 
-			structType, ok := anonymousStructSliceType(lit.Type)
-			if !ok || len(lit.Elts) <= tableTestCaseLimit ||
-				structTypeHasCaseNameField(structType) {
-				return true
-			}
-
-			l.report(
-				lit.Pos(),
-				"table_test_grouping",
-				fmt.Sprintf(
-					"table test has %d cases without name/desc field",
-					len(lit.Elts),
-				),
-			)
-
-			return true
-		})
+			l.reportUnnamedLargeTables(decl)
+		}
 	}
+}
+
+func isTestEntryFunc(fn *ast.FuncDecl) bool {
+	name := fn.Name.Name
+
+	return fn.Recv == nil && (strings.HasPrefix(name, "Test") ||
+		strings.HasPrefix(name, "Benchmark") || strings.HasPrefix(name, "Fuzz"))
+}
+
+func (l tableTestCheck) reportUnnamedLargeTables(decl ast.Decl) {
+	ast.Inspect(decl, func(n ast.Node) bool {
+		lit, ok := n.(*ast.CompositeLit)
+		if !ok {
+			return true
+		}
+
+		structType, ok := anonymousStructSliceType(lit.Type)
+		if !ok || len(lit.Elts) <= tableTestCaseLimit ||
+			structTypeHasCaseNameField(structType) {
+			return true
+		}
+
+		l.report(
+			lit.Pos(),
+			"table_test_grouping",
+			fmt.Sprintf(
+				"table test has %d cases without name/desc field",
+				len(lit.Elts),
+			),
+		)
+
+		return true
+	})
 }
 
 func anonymousStructSliceType(expr ast.Expr) (*ast.StructType, bool) {

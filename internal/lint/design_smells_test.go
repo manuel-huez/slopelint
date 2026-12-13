@@ -541,6 +541,19 @@ func TestParse(t *testing.T) {
 	}
 	_ = cases
 }
+
+func fixtures() []string {
+	var out []string
+
+	for _, row := range []struct{ symbol, ticker string }{
+		{"A", "a"}, {"B", "b"}, {"C", "c"}, {"D", "d"}, {"E", "e"}, {"F", "f"},
+		{"G", "g"}, {"H", "h"}, {"I", "i"}, {"J", "j"}, {"K", "k"}, {"L", "l"},
+	} {
+		out = append(out, row.symbol+row.ticker)
+	}
+
+	return out
+}
 `)
 
 	issues := lintInDir(t, tmp)
@@ -555,6 +568,10 @@ func TestParse(t *testing.T) {
 
 	if !hasIssueKind(issues, "table_test_grouping") {
 		t.Fatalf("expected table_test_grouping kind, got %#v", issues)
+	}
+
+	if strings.Contains(joined, "table test has 12 cases") {
+		t.Fatalf("unexpected table_test_grouping finding for a fixture helper, got:\n%s", joined)
 	}
 }
 

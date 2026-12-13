@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether an expression passes a tracked mutation root.","flow_signature":"The expression's mutation root must be tracked and either address-taken or have a non-plain value type.","boundary_signature":"Untracked roots return false; plain values pass only when addressed."}

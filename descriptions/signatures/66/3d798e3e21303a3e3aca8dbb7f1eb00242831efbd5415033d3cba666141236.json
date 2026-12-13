@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps production call expressions to their associated caller targets.","flow_signature":"Target calls are collected, then calls for targets with production usage are added to the result map.","boundary_signature":"Calls for targets used only in test files are omitted."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether an expression can be repeated under the visible purity rules.","flow_signature":"Typed assertions require a type and pure operand; calls require an allowed conversion or function plus pure arguments.","boundary_signature":"All other expression kinds return false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the set of method names declared by interface types across supplied files.","flow_signature":"Each file is inspected; every interface method name is added to the result set.","boundary_signature":"Repeated names appear once because the result is a set."}

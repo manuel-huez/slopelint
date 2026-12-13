@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps callee identifiers to the call expressions that contain them.","flow_signature":"Each call expression yields a callee identifier when available, which is stored with its call.","boundary_signature":"Calls without a callee identifier add no map entry."}

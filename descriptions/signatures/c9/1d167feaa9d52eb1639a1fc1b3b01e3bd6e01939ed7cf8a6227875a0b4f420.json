@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies receiver-free functions with test, benchmark, or fuzz prefixes.","flow_signature":"Function declarations provide a receiver and name; matching prefixes with no receiver return true.","boundary_signature":"Any receiver or unmatched prefix returns false."}

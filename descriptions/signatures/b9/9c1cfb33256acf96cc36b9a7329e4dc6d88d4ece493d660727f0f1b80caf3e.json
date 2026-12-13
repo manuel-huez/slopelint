@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks test-file declarations and reports qualifying unnamed large tables.","flow_signature":"Test files contribute declarations; non-entry functions are skipped, and remaining declarations are inspected.","boundary_signature":"Non-test files are skipped, and ordinary functions are excluded."}

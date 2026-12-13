@@ -720,3 +720,85 @@ func Live() {
 		t.Fatalf("expected non-error Is method finding, got:\n%s", joined)
 	}
 }
+
+func TestRepoDeadCodeKeepsMethodsCalledThroughTypeParamConstraint(t *testing.T) {
+	t.Parallel()
+
+	tmp := newTestModule(t)
+	writeTestMain(
+		t,
+		tmp,
+		`	_ = lib.Dedup([]string{"a", "a"}, func(v string) string { return v })`,
+	)
+	writeFile(t, filepath.Join(tmp, "lib", "lib.go"), `package lib
+
+type deduper[D, K any] interface {
+	*D
+	contains(key K) bool
+	record(key K) bool
+}
+
+type stringDeduper struct {
+	seen map[string]struct{}
+}
+
+func (d *stringDeduper) contains(key string) bool {
+	_, ok := d.seen[key]
+
+	return ok
+}
+
+func (d *stringDeduper) record(key string) bool {
+	if d.seen == nil {
+		d.seen = make(map[string]struct{})
+	}
+
+	if _, ok := d.seen[key]; ok {
+		return false
+	}
+
+	d.seen[key] = struct{}{}
+
+	return true
+}
+
+func (d *stringDeduper) unusedPrivate() int {
+	return len(d.seen)
+}
+
+func dedupWith[T, K, D any, PD deduper[D, K]](rows []T, key func(T) K) []T {
+	var seen D
+
+	var out []T
+
+	for _, row := range rows {
+		if PD(&seen).contains(key(row)) || !PD(&seen).record(key(row)) {
+			continue
+		}
+
+		out = append(out, row)
+	}
+
+	return out
+}
+
+func Dedup(rows []string, key func(string) string) []string {
+	return dedupWith[string, string, stringDeduper](rows, key)
+}
+`)
+
+	joined := joinMessages(lintInDir(t, tmp))
+	for _, method := range []string{`"contains"`, `"record"`} {
+		if strings.Contains(joined, method) {
+			t.Fatalf(
+				"method %s called through a type parameter constraint reported dead:\n%s",
+				method,
+				joined,
+			)
+		}
+	}
+
+	if !strings.Contains(joined, wantUnusedPrivateMethod) {
+		t.Fatalf("expected the method outside the constraint reported dead, got:\n%s", joined)
+	}
+}

@@ -80,11 +80,49 @@ func (s ifaceScan) genericInstanceInterfaceMethodUses(
 		s.addInterfaceMethodsForType(
 			out,
 			instance.TypeArgs.At(index),
-			typeParams.At(index).Constraint(),
+			instantiatedConstraint(
+				typeParams.At(index).Constraint(),
+				typeParams,
+				instance.TypeArgs,
+			),
 		)
 	}
 
 	return out
+}
+
+// instantiatedConstraint puts the instance's type arguments into a named
+// generic constraint such as deduper[D, K], so its methods carry the concrete
+// types that the type argument's methods implement. Without validation,
+// types.Instantiate fails only on a wrong argument count, which subst cannot
+// have; the constraint is then returned unchanged, as before this step.
+func instantiatedConstraint(
+	constraint types.Type,
+	params *types.TypeParamList,
+	args *types.TypeList,
+) types.Type {
+	named, ok := types.Unalias(constraint).(*types.Named)
+	if !ok || named.TypeArgs().Len() == 0 {
+		return constraint
+	}
+
+	subst := make([]types.Type, named.TypeArgs().Len())
+	for index := range subst {
+		subst[index] = named.TypeArgs().At(index)
+
+		param, ok := subst[index].(*types.TypeParam)
+		if ok && param.Index() < min(params.Len(), args.Len()) &&
+			params.At(param.Index()) == param {
+			subst[index] = args.At(param.Index())
+		}
+	}
+
+	instance, err := types.Instantiate(nil, named.Origin(), subst, false)
+	if err != nil {
+		return constraint
+	}
+
+	return instance
 }
 
 func genericObjectTypeParams(obj types.Object) *types.TypeParamList {

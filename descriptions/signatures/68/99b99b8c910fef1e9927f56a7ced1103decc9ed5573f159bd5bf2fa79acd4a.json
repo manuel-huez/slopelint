@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a stable textual key from a function’s type arguments.","flow_signature":"Type arguments are converted to type keys and appended in order, then returned as one string.","boundary_signature":"No type arguments produce an empty string; each present argument adds a leading comma."}

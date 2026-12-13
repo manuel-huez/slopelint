@@ -179,7 +179,13 @@ func (s ifaceScan) addInterfaceMethodsForType(
 	}
 
 	iface, ok := types.Unalias(target).Underlying().(*types.Interface)
-	if !ok || iface.NumMethods() == 0 || !s.typeSatisfiesInterface(source, target) {
+	if !ok {
+		return
+	}
+
+	addBoxedMarshalHookUses(out, source)
+
+	if iface.NumMethods() == 0 || !s.typeSatisfiesInterface(source, target) {
 		return
 	}
 
@@ -311,4 +317,22 @@ func typeIsInterface(typ types.Type) bool {
 	_, ok := types.Unalias(typ).Underlying().(*types.Interface)
 
 	return ok
+}
+
+// addBoxedMarshalHookUses keeps the marshal hooks of a value stored in an
+// interface. An encoder that later gets the interface value, such as
+// json.Marshal of a map[string]any, calls them by reflection, and the static
+// type at the encoder call no longer shows them.
+func addBoxedMarshalHookUses(out map[string]struct{}, source types.Type) {
+	for _, tag := range []string{reflectedJSONTag, reflectedXMLTag, reflectedYAMLTag} {
+		hook := reflectedTypeMarshalHookMethod(
+			source,
+			reflectedHookNames(tag, reflectedMarshalStructFields, reflectedValueHook),
+			tag,
+			reflectedMarshalUnaddressable,
+		)
+		if hook != nil {
+			addReflectedHookFuncUse(out, hook)
+		}
+	}
 }

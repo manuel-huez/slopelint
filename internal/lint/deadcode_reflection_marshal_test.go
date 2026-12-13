@@ -649,3 +649,44 @@ func Read(reader io.Reader) error {
 		t.Fatalf("go-json-experiment hook reported dead:\n%s", joined)
 	}
 }
+
+func TestRepoDeadCodeKeepsJSONHookOfValueInReturnedAnyMap(t *testing.T) {
+	t.Parallel()
+
+	tmp := newTestModule(t)
+	writeTestMain(t, tmp, `	_, _ = lib.Schema()`)
+	writeFile(t, filepath.Join(tmp, "lib", "lib.go"), `package lib
+
+import "encoding/json"
+
+type property struct {
+	name   string
+	schema any
+}
+
+type properties []property
+
+func (p properties) MarshalJSON() ([]byte, error) {
+	return json.Marshal(len(p))
+}
+
+func object(props ...property) map[string]any {
+	return map[string]any{"type": "object", "properties": properties(props)}
+}
+
+func Schema() ([]byte, error) {
+	return json.Marshal(object(property{"id", object()}, property{"n", len(unboxed{1})}))
+}
+
+type unboxed []int
+
+func (u unboxed) MarshalJSON() ([]byte, error) {
+	return json.Marshal(len(u))
+}
+`)
+
+	joined := joinMessages(lintInDir(t, tmp))
+	if count := strings.Count(joined, `"MarshalJSON"`); count != 1 {
+		t.Fatalf("want only unboxed.MarshalJSON reported dead, got %d:\n%s", count, joined)
+	}
+}

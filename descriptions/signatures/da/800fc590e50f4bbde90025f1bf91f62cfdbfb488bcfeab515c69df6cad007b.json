@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies exported methods on pointer receivers whose package differs from the current package.","flow_signature":"Selection receiver and method metadata are checked for pointer type, exported status, and package inequality.","boundary_signature":""}

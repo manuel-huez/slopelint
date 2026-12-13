@@ -119,7 +119,7 @@ than the typed Go rules.
 | `control_flow_merge`, `boolean_ceremony`, `control_flow_pyramid`, `temp_alias` | Branches to merge, ifs that return `true`/`false`, nested final ifs, single-use aliases | ✅ | ✅ | ✅ |
 | `trivial_wrapper`, `generic_naming` | Private helpers that only forward, generic helper names | ✅ | ✅ | – |
 | `abstraction_overkill` | Private interfaces with one implementation | ✅ | – | – |
-| `redundant_condition`, `redundant_subexpression`, `unreachable_case`, `redundant_default` | Guards and cases that earlier checks already decide | ✅ | – | – |
+| `redundant_condition`, `redundant_subexpression`, `unreachable_case`, `redundant_default` | Guards and cases that earlier checks, or every caller of a private function, already decide | ✅ | – | – |
 | `complexity_simplification`, `guard_complexity` | Complex conditions with a simpler equivalent | ✅ | – | – |
 | `append_ceremony`, `range_ceremony`, `normalization_ceremony`, `serialization_ceremony` | Needless guards around append, range, normalization, and encoding | ✅ | – | – |
 | `loop_membership_scan`, `loop_sort`, `loop_invariant_work`, `loop_external_call`, `nested_lookup_loop`, `pairwise_comparison_loop` | Slow work inside loops | ✅ | – | – |

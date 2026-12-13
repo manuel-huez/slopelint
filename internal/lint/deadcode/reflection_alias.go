@@ -41,7 +41,7 @@ func (l *packageLinter) reflectedAliasTargetNamed(
 	call *ast.CallExpr,
 	mode reflectedStructFieldUseMode,
 ) *types.Named {
-	if l == nil || l.pkg == nil || named == nil || named.Obj() == nil || call == nil {
+	if l == nil || l.pkg == nil || named.Obj() == nil || call == nil {
 		return nil
 	}
 
@@ -140,7 +140,7 @@ func (l *packageLinter) reflectedAliasContextFunc(
 	methodName string,
 	call *ast.CallExpr,
 ) *ast.FuncDecl {
-	if methodName == "" || call == nil {
+	if methodName == "" {
 		return nil
 	}
 

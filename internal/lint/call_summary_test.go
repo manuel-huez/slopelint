@@ -280,12 +280,17 @@ func g(req *guard.Req) {
 	}
 }
 
-func TestSkipsInferredFactsWhenDeferMutatesParameter(t *testing.T) {
+func TestSkipsFactsCallsDoNotGuarantee(t *testing.T) {
 	t.Parallel()
 
-	tmp := newTestModule(t)
-	writeFile(t, filepath.Join(tmp, "sample.go"), `package sample
-
+	tests := []struct {
+		name     string
+		source   string
+		unwanted string
+	}{
+		{
+			name: "defer mutates parameter",
+			source: `
 type req struct{ name string }
 
 func valid(value *req) (ok bool) {
@@ -298,40 +303,24 @@ func use(value *req) {
 	if !valid(value) { return }
 	if value.name == "" { println("reachable") }
 }
-`)
-
-	joined := joinMessages(lintInDir(t, tmp))
-	if strings.Contains(joined, `condition "value.name == \"\"" is always false`) {
-		t.Fatalf("unexpected deferred-mutation summary finding, got:\n%s", joined)
-	}
-}
-
-func TestSkipsExpandedVariadicParameterFacts(t *testing.T) {
-	t.Parallel()
-
-	tmp := newTestModule(t)
-	writeFile(t, filepath.Join(tmp, "sample.go"), `package sample
-
+`,
+			unwanted: `condition "value.name == \"\"" is always false`,
+		},
+		{
+			name: "expanded variadic parameter",
+			source: `
 func nonempty(values ...[]int) bool { return values != nil }
 
 func use(value []int) {
 	if !nonempty(value) { return }
 	if value == nil { println("reachable") }
 }
-`)
-
-	joined := joinMessages(lintInDir(t, tmp))
-	if strings.Contains(joined, `condition "value == nil" is always false`) {
-		t.Fatalf("unexpected expanded-variadic summary finding, got:\n%s", joined)
-	}
-}
-
-func TestDeclarationCallContradictionDropsPath(t *testing.T) {
-	t.Parallel()
-
-	tmp := newTestModule(t)
-	writeFile(t, filepath.Join(tmp, "sample.go"), `package sample
-
+`,
+			unwanted: `condition "value == nil" is always false`,
+		},
+		{
+			name: "declaration call contradiction",
+			source: `
 func require(value *int) int {
 	if value == nil {
 		panic("nil")
@@ -350,10 +339,92 @@ func run(value *int) {
 		println("unreachable")
 	}
 }
+`,
+			unwanted: `condition "value == nil" is always true here; reachable paths`,
+		},
+		{
+			name: "stored closure writes captured slice",
+			source: `
+type options struct{ hook func(string) }
+
+func run(opts options) {}
+
+func use(opts options) int {
+	var hits []string
+	opts.hook = func(name string) { hits = append(hits, name) }
+	run(opts)
+	if len(hits) != 0 { return 1 }
+	return 0
+}
+`,
+			unwanted: `condition "len(hits) != 0" is always false`,
+		},
+		{
+			name: "caller passes value through a function value",
+			source: `
+func check(value *int) bool { return value == nil }
+
+func use(value int) bool {
+	f := check
+	return check(&value) && f(nil)
+}
+`,
+			unwanted: `every caller of check`,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			tmp := newTestModule(t)
+			writeFile(t, filepath.Join(tmp, "sample.go"), "package sample\n"+test.source)
+
+			joined := joinMessages(lintInDir(t, tmp))
+			if strings.Contains(joined, test.unwanted) {
+				t.Fatalf("unexpected finding %q, got:\n%s", test.unwanted, joined)
+			}
+		})
+	}
+}
+
+// TestReportsGuardsEveryCallerDecides checks that a private function starts
+// from the facts all its production callers guarantee for its parameters.
+func TestReportsGuardsEveryCallerDecides(t *testing.T) {
+	t.Parallel()
+
+	tmp := newTestModule(t)
+	writeFile(t, filepath.Join(tmp, "sample.go"), `package sample
+
+type item struct{ n int }
+
+func total(it *item, names []string, mode string) int {
+	if it == nil { return 0 }
+	if len(names) == 0 || names == nil { return 1 }
+	switch mode {
+	case "fast":
+		return it.n
+	case "slow":
+		return 2 * it.n
+	}
+	return 3
+}
+
+func Use(n int) int {
+	it := &item{n: n}
+	names := []string{"a"}
+	return total(it, names, "fast") + total(&item{}, []string{"b", "c"}, "fast")
+}
 `)
 
 	joined := joinMessages(lintInDir(t, tmp))
-	if strings.Contains(joined, `condition "value == nil" is always true`) {
-		t.Fatalf("impossible path survived declaration call:\n%s", joined)
+	for _, want := range []string{
+		`condition "it == nil" is always false here; every caller of total guarantees "it != nil"`,
+		`left side of || is always false: "len(names) == 0"; every caller of total guarantees "len(names) != 0"`,
+		`switch case "\"slow\"" is unreachable here; previous cases already cover all reachable values; every caller of total guarantees "it != nil", "len(names) != 0", "mode == \"fast\""`,
+	} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("missing %q, got:\n%s", want, joined)
+		}
 	}
 }

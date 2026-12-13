@@ -3,6 +3,7 @@ package flow
 import (
 	"go/ast"
 	"go/token"
+	"go/types"
 )
 
 func (c conditionEval) refineStates(states []state, expr ast.Expr, wantTrue bool) []state {
@@ -315,7 +316,27 @@ func setExact(st state, sym symbol, value Scalar, why evidence) (state, bool) {
 		out.facts[key] = f
 	}
 
+	switch {
+	case value.Kind == ScalarNil && hasNilLen(sym.typ):
+		return setExact(out, lenSymbolForBase(sym), zeroScalar, why)
+	case sym.nilLen && value != zeroScalar:
+		return addNot(out, lenBaseSymbol(sym), nilScalar, why)
+	}
+
 	return out, true
+}
+
+func hasNilLen(t types.Type) bool {
+	if t == nil {
+		return false
+	}
+
+	switch t.Underlying().(type) {
+	case *types.Slice, *types.Map, *types.Chan:
+		return true
+	default:
+		return false
+	}
 }
 
 func addNot(st state, sym symbol, value Scalar, why evidence) (state, bool) {
@@ -349,6 +370,10 @@ func addNot(st state, sym symbol, value Scalar, why evidence) (state, bool) {
 		}
 
 		out.facts[key] = f
+	}
+
+	if sym.nilLen && value == zeroScalar {
+		return addNot(out, lenBaseSymbol(sym), nilScalar, why)
 	}
 
 	return out, true

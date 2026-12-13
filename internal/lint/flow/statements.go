@@ -331,5 +331,21 @@ func (w *pathWalker) assignValue(dst state, lhs symbol, rhs ast.Expr, rhsState s
 		return dst
 	}
 
+	fact := exprFact(w.q, rhs)
+	if fact.nonEmpty {
+		lenSym := lenSymbolForBase(lhs)
+		if next, ok := addNot(dst, lenSym, zeroScalar, evidence{
+			pos: rhs.Pos(), text: relationText(lenSym, "!=", zeroScalar),
+		}); ok {
+			return next
+		}
+	} else if fact.nonNil && isPointerLike(lhs.typ) {
+		if next, ok := addNot(dst, lhs, nilScalar, evidence{
+			pos: rhs.Pos(), text: relationText(lhs, "!=", nilScalar),
+		}); ok {
+			return next
+		}
+	}
+
 	return dst
 }

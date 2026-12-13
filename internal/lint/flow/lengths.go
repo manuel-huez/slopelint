@@ -13,10 +13,21 @@ func isLenSymbol(sym symbol) bool {
 
 func lenSymbolForBase(base symbol) symbol {
 	return symbol{
-		key:  base.key + "|" + lenPathSegment,
-		root: base.root,
-		name: "len(" + base.name + ")",
-		typ:  types.Typ[types.Int],
+		key:    base.key + "|" + lenPathSegment,
+		root:   base.root,
+		name:   "len(" + base.name + ")",
+		typ:    types.Typ[types.Int],
+		nilLen: hasNilLen(base.typ),
+	}
+}
+
+// lenBaseSymbol returns x for len(x). Its type is unknown, so it is only for
+// nil facts.
+func lenBaseSymbol(sym symbol) symbol {
+	return symbol{
+		key:  strings.TrimSuffix(sym.key, "|"+lenPathSegment),
+		root: sym.root,
+		name: strings.TrimSuffix(strings.TrimPrefix(sym.name, "len("), ")"),
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"go/token"
 	"go/types"
 	"maps"
+	"strings"
 
 	smellcheck "github.com/manuel-huez/slopelint/internal/lint/smells"
 )
@@ -99,6 +100,7 @@ func Run(pkg *Package, opts Options) []Export {
 		renderCache:   make(map[ast.Node]string),
 		localFuncLits: collectLocalFuncLits(pkg.Files, pkg.TypesInfo),
 	}
+	q.storedLitWrites = collectStoredLitWrites(pkg.Files, q)
 	explicit := collectContracts(pkg, report)
 	funcs := summarizableFuncs(pkg)
 	calls := &callFacts{
@@ -120,7 +122,20 @@ func Run(pkg *Package, opts Options) []Export {
 
 	// Summary walks repeat the main walk, so their diagnostics are dropped.
 	inferCallSummaries(funcs, calls, newPathWalker(q, calls, discardFinding))
-	analyzePackageFiles(pkg.Files, newPathWalker(q, calls, report), opts.OnFunc)
+
+	reported := make(map[reportKey]struct{})
+	walker := newPathWalker(q, calls, func(pos token.Pos, kind, msg string) {
+		reported[reportKey{pos, kind}] = struct{}{}
+		report(pos, kind, msg)
+	})
+	walker.inv.callers = collectCallerTargets(pkg, q)
+	analyzePackageFiles(pkg.Files, walker, opts.OnFunc)
+	walkCallerSeeds(walker.inv.callers.seeds(), q, calls, func(pos token.Pos, kind, msg string) {
+		if _, ok := reported[reportKey{pos, kind}]; !ok {
+			reported[reportKey{pos, kind}] = struct{}{}
+			report(pos, kind, msg)
+		}
+	})
 
 	exports := make([]Export, 0, len(funcs))
 	for _, fn := range funcs {
@@ -178,6 +193,30 @@ func analyzePackageFiles(
 				return true
 			}
 		})
+	}
+}
+
+type reportKey struct {
+	pos  token.Pos
+	kind string
+}
+
+// walkCallerSeeds walks each target again from the facts its callers
+// guarantee, and reports what only those facts decide.
+func walkCallerSeeds(seeds []callerSeed, q *exprQuery, calls *callFacts, report reportFunc) {
+	for _, seed := range seeds {
+		if hasUnsupportedJumps(seed.decl.Body) {
+			continue
+		}
+
+		walker := newPathWalker(q, calls, func(pos token.Pos, kind, msg string) {
+			if !strings.Contains(msg, everyCallerText) {
+				msg += "; " + seed.because
+			}
+
+			report(pos, kind, msg)
+		})
+		walker.execBlock(seed.decl.Body.List, []state{seed.state})
 	}
 }
 

@@ -2,7 +2,9 @@ package flow
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
+	"maps"
 )
 
 // localFuncLitIndex maps function variables to the one literal they ever hold.
@@ -91,4 +93,67 @@ func (q *exprQuery) localFuncLitForExpr(expr ast.Expr) (*ast.FuncLit, bool) {
 	lit, ok := q.localFuncLits[q.info.ObjectOf(ident)]
 
 	return lit, ok
+}
+
+// collectStoredLitWrites returns the variables that function literals write,
+// except literals called where they are written. A stored literal can run in
+// any later call.
+func collectStoredLitWrites(files []*ast.File, q *exprQuery) map[string]struct{} {
+	called := make(map[*ast.FuncLit]struct{})
+	out := make(map[string]struct{})
+
+	for _, file := range files {
+		ast.Inspect(file, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.CallExpr:
+				if lit, ok := ast.Unparen(n.Fun).(*ast.FuncLit); ok {
+					called[lit] = struct{}{}
+				}
+			case *ast.FuncLit:
+				if _, ok := called[n]; !ok {
+					q.addLitWrites(out, n)
+				}
+			}
+
+			return true
+		})
+	}
+
+	return out
+}
+
+func (q *exprQuery) addLitWrites(out map[string]struct{}, lit *ast.FuncLit) {
+	add := func(lhs ast.Expr) {
+		if sym, ok := q.symbolOf(lhs); ok {
+			out[sym.root] = struct{}{}
+			return
+		}
+
+		maps.Copy(out, q.rootsInExpr(lhs))
+	}
+
+	ast.Inspect(lit.Body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.AssignStmt:
+			if n.Tok != token.DEFINE {
+				for _, lhs := range n.Lhs {
+					add(lhs)
+				}
+			}
+		case *ast.IncDecStmt:
+			add(n.X)
+		}
+
+		return true
+	})
+}
+
+// storedLitWritesFor returns what stored literals write, which call may
+// change. Builtins run no literal.
+func (q *exprQuery) storedLitWritesFor(call *ast.CallExpr) map[string]struct{} {
+	if q.info.Types[call.Fun].IsBuiltin() {
+		return nil
+	}
+
+	return q.storedLitWrites
 }

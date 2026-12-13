@@ -4,15 +4,17 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"maps"
 	"strings"
 )
 
 // invalidator drops facts that writes and calls may change. Calls also apply
 // the contracts their summaries always guarantee.
 type invalidator struct {
-	q      *exprQuery
-	calls  *callFacts
-	budget stateBudget
+	q       *exprQuery
+	calls   *callFacts
+	budget  stateBudget
+	callers *callerFacts
 }
 
 func (inv invalidator) invalidateLHS(st *state, lhs ast.Expr) {
@@ -35,6 +37,19 @@ func (s *state) invalidatePrefix(prefix string) {
 
 	removeAliasPrefix(s, prefix, false)
 	removeBindingsForPrefix(s, prefix)
+}
+
+func (s *state) invalidateRoots(roots map[string]struct{}) {
+	if len(roots) == 0 {
+		return
+	}
+
+	for key := range s.facts {
+		root, _, _ := strings.Cut(key, "|")
+		if _, ok := roots[root]; ok {
+			s.invalidatePrefix(root)
+		}
+	}
 }
 
 func (s *state) invalidateDescendants(prefix string) {
@@ -105,6 +120,36 @@ func (inv invalidator) forExprSideEffectsOne(st state, expr ast.Expr) state {
 	return out
 }
 
+// forAddresses drops facts about values whose address a condition passes on,
+// such as target in errors.As(err, &target): the callee may write them.
+func (inv invalidator) forAddresses(states []state, expr ast.Expr) []state {
+	roots := make(map[string]struct{})
+
+	ast.Inspect(expr, func(n ast.Node) bool {
+		if n, ok := n.(*ast.UnaryExpr); ok && n.Op == token.AND {
+			maps.Copy(roots, inv.q.rootsInExpr(n.X))
+		}
+
+		_, lit := n.(*ast.FuncLit)
+
+		return !lit
+	})
+
+	if len(roots) == 0 {
+		return states
+	}
+
+	out := make([]state, len(states))
+	for index, st := range states {
+		out[index] = st.clone()
+		for root := range roots {
+			out[index].invalidatePrefix(root)
+		}
+	}
+
+	return out
+}
+
 func (inv invalidator) forCall(states []state, call *ast.CallExpr) []state {
 	out := make([]state, 0, len(states))
 	for _, st := range states {
@@ -160,6 +205,10 @@ func (inv invalidator) forFuncLitEffects(
 }
 
 func (inv invalidator) forCallOne(st state, call *ast.CallExpr) state {
+	if inv.callers != nil {
+		inv.callers.observe(st, call)
+	}
+
 	return inv.forCallOneSeen(st, call, make(map[*ast.FuncLit]struct{}))
 }
 
@@ -187,6 +236,7 @@ func (inv invalidator) forCallOneSeen(
 	}
 
 	out = inv.callArguments(out, call.Args, seen)
+	out.invalidateRoots(inv.q.storedLitWritesFor(call))
 
 	if isMutatingBuiltinCall(inv.q.info, call) {
 		for _, arg := range call.Args {

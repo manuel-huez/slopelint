@@ -98,10 +98,6 @@ func forEachCompositeLitStructField(
 	structType *types.Struct,
 	visit func(ast.Expr, *types.Var, string),
 ) {
-	if structType == nil {
-		return
-	}
-
 	positionalIndex := 0
 
 	for _, elt := range lit.Elts {

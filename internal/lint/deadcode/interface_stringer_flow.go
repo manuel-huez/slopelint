@@ -18,7 +18,7 @@ func (params fmtParamFlow) fmtStringerForwardedParamUses(
 	decl *ast.FuncDecl,
 	funcsSeen map[string]struct{},
 ) []fmtStringerParamUse {
-	if decl == nil || decl.Name == nil || decl.Body == nil {
+	if decl.Name == nil || decl.Body == nil {
 		return nil
 	}
 
@@ -309,7 +309,7 @@ func (params fmtParamFlow) fmtStringerForwardedResultUses(
 	funcsSeen map[string]struct{},
 ) fmtStringerResultState {
 	empty := emptyFmtStringerResultState()
-	if decl == nil || decl.Name == nil || decl.Body == nil {
+	if decl.Name == nil || decl.Body == nil {
 		return empty
 	}
 

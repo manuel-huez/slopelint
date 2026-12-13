@@ -121,7 +121,7 @@ type reflectedUseWalk struct {
 }
 
 func inspectReflectedCalls(node ast.Node, visit func(*ast.CallExpr)) {
-	if node == nil || visit == nil {
+	if node == nil {
 		return
 	}
 

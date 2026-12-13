@@ -6,7 +6,7 @@ import (
 )
 
 func (w *pathWalker) execIfStmt(stmt *ast.IfStmt, states []state) flowResult {
-	states = w.execOptionalStmt(stmt.Init, states)
+	states = w.inv.forAddresses(w.execOptionalStmt(stmt.Init, states), stmt.Cond)
 	if len(states) == 0 {
 		return flowResult{}
 	}
@@ -59,6 +59,10 @@ func (w *pathWalker) execElse(stmt ast.Stmt, states []state) flowResult {
 
 func (w *pathWalker) execForStmt(stmt *ast.ForStmt, label string, states []state) flowResult {
 	states = w.execOptionalStmt(stmt.Init, states)
+	if stmt.Cond != nil {
+		states = w.inv.forAddresses(states, stmt.Cond)
+	}
+
 	if len(states) == 0 {
 		return flowResult{}
 	}

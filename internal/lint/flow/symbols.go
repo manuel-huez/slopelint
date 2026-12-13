@@ -11,11 +11,12 @@ import (
 // exprQuery answers read-only syntax and type questions about one package.
 // Path analysis and call summaries share it, so they share its render cache.
 type exprQuery struct {
-	fset          *token.FileSet
-	info          *types.Info
-	typesPkg      *types.Package
-	renderCache   map[ast.Node]string
-	localFuncLits map[types.Object]*ast.FuncLit
+	fset            *token.FileSet
+	info            *types.Info
+	typesPkg        *types.Package
+	renderCache     map[ast.Node]string
+	localFuncLits   map[types.Object]*ast.FuncLit
+	storedLitWrites map[string]struct{}
 }
 
 func (q *exprQuery) isBoolExpr(expr ast.Expr) bool {
@@ -104,6 +105,10 @@ func (q *exprQuery) renderCaseClauseHeader(clause *ast.CaseClause) string {
 }
 
 func (q *exprQuery) becauseText(ev evidence) string {
+	if ev.callers != "" {
+		return fmt.Sprintf("%s %s guarantees %q", everyCallerText, ev.callers, ev.text)
+	}
+
 	pos := q.fset.Position(ev.pos)
 	if pos.IsValid() {
 		return fmt.Sprintf(

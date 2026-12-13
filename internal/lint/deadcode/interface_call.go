@@ -173,10 +173,6 @@ func conversionTargetType(info *types.Info, call *ast.CallExpr) types.Type {
 }
 
 func callSignature(info *types.Info, call *ast.CallExpr) *types.Signature {
-	if call == nil {
-		return nil
-	}
-
 	typ := info.TypeOf(call.Fun)
 	if typ == nil {
 		return nil

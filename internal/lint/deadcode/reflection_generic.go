@@ -17,10 +17,6 @@ func (refl reflectionUses) reflectedGenericDecodeTypes(
 	fn *types.Func,
 	call *ast.CallExpr,
 ) []reflectedDecodeTarget {
-	if fn == nil {
-		return nil
-	}
-
 	typeArgs := reflectedGenericCallTypeArgs(l.pkg.TypesInfo, call)
 	if typeArgs == nil || typeArgs.Len() == 0 {
 		return nil
@@ -40,10 +36,6 @@ func (refl reflectionUses) reflectedGenericMarshalTypes(
 	fn *types.Func,
 	call *ast.CallExpr,
 ) []reflectedMarshalTarget {
-	if fn == nil {
-		return nil
-	}
-
 	typeArgs := reflectedGenericCallTypeArgs(l.pkg.TypesInfo, call)
 	if typeArgs == nil || typeArgs.Len() == 0 {
 		return nil
@@ -667,7 +659,7 @@ func dedupeReflectedMarshalTypeParamUses(
 }
 
 func genericFuncObject(pkg *Package, decl *ast.FuncDecl) *types.Func {
-	if pkg == nil || decl == nil || decl.Name == nil {
+	if decl.Name == nil {
 		return nil
 	}
 
@@ -700,7 +692,7 @@ func (decls *funcDeclIndex) packageForFunc(fn *types.Func) *Package {
 }
 
 func (decls *funcDeclIndex) funcDeclForObject(pkg *Package, fn *types.Func) *ast.FuncDecl {
-	if pkg == nil || fn == nil {
+	if fn == nil {
 		return nil
 	}
 

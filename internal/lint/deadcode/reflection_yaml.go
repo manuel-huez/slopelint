@@ -8,8 +8,7 @@ import (
 // yamlMarshalReturnUses follows a MarshalYAML hook body: the receiver fields
 // it returns are marshaled by YAML, so they stay live.
 func (walk reflectedUseWalk) yamlMarshalReturnUses(hook *types.Func, typ types.Type) {
-	if walk.codec.tag != reflectedYAMLTag || hook == nil ||
-		hook.Name() != reflectedMarshalYAMLHook {
+	if walk.codec.tag != reflectedYAMLTag || hook.Name() != reflectedMarshalYAMLHook {
 		return
 	}
 
@@ -544,10 +543,6 @@ func (decls *funcDeclIndex) packageLinterForFunc(fn *types.Func) *packageLinter 
 }
 
 func (l *packageLinter) reflectedFuncDeclForFunc(fn *types.Func) *ast.FuncDecl {
-	if fn == nil {
-		return nil
-	}
-
 	key := deadCodeObjectKey(fn)
 	if key == "" {
 		return nil

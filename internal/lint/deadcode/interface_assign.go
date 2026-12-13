@@ -302,7 +302,7 @@ func deadCodeTypeString(typ types.Type) string {
 }
 
 func interfaceMethodLookupPackage(current *types.Package, method *types.Func) *types.Package {
-	if method == nil || method.Exported() {
+	if method.Exported() {
 		return current
 	}
 

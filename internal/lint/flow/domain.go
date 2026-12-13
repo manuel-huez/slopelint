@@ -57,8 +57,9 @@ func (s Scalar) String() string {
 }
 
 type evidence struct {
-	pos  token.Pos
-	text string
+	pos     token.Pos
+	text    string
+	callers string
 }
 
 type exactFact struct {
@@ -235,6 +236,9 @@ type symbol struct {
 	root string
 	name string
 	typ  types.Type
+	// nilLen marks len(x) where x is a slice, map or channel, so len(x) != 0
+	// proves x != nil.
+	nilLen bool
 }
 
 func symbolForObject(obj types.Object) symbol {
@@ -276,10 +280,6 @@ func renderNode(fset *token.FileSet, node any) string {
 }
 
 func scalarFromConstantValue(v constant.Value) (Scalar, bool) {
-	if v == nil {
-		return Scalar{}, false
-	}
-
 	switch v.Kind() {
 	case constant.Unknown:
 		return Scalar{}, false

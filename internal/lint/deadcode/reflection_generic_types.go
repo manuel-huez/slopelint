@@ -9,7 +9,7 @@ func reflectedTypeParamReplacements(
 	fn *types.Func,
 	typeArgs *types.TypeList,
 ) map[*types.TypeParam]types.Type {
-	if typeArgs == nil || typeArgs.Len() == 0 {
+	if typeArgs.Len() == 0 {
 		return nil
 	}
 

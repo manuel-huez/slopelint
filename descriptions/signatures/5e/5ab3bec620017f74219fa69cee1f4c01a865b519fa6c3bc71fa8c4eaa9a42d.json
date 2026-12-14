@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decide whether extracting repeated copies saves at least the configured minimum lines.","flow_signature":"Copy count and hole count adjust argument and site costs; the remaining line savings are compared with the threshold.","boundary_signature":""}

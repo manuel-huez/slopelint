@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether an object has any recorded use outside selected statements.","flow_signature":"Object uses and member indices are checked; the result is true when any recorded position lies outside.","boundary_signature":"No recorded uses yields false."}

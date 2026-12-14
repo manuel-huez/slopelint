@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a source position lies within any selected statement.","flow_signature":"Member statement ranges are checked in order; a position matches when it is at or after start and before end.","boundary_signature":"The start bound is inclusive and the end bound is exclusive."}

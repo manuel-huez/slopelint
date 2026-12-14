@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Store issues in the repository analysis cache and report storage errors.","flow_signature":"Cache and issues form an entry; nil cache succeeds, otherwise entry creation precedes writing.","boundary_signature":"Entry creation errors return before the cache write."}

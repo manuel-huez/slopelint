@@ -49,7 +49,7 @@ selects this mode. Pin the version you run locally.
 - uses: actions/setup-go@v6
   with:
     go-version-file: go.mod
-- run: go install github.com/manuel-huez/slopelint/cmd/slopelint@v0.8.10
+- run: go install github.com/manuel-huez/slopelint/cmd/slopelint@v0.8.11
 - run: slopelint ./...
 ```
 

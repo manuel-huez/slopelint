@@ -678,6 +678,9 @@ func TestParametricCloneReportsFunctionsThatDifferInOneValue(t *testing.T) {
 import "strings"
 
 func countErrors(lines []string) int {
+	if lines == nil {
+		return -1
+	}
 	total := 0
 	for _, line := range lines {
 		if strings.HasPrefix(line, "ERROR") && len(line) > 10 {
@@ -688,6 +691,9 @@ func countErrors(lines []string) int {
 }
 
 func countWarnings(lines []string) int {
+	if lines == nil {
+		return -1
+	}
 	total := 0
 	for _, line := range lines {
 		if strings.HasPrefix(line, "WARN") && len(line) > 10 {
@@ -698,6 +704,9 @@ func countWarnings(lines []string) int {
 }
 
 func countLong(lines []string) int {
+	if lines == nil {
+		return -1
+	}
 	total := 0
 	for _, line := range lines {
 		if strings.HasPrefix(line, "WARN") && len(line) > 99 {

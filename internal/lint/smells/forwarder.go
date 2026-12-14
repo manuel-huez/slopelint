@@ -8,9 +8,8 @@ import (
 )
 
 const (
-	trivialForwarderDirectStmtCount   = 1
-	trivialForwarderAssignStmtCount   = 2
-	trivialForwarderMaxShortBodyLines = 3
+	trivialForwarderDirectStmtCount = 1
+	trivialForwarderAssignStmtCount = 2
 )
 
 type forwarderCheck struct {
@@ -64,14 +63,7 @@ func (l forwarderCheck) checkFunc(
 	case useCount == 0:
 		return
 	case useCount > 1:
-		bodyStart := l.pkg.FSet.Position(fn.Body.List[0].Pos()).Line
-		bodyEnd := l.pkg.FSet.Position(fn.Body.List[len(fn.Body.List)-1].End()).Line
-
-		if bodyEnd-bodyStart+1 > trivialForwarderMaxShortBodyLines {
-			return
-		}
-
-		reason = " in a body of 3 lines or less"
+		reason = fmt.Sprintf(" in a body of %d statements or less", trivialForwarderAssignStmtCount)
 	}
 
 	l.report(

@@ -387,35 +387,6 @@ func run(name string) bool {
 	})
 }
 
-func TestSkipsLongTrivialForwarderWithMultipleCallsites(t *testing.T) {
-	t.Parallel()
-
-	runSkipsNonTrivialForwarders(t, []skipsNonTrivialForwardersCase{
-		{
-			name: "SkipsLongTrivialForwarderWithMultipleCallsites",
-			source: `package sample
-
-func execute(first string, second string, third string) bool {
-	return first != "" || second != "" || third != ""
-}
-
-func run(first string, second string, third string) bool {
-	return execute(
-		first,
-		second,
-		third,
-	)
-}
-
-func a(name string) bool { return run(name, "", "") }
-func b(name string) bool { return run("", name, "") }
-`,
-			want:    wantForwardsToExecute,
-			failure: "unexpected long trivial forwarder finding with multiple callsites, got:\n%s",
-		},
-	})
-}
-
 func TestDetectsTrivialForwarderMethods(t *testing.T) {
 	t.Parallel()
 
@@ -435,7 +406,7 @@ func run(name string) bool {
 func a(name string) bool { return run(name) }
 func b(name string) bool { return run(name) }
 `,
-			want:    `private helper "run" only forwards to "execute" in a body of 3 lines or less`,
+			want:    `private helper "run" only forwards to "execute" in a body of 2 statements or less`,
 			failure: "expected short trivial forwarder finding with multiple callsites, got:\n%s",
 		},
 		{
@@ -472,7 +443,7 @@ func (r Runner) Run(name string) bool {
 func a(r Runner) bool { return r.Run("a") }
 func b(r Runner) bool { return r.Run("b") }
 `,
-			want:    `exported method "Run" only forwards to "execute" in a body of 3 lines or less`,
+			want:    `exported method "Run" only forwards to "execute" in a body of 2 statements or less`,
 			failure: "expected exported method trivial forwarder finding, got:\n%s",
 		},
 		{
@@ -491,7 +462,7 @@ func (r Runner) Run(name string) bool {
 func a(r Runner) bool { return r.Run("a") }
 func b(r Runner) bool { return r.Run("b") }
 `,
-			want:    `exported method "Run" only forwards to "execute" in a body of 3 lines or less`,
+			want:    `exported method "Run" only forwards to "execute" in a body of 2 statements or less`,
 			failure: "expected documented exported method trivial forwarder finding, got:\n%s",
 		},
 	} {

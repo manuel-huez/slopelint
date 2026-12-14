@@ -11,11 +11,9 @@ import (
 
 type localRules struct{ *checker }
 
-// The limits match the Go trivial_wrapper rule.
-const (
-	forwarderShortLines = 3
-	forwarderAssignForm = 2
-)
+// forwarderAssignForm matches the Go trivial_wrapper rule: a forwarder body
+// is one call, or a local that keeps its result and a return of that local.
+const forwarderAssignForm = 2
 
 // Words splits an identifier into lower-case words at underscores and
 // case changes, so `parseHTTPRequest` and `parse_http_request` agree.
@@ -529,11 +527,7 @@ func (c localRules) reportForwardingHelper(fn localFunc, calls int) bool {
 	reason := " at one production use"
 
 	if calls > 1 {
-		if c.endLine(stmts[len(stmts)-1])-c.pos(stmts[0]).Line+1 > forwarderShortLines {
-			return false
-		}
-
-		reason = " in a body of 3 lines or less"
+		reason = fmt.Sprintf(" in a body of %d statements or less", forwarderAssignForm)
 	}
 
 	c.report(fn.name, "trivial_wrapper", fmt.Sprintf(

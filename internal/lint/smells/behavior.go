@@ -28,7 +28,9 @@ const (
 	parametricMaxCost     = 2
 	parametricMinFamily   = 3
 	parametricMinNodes    = 30
-	parametricMinLines    = 5
+	// parametricMinStmts is the number of statements, nested ones included,
+	// that a function body must exceed.
+	parametricMinStmts = 5
 )
 
 type behaviorCandidateKind uint8
@@ -526,17 +528,15 @@ func (e *behaviorSSAEncoder) typeArgsKey(fn *ssa.Function) string {
 }
 
 // parametricCandidate reports whether a declared function is large enough that
-// merging it with a near copy removes code, not just a few lines.
+// merging it with a near copy removes code, not just a few statements.
 func parametricCandidate(function behaviorSSAFunction, encoded behaviorSSAEncoding) bool {
 	decl, ok := function.syntax.(*ast.FuncDecl)
 	if !ok || !encoded.branches || behaviorNodeCount(decl.Body) < parametricMinNodes {
 		return false
 	}
 
-	fset := function.fn.Prog.Fset
-	lines := fset.Position(decl.Body.Rbrace).Line - fset.Position(decl.Body.Lbrace).Line
-
-	return lines > parametricMinLines
+	// The count includes the body block itself.
+	return behaviorStatementCount(decl.Body)-1 > parametricMinStmts
 }
 
 type parametricFinding struct {

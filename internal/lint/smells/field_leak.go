@@ -269,9 +269,10 @@ func (l fieldLeakCheck) scanFieldUses(
 
 type fieldCallerContext struct {
 	owner *types.TypeName
-	// takes is the type the function takes a pointer to first, which makes
-	// it a method of that type in all but name.
-	takes       *types.TypeName
+	// takes are the types the function, and each func literal around the
+	// use, take a pointer to first, which makes them methods of those types
+	// in all but name.
+	takes       []*types.TypeName
 	built       []*types.TypeName
 	freshLocals map[*types.Var]token.Pos
 	name        string
@@ -300,7 +301,10 @@ func (l fieldLeakCheck) callerContext(
 	}
 
 	ctx.owner = methodOwnerTypeName(l.pkg.TypesPkg, obj.Signature())
-	ctx.takes = pointerParamOwner(l.pkg.TypesPkg, obj.Signature())
+	if takes := pointerParamOwner(l.pkg.TypesPkg, obj.Signature()); takes != nil {
+		ctx.takes = []*types.TypeName{takes}
+	}
+
 	ctx.built = l.builtTypes(fn, obj.Signature())
 	_, ctx.isAccessor = accessors[obj.Origin()]
 
@@ -520,13 +524,36 @@ func (l fieldLeakCheck) scanDeclFieldUses(
 	ast.PreorderStack(decl, nil, func(node ast.Node, stack []ast.Node) bool {
 		switch node := node.(type) {
 		case *ast.SelectorExpr:
-			l.recordSelectorFieldUse(node, stack, ctx, fieldByVar)
+			l.recordSelectorFieldUse(node, stack, l.literalContext(ctx, stack), fieldByVar)
 		case *ast.CallExpr:
-			l.recordAccessorFieldUse(node, stack, ctx, accessors)
+			l.recordAccessorFieldUse(node, stack, l.literalContext(ctx, stack), accessors)
 		}
 
 		return true
 	})
+}
+
+func (l fieldLeakCheck) literalContext(
+	ctx fieldCallerContext,
+	stack []ast.Node,
+) fieldCallerContext {
+	for _, node := range stack {
+		lit, ok := node.(*ast.FuncLit)
+		if !ok {
+			continue
+		}
+
+		sig, ok := l.pkg.TypesInfo.TypeOf(lit).(*types.Signature)
+		if !ok {
+			continue
+		}
+
+		if takes := pointerParamOwner(l.pkg.TypesPkg, sig); takes != nil {
+			ctx.takes = append(slices.Clip(ctx.takes), takes)
+		}
+	}
+
+	return ctx
 }
 
 func (l fieldLeakCheck) recordSelectorFieldUse(
@@ -606,7 +633,7 @@ func (l fieldLeakCheck) builds(ctx fieldCallerContext, owner *types.TypeName) bo
 func (l fieldLeakCheck) isFieldInsider(ctx fieldCallerContext, owner *types.TypeName) bool {
 	tangle := l.tangleOf[owner]
 
-	for _, member := range []*types.TypeName{ctx.owner, ctx.takes} {
+	for _, member := range append([]*types.TypeName{ctx.owner}, ctx.takes...) {
 		if member != nil && (member == owner || member == l.holderOf[owner] ||
 			embedsPointerTo(member, owner) || tangle != 0 && l.tangleOf[member] == tangle) {
 			return true
@@ -710,16 +737,19 @@ func (l fieldLeakCheck) selectorWork(sel *ast.SelectorExpr, stack []ast.Node) fi
 		return noWork
 	}
 
+	// Through a pointer, a method or a write to a sub-field changes the
+	// struct pointed to, not this field.
 	if selection.Kind() == types.MethodVal {
-		if valueMethodReadsCopy(selection) || l.foreignPointerMethod(selection) {
+		switch {
+		case valueMethodReadsCopy(selection) || l.foreignPointerMethod(selection):
 			return noWork
+		case isPointer(selection.Recv()):
+			return readWork
+		default:
+			return writeWork
 		}
-
-		return writeWork
 	}
 
-	// Through a pointer, a write to a sub-field changes the struct pointed
-	// to, not this field.
 	work := l.fieldWork(sel, stack)
 	if isPointer(selection.Recv()) {
 		work = min(work, readWork)

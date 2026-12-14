@@ -124,9 +124,12 @@ func TestDetectsGodReceiver(t *testing.T) {
 	tmp := newTestModule(t)
 	writeFile(t, filepath.Join(tmp, "big.go"),
 		methodSource("", "b *big[T]", "pointer", 21)+"\ntype big[T any] struct{}\n")
-	// A function taking *big first counts as a method; one taking big does not.
-	writeFile(t, filepath.Join(tmp, "big_more.go"), methodSource("", "b big[T]", "value", 19)+
-		"func moved[T any](b *big[T]) {}\nfunc byValue[T any](b big[T]) {}\n")
+	// A plain function taking *big first, after any context, counts as a
+	// method; one taking big, or a method of another type, does not.
+	writeFile(t, filepath.Join(tmp, "big_more.go"), "package sample\n\nimport \"context\"\n\n"+
+		methodSource("", "b big[T]", "value", 19)[len("package sample\n\n"):]+
+		"func moved(ctx context.Context, b *big[int]) {}\nfunc byValue[T any](b big[T]) {}\n"+
+		"type helper struct{}\nfunc (helper) grow(ctx context.Context, b *big[int]) {}\n")
 
 	// Embedded package types add their methods; sync.Mutex, here behind an
 	// alias, is not counted.

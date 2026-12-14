@@ -462,15 +462,13 @@ func resultCount(signature *types.Signature) int {
 	return count
 }
 
-// receiverName names the type that owns a method. A function that takes a
-// pointer to a package type first is a method in all but name, so turning
-// methods into such functions does not shrink the type.
+// receiverName names the type that owns a method. A plain function that
+// takes a pointer to a package type first is a method in all but name, so
+// turning methods into such functions does not shrink the type.
 func (l sizeLimitCheck) receiverName(signature *types.Signature) string {
 	owner := methodOwnerTypeName(l.pkg.TypesPkg, signature)
-	if owner == nil && signature.Params().Len() > 0 {
-		if _, ok := types.Unalias(signature.Params().At(0).Type()).(*types.Pointer); ok {
-			owner = namedPackageType(l.pkg.TypesPkg, signature.Params().At(0).Type())
-		}
+	if owner == nil {
+		owner = pointerParamOwner(l.pkg.TypesPkg, signature)
 	}
 
 	if owner == nil {

@@ -269,14 +269,10 @@ func methodOwnerTypeName(pkg *types.Package, sig *types.Signature) *types.TypeNa
 	return namedPackageType(pkg, recv.Type())
 }
 
-// pointerParamOwner returns the package type a plain function takes a
-// pointer to first, after any context.Context: such a function is a method of
-// that type in all but name.
+// pointerParamOwner returns the package type a function, method or func
+// literal takes a pointer to first, after any context.Context: such a
+// function is a method of that type in all but name.
 func pointerParamOwner(pkg *types.Package, sig *types.Signature) *types.TypeName {
-	if sig.Recv() != nil {
-		return nil
-	}
-
 	for param := range sig.Params().Variables() {
 		if namedTypeIs(param.Type(), "context", "Context") {
 			continue

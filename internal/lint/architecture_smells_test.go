@@ -341,6 +341,39 @@ func (r *tallyRef) bump() { r.spare++ }
 func addTally(n int, r *tallyRef) { r.tally.count += n }
 
 func peekTally(n int, r *tallyRef) int { return r.tally.count + n }
+
+// So does calling a method through a pointer field.
+func (t *tally) add(n int) { t.count += n }
+
+func growTally(n int, r *tallyRef) { r.tally.add(n) }
+
+func shrinkTally(n int, r *tallyRef) { r.tally.add(-n) }
+
+// A method or a func literal that takes *T first is a method of T in all
+// but name.
+type gauge struct{ level, spare int }
+
+func (g *gauge) settle() { g.spare = g.level }
+
+type panel struct{ name string }
+
+func (p *panel) raise(g *gauge) { g.level++ }
+
+func (p *panel) lower(g *gauge) { g.level-- }
+
+type dial struct{ pos, spare int }
+
+func (d *dial) settle() { d.spare = d.pos }
+
+func each(ds []*dial, f func(*dial)) {
+	for _, d := range ds {
+		f(d)
+	}
+}
+
+func spinAll(ds []*dial) { each(ds, func(d *dial) { d.pos++ }) }
+
+func stopAll(ds []*dial) { each(ds, func(d *dial) { d.pos = 0 }) }
 `)
 
 	// An unexported method forwarding to a receiver field's method must not trigger trivial_wrapper.

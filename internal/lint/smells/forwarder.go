@@ -490,27 +490,27 @@ func receiverFieldMethodCall(info *types.Info, call *ast.CallExpr, receiver *typ
 		return false
 	}
 
-	sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+	sel := selectorOfKind(info, call.Fun, types.MethodVal)
+
+	return sel != nil && fieldChainOnReceiver(info, sel.X, receiver)
+}
+
+func selectorOfKind(info *types.Info, expr ast.Expr, kind types.SelectionKind) *ast.SelectorExpr {
+	sel, ok := ast.Unparen(expr).(*ast.SelectorExpr)
 	if !ok {
-		return false
+		return nil
 	}
 
-	selection := info.Selections[sel]
-	if selection == nil || selection.Kind() != types.MethodVal {
-		return false
+	if selection := info.Selections[sel]; selection == nil || selection.Kind() != kind {
+		return nil
 	}
 
-	return fieldChainOnReceiver(info, sel.X, receiver)
+	return sel
 }
 
 func fieldChainOnReceiver(info *types.Info, expr ast.Expr, receiver *types.Var) bool {
-	sel, ok := ast.Unparen(expr).(*ast.SelectorExpr)
-	if !ok {
-		return false
-	}
-
-	selection := info.Selections[sel]
-	if selection == nil || selection.Kind() != types.FieldVal {
+	sel := selectorOfKind(info, expr, types.FieldVal)
+	if sel == nil {
 		return false
 	}
 

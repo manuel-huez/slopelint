@@ -45,6 +45,17 @@ func (w *walker) block(symbol string, anchor, node *ts.Node) {
 	w.blocks = append(w.blocks, pendingBlock{symbol: symbol, anchor: anchor, node: node})
 }
 
+// NumberRepeat counts name in seen and, from its second use on, returns it
+// with sep and its count, so repeated names stay unique.
+func NumberRepeat(seen map[string]int, name, sep string) string {
+	seen[name]++
+	if count := seen[name]; count > 1 {
+		return name + sep + strconv.Itoa(count)
+	}
+
+	return name
+}
+
 func (w *walker) finishBlocks() {
 	if len(w.blocks) == 0 {
 		return
@@ -60,12 +71,7 @@ func (w *walker) finishBlocks() {
 	}
 
 	for _, pending := range w.blocks {
-		symbol := pending.symbol
-
-		seen[symbol]++
-		if count := seen[symbol]; count > 1 {
-			symbol += "#" + strconv.Itoa(count)
-		}
+		symbol := NumberRepeat(seen, pending.symbol, "#")
 
 		start := min(pending.anchor.StartByte(), pending.node.StartByte())
 		start = uint32(bytes.LastIndexByte(w.src[:start], '\n') + 1)

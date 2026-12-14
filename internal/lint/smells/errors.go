@@ -52,13 +52,8 @@ func (l errorCheck) checkPanics() {
 // variable comes from json.Marshal of a value that always encodes, so the
 // panic only guards an error that cannot happen.
 func (l errorCheck) panicErrorCannotOccur(body *ast.BlockStmt, arg ast.Expr) bool {
-	ident, ok := ast.Unparen(arg).(*ast.Ident)
-	if !ok {
-		return false
-	}
-
-	errVar, ok := l.pkg.TypesInfo.Uses[ident].(*types.Var)
-	if !ok {
+	_, errVar := astutil.UsedVar(l.pkg.TypesInfo, arg)
+	if errVar == nil {
 		return false
 	}
 
@@ -163,23 +158,30 @@ func (l errorCheck) checkSwallowedIn(body *ast.BlockStmt) {
 	})
 }
 
+// statementList returns the statements of a block or case, or nil for other
+// nodes.
+func statementList(node ast.Node) []ast.Stmt {
+	switch node := node.(type) {
+	case *ast.BlockStmt:
+		return node.List
+	case *ast.CaseClause:
+		return node.Body
+	case *ast.CommClause:
+		return node.Body
+	default:
+		return nil
+	}
+}
+
 func followingStatements(body *ast.BlockStmt) map[*ast.IfStmt][]ast.Stmt {
 	out := make(map[*ast.IfStmt][]ast.Stmt)
 
 	ast.Inspect(body, func(node ast.Node) bool {
-		var list []ast.Stmt
-
-		switch node := node.(type) {
-		case *ast.FuncLit:
+		if _, ok := node.(*ast.FuncLit); ok {
 			return false
-		case *ast.BlockStmt:
-			list = node.List
-		case *ast.CaseClause:
-			list = node.Body
-		case *ast.CommClause:
-			list = node.Body
 		}
 
+		list := statementList(node)
 		for index, stmt := range list {
 			if ifStmt, ok := stmt.(*ast.IfStmt); ok {
 				out[ifStmt] = list[index+1:]

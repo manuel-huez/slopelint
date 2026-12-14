@@ -568,7 +568,6 @@ func (meta *packageMeta) targetImportPath() string {
 const (
 	wideDirectoryRule        = "wide_directory"
 	wideDirectoryLimit       = 25
-	generatedHeaderLineLimit = 5
 	generatedHeaderReadLimit = 4096
 )
 
@@ -686,19 +685,7 @@ func fileIsGeneratedHeader(path string) bool {
 		return false
 	}
 
-	header := string(data)
-	for range generatedHeaderLineLimit {
-		line, rest, _ := strings.Cut(header, "\n")
-		if strings.Contains(line, "@generated") ||
-			strings.Contains(line, "DO NOT EDIT") ||
-			strings.Contains(line, "Code generated") {
-			return true
-		}
-
-		header = rest
-	}
-
-	return false
+	return outline.Generated(data)
 }
 
 func pickDirectoryAnchor(dirPath string, direct []string) string {

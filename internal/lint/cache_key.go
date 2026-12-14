@@ -10,6 +10,7 @@ import (
 	"go/types"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -229,14 +230,7 @@ func analysisCacheTypePaths(
 		}
 	}
 
-	ordered := make([]string, 0, len(paths))
-	for path := range paths {
-		ordered = append(ordered, path)
-	}
-
-	sort.Strings(ordered)
-
-	return ordered
+	return slices.Sorted(maps.Keys(paths))
 }
 
 func analysisCacheTypeDigestPath(

@@ -69,11 +69,7 @@ func newLoopScope(
 		mutatedVars:   make(map[types.Object]struct{}),
 	}
 
-	for _, expr := range vars {
-		if obj := objectForLoopVar(info, expr); obj != nil {
-			scope.loopVars[obj] = struct{}{}
-		}
-	}
+	addObjects(scope.loopVars, info, vars, objectForLoopVar)
 
 	if len(vars) != 0 {
 		scope.value = objectForLoopVar(info, vars[len(vars)-1])
@@ -561,10 +557,19 @@ func currentLoopBindings(body *ast.BlockStmt) []loopBinding {
 
 func (s *loopScope) addMutatedObjects(bindings []loopBinding) {
 	for _, binding := range bindings {
-		for _, lhs := range binding.targets {
-			if obj := objectForMutationRoot(s.info, lhs); obj != nil {
-				s.mutatedVars[obj] = struct{}{}
-			}
+		addObjects(s.mutatedVars, s.info, binding.targets, objectForMutationRoot)
+	}
+}
+
+func addObjects(
+	set map[types.Object]struct{},
+	info *types.Info,
+	exprs []ast.Expr,
+	objectFor func(*types.Info, ast.Expr) types.Object,
+) {
+	for _, expr := range exprs {
+		if obj := objectFor(info, expr); obj != nil {
+			set[obj] = struct{}{}
 		}
 	}
 }
@@ -576,11 +581,7 @@ func (s *loopScope) addCallMutatedObjects() {
 			return true
 		}
 
-		for _, arg := range call.Args {
-			if obj := objectForMutationRoot(s.info, arg); obj != nil {
-				s.mutatedVars[obj] = struct{}{}
-			}
-		}
+		addObjects(s.mutatedVars, s.info, call.Args, objectForMutationRoot)
 
 		return true
 	})

@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/manuel-huez/slopelint/internal/lint/outline"
@@ -433,15 +432,8 @@ func scriptGroupedTests(
 	seen := make(map[string]int)
 
 	for index, test := range file.Tests {
-		name := test.Name
-
-		seen[name]++
-		if count := seen[name]; count > 1 {
-			name += " #" + strconv.Itoa(count)
-		}
-
 		tests[index] = groupedTest{
-			name:      name,
+			name:      outline.NumberRepeat(seen, test.Name, " #"),
 			startLine: test.StartLine,
 			endLine:   test.EndLine,
 			position:  scriptPosition(filename, test.Pos),

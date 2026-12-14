@@ -22,13 +22,12 @@ func BenchmarkExactBehaviorMatches(b *testing.B) {
 
 		pos := token.Pos(idx*10 + 1)
 		candidates = append(candidates, newBehaviorCandidate(behaviorCandidate{
-			key:    key,
 			name:   fmt.Sprintf("fn%d", idx),
 			pos:    pos,
 			end:    pos + 5,
 			kind:   behaviorCandidateFunction,
 			weight: 10,
-		}))
+		}, key))
 	}
 
 	b.ReportAllocs()
@@ -48,13 +47,12 @@ func BenchmarkExactBehaviorMatchesDenseCloneClass(b *testing.B) {
 	for idx := range candidateCount {
 		pos := token.Pos(idx*10 + 1)
 		candidates = append(candidates, newBehaviorCandidate(behaviorCandidate{
-			key:    "function|same-behavior",
 			name:   fmt.Sprintf("fn%d", idx),
 			pos:    pos,
 			end:    pos + 5,
 			kind:   behaviorCandidateFunction,
 			weight: 10,
-		}))
+		}, "function|same-behavior"))
 	}
 
 	b.ReportAllocs()
@@ -89,13 +87,12 @@ func FuzzExactBehaviorMatches(f *testing.F) {
 
 			pos := token.Pos(idx*10 + 1)
 			candidates = append(candidates, newBehaviorCandidate(behaviorCandidate{
-				key:    fmt.Sprintf("function|%d", key),
 				name:   fmt.Sprintf("fn%d", idx),
 				pos:    pos,
 				end:    pos + 5,
 				kind:   behaviorCandidateFunction,
 				weight: 10,
-			}))
+			}, fmt.Sprintf("function|%d", key)))
 		}
 
 		if matches := exactBehaviorMatches(candidates); len(matches) != expected {

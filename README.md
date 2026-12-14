@@ -126,8 +126,8 @@ than the typed Go rules.
 | `api_overkill`, `result_wrapper`, `predicate_signature`, `unused_private_param`, `bool_mode_param`, `optional_result_triple` | Overbuilt signatures and APIs | ✅ | – | – |
 | `prod_must_panic`, `sentinel_error_break` | Panics in production code, sentinel errors used for control flow | ✅ | – | – |
 | `detached_context` | `context.Background()` or `context.TODO()` where the function or its caller already has a context | ✅ | – | – |
-| `behavior_clone` | Functions or blocks with the same behavior | ✅ | – | – |
-| `parametric_clone` | Functions that differ only in one or two constants, fields, or callees | ✅ | – | – |
+| `behavior_clone` | Functions or blocks with the same behavior, even with other names or independent statements in another order | ✅ | – | – |
+| `parametric_clone` | Functions or blocks that differ only in one or two constants, fields, callees, or types | ✅ | – | – |
 | `dead_code` | Unreachable declarations | ✅ | – | – |
 | `field_leak`, `type_tangle` | Two or more outside functions changing, or reading into a changing, field of a guarded struct, over 7 mutually dependent types in a package | ✅ | – | – |
 | `module_cycle` | Circular imports between modules | – | ✅ | ✅ |

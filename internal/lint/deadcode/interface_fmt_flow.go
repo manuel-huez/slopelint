@@ -542,15 +542,12 @@ func (flow fmtConcreteFlow) addFmtStringerConcreteCallUses(
 	}
 
 	forEachFmtStringerArg(l.pkg.TypesInfo, call, fn.Name(), func(arg ast.Expr, ellipsis bool) {
+		typesForExpr := flow.fmtStringerConcreteTypesForExpr
 		if ellipsis {
-			for _, typ := range flow.fmtStringerConcreteSliceTypesForExpr(l.pkg.TypesInfo, state, arg) {
-				flow.iface.addStringMethodsForType(l, out, typ)
-			}
-
-			return
+			typesForExpr = flow.fmtStringerConcreteSliceTypesForExpr
 		}
 
-		for _, typ := range flow.fmtStringerConcreteTypesForExpr(l.pkg.TypesInfo, state, arg) {
+		for _, typ := range typesForExpr(l.pkg.TypesInfo, state, arg) {
 			flow.iface.addStringMethodsForType(l, out, typ)
 		}
 	})
@@ -912,6 +909,12 @@ func dedupeFmtStringerConcreteTypes(values []types.Type) []types.Type {
 		return values
 	}
 
+	return dedupeTypes(values)
+}
+
+// dedupeTypes drops nil types and types that print the same as an earlier
+// one.
+func dedupeTypes(values []types.Type) []types.Type {
 	seen := make(map[string]struct{}, len(values))
 
 	out := make([]types.Type, 0, len(values))

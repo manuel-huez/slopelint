@@ -1,152 +1,310 @@
 package smells
 
 import (
-	"bytes"
+	"crypto/sha256"
 	"go/ast"
-	"go/format"
+	"go/token"
 	"go/types"
+	"hash/fnv"
 	"slices"
-	"strconv"
 	"strings"
 )
 
 const (
 	behaviorMinBlockStatements = 3
 	behaviorMaxBlockStatements = 12
-	behaviorMinBlockNodes      = 35
+	behaviorMaxBlockSpan       = 16
 	behaviorMinStructuredNodes = 15
 	behaviorMinAdjacentNodes   = 9
+	// behaviorMinSavedNodes is how much smaller each copy must get once the
+	// block moves into a function and the copy only calls it.
+	behaviorMinSavedNodes = 15
+	// behaviorBaseCallNodes is the size of a call without its arguments.
+	behaviorBaseCallNodes = 3
+	// behaviorExitCheckNodes is the size of the if a caller needs around a
+	// kept return, such as if err != nil.
+	behaviorExitCheckNodes = 4
+	// behaviorMaxPartnerBucket skips statements so common that sharing them
+	// says nothing about two lists.
+	behaviorMaxPartnerBucket = 64
 )
 
 // behaviorPackage extracts behavior clone candidates from one package. calls
 // maps function keys to SSA behavior summaries, so blocks that call
-// equivalent functions compare equal.
+// equivalent functions compare equal; memory maps them to the memory they
+// touch, so independent statements may swap.
 type behaviorPackage struct {
+	pkg    *Package
+	calls  map[string]behaviorSummary
+	memory map[string]behaviorMemory
+}
+
+// behaviorBlockList is one statement list of a function: its body, a nested
+// block, or a case.
+type behaviorBlockList struct {
 	pkg   *Package
-	calls map[string]behaviorSummary
+	owner string
+	decl  token.Pos
+	stmts []behaviorStmt
+	uses  map[types.Object][]token.Pos
+	// deps[i] has bit d set when statement i+d+1 depends on statement i.
+	deps []uint32
 }
 
-type behaviorStmtList struct {
-	owner    string
-	stmts    []ast.Stmt
-	bindings map[types.Object]string
-	typeKeys *behaviorTypeEncoder
+// behaviorKeyMode picks how a key writes holes: exact keys keep their
+// values, coarse keys keep only the kind of value each holds.
+type behaviorKeyMode int
+
+const (
+	behaviorExactKey behaviorKeyMode = iota
+	behaviorCoarseKey
+	behaviorKeyModes
+)
+
+type behaviorStmt struct {
+	node   ast.Stmt
+	tokens []behaviorToken
+	keys   [behaviorKeyModes]uint64
+	nodes  int
+	// exit is the size of the largest return, break or continue inside: the
+	// statement a caller keeps to act on the merged function's result.
+	exit    int
+	defers  bool
+	effects behaviorEffects
+	access  behaviorAccess
 }
 
-func (b behaviorPackage) blockBehaviorCandidates() []behaviorCandidate {
-	candidates := make([]behaviorCandidate, 0)
+func (b behaviorPackage) blockLists() []*behaviorBlockList {
+	lists := make([]*behaviorBlockList, 0)
 
 	for _, fn := range b.pkg.ProductionFuncs {
 		if fn.Body == nil || b.behaviorGenerated(fn) {
 			continue
 		}
 
-		for _, list := range b.behaviorStmtLists(fn) {
-			if len(list.stmts) == 0 {
-				continue
+		owner := fn.Name.Name
+		typeKeys := &behaviorTypeEncoder{
+			params:   make(map[*types.TypeParam]string),
+			visiting: make(map[types.Type]bool),
+		}
+
+		if obj, ok := b.pkg.TypesInfo.Defs[fn.Name].(*types.Func); ok {
+			owner = behaviorFunctionName(obj)
+			if signature, ok := obj.Type().(*types.Signature); ok {
+				typeKeys = newBehaviorTypeEncoder(signature)
+			}
+		}
+
+		escaped := behaviorEscapedVars(b.pkg.TypesInfo, fn)
+		uses := behaviorUses(b.pkg.TypesInfo, fn)
+
+		ast.Inspect(fn.Body, func(node ast.Node) bool {
+			stmts := statementList(node)
+			if len(stmts) == 0 {
+				return true
 			}
 
-			candidates = append(candidates, b.behaviorWindowCandidates(list)...)
-			candidates = append(candidates, b.behaviorStructuredCandidates(list)...)
-		}
-	}
-
-	return candidates
-}
-
-func (b behaviorPackage) behaviorStmtLists(fn *ast.FuncDecl) []behaviorStmtList {
-	owner := fn.Name.Name
-	typeKeys := &behaviorTypeEncoder{
-		params:   make(map[*types.TypeParam]string),
-		visiting: make(map[types.Type]bool),
-	}
-
-	if obj, ok := b.pkg.TypesInfo.Defs[fn.Name].(*types.Func); ok {
-		owner = behaviorFunctionName(obj)
-		if signature, ok := obj.Type().(*types.Signature); ok {
-			typeKeys = newBehaviorTypeEncoder(signature)
-		}
-	}
-
-	bindings := behaviorFunctionBindings(b.pkg.TypesInfo, fn)
-	lists := []behaviorStmtList{{
-		owner: owner, stmts: fn.Body.List, bindings: bindings, typeKeys: typeKeys,
-	}}
-
-	ast.Inspect(fn.Body, func(node ast.Node) bool {
-		switch node := node.(type) {
-		case *ast.FuncLit:
-			return false
-		case *ast.BlockStmt:
-			if node != fn.Body {
-				lists = append(
-					lists,
-					behaviorStmtList{
-						owner: owner, stmts: node.List, bindings: bindings, typeKeys: typeKeys,
-					},
-				)
+			list := &behaviorBlockList{
+				pkg: b.pkg, owner: owner, decl: fn.Pos(), uses: uses,
+				stmts: make([]behaviorStmt, len(stmts)),
 			}
-		case *ast.CaseClause:
-			lists = append(
-				lists,
-				behaviorStmtList{
-					owner: owner, stmts: node.Body, bindings: bindings, typeKeys: typeKeys,
-				},
-			)
-		case *ast.CommClause:
-			lists = append(
-				lists,
-				behaviorStmtList{
-					owner: owner, stmts: node.Body, bindings: bindings, typeKeys: typeKeys,
-				},
-			)
-		}
+			for idx, stmt := range stmts {
+				list.stmts[idx] = b.behaviorStatement(stmt, typeKeys, escaped)
+			}
 
-		return true
-	})
+			lists = append(lists, list)
+
+			return true
+		})
+	}
 
 	return lists
 }
 
-func behaviorFunctionBindings(info *types.Info, fn *ast.FuncDecl) map[types.Object]string {
-	bindings := make(map[types.Object]string)
+func behaviorUses(info *types.Info, fn *ast.FuncDecl) map[types.Object][]token.Pos {
+	uses := make(map[types.Object][]token.Pos)
 
-	ast.Inspect(fn, func(node ast.Node) bool {
-		if _, isFuncLit := node.(*ast.FuncLit); isFuncLit {
-			return false
-		}
-
-		id, ok := node.(*ast.Ident)
-		if !ok {
-			return true
-		}
-
-		obj := info.ObjectOf(id)
-		if behaviorNormalizableObject(obj) {
-			if _, exists := bindings[obj]; !exists {
-				bindings[obj] = "slopelintF" + strconv.Itoa(len(bindings))
+	ast.Inspect(fn.Body, func(node ast.Node) bool {
+		if id, ok := node.(*ast.Ident); ok {
+			obj := info.Uses[id]
+			if _, label := obj.(*types.Label); label || behaviorNormalizableObject(obj) {
+				uses[obj] = append(uses[obj], id.Pos())
 			}
 		}
 
 		return true
 	})
 
-	return bindings
+	return uses
 }
 
-func (b behaviorPackage) behaviorWindowCandidates(list behaviorStmtList) []behaviorCandidate {
-	candidates := make([]behaviorCandidate, 0)
-	maxWindow := min(len(list.stmts), behaviorMaxBlockStatements)
+func (b behaviorPackage) behaviorStatement(
+	stmt ast.Stmt,
+	typeKeys *behaviorTypeEncoder,
+	escaped map[types.Object]struct{},
+) behaviorStmt {
+	encoder := &behaviorStmtEncoder{b: b, typeKeys: typeKeys}
+	ast.Inspect(stmt, encoder.visit)
 
-	for window := behaviorMinBlockStatements; window <= maxWindow; window++ {
-		for start := 0; start+window <= len(list.stmts); start++ {
-			stmts := list.stmts[start : start+window]
-			if candidate, ok := b.blockBehaviorCandidate(
-				list.owner,
-				list.bindings,
-				list.typeKeys,
-				stmts,
-			); ok {
+	result := behaviorStmt{
+		node:    stmt,
+		tokens:  encoder.finish(),
+		nodes:   behaviorNodeCount(stmt),
+		exit:    behaviorExitNodes(stmt),
+		defers:  behaviorDefers(stmt),
+		effects: b.blockBehaviorEffects([]ast.Stmt{stmt}),
+		access:  b.statementAccess(stmt, escaped),
+	}
+
+	for mode := range behaviorKeyModes {
+		renderer := newBehaviorRenderer(mode, behaviorInputPaths([]behaviorStmt{result}))
+		renderer.tokens(result.tokens)
+
+		hash := fnv.New64a()
+		_, _ = hash.Write([]byte(renderer.text()))
+		result.keys[mode] = hash.Sum64()
+	}
+
+	return result
+}
+
+// behaviorBlockCandidates finds blocks whose statements other statement
+// lists share. Each list is compared with its partners, the lists that share
+// one of its less common statements; statements a partner lacks may sit
+// between the shared ones when they can move out of the block.
+func behaviorBlockCandidates(lists []*behaviorBlockList) []behaviorCandidate {
+	var partners [behaviorKeyModes][][]int
+	for mode := range behaviorKeyModes {
+		partners[mode] = behaviorPartners(lists, mode)
+	}
+
+	perList := make([][]behaviorCandidate, len(lists))
+
+	behaviorParallel(len(lists), func(index int) {
+		list := lists[index]
+		seen := make(map[behaviorWindowKey]struct{})
+		candidates := list.structuredCandidates()
+
+		for mode := range behaviorKeyModes {
+			for _, partner := range partners[mode][index] {
+				members := list.sharedWith(lists[partner], partner == index, mode)
+				candidates = append(candidates, list.windowCandidates(members, seen)...)
+			}
+		}
+
+		perList[index] = candidates
+	})
+
+	return slices.Concat(perList...)
+}
+
+type behaviorStmtRef struct {
+	list  int
+	index int
+}
+
+func behaviorPartners(lists []*behaviorBlockList, mode behaviorKeyMode) [][]int {
+	buckets := make(map[uint64][]behaviorStmtRef)
+
+	for listIndex, list := range lists {
+		for stmtIndex := range list.stmts {
+			key := list.stmts[stmtIndex].keys[mode]
+			buckets[key] = append(buckets[key], behaviorStmtRef{list: listIndex, index: stmtIndex})
+		}
+	}
+
+	partners := make([]map[int]struct{}, len(lists))
+	link := func(from, to int) {
+		if partners[from] == nil {
+			partners[from] = make(map[int]struct{})
+		}
+
+		partners[from][to] = struct{}{}
+	}
+
+	for _, refs := range buckets {
+		if len(refs) > behaviorMaxPartnerBucket {
+			continue
+		}
+
+		for idx, left := range refs {
+			for _, right := range refs[idx+1:] {
+				link(left.list, right.list)
+				link(right.list, left.list)
+			}
+		}
+	}
+
+	sorted := make([][]int, len(lists))
+
+	for idx, set := range partners {
+		for partner := range set {
+			sorted[idx] = append(sorted[idx], partner)
+		}
+
+		slices.Sort(sorted[idx])
+	}
+
+	return sorted
+}
+
+// sharedWith marks the statements whose key partner also has, at another
+// place when partner is the list itself.
+func (l *behaviorBlockList) sharedWith(
+	partner *behaviorBlockList,
+	self bool,
+	mode behaviorKeyMode,
+) []bool {
+	counts := make(map[uint64]int, len(partner.stmts))
+	for idx := range partner.stmts {
+		counts[partner.stmts[idx].keys[mode]]++
+	}
+
+	shared := make([]bool, len(l.stmts))
+	for idx := range l.stmts {
+		count := counts[l.stmts[idx].keys[mode]]
+		shared[idx] = count > 1 || count == 1 && !self
+	}
+
+	return shared
+}
+
+type behaviorWindowKey struct {
+	start int
+	mask  uint32
+}
+
+func (l *behaviorBlockList) windowCandidates(
+	shared []bool,
+	seen map[behaviorWindowKey]struct{},
+) []behaviorCandidate {
+	candidates := make([]behaviorCandidate, 0)
+
+	for start := range l.stmts {
+		if !shared[start] {
+			continue
+		}
+
+		members := []int{start}
+		mask := uint32(1)
+
+		for end := start + 1; end < len(l.stmts) && end-start < behaviorMaxBlockSpan &&
+			len(members) < behaviorMaxBlockStatements; end++ {
+			if !shared[end] {
+				continue
+			}
+
+			members = append(members, end)
+			mask |= 1 << (end - start)
+
+			key := behaviorWindowKey{start: start, mask: mask}
+			if _, exists := seen[key]; exists || len(members) < behaviorMinBlockStatements {
+				continue
+			}
+
+			seen[key] = struct{}{}
+
+			if candidate, ok := l.window(members); ok {
 				candidates = append(candidates, candidate)
 			}
 		}
@@ -155,26 +313,21 @@ func (b behaviorPackage) behaviorWindowCandidates(list behaviorStmtList) []behav
 	return candidates
 }
 
-func (b behaviorPackage) behaviorStructuredCandidates(list behaviorStmtList) []behaviorCandidate {
+func (l *behaviorBlockList) structuredCandidates() []behaviorCandidate {
 	candidates := make([]behaviorCandidate, 0)
 
-	for idx, stmt := range list.stmts {
+	for idx := range l.stmts {
 		minimumNodes := behaviorMinStructuredNodes
-		if idx > 0 && behaviorStructuredStmt(list.stmts[idx-1]) ||
-			idx+1 < len(list.stmts) && behaviorStructuredStmt(list.stmts[idx+1]) {
+		if idx > 0 && behaviorStructuredStmt(l.stmts[idx-1].node) ||
+			idx+1 < len(l.stmts) && behaviorStructuredStmt(l.stmts[idx+1].node) {
 			minimumNodes = behaviorMinAdjacentNodes
 		}
 
-		if !behaviorStructuredStmt(stmt) || behaviorNodeCount(stmt) < minimumNodes {
+		if !behaviorStructuredStmt(l.stmts[idx].node) || l.stmts[idx].nodes < minimumNodes {
 			continue
 		}
 
-		if candidate, ok := b.blockBehaviorCandidate(
-			list.owner,
-			list.bindings,
-			list.typeKeys,
-			[]ast.Stmt{stmt},
-		); ok {
+		if candidate, ok := l.window([]int{idx}); ok {
 			candidates = append(candidates, candidate)
 		}
 	}
@@ -182,48 +335,179 @@ func (b behaviorPackage) behaviorStructuredCandidates(list behaviorStmtList) []b
 	return candidates
 }
 
-func (b behaviorPackage) blockBehaviorCandidate(
-	owner string,
-	bindings map[types.Object]string,
-	typeKeys *behaviorTypeEncoder,
-	stmts []ast.Stmt,
-) (behaviorCandidate, bool) {
-	// Check size before normalization: renaming and formatting every window
-	// dominates repo runs, and most short windows fail this cheap check.
+// window returns the block of the member statements, in an order that does
+// not depend on how independent statements were written. It fails when the
+// members cannot move into one function, or the block is too small to save
+// code once each copy only calls that function.
+func (l *behaviorBlockList) window(members []int) (behaviorCandidate, bool) {
+	if !l.extractable(members) {
+		return behaviorCandidate{}, false
+	}
+
 	weight := 0
-	for _, stmt := range stmts {
-		weight += behaviorNodeCount(stmt)
+	effects := behaviorEffects(0)
+
+	for _, member := range members {
+		weight += l.stmts[member].nodes
+		effects |= l.stmts[member].effects
 	}
 
-	if len(stmts) > 1 && weight < behaviorMinBlockNodes && !behaviorValidationWindow(stmts) {
+	exact := l.render(members, behaviorExactKey)
+
+	// A single loop or branch too small to move into a function can still
+	// merge with an exact copy next to it in the same function.
+	small := weight-l.callCost(members, len(exact.inputs)) < behaviorMinSavedNodes
+	if small && len(members) > 1 {
 		return behaviorCandidate{}, false
 	}
 
-	key, ok := b.normalizedBehaviorBlock(bindings, typeKeys, stmts)
-	if !ok {
-		return behaviorCandidate{}, false
-	}
-
-	return newBehaviorCandidate(behaviorCandidate{
-		pkg:     b.pkg,
-		key:     "block|" + key,
-		name:    owner,
-		pos:     stmts[0].Pos(),
-		end:     stmts[len(stmts)-1].End(),
+	first, last := members[0], members[len(members)-1]
+	candidate := behaviorCandidate{
+		pkg:     l.pkg,
+		digest:  sha256.Sum256([]byte("block|" + exact.text())),
+		name:    l.owner,
+		pos:     l.stmts[first].node.Pos(),
+		end:     l.stmts[last].node.End(),
 		kind:    behaviorCandidateBlock,
 		weight:  weight,
-		effects: b.blockBehaviorEffects(stmts),
-	}), true
+		effects: effects,
+		decl:    l.decl,
+		small:   small,
+		inputs:  strings.Join(exact.inputs, ","),
+	}
+
+	if !small && !l.repeats(members, behaviorCoarseKey) {
+		coarse := l.render(members, behaviorCoarseKey)
+		candidate.coarse = sha256.Sum256([]byte("block|" + coarse.text()))
+		candidate.holes = coarse.holes
+	}
+
+	return candidate, true
 }
 
-func behaviorValidationWindow(stmts []ast.Stmt) bool {
-	for _, stmt := range stmts {
-		guard, ok := stmt.(*ast.IfStmt)
-		if !ok || guard.Init != nil || guard.Else != nil || len(guard.Body.List) != 1 {
-			return false
+// extractable reports whether the members can move into one function that
+// is worth writing.
+func (l *behaviorBlockList) extractable(members []int) bool {
+	first, last := members[0], members[len(members)-1]
+
+	// A deferred call in a merged function would run when that function
+	// returns, not when its caller does.
+	if slices.ContainsFunc(members, func(member int) bool { return l.stmts[member].defers }) {
+		return false
+	}
+
+	// A block that repeats one statement, or one run of statements, needs a
+	// loop or a helper for that run, not a function for the whole block.
+	if l.repeats(members, behaviorExactKey) {
+		return false
+	}
+
+	// A check of what the statement before the block computed belongs with
+	// that statement.
+	if _, guard := l.stmts[first].node.(*ast.IfStmt); guard && first > 0 &&
+		l.stmts[first].exit > 0 && l.dep(first-1, first) {
+		return false
+	}
+
+	return !l.jumpedInto(members) && l.movable(first, last, members)
+}
+
+// jumpedInto reports whether a goto or labeled branch outside the members
+// targets a label inside them.
+func (l *behaviorBlockList) jumpedInto(members []int) bool {
+	for _, member := range members {
+		jumped := false
+
+		ast.Inspect(l.stmts[member].node, func(node ast.Node) bool {
+			if labeled, ok := node.(*ast.LabeledStmt); ok {
+				jumped = jumped || l.usedOutside(l.pkg.TypesInfo.Defs[labeled.Label], members)
+			}
+
+			return !jumped
+		})
+
+		if jumped {
+			return true
+		}
+	}
+
+	return false
+}
+
+func (l *behaviorBlockList) usedOutside(obj types.Object, members []int) bool {
+	return slices.ContainsFunc(l.uses[obj], func(pos token.Pos) bool {
+		return !slices.ContainsFunc(members, func(member int) bool {
+			node := l.stmts[member].node
+			return node.Pos() <= pos && pos < node.End()
+		})
+	})
+}
+
+// callCost is the size of the code each copy keeps: the call with its
+// arguments and results, and the check that returns when the block would.
+func (l *behaviorBlockList) callCost(members []int, inputs int) int {
+	exit := 0
+	for _, member := range members {
+		exit = max(exit, l.stmts[member].exit)
+	}
+
+	if exit > 0 {
+		exit += behaviorExitCheckNodes
+	}
+
+	return behaviorBaseCallNodes + inputs + l.outputs(members) + exit
+}
+
+// repeats reports whether the members are one run of statements written two
+// or more times.
+func (l *behaviorBlockList) repeats(members []int, mode behaviorKeyMode) bool {
+	for period := 1; period <= len(members)/2; period++ {
+		if len(members)%period != 0 {
+			continue
 		}
 
-		if _, ok := guard.Body.List[0].(*ast.ReturnStmt); !ok {
+		same := true
+		for idx := period; idx < len(members) && same; idx++ {
+			same = l.stmts[members[idx]].keys[mode] == l.stmts[members[idx-period]].keys[mode]
+		}
+
+		if same {
+			return true
+		}
+	}
+
+	return false
+}
+
+func (l *behaviorBlockList) dep(before, after int) bool {
+	if l.deps == nil {
+		l.deps = make([]uint32, len(l.stmts))
+		for idx := range l.stmts {
+			for next := idx + 1; next < len(l.stmts) && next-idx <= behaviorMaxBlockSpan; next++ {
+				if l.stmts[idx].access.conflicts(l.stmts[next].access) {
+					l.deps[idx] |= 1 << (next - idx - 1)
+				}
+			}
+		}
+	}
+
+	return l.deps[before]&(1<<(after-before-1)) != 0
+}
+
+// movable reports whether every statement between first and last that is not
+// a member can move before first or after last without crossing a statement
+// it depends on, or that depends on it.
+func (l *behaviorBlockList) movable(first, last int, members []int) bool {
+	member := make([]bool, last-first+1)
+	for _, idx := range members {
+		member[idx-first] = true
+	}
+
+	before := l.movableGaps(first, last, member, behaviorMoveBefore)
+	after := l.movableGaps(first, last, member, behaviorMoveAfter)
+
+	for gap := first + 1; gap < last; gap++ {
+		if !member[gap-first] && !before[gap-first] && !after[gap-first] {
 			return false
 		}
 	}
@@ -231,158 +515,202 @@ func behaviorValidationWindow(stmts []ast.Stmt) bool {
 	return true
 }
 
-func (b behaviorPackage) normalizedBehaviorBlock(
-	functionBindings map[types.Object]string,
-	typeKeys *behaviorTypeEncoder,
-	stmts []ast.Stmt,
-) (key string, ok bool) {
-	block := &ast.BlockStmt{List: stmts}
-	defined := behaviorBlockDefinitions(b.pkg.TypesInfo, block)
+// behaviorMoveBefore and behaviorMoveAfter are the steps of a statement moving
+// out of a block, before its first or after its last statement.
+const (
+	behaviorMoveBefore = -1
+	behaviorMoveAfter  = 1
+)
 
-	renamer := &behaviorBlockRenamer{
-		owner:            b,
-		functionBindings: functionBindings,
-		typeKeys:         typeKeys,
-		defined:          defined,
-		objects:          make(map[types.Object]string),
+// movableGaps marks the statements between first and last that are not
+// members and can move out of the block, one step at a time. A statement moves
+// when it does not depend on, nor is depended on by, any statement it passes
+// that stays.
+func (l *behaviorBlockList) movableGaps(first, last int, member []bool, step int) []bool {
+	edge := first
+	if step == behaviorMoveAfter {
+		edge = last
 	}
 
-	ast.Inspect(block, renamer.visit)
+	movable := make([]bool, len(member))
 
-	defer func() {
-		for _, item := range renamer.renamed {
-			item.ident.Name = item.original
+	for offset := 1; offset < last-first; offset++ {
+		gap := edge - step*offset
+		if member[gap-first] {
+			continue
 		}
-	}()
 
-	if renamer.unsupported {
-		return "", false
+		movable[gap-first] = true
+
+		for other := gap + step; other != edge+step; other += step {
+			if (member[other-first] || !movable[other-first]) &&
+				l.dep(min(gap, other), max(gap, other)) {
+				movable[gap-first] = false
+				break
+			}
+		}
 	}
 
-	var rendered bytes.Buffer
-	if err := format.Node(&rendered, b.pkg.FSet, block); err != nil {
-		return "", false
-	}
-
-	return strings.Join(renamer.typesByPlaceholder, ",") + "|" + rendered.String(), true
+	return movable
 }
 
-func behaviorBlockDefinitions(info *types.Info, block *ast.BlockStmt) map[types.Object]struct{} {
-	defined := make(map[types.Object]struct{})
+// order sorts members by dependencies, placing independent statements by
+// their key and then by position.
+func (l *behaviorBlockList) order(members []int, mode behaviorKeyMode) []int {
+	remaining := slices.Clone(members)
+	ordered := make([]int, 0, len(members))
 
-	ast.Inspect(block, func(node ast.Node) bool {
-		id, isIdent := node.(*ast.Ident)
-		if !isIdent {
-			return true
+	for len(remaining) > 0 {
+		pick := -1
+
+		for idx, candidate := range remaining {
+			ready := !slices.ContainsFunc(remaining[:idx], func(other int) bool {
+				return l.dep(other, candidate)
+			})
+			if ready &&
+				(pick < 0 || l.stmts[candidate].keys[mode] < l.stmts[remaining[pick]].keys[mode]) {
+				pick = idx
+			}
 		}
 
-		if obj := info.Defs[id]; behaviorNormalizableObject(obj) {
-			defined[obj] = struct{}{}
+		ordered = append(ordered, remaining[pick])
+		remaining = slices.Delete(remaining, pick, pick+1)
+	}
+
+	return ordered
+}
+
+// behaviorInputPaths reports whether a block of these statements can take a
+// field path as one input: no statement writes the path or uses its root
+// variable whole, as a method call or &row does.
+func behaviorInputPaths(stmts []behaviorStmt) func(behaviorPath) bool {
+	whole := make(map[types.Object]struct{})
+
+	for _, stmt := range stmts {
+		for obj := range stmt.access.writes {
+			whole[obj] = struct{}{}
+		}
+
+		for _, token := range stmt.tokens {
+			if token.kind == behaviorTokenVar {
+				whole[token.obj] = struct{}{}
+			}
+		}
+	}
+
+	return func(path behaviorPath) bool {
+		_, used := whole[path.root]
+
+		return !used && !slices.ContainsFunc(stmts, func(stmt behaviorStmt) bool {
+			return slices.ContainsFunc(stmt.access.paths, path.overlaps)
+		})
+	}
+}
+
+func (l *behaviorBlockList) render(members []int, mode behaviorKeyMode) *behaviorRenderer {
+	stmts := make([]behaviorStmt, len(members))
+	for idx, member := range members {
+		stmts[idx] = l.stmts[member]
+	}
+
+	renderer := newBehaviorRenderer(mode, behaviorInputPaths(stmts))
+
+	for _, member := range l.order(members, mode) {
+		renderer.tokens(l.stmts[member].tokens)
+		renderer.end()
+	}
+
+	return renderer
+}
+
+// outputs counts the variables the members assign that code outside them
+// reads, which a merged function would return.
+func (l *behaviorBlockList) outputs(members []int) int {
+	written := make(map[types.Object]struct{})
+
+	for _, member := range members {
+		for obj := range l.stmts[member].access.writes {
+			written[obj] = struct{}{}
+		}
+	}
+
+	count := 0
+
+	for obj := range written {
+		if l.usedOutside(obj, members) {
+			count++
+		}
+	}
+
+	return count
+}
+
+func behaviorExitNodes(stmt ast.Stmt) int {
+	exit := 0
+
+	ast.Inspect(stmt, func(node ast.Node) bool {
+		switch node := node.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.ReturnStmt:
+			exit = max(exit, behaviorNodeCount(node))
+		case *ast.BranchStmt:
+			exit = max(exit, 1)
 		}
 
 		return true
 	})
 
-	return defined
+	return exit
 }
 
-type behaviorRenamedIdent struct {
-	ident    *ast.Ident
-	original string
+func behaviorDefers(stmt ast.Stmt) bool {
+	defers := false
+
+	ast.Inspect(stmt, func(node ast.Node) bool {
+		_, isDefer := node.(*ast.DeferStmt)
+		defers = defers || isDefer
+		_, isFuncLit := node.(*ast.FuncLit)
+
+		return !isFuncLit && !defers
+	})
+
+	return defers
 }
 
-// behaviorBlockRenamer replaces block identifiers with stable placeholders in
-// place; callers restore renamed after rendering.
-type behaviorBlockRenamer struct {
-	owner              behaviorPackage
-	functionBindings   map[types.Object]string
-	typeKeys           *behaviorTypeEncoder
-	defined            map[types.Object]struct{}
-	objects            map[types.Object]string
-	nextDefined        int
-	typesByPlaceholder []string
-	renamed            []behaviorRenamedIdent
-	unsupported        bool
-}
-
-func (r *behaviorBlockRenamer) visit(node ast.Node) bool {
-	if call, isCall := node.(*ast.CallExpr); isCall &&
-		!behaviorBlockCallSupported(r.owner.pkg.TypesInfo, call, r.defined) {
-		r.unsupported = true
+func behaviorStructuredStmt(stmt ast.Stmt) bool {
+	switch stmt.(type) {
+	case *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt, *ast.TypeSwitchStmt, *ast.SelectStmt:
+		return true
+	default:
 		return false
 	}
-
-	id, isIdent := node.(*ast.Ident)
-	if !isIdent || id.Name == "_" {
-		return true
-	}
-
-	obj := r.owner.pkg.TypesInfo.ObjectOf(id)
-	if obj == nil {
-		return true
-	}
-
-	placeholder, exists := r.objects[obj]
-	if !exists {
-		var objectKey string
-
-		placeholder, objectKey = r.placeholder(obj)
-		if placeholder == "" {
-			return true
-		}
-
-		r.objects[obj] = placeholder
-		r.typesByPlaceholder = append(r.typesByPlaceholder, objectKey)
-	}
-
-	r.renamed = append(r.renamed, behaviorRenamedIdent{ident: id, original: id.Name})
-	id.Name = placeholder
-
-	return true
 }
 
-func (r *behaviorBlockRenamer) placeholder(obj types.Object) (string, string) {
-	if !behaviorNormalizableObject(obj) {
-		objectKey, ok := r.owner.behaviorCanonicalObjectKey(obj, r.typeKeys)
-		if !ok {
-			return "", ""
+func behaviorNodeCount(node ast.Node) int {
+	count := 0
+
+	ast.Inspect(node, func(node ast.Node) bool {
+		switch node.(type) {
+		case nil, *ast.FuncLit:
+			return false
+		case *ast.ArrayType,
+			*ast.ChanType,
+			*ast.FuncType,
+			*ast.InterfaceType,
+			*ast.MapType,
+			*ast.StructType:
+			count++
+
+			return false
 		}
 
-		return "slopelintO" + strconv.Itoa(len(r.objects)), objectKey
-	}
+		count++
 
-	if _, isDefined := r.defined[obj]; isDefined {
-		placeholder := "slopelintD" + strconv.Itoa(r.nextDefined)
-		r.nextDefined++
-
-		return placeholder, r.typeKeys.typeKey(obj.Type())
-	}
-
-	return r.functionBindings[obj], r.typeKeys.typeKey(obj.Type())
-}
-
-func behaviorBlockCallSupported(
-	info *types.Info,
-	call *ast.CallExpr,
-	defined map[types.Object]struct{},
-) bool {
-	if info.Types[call.Fun].IsType() {
 		return true
-	}
+	})
 
-	if id, ok := ast.Unparen(call.Fun).(*ast.Ident); ok {
-		if _, isBuiltin := info.ObjectOf(id).(*types.Builtin); isBuiltin {
-			return true
-		}
-
-		if _, isDefined := defined[info.ObjectOf(id)]; isDefined {
-			return true
-		}
-	}
-
-	_, _, ok := calledFunc(info, call)
-
-	return ok
+	return count
 }
 
 func behaviorNormalizableObject(obj types.Object) bool {
@@ -421,36 +749,11 @@ func (b behaviorPackage) behaviorCanonicalObjectKey(
 		return "type:" + typeKeys.typeKey(obj.Type()), true
 	case *types.Var:
 		return "variable:" + typeKeys.objectKey(obj), true
+	case *types.Nil:
+		return nilText, true
 	default:
 		return "", false
 	}
-}
-
-func behaviorStructuredStmt(stmt ast.Stmt) bool {
-	switch stmt.(type) {
-	case *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt, *ast.TypeSwitchStmt, *ast.SelectStmt:
-		return true
-	default:
-		return false
-	}
-}
-
-func behaviorNodeCount(node ast.Node) int {
-	count := 0
-
-	ast.Inspect(node, func(node ast.Node) bool {
-		if _, isFuncLit := node.(*ast.FuncLit); isFuncLit {
-			return false
-		}
-
-		if node != nil {
-			count++
-		}
-
-		return true
-	})
-
-	return count
 }
 
 func (b behaviorPackage) blockBehaviorEffects(stmts []ast.Stmt) behaviorEffects {
@@ -500,7 +803,7 @@ func behaviorNonMutationEffects(node ast.Node) behaviorEffects {
 	case *ast.DeferStmt:
 		return behaviorEffectDefer
 	case *ast.UnaryExpr:
-		if node.Op.String() == "<-" {
+		if node.Op == token.ARROW {
 			return behaviorEffectConcurrent
 		}
 	}

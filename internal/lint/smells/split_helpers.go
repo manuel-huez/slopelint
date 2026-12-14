@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"go/ast"
 	"go/types"
+
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 )
 
 // SplitHelperCandidate marks a private function that one other function in
@@ -85,12 +87,7 @@ func (l splitHelperCheck) callerVariables(call *ast.CallExpr, caller *ast.FuncDe
 
 	for _, arg := range call.Args {
 		ast.Inspect(arg, func(node ast.Node) bool {
-			ident, ok := node.(*ast.Ident)
-			if !ok {
-				return true
-			}
-
-			if obj, ok := l.pkg.TypesInfo.Uses[ident].(*types.Var); ok &&
+			if _, obj := astutil.UsedVar(l.pkg.TypesInfo, node); obj != nil &&
 				obj.Pos() >= caller.Pos() && obj.Pos() < caller.End() {
 				seen[obj] = true
 			}

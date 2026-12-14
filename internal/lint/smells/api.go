@@ -97,14 +97,9 @@ func (l apiCheck) checkBoolModeParams() {
 					continue
 				}
 
-				reportKey := key + ":" + strconv.Itoa(param.index)
-				if _, dup := reported[reportKey]; dup {
-					continue
+				if astutil.AddNew(reported, key+":"+strconv.Itoa(param.index)) {
+					l.reportBoolModeParam(fn.Name(), param)
 				}
-
-				reported[reportKey] = struct{}{}
-
-				l.reportBoolModeParam(fn.Name(), param)
 			}
 
 			return true

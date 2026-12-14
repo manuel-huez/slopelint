@@ -4,6 +4,8 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 )
 
 // ownsLookupOnlySlice reports whether expr names a slice that this package
@@ -60,13 +62,8 @@ func (q *pkgQuery) indexLookupOnlySlices() map[types.Object]bool {
 
 	for _, file := range q.pkg.Files {
 		ast.PreorderStack(file, nil, func(node ast.Node, stack []ast.Node) bool {
-			ident, ok := node.(*ast.Ident)
-			if !ok {
-				return true
-			}
-
-			obj, ok := info.Uses[ident].(*types.Var)
-			if !ok {
+			ident, obj := astutil.UsedVar(info, node)
+			if obj == nil {
 				return true
 			}
 

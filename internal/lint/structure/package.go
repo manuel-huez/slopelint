@@ -8,8 +8,9 @@ import (
 	"go/token"
 	"go/types"
 	"slices"
-	"strconv"
 	"strings"
+
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 )
 
 const (
@@ -54,7 +55,7 @@ type blockContext struct {
 func New(pkg *Package) *Runner {
 	return &Runner{
 		q:       &pkgQuery{pkg: pkg, renderCache: make(map[ast.Node]string)},
-		sink:    &findingSink{fset: pkg.FSet, reported: make(map[string]struct{})},
+		sink:    &findingSink{reported: astutil.NewReported(pkg.FSet)},
 		effects: &validationEffects{pkg: pkg, visiting: make(map[*types.Func]bool)},
 	}
 }
@@ -143,27 +144,14 @@ func funcResultTypes(info *types.Info, fnType *ast.FuncType) []types.Type {
 
 // findingSink collects findings in report order and drops exact repeats.
 type findingSink struct {
-	fset     *token.FileSet
 	findings []Finding
-	reported map[string]struct{}
+	reported *astutil.Reported
 }
 
 func (s *findingSink) report(finding Finding) {
-	position := s.fset.Position(finding.Pos)
-	key := strings.Join([]string{
-		position.Filename,
-		strconv.Itoa(position.Line),
-		strconv.Itoa(position.Column),
-		finding.Kind,
-		finding.Message,
-	}, "\x00")
-
-	if _, exists := s.reported[key]; exists {
-		return
+	if s.reported.First(finding.Pos, finding.Kind, finding.Message) {
+		s.findings = append(s.findings, finding)
 	}
-
-	s.reported[key] = struct{}{}
-	s.findings = append(s.findings, finding)
 }
 
 func (s *findingSink) mark() int {

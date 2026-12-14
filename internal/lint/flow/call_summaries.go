@@ -554,22 +554,7 @@ func (c *callFacts) apply(
 				text: c.q.contractEvidenceText(sym, contract, call),
 			}
 
-			var (
-				next state
-				ok2  bool
-			)
-
-			if contract.WantEq {
-				next, ok2 = setExact(currentState, sym, contract.Value, ev)
-			} else {
-				next, ok2 = addNot(currentState, sym, contract.Value, ev)
-			}
-
-			if !ok2 {
-				return nil
-			}
-
-			return []state{next}
+			return applyContractFact(currentState, sym, contract.WantEq, contract.Value, ev)
 		},
 	)
 }

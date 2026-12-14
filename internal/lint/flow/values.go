@@ -88,12 +88,7 @@ func (q *exprQuery) lenSymbolOf(expr ast.Expr) (symbol, bool) {
 		return symbol{}, false
 	}
 
-	id, ok := ast.Unparen(call.Fun).(*ast.Ident)
-	if !ok || id.Name != "len" {
-		return symbol{}, false
-	}
-
-	if _, ok := q.info.ObjectOf(id).(*types.Builtin); !ok {
+	if calledBuiltin(q.info, call) != "len" {
 		return symbol{}, false
 	}
 

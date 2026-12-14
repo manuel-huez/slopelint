@@ -218,18 +218,22 @@ func (w loopWrites) lhs(lhs ast.Expr) {
 	}
 }
 
-func isMutatingBuiltinCall(info *types.Info, call *ast.CallExpr) bool {
+// calledBuiltin returns the name of the builtin call calls, or "".
+func calledBuiltin(info *types.Info, call *ast.CallExpr) string {
 	id, ok := ast.Unparen(call.Fun).(*ast.Ident)
 	if !ok {
-		return false
+		return ""
 	}
 
-	builtin, ok := info.ObjectOf(id).(*types.Builtin)
-	if !ok {
-		return false
+	if _, ok := info.ObjectOf(id).(*types.Builtin); !ok {
+		return ""
 	}
 
-	switch builtin.Name() {
+	return id.Name
+}
+
+func isMutatingBuiltinCall(info *types.Info, call *ast.CallExpr) bool {
+	switch calledBuiltin(info, call) {
 	case builtinCopy, builtinClear, builtinDelete, builtinAppend, builtinClose:
 		return true
 	default:

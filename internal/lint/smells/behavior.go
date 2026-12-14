@@ -52,7 +52,6 @@ const (
 
 type behaviorCandidate struct {
 	pkg     *Package
-	key     string
 	digest  [sha256.Size]byte
 	name    string
 	pos     token.Pos
@@ -60,10 +59,16 @@ type behaviorCandidate struct {
 	kind    behaviorCandidateKind
 	weight  int
 	effects behaviorEffects
-	// coarse and holes are set only for functions large enough for
+	// coarse and holes are set only for candidates large enough for
 	// parametric_clone.
-	coarse string
+	coarse [sha256.Size]byte
 	holes  *behaviorHoles
+	// decl, inputs and small are set for blocks: the enclosing function, the
+	// variables and fields the block reads from outside, and whether the
+	// block is too small to move into a function.
+	decl   token.Pos
+	inputs string
+	small  bool
 }
 
 type behaviorMatch struct {
@@ -103,82 +108,104 @@ func RunBehaviorRepo(pkgs []*Package) map[*Package][]Finding {
 	}
 
 	comparableSignatures := behaviorComparableSignatures(allCandidateFunctions)
-	perPackage := make([][]behaviorCandidate, len(pkgs))
-	// Candidate encoding dominates repo runs. The shared SSA analysis is read-only
-	// here and block renaming touches only its own package AST, so packages run in
-	// parallel; per-index slots keep the sorted package order of the serial loop.
+	functions := make([][]behaviorCandidate, len(pkgs))
+	lists := make([][]*behaviorBlockList, len(pkgs))
+	// The shared SSA analysis is read-only here and each package reads only its
+	// own AST, so packages run in parallel; per-index slots keep package order.
+	behaviorParallel(len(pkgs), func(index int) {
+		b := behaviorPackage{
+			pkg:    pkgs[index],
+			calls:  analysis.objectSummary,
+			memory: analysis.objectMemory,
+		}
+		functions[index] = b.functionBehaviorCandidatesFrom(
+			analysis.candidates[b.pkg],
+			comparableSignatures,
+			analysis,
+		)
+		lists[index] = b.blockLists()
+	})
+
+	blocks := behaviorBlockCandidates(slices.Concat(lists...))
+
+	return reportBehaviorClones(append(slices.Concat(functions...), blocks...))
+}
+
+func behaviorParallel(count int, run func(index int)) {
 	var (
 		next atomic.Int64
 		wg   sync.WaitGroup
 	)
-	for range min(runtime.GOMAXPROCS(0), len(pkgs)) {
+	for range min(runtime.GOMAXPROCS(0), count) {
 		wg.Go(func() {
 			for {
 				index := int(next.Add(1)) - 1
-				if index >= len(pkgs) {
+				if index >= count {
 					return
 				}
 
-				b := behaviorPackage{pkg: pkgs[index], calls: analysis.objectSummary}
-				perPackage[index] = b.candidates(comparableSignatures, analysis)
+				run(index)
 			}
 		})
 	}
 
 	wg.Wait()
-
-	return reportBehaviorClones(slices.Concat(perPackage...))
 }
 
-func (b behaviorPackage) candidates(
-	comparableSignatures map[string]struct{},
-	analysis *behaviorSSAAnalysis,
-) []behaviorCandidate {
-	return append(
-		b.functionBehaviorCandidatesFrom(
-			analysis.candidates[b.pkg],
-			comparableSignatures,
-			analysis,
-		),
-		b.blockBehaviorCandidates()...,
-	)
-}
-
-// reportBehaviorClones reports each match once per target package, skipping
-// targets inside a span an earlier, stronger match already reported.
+// reportBehaviorClones reports functions before blocks, exact copies before
+// parametric ones and larger copies first, and skips a copy that overlaps one
+// already reported.
 func reportBehaviorClones(candidates []behaviorCandidate) map[*Package][]Finding {
-	covered := make(map[*Package][]behaviorSpan)
-	sinks := make(map[*Package]*findingSink)
-	sinkFor := func(pkg *Package) *findingSink {
-		if sinks[pkg] == nil {
-			sinks[pkg] = newFindingSink(pkg.FSet)
-		}
-
-		return sinks[pkg]
+	type pending struct {
+		target        *behaviorCandidate
+		kind, message string
 	}
 
+	reports := make([]pending, 0)
 	for _, match := range exactBehaviorMatches(candidates) {
-		pkg := match.target.pkg
-		if behaviorSpanCovered(match.target, covered[pkg]) {
-			continue
-		}
-
-		sinkFor(pkg).report(match.target.pos, behaviorCloneKind, behaviorCloneMessage(match))
-		covered[pkg] = append(
-			covered[pkg],
-			behaviorSpan{start: match.target.pos, end: match.target.end},
+		reports = append(
+			reports,
+			pending{match.target, behaviorCloneKind, behaviorCloneMessage(match)},
 		)
 	}
 
 	for _, group := range parametricGroups(candidates) {
 		for _, finding := range parametricFindings(group) {
-			pkg := finding.target.pkg
-			if behaviorSpanCovered(finding.target, covered[pkg]) {
-				continue
-			}
-
-			sinkFor(pkg).report(finding.target.pos, parametricCloneKind, finding.message)
+			reports = append(reports, pending{finding.target, parametricCloneKind, finding.message})
 		}
+	}
+
+	sort.SliceStable(reports, func(i, j int) bool {
+		left, right := reports[i].target, reports[j].target
+		if left.kind != right.kind {
+			return left.kind == behaviorCandidateFunction
+		}
+
+		if reports[i].kind != reports[j].kind {
+			return reports[i].kind == behaviorCloneKind
+		}
+
+		return left.weight > right.weight
+	})
+
+	covered := make(map[*Package][]behaviorSpan)
+	sinks := make(map[*Package]*findingSink)
+
+	for _, report := range reports {
+		pkg := report.target.pkg
+		if behaviorSpanCovered(report.target, covered[pkg]) {
+			continue
+		}
+
+		if sinks[pkg] == nil {
+			sinks[pkg] = newFindingSink(pkg.FSet)
+		}
+
+		sinks[pkg].report(report.target.pos, report.kind, report.message)
+		covered[pkg] = append(
+			covered[pkg],
+			behaviorSpan{start: report.target.pos, end: report.target.end},
+		)
 	}
 
 	findings := make(map[*Package][]Finding, len(sinks))
@@ -189,108 +216,49 @@ func reportBehaviorClones(candidates []behaviorCandidate) map[*Package][]Finding
 	return findings
 }
 
-func newBehaviorCandidate(candidate behaviorCandidate) behaviorCandidate {
-	candidate.digest = sha256.Sum256([]byte(candidate.key))
+func newBehaviorCandidate(candidate behaviorCandidate, key string) behaviorCandidate {
+	candidate.digest = sha256.Sum256([]byte(key))
 
 	return candidate
 }
 
+// behaviorBlocksApart reports whether two block copies are not reported: blocks
+// of one function that read different inputs, or a block too small to move
+// into a function that is not in the same function as its copy.
+func behaviorBlocksApart(left, right *behaviorCandidate) bool {
+	if left.kind != behaviorCandidateBlock || right.kind != behaviorCandidateBlock {
+		return false
+	}
+
+	if left.pkg == right.pkg && left.decl == right.decl {
+		return left.inputs != right.inputs
+	}
+
+	return left.small || right.small
+}
+
 func exactBehaviorMatches(candidates []behaviorCandidate) []behaviorMatch {
-	firstByDigest := make(map[[sha256.Size]byte]int, len(candidates))
 	sourcesByDigest := make(map[[sha256.Size]byte]*behaviorSources)
-	collisionsByDigest := make(map[[sha256.Size]byte]map[string]*behaviorSources)
 	matches := make([]behaviorMatch, 0, min(len(candidates), behaviorMatchCapacity))
 
-	for targetIndex, target := range candidates {
-		firstIndex, exists := firstByDigest[target.digest]
-		if !exists {
-			firstByDigest[target.digest] = targetIndex
-			continue
+	for targetIndex := range candidates {
+		target := &candidates[targetIndex]
+
+		sources := sourcesByDigest[target.digest]
+		if sources == nil {
+			sources = newBehaviorSources()
+			sourcesByDigest[target.digest] = sources
 		}
 
-		sources := behaviorSourcesForCandidate(
-			candidates,
-			firstIndex,
-			target,
-			sourcesByDigest,
-			collisionsByDigest,
-		)
-
-		selectedSource := sources.matchingSource(candidates, target)
-		if selectedSource >= 0 {
-			matches = append(matches, behaviorMatch{
-				source: &candidates[selectedSource],
-				target: &candidates[targetIndex],
-			})
+		if selected := sources.matchingSource(candidates, *target); selected >= 0 &&
+			!behaviorBlocksApart(&candidates[selected], target) {
+			matches = append(matches, behaviorMatch{source: &candidates[selected], target: target})
 		}
 
 		sources.add(candidates, targetIndex)
 	}
 
-	sort.Slice(matches, func(i, j int) bool {
-		leftFunctions := matches[i].source.kind == behaviorCandidateFunction &&
-			matches[i].target.kind == behaviorCandidateFunction
-
-		rightFunctions := matches[j].source.kind == behaviorCandidateFunction &&
-			matches[j].target.kind == behaviorCandidateFunction
-		if leftFunctions != rightFunctions {
-			return leftFunctions
-		}
-
-		if matches[i].target.weight != matches[j].target.weight {
-			return matches[i].target.weight > matches[j].target.weight
-		}
-
-		return matches[i].target.pos < matches[j].target.pos
-	})
-
 	return matches
-}
-
-func behaviorSourcesForCandidate(
-	candidates []behaviorCandidate,
-	firstIndex int,
-	target behaviorCandidate,
-	sourcesByDigest map[[sha256.Size]byte]*behaviorSources,
-	collisionsByDigest map[[sha256.Size]byte]map[string]*behaviorSources,
-) *behaviorSources {
-	if collisions := collisionsByDigest[target.digest]; collisions != nil {
-		if sources := collisions[target.key]; sources != nil {
-			return sources
-		}
-
-		sources := newBehaviorSources()
-		collisions[target.key] = sources
-
-		return sources
-	}
-
-	first := candidates[firstIndex]
-	if first.key == target.key {
-		sources := sourcesByDigest[target.digest]
-		if sources == nil {
-			sources = newBehaviorSources()
-			sources.add(candidates, firstIndex)
-			sourcesByDigest[target.digest] = sources
-		}
-
-		return sources
-	}
-
-	collisions := map[string]*behaviorSources{
-		first.key: sourcesByDigest[target.digest],
-	}
-	if collisions[first.key] == nil {
-		collisions[first.key] = newBehaviorSources()
-		collisions[first.key].add(candidates, firstIndex)
-	}
-
-	sources := newBehaviorSources()
-	collisions[target.key] = sources
-	collisionsByDigest[target.digest] = collisions
-	delete(sourcesByDigest, target.digest)
-
-	return sources
 }
 
 func newBehaviorSources() *behaviorSources {
@@ -358,7 +326,7 @@ func (s *behaviorSources) add(candidates []behaviorCandidate, index int) {
 
 func behaviorSpanCovered(candidate *behaviorCandidate, covered []behaviorSpan) bool {
 	for _, span := range covered {
-		if candidate.pos >= span.start && candidate.end <= span.end {
+		if candidate.pos < span.end && span.start < candidate.end {
 			return true
 		}
 	}
@@ -446,18 +414,20 @@ func (effects behaviorEffects) String() string {
 }
 
 type behaviorHoles struct {
-	index  map[string]int
-	keys   []string
-	labels []string
+	index   map[string]int
+	keys    []string
+	labels  []string
+	details []string
 }
 
-func (h *behaviorHoles) ref(key, label, typeKey string) string {
+func (h *behaviorHoles) ref(key, label, detail, typeKey string) string {
 	idx, ok := h.index[key]
 	if !ok {
 		idx = len(h.keys)
 		h.index[key] = idx
 		h.keys = append(h.keys, key)
 		h.labels = append(h.labels, label)
+		h.details = append(h.details, detail)
 	}
 
 	return "h" + strconv.Itoa(idx) + ":" + typeKey
@@ -484,13 +454,15 @@ func (h *behaviorHoles) differences(other *behaviorHoles) ([]int, int) {
 	return holes, cost
 }
 
-func (h *behaviorHoles) labelsAt(holes []int) string {
-	labels := make([]string, len(holes))
+// behaviorValuesAt joins the values of holes, taken from a holes' labels or
+// details.
+func behaviorValuesAt(values []string, holes []int) string {
+	picked := make([]string, len(holes))
 	for idx, hole := range holes {
-		labels[idx] = h.labels[hole]
+		picked[idx] = values[hole]
 	}
 
-	return strings.Join(labels, ", ")
+	return strings.Join(picked, ", ")
 }
 
 func (e *behaviorSSAEncoder) fieldRef(typ types.Type, index int) string {
@@ -506,20 +478,30 @@ func (e *behaviorSSAEncoder) fieldRef(typ types.Type, index int) string {
 	field := fields.Field(index)
 	key := parametricFieldPrefix + e.typeKeys.typeKey(typ) + "." + field.Name()
 
-	return e.holes.ref(key, "."+field.Name(), e.typeKeys.typeKey(field.Type()))
+	return e.holes.ref(
+		key,
+		"."+field.Name(),
+		behaviorTypeName(typ)+"."+field.Name(),
+		e.typeKeys.typeKey(field.Type()),
+	)
 }
 
 func (e *behaviorSSAEncoder) holeRef(value ssa.Value, ref string) string {
 	switch value := value.(type) {
 	case *ssa.Const:
 		if value.Value != nil && value.Value.Kind() != constant.Bool {
-			return e.holes.ref(ref, value.Value.String(), e.typeKeys.typeKey(value.Type()))
+			return e.holes.ref(
+				ref,
+				value.Value.String(),
+				value.Value.ExactString(),
+				e.typeKeys.typeKey(value.Type()),
+			)
 		}
 	case *ssa.Function:
 		if value.Object() != nil {
 			typeKey := e.typeKeys.typeKey(value.Signature) + e.typeArgsKey(value)
 
-			return e.holes.ref(ref, value.Name(), typeKey)
+			return e.holes.ref(ref, value.Name(), behaviorQualifiedName(value.Object()), typeKey)
 		}
 	}
 
@@ -556,11 +538,13 @@ type parametricFinding struct {
 	message string
 }
 
-// parametricGroups returns the functions that share a coarse key, in candidate
-// order. A member with the same hole values as an earlier one is an exact clone,
-// which behavior_clone reports, so it is left out.
+// parametricGroups returns the candidates that share a coarse key, in
+// candidate order. A member with the same
+// hole values as an earlier one is an exact clone, which behavior_clone
+// reports, so it is left out, as are blocks that overlap a member or read
+// other inputs of the same function.
 func parametricGroups(candidates []behaviorCandidate) [][]*behaviorCandidate {
-	byKey := make(map[string]int)
+	byKey := make(map[[sha256.Size]byte]int)
 	groups := make([][]*behaviorCandidate, 0)
 
 	for idx := range candidates {
@@ -580,38 +564,54 @@ func parametricGroups(candidates []behaviorCandidate) [][]*behaviorCandidate {
 		if !slices.ContainsFunc(groups[group], func(member *behaviorCandidate) bool {
 			_, cost := member.holes.differences(candidate.holes)
 
-			return cost == 0
+			return cost == 0 || behaviorBlocksApart(member, candidate) ||
+				member.pkg == candidate.pkg && member.pos < candidate.end &&
+					candidate.pos < member.end
 		}) {
 			groups[group] = append(groups[group], candidate)
 		}
 	}
 
-	return slices.DeleteFunc(groups, func(group []*behaviorCandidate) bool {
+	groups = slices.DeleteFunc(groups, func(group []*behaviorCandidate) bool {
 		return len(group) < behaviorMinimumCloneCount
 	})
+
+	return groups
 }
 
+// parametricFindings reports each later copy of a group: a family when every
+// copy differs from the first in the same one value, else a pair with the
+// first earlier copy that differs in at most two values.
 func parametricFindings(group []*behaviorCandidate) []parametricFinding {
+	findings := make([]parametricFinding, 0)
+
 	if hole, ok := parametricFamilyHole(group); ok {
 		names := make([]string, len(group))
 		values := make([]string, len(group))
 
 		for idx, member := range group {
-			names[idx] = fmt.Sprintf("%q", member.name)
-			values[idx] = member.holes.labelsAt([]int{hole})
+			names[idx] = parametricMemberText(member)
+			values[idx] = member.holes.labels[hole]
 		}
 
-		return []parametricFinding{{
-			target: group[0],
-			message: fmt.Sprintf(
-				"functions %s differ only in one value: %s",
-				strings.Join(names, ", "),
-				strings.Join(values, ", "),
-			),
-		}}
-	}
+		if len(slices.Compact(slices.Sorted(slices.Values(values)))) < len(values) {
+			for idx, member := range group {
+				values[idx] = member.holes.details[hole]
+			}
+		}
 
-	findings := make([]parametricFinding, 0)
+		message := fmt.Sprintf(
+			"%s %s differ only in one value: %s",
+			parametricNoun(group[0]),
+			strings.Join(names, ", "),
+			strings.Join(values, ", "),
+		)
+		for _, member := range group[1:] {
+			findings = append(findings, parametricFinding{target: member, message: message})
+		}
+
+		return findings
+	}
 
 	for targetIdx, target := range group {
 		for _, source := range group[:targetIdx] {
@@ -630,6 +630,22 @@ func parametricFindings(group []*behaviorCandidate) []parametricFinding {
 	}
 
 	return findings
+}
+
+func parametricNoun(candidate *behaviorCandidate) string {
+	if candidate.kind == behaviorCandidateBlock {
+		return "blocks in"
+	}
+
+	return "functions"
+}
+
+func parametricMemberText(candidate *behaviorCandidate) string {
+	if candidate.kind == behaviorCandidateBlock {
+		return fmt.Sprintf("%q at %s", candidate.name, behaviorPositionText(candidate))
+	}
+
+	return fmt.Sprintf("%q", candidate.name)
 }
 
 func parametricFamilyHole(group []*behaviorCandidate) (int, bool) {
@@ -656,13 +672,292 @@ func parametricPairMessage(source, target *behaviorCandidate, holes []int) strin
 		where = "at " + where
 	}
 
+	targetValues := behaviorValuesAt(target.holes.labels, holes)
+	sourceValues := behaviorValuesAt(source.holes.labels, holes)
+
+	if targetValues == sourceValues {
+		targetValues = behaviorValuesAt(target.holes.details, holes)
+		sourceValues = behaviorValuesAt(source.holes.details, holes)
+	}
+
+	if target.kind == behaviorCandidateBlock {
+		return fmt.Sprintf(
+			"block in %q repeats the block in %q %s except it uses %s where that block uses %s",
+			target.name,
+			source.name,
+			where,
+			targetValues,
+			sourceValues,
+		)
+	}
+
 	return fmt.Sprintf(
 		"function %q repeats %q %s except it uses %s where %q uses %s",
 		target.name,
 		source.name,
 		where,
-		target.holes.labelsAt(holes),
+		targetValues,
 		source.name,
-		source.holes.labelsAt(holes),
+		sourceValues,
 	)
+}
+
+func (b behaviorPackage) behaviorGenerated(node ast.Node) bool {
+	for _, file := range b.pkg.ProductionFiles {
+		if file.Pos() <= node.Pos() && node.End() <= file.End() {
+			return ast.IsGenerated(file)
+		}
+	}
+
+	return false
+}
+
+func (b behaviorPackage) behaviorAutoSuppressedClosures() map[*ast.FuncLit]struct{} {
+	suppressed := make(map[*ast.FuncLit]struct{})
+
+	for _, file := range b.pkg.ProductionFiles {
+		if ast.IsGenerated(file) {
+			continue
+		}
+
+		ast.PreorderStack(file, nil, func(node ast.Node, stack []ast.Node) bool {
+			lit, ok := node.(*ast.FuncLit)
+			if !ok {
+				return true
+			}
+
+			if behaviorDeferredCleanupClosure(b.pkg.TypesInfo, lit, stack) ||
+				behaviorSortComparatorClosure(b.pkg.TypesInfo, lit, stack) {
+				suppressed[lit] = struct{}{}
+			}
+
+			return true
+		})
+	}
+
+	return suppressed
+}
+
+func behaviorDeferredCleanupClosure(info *types.Info, lit *ast.FuncLit, stack []ast.Node) bool {
+	if len(stack) < 2 || len(lit.Body.List) != 1 {
+		return false
+	}
+
+	call, ok := stack[len(stack)-1].(*ast.CallExpr)
+	if !ok || ast.Unparen(call.Fun) != lit {
+		return false
+	}
+
+	deferStmt, ok := stack[len(stack)-2].(*ast.DeferStmt)
+	if !ok || deferStmt.Call != call {
+		return false
+	}
+
+	switch stmt := lit.Body.List[0].(type) {
+	case *ast.ExprStmt:
+		cleanup, ok := ast.Unparen(stmt.X).(*ast.CallExpr)
+
+		return ok && behaviorCleanupCall(info, cleanup)
+	case *ast.AssignStmt:
+		return behaviorCleanupErrorAssignment(info, stmt)
+	default:
+		return false
+	}
+}
+
+func behaviorCleanupCall(info *types.Info, call *ast.CallExpr) bool {
+	fn, _, ok := calledFunc(info, call)
+	if !ok {
+		return false
+	}
+
+	switch fn.Name() {
+	case "Cancel", "Close", "Release", "Stop", "Unlock":
+		return true
+	default:
+		return false
+	}
+}
+
+func behaviorCleanupErrorAssignment(info *types.Info, stmt *ast.AssignStmt) bool {
+	if stmt.Tok != token.ASSIGN || len(stmt.Lhs) != 1 || len(stmt.Rhs) != 1 {
+		return false
+	}
+
+	lhs, ok := ast.Unparen(stmt.Lhs[0]).(*ast.Ident)
+	if !ok {
+		return false
+	}
+
+	call, ok := ast.Unparen(stmt.Rhs[0]).(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+
+	if lhs.Name == "_" {
+		return behaviorCleanupCall(info, call)
+	}
+
+	return behaviorCleanupJoinAssignment(info, lhs, call)
+}
+
+func behaviorCleanupJoinAssignment(info *types.Info, lhs *ast.Ident, call *ast.CallExpr) bool {
+	if !isPackageFuncCall(info, call, errorsPkgPath, "Join") {
+		return false
+	}
+
+	lhsObject := info.ObjectOf(lhs)
+	hasAccumulator := false
+	hasCleanup := false
+
+	for _, arg := range call.Args {
+		ast.Inspect(arg, func(node ast.Node) bool {
+			switch node := node.(type) {
+			case *ast.Ident:
+				hasAccumulator = hasAccumulator || info.ObjectOf(node) == lhsObject
+			case *ast.CallExpr:
+				hasCleanup = hasCleanup || behaviorCleanupCall(info, node)
+			}
+
+			return true
+		})
+	}
+
+	return lhsObject != nil && hasAccumulator && hasCleanup
+}
+
+func behaviorSortComparatorClosure(info *types.Info, lit *ast.FuncLit, stack []ast.Node) bool {
+	if len(stack) == 0 || len(lit.Body.List) != 1 {
+		return false
+	}
+
+	ret, ok := lit.Body.List[0].(*ast.ReturnStmt)
+	if !ok || len(ret.Results) != 1 {
+		return false
+	}
+
+	comparison, ok := ast.Unparen(ret.Results[0]).(*ast.BinaryExpr)
+	if !ok || !slices.Contains(
+		[]token.Token{token.LSS, token.GTR, token.LEQ, token.GEQ},
+		comparison.Op,
+	) {
+		return false
+	}
+
+	call, ok := stack[len(stack)-1].(*ast.CallExpr)
+	if !ok || !behaviorCallHasArg(call, lit) {
+		return false
+	}
+
+	return isPackageFuncCall(info, call, "sort", "Slice") ||
+		isPackageFuncCall(info, call, "sort", "SliceStable")
+}
+
+func behaviorCallHasArg(call *ast.CallExpr, target ast.Expr) bool {
+	for _, arg := range call.Args {
+		if ast.Unparen(arg) == target {
+			return true
+		}
+	}
+
+	return false
+}
+
+func behaviorInterfaces(pkgs []*Package) []*types.Interface {
+	seen := make(map[*types.Interface]struct{})
+	interfaces := make([]*types.Interface, 0)
+
+	add := func(typ types.Type) {
+		if typ == nil {
+			return
+		}
+
+		iface, ok := types.Unalias(typ).Underlying().(*types.Interface)
+		if !ok || !iface.IsMethodSet() {
+			return
+		}
+
+		iface.Complete()
+
+		if _, exists := seen[iface]; exists {
+			return
+		}
+
+		seen[iface] = struct{}{}
+		interfaces = append(interfaces, iface)
+	}
+
+	for _, pkg := range pkgs {
+		for _, spec := range pkg.ProductionTypes {
+			if obj := pkg.TypesInfo.Defs[spec.Name]; obj != nil {
+				add(obj.Type())
+			}
+		}
+
+		for _, value := range pkg.TypesInfo.Types {
+			add(value.Type)
+		}
+	}
+
+	return interfaces
+}
+
+func behaviorInterfaceForwarder(
+	info *types.Info,
+	function behaviorSSAFunction,
+	interfaces []*types.Interface,
+) bool {
+	decl, ok := function.syntax.(*ast.FuncDecl)
+	if !ok || function.obj == nil || len(decl.Body.List) != 1 {
+		return false
+	}
+
+	sig, ok := function.obj.Type().(*types.Signature)
+	if !ok || sig.Recv() == nil || !behaviorMethodRequiredByInterface(
+		function.obj,
+		sig.Recv().Type(),
+		interfaces,
+	) {
+		return false
+	}
+
+	_, ok = forwardedBodyCall(info, decl, function.obj)
+
+	return ok
+}
+
+func behaviorMethodRequiredByInterface(
+	method *types.Func,
+	receiver types.Type,
+	interfaces []*types.Interface,
+) bool {
+	for _, iface := range interfaces {
+		if !types.Implements(receiver, iface) {
+			continue
+		}
+
+		for ifaceMethod := range iface.Methods() {
+			if ifaceMethod.Name() == method.Name() {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+func behaviorQualifiedName(obj types.Object) string {
+	if fn, ok := obj.(*types.Func); ok && fn.Signature().Recv() != nil {
+		return "(" + behaviorTypeName(fn.Signature().Recv().Type()) + ")." + fn.Name()
+	}
+
+	if obj.Pkg() == nil {
+		return obj.Name()
+	}
+
+	return obj.Pkg().Name() + "." + obj.Name()
+}
+
+func behaviorTypeName(typ types.Type) string {
+	return types.TypeString(typ, (*types.Package).Name)
 }

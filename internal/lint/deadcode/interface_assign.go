@@ -133,26 +133,12 @@ func (iface ifaceUses) addInterfaceMethodsForAssertedType(
 }
 
 func (iface ifaceUses) candidateReceiverTypes() []types.Type {
-	seen := make(map[string]struct{})
-	receivers := make([]types.Type, 0)
-
+	receivers := make([]types.Type, 0, len(iface.candidates))
 	for _, decl := range iface.candidates {
-		receiver := deadCodeMethodReceiverType(decl.obj)
-		if receiver == nil {
-			continue
-		}
-
-		key := deadCodeTypeString(receiver)
-		if _, ok := seen[key]; ok {
-			continue
-		}
-
-		seen[key] = struct{}{}
-
-		receivers = append(receivers, receiver)
+		receivers = append(receivers, deadCodeMethodReceiverType(decl.obj))
 	}
 
-	return receivers
+	return dedupeTypes(receivers)
 }
 
 func deadCodeMethodReceiverType(obj types.Object) types.Type {
@@ -256,26 +242,18 @@ func methodSignatureMatches(have *types.Func, want *types.Func) bool {
 		return false
 	}
 
-	if haveSig.Variadic() != wantSig.Variadic() ||
-		tupleLen(haveSig.Params()) != tupleLen(wantSig.Params()) ||
-		tupleLen(haveSig.Results()) != tupleLen(wantSig.Results()) {
+	return haveSig.Variadic() == wantSig.Variadic() &&
+		deadCodeTuplesEquivalent(haveSig.Params(), wantSig.Params()) &&
+		deadCodeTuplesEquivalent(haveSig.Results(), wantSig.Results())
+}
+
+func deadCodeTuplesEquivalent(left, right *types.Tuple) bool {
+	if tupleLen(left) != tupleLen(right) {
 		return false
 	}
 
-	for index := range tupleLen(haveSig.Params()) {
-		if !deadCodeTypesEquivalent(
-			haveSig.Params().At(index).Type(),
-			wantSig.Params().At(index).Type(),
-		) {
-			return false
-		}
-	}
-
-	for index := range tupleLen(haveSig.Results()) {
-		if !deadCodeTypesEquivalent(
-			haveSig.Results().At(index).Type(),
-			wantSig.Results().At(index).Type(),
-		) {
+	for index := range tupleLen(left) {
+		if !deadCodeTypesEquivalent(left.At(index).Type(), right.At(index).Type()) {
 			return false
 		}
 	}

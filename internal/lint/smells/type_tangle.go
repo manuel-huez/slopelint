@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"iter"
 	"slices"
 	"strings"
 )
@@ -159,6 +160,22 @@ func collectProductionTypes(pkg *Package) ([]*ast.TypeSpec, map[*types.TypeName]
 			continue
 		}
 
+		for spec := range typeSpecs(file) {
+			obj, ok := pkg.TypesInfo.Defs[spec.Name].(*types.TypeName)
+			if !ok || obj.IsAlias() {
+				continue
+			}
+
+			byType[obj] = len(specs)
+			specs = append(specs, spec)
+		}
+	}
+
+	return specs, byType
+}
+
+func typeSpecs(file *ast.File) iter.Seq[*ast.TypeSpec] {
+	return func(yield func(*ast.TypeSpec) bool) {
 		for _, decl := range file.Decls {
 			gen, ok := decl.(*ast.GenDecl)
 			if !ok || gen.Tok != token.TYPE {
@@ -166,23 +183,12 @@ func collectProductionTypes(pkg *Package) ([]*ast.TypeSpec, map[*types.TypeName]
 			}
 
 			for _, raw := range gen.Specs {
-				spec, ok := raw.(*ast.TypeSpec)
-				if !ok {
-					continue
+				if spec, ok := raw.(*ast.TypeSpec); ok && !yield(spec) {
+					return
 				}
-
-				obj, ok := pkg.TypesInfo.Defs[spec.Name].(*types.TypeName)
-				if !ok || obj.IsAlias() {
-					continue
-				}
-
-				byType[obj] = len(specs)
-				specs = append(specs, spec)
 			}
 		}
 	}
-
-	return specs, byType
 }
 
 func collectTypeMethods(

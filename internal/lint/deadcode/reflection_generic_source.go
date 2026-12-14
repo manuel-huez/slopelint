@@ -539,14 +539,11 @@ func sourceTypeParamTypes(sig *types.Signature) map[string]*types.TypeParam {
 		return out
 	}
 
-	for index := range typeParamListLen(sig.RecvTypeParams()) {
-		param := sig.RecvTypeParams().At(index)
-		out[param.Obj().Name()] = param
-	}
-
-	for index := range typeParamListLen(sig.TypeParams()) {
-		param := sig.TypeParams().At(index)
-		out[param.Obj().Name()] = param
+	for _, params := range []*types.TypeParamList{sig.RecvTypeParams(), sig.TypeParams()} {
+		for index := range typeParamListLen(params) {
+			param := params.At(index)
+			out[param.Obj().Name()] = param
+		}
 	}
 
 	return out

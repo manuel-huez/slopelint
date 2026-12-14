@@ -305,14 +305,8 @@ func exprFact(q *exprQuery, expr ast.Expr) paramFact {
 	case *ast.FuncLit:
 		out.nonNil = true
 	case *ast.CallExpr:
-		id, ok := ast.Unparen(expr.Fun).(*ast.Ident)
-		if !ok {
-			return out
-		}
-
-		if _, builtin := q.info.Uses[id].(*types.Builtin); builtin {
-			out.nonNil = id.Name == "new" || id.Name == "make"
-		}
+		builtin := calledBuiltin(q.info, expr)
+		out.nonNil = builtin == "new" || builtin == "make"
 	}
 
 	return out

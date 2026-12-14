@@ -6,6 +6,8 @@ import (
 	"go/token"
 	"go/types"
 	"slices"
+
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 )
 
 const fieldLeakExampleLimit = 3
@@ -81,22 +83,9 @@ func (l fieldLeakCheck) collectGuardedStructs() ([]*guardedStruct, map[*types.Va
 			continue
 		}
 
-		for _, decl := range file.Decls {
-			gen, ok := decl.(*ast.GenDecl)
-			if !ok || gen.Tok != token.TYPE {
-				continue
-			}
-
-			for _, raw := range gen.Specs {
-				spec, ok := raw.(*ast.TypeSpec)
-				if !ok {
-					continue
-				}
-
-				entry := l.buildGuardedStruct(spec, fieldByVar)
-				if entry != nil {
-					structs = append(structs, entry)
-				}
+		for spec := range typeSpecs(file) {
+			if entry := l.buildGuardedStruct(spec, fieldByVar); entry != nil {
+				structs = append(structs, entry)
 			}
 		}
 	}
@@ -467,13 +456,8 @@ func recordFreshFirstEscapes(
 	fresh map[*types.Var]token.Pos,
 ) {
 	ast.PreorderStack(body, nil, func(node ast.Node, stack []ast.Node) bool {
-		ident, ok := node.(*ast.Ident)
-		if !ok {
-			return true
-		}
-
-		v, ok := info.Uses[ident].(*types.Var)
-		if !ok {
+		ident, v := astutil.UsedVar(info, node)
+		if v == nil {
 			return true
 		}
 
@@ -508,13 +492,8 @@ func isDirectFieldSelectionBase(ident *ast.Ident, stack []ast.Node, info *types.
 // isLocalStructInit reports a field use on a local value copy of a struct, or
 // on a fresh local struct before it first escapes.
 func (l fieldLeakCheck) isLocalStructInit(sel *ast.SelectorExpr, ctx fieldCallerContext) bool {
-	ident, ok := ast.Unparen(sel.X).(*ast.Ident)
-	if !ok {
-		return false
-	}
-
-	v, ok := l.pkg.TypesInfo.Uses[ident].(*types.Var)
-	if !ok {
+	_, v := astutil.UsedVar(l.pkg.TypesInfo, sel.X)
+	if v == nil {
 		return false
 	}
 

@@ -1,6 +1,9 @@
 package flow
 
-import "sort"
+import (
+	"maps"
+	"slices"
+)
 
 func aliasClosure(st state, key string) []string {
 	seen := map[string]struct{}{key: {}}
@@ -20,14 +23,7 @@ func aliasClosure(st state, key string) []string {
 		}
 	}
 
-	out := make([]string, 0, len(seen))
-	for key := range seen {
-		out = append(out, key)
-	}
-
-	sort.Strings(out)
-
-	return out
+	return slices.Sorted(maps.Keys(seen))
 }
 
 func linkAlias(st state, left, right string) state {

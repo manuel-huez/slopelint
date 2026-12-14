@@ -375,31 +375,19 @@ func (l singleImplCheck) namedConcreteTypes() []*types.Named {
 	out := make([]*types.Named, 0)
 
 	for _, file := range l.pkg.Files {
-		for _, decl := range file.Decls {
-			gen, ok := decl.(*ast.GenDecl)
-			if !ok || gen.Tok != token.TYPE {
+		for typeSpec := range typeSpecs(file) {
+			obj, ok := l.pkg.TypesInfo.Defs[typeSpec.Name].(*types.TypeName)
+			if !ok {
 				continue
 			}
 
-			for _, spec := range gen.Specs {
-				typeSpec, ok := spec.(*ast.TypeSpec)
-				if !ok {
-					continue
-				}
+			named, ok := obj.Type().(*types.Named)
+			if !ok {
+				continue
+			}
 
-				obj, ok := l.pkg.TypesInfo.Defs[typeSpec.Name].(*types.TypeName)
-				if !ok {
-					continue
-				}
-
-				named, ok := obj.Type().(*types.Named)
-				if !ok {
-					continue
-				}
-
-				if _, isIface := named.Underlying().(*types.Interface); !isIface {
-					out = append(out, named)
-				}
+			if _, isIface := named.Underlying().(*types.Interface); !isIface {
+				out = append(out, named)
 			}
 		}
 	}

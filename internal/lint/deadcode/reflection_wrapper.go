@@ -202,36 +202,23 @@ func collectDirectReflectedWrapperCall(
 	kind reflectedWrapperKind,
 	out *[]reflectedWrapperArgUse,
 ) bool {
-	switch kind {
-	case reflectedWrapperDecode:
-		codecFn, codec, ok := reflectedTargetCall(pkg, call, reflectedDecodeFuncCodec)
-		if !ok {
-			return false
-		}
+	funcCodec, targetArgIndex := reflectedDecodeFuncCodec, reflectedDecodeTargetArgIndex
+	if kind == reflectedWrapperMarshal {
+		funcCodec, targetArgIndex = reflectedMarshalFuncCodec, reflectedMarshalTargetArgIndex
+	}
 
-		argIndex := reflectedDecodeTargetArgIndex(codecFn, call)
-		if argIndex < 0 || argIndex >= len(call.Args) {
-			return true
-		}
+	codecFn, codec, ok := reflectedTargetCall(pkg, call, funcCodec)
+	if !ok {
+		return false
+	}
 
-		target := call.Args[argIndex]
-		if index, ok := reflectedWrapperParamIndex(pkg, target, paramIndexes); ok {
-			*out = append(*out, reflectedWrapperArgUse{index: index, codec: codec})
-		}
-	case reflectedWrapperMarshal:
-		codecFn, codec, ok := reflectedTargetCall(pkg, call, reflectedMarshalFuncCodec)
-		if !ok {
-			return false
-		}
+	argIndex := targetArgIndex(codecFn, call)
+	if argIndex < 0 || argIndex >= len(call.Args) {
+		return true
+	}
 
-		argIndex := reflectedMarshalTargetArgIndex(codecFn, call)
-		if argIndex < 0 || argIndex >= len(call.Args) {
-			return true
-		}
-
-		if index, ok := reflectedWrapperParamIndex(pkg, call.Args[argIndex], paramIndexes); ok {
-			*out = append(*out, reflectedWrapperArgUse{index: index, codec: codec})
-		}
+	if index, ok := reflectedWrapperParamIndex(pkg, call.Args[argIndex], paramIndexes); ok {
+		*out = append(*out, reflectedWrapperArgUse{index: index, codec: codec})
 	}
 
 	return true

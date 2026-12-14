@@ -19,6 +19,7 @@ import (
 	"sync"
 	"unicode"
 
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	"github.com/manuel-huez/slopelint/internal/lint/outline"
 	smellcheck "github.com/manuel-huez/slopelint/internal/lint/smells"
 )
@@ -646,12 +647,10 @@ func splitCodeReviewCandidates(issues []Issue) ([]Issue, []Issue) {
 
 		position := issueFilePosition(issue)
 
-		key := position.Filename + "\x00" + strconv.Itoa(position.Offset)
-		if _, ok := seen[key]; ok {
+		if !astutil.AddNew(seen, position.Filename+"\x00"+strconv.Itoa(position.Offset)) {
 			continue
 		}
 
-		seen[key] = struct{}{}
 		issue.position = position
 		candidates = append(candidates, issue)
 	}

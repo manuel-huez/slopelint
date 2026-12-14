@@ -103,29 +103,37 @@ func applyBoundContracts(st state, contracts []boundContract) []state {
 		contracts,
 		dedupeStateSlice,
 		func(currentState state, contract boundContract) []state {
-			var (
-				next state
-				ok   bool
-			)
-
 			sym := symbol{
 				key:  contract.symKey,
 				name: contract.symName,
 				root: contract.symKey,
 			}
-			if contract.wantEq {
-				next, ok = setExact(currentState, sym, contract.value, contract.why)
-			} else {
-				next, ok = addNot(currentState, sym, contract.value, contract.why)
-			}
 
-			if !ok {
-				return nil
-			}
-
-			return []state{next}
+			return applyContractFact(
+				currentState,
+				sym,
+				contract.wantEq,
+				contract.value,
+				contract.why,
+			)
 		},
 	)
+}
+
+// applyContractFact returns st with sym equal to value when wantEq, else
+// with value ruled out, or no state when st contradicts that.
+func applyContractFact(st state, sym symbol, wantEq bool, value Scalar, why evidence) []state {
+	update := addNot
+	if wantEq {
+		update = setExact
+	}
+
+	next, ok := update(st, sym, value, why)
+	if !ok {
+		return nil
+	}
+
+	return []state{next}
 }
 
 func bindingAffectedByPrefix(binding resultBinding, prefix string) bool {

@@ -8,45 +8,28 @@ import (
 	"go/token"
 	"go/types"
 	"slices"
-	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	"github.com/manuel-huez/slopelint/internal/lint/outline"
 )
 
 // findingSink collects findings in report order and drops exact repeats.
 type findingSink struct {
-	fset     *token.FileSet
 	findings []Finding
-	reported map[string]struct{}
+	reported *astutil.Reported
 }
 
 func newFindingSink(fset *token.FileSet) *findingSink {
-	return &findingSink{
-		fset:     fset,
-		findings: []Finding{},
-		reported: map[string]struct{}{},
-	}
+	return &findingSink{findings: []Finding{}, reported: astutil.NewReported(fset)}
 }
 
 func (s *findingSink) report(pos token.Pos, kind, msg string) {
-	position := s.fset.Position(pos)
-	key := strings.Join([]string{
-		position.Filename,
-		strconv.Itoa(position.Line),
-		strconv.Itoa(position.Column),
-		kind,
-		msg,
-	}, "\x00")
-
-	if _, exists := s.reported[key]; exists {
-		return
+	if s.reported.First(pos, kind, msg) {
+		s.findings = append(s.findings, Finding{Pos: pos, Kind: kind, Message: msg})
 	}
-
-	s.reported[key] = struct{}{}
-	s.findings = append(s.findings, Finding{Pos: pos, Kind: kind, Message: msg})
 }
 
 // pkgQuery answers syntax and position queries over one package. Its caches

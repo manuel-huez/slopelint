@@ -179,7 +179,8 @@ func LanguageFor(name string) Language {
 // generatedMarkerLines bounds the header that may carry a generated marker.
 const generatedMarkerLines = 5
 
-func generated(src []byte) bool {
+// Generated reports whether the first lines of src mark it as generated.
+func Generated(src []byte) bool {
 	header := string(src)
 	for range generatedMarkerLines {
 		line, rest, _ := strings.Cut(header, "\n")

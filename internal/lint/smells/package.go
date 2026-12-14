@@ -88,10 +88,5 @@ func RunPackage(pkg *Package) []Finding {
 
 // RunBehaviorPackage reports behavior clones inside one package.
 func RunBehaviorPackage(pkg *Package) []Finding {
-	analysis := buildBehaviorSSAAnalysis([]*Package{pkg})
-	b := behaviorPackage{pkg: pkg, calls: analysis.objectSummary}
-
-	return reportBehaviorClones(
-		b.candidates(behaviorComparableSignatures(analysis.candidates[pkg]), analysis),
-	)[pkg]
+	return RunBehaviorRepo([]*Package{pkg})[pkg]
 }

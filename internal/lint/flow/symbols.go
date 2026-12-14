@@ -70,14 +70,7 @@ func (q *exprQuery) rootsInExpr(expr ast.Expr) map[string]struct{} {
 }
 
 func (q *exprQuery) callNeverReturns(call *ast.CallExpr) bool {
-	id, ok := ast.Unparen(call.Fun).(*ast.Ident)
-	if !ok {
-		return false
-	}
-
-	obj, ok := q.info.ObjectOf(id).(*types.Builtin)
-
-	return ok && obj.Name() == panicText
+	return calledBuiltin(q.info, call) == panicText
 }
 
 func (q *exprQuery) render(node ast.Node) string {

@@ -31,7 +31,7 @@ func Parse(name string, src []byte) (File, error) {
 		Test:  TestFile(name),
 	}
 
-	if generated(src) {
+	if Generated(src) {
 		file.Generated = true
 		return file, nil
 	}

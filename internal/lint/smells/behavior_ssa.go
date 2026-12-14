@@ -1,6 +1,7 @@
 package smells
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"go/ast"
 	"go/constant"
@@ -36,6 +37,7 @@ type behaviorSSAAnalysis struct {
 	objectTargets map[string]*ssa.Function
 	summaries     map[*ssa.Function]behaviorSummary
 	objectSummary map[string]behaviorSummary
+	objectMemory  map[string]behaviorMemory
 }
 
 type tokenRange struct {
@@ -72,7 +74,6 @@ func (b behaviorPackage) functionBehaviorCandidatesFrom(
 
 		candidate := behaviorCandidate{
 			pkg:     b.pkg,
-			key:     "function|" + encoded.text,
 			name:    function.name,
 			pos:     function.pos.start,
 			end:     function.pos.end,
@@ -83,11 +84,11 @@ func (b behaviorPackage) functionBehaviorCandidatesFrom(
 
 		if parametricCandidate(function, encoded) {
 			encoder.holes = &behaviorHoles{index: make(map[string]int)}
-			candidate.coarse = encoder.encode().text
+			candidate.coarse = sha256.Sum256([]byte(encoder.encode().text))
 			candidate.holes = encoder.holes
 		}
 
-		candidates = append(candidates, newBehaviorCandidate(candidate))
+		candidates = append(candidates, newBehaviorCandidate(candidate, "function|"+encoded.text))
 	}
 
 	return candidates
@@ -145,6 +146,7 @@ func buildBehaviorSSAAnalysis(pkgs []*Package) *behaviorSSAAnalysis {
 		aliases:       make(map[*ssa.Function]*ssa.Function),
 		objectTargets: make(map[string]*ssa.Function),
 		objectSummary: make(map[string]behaviorSummary),
+		objectMemory:  make(map[string]behaviorMemory),
 	}
 	ssaPkgs := buildBehaviorSSAPackages(pkgs)
 
@@ -183,6 +185,8 @@ func buildBehaviorSSAAnalysis(pkgs []*Package) *behaviorSSAAnalysis {
 		}
 	}
 
+	memory := behaviorMemorySummaries(analysis.functions, analysis.aliases)
+
 	analysis.summaries = behaviorCalleeSummaries(
 		analysis.functions,
 		analysis.aliases,
@@ -192,6 +196,8 @@ func buildBehaviorSSAAnalysis(pkgs []*Package) *behaviorSSAAnalysis {
 		if summary, ok := analysis.summaries[target]; ok {
 			analysis.objectSummary[key] = summary
 		}
+
+		analysis.objectMemory[key] = memory[target]
 	}
 
 	return analysis
@@ -865,7 +871,12 @@ func (e *behaviorSSAEncoder) encodeCall(call *ssa.CallCommon) (string, behaviorE
 
 		method := e.typeKeys.objectKey(call.Method)
 		if e.holes != nil {
-			method = e.holes.ref(method, call.Method.Name(), e.typeKeys.typeKey(call.Method.Type()))
+			method = e.holes.ref(
+				method,
+				call.Method.Name(),
+				behaviorQualifiedName(call.Method),
+				e.typeKeys.typeKey(call.Method.Type()),
+			)
 		}
 
 		callee = "invoke:" + method + ":" + value
@@ -920,23 +931,6 @@ func (e *behaviorSSAEncoder) functionSummary(fn *ssa.Function) (behaviorSummary,
 	summary, ok := e.summaries[fn]
 
 	return summary, ok
-}
-
-func behaviorBuiltinEffects(name string) behaviorEffects {
-	switch name {
-	case "len", "cap", "complex", "real", "imag", "min", "max":
-		return 0
-	case "make", "new", "append":
-		return behaviorEffectAllocate
-	case "panic":
-		return behaviorEffectPanic
-	case "copy", "delete", "clear":
-		return behaviorEffectWrite
-	case "close":
-		return behaviorEffectConcurrent
-	default:
-		return behaviorEffectCall
-	}
 }
 
 func (e *behaviorSSAEncoder) valueRef(value ssa.Value) (string, bool) {

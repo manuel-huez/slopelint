@@ -495,12 +495,10 @@ func (typeParams reflectedTypeParams) collectDelegatedReflectedTypeParamDecodes(
 	funcsSeen map[string]struct{},
 	out *[]reflectedTypeParamUse,
 ) {
-	typeArgs := reflectedGenericCallTypeArgs(pkg.TypesInfo, call)
-	if typeArgs == nil || typeArgs.Len() == 0 {
+	callee, typeArgs, ok := reflectedGenericCallee(pkg.TypesInfo, call)
+	if !ok {
 		return
 	}
-
-	callee := calledFunc(pkg.TypesInfo, call)
 
 	decodes, inspected := typeParams.reflectedDecodeTypeParamDecodesSeen(callee, funcsSeen)
 	if !inspected {
@@ -595,12 +593,10 @@ func (typeParams reflectedTypeParams) collectDelegatedReflectedTypeParamMarshals
 	funcsSeen map[string]struct{},
 	out *[]reflectedMarshalTypeParamUse,
 ) {
-	typeArgs := reflectedGenericCallTypeArgs(pkg.TypesInfo, call)
-	if typeArgs == nil || typeArgs.Len() == 0 {
+	callee, typeArgs, ok := reflectedGenericCallee(pkg.TypesInfo, call)
+	if !ok {
 		return
 	}
-
-	callee := calledFunc(pkg.TypesInfo, call)
 
 	marshals, inspected := typeParams.reflectedMarshalTypeParamUsesSeen(callee, funcsSeen)
 	if !inspected {
@@ -769,6 +765,18 @@ func typeParamListLen(list *types.TypeParamList) int {
 	}
 
 	return list.Len()
+}
+
+func reflectedGenericCallee(
+	info *types.Info,
+	call *ast.CallExpr,
+) (*types.Func, *types.TypeList, bool) {
+	typeArgs := reflectedGenericCallTypeArgs(info, call)
+	if typeArgs == nil || typeArgs.Len() == 0 {
+		return nil, nil, false
+	}
+
+	return calledFunc(info, call), typeArgs, true
 }
 
 func reflectedGenericCallTypeArgs(info *types.Info, call *ast.CallExpr) *types.TypeList {

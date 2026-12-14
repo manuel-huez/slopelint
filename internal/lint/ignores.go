@@ -347,7 +347,7 @@ var ruleGuides = map[string]ruleGuide{
 	},
 	"behavior_clone": {
 		"Functions or blocks with the same behavior",
-		"Merge the copies into one implementation that every caller uses.",
+		"Merge the copies into one function that every copy calls, taking the values each copy reads as parameters.",
 	},
 	"bool_mode_param": {
 		"Private functions switched by a literal bool",
@@ -474,8 +474,8 @@ var ruleGuides = map[string]ruleGuide{
 		"Other rules skip these files. If the code is valid, the tree-sitter grammar has a bug.",
 	},
 	"parametric_clone": {
-		"Functions that differ only in one or two values, fields, or callees",
-		"Keep one function and pass the differing value as a parameter.",
+		"Functions or blocks that differ only in one or two values, fields, or callees",
+		"Keep one function, call it from each copy, and pass the differing values as parameters.",
 	},
 	"predicate_signature": {
 		"Is-functions that do not return bool",

@@ -321,10 +321,10 @@ import text "strings"
 
 func Create(name, kind, suffix, prefix, scope string) string {
 	name = text.TrimSpace(name)
-	kind = text.TrimSpace(kind)
-	suffix = text.TrimSpace(suffix)
-	prefix = text.TrimSpace(prefix)
-	scope = text.TrimSpace(scope)
+	kind = text.ToLower(kind)
+	suffix = text.TrimSuffix(suffix, "/")
+	prefix = text.TrimPrefix(prefix, "/")
+	scope = text.ToUpper(scope)
 	println("create")
 	return name + kind + suffix + prefix + scope
 }
@@ -335,11 +335,11 @@ import stringsAlias "strings"
 
 func Update(value, category, ending, beginning, namespace string) string {
 	value = stringsAlias.TrimSpace(value)
-	category = stringsAlias.TrimSpace(category)
-	ending = stringsAlias.TrimSpace(ending)
-	beginning = stringsAlias.TrimSpace(beginning)
-	namespace = stringsAlias.TrimSpace(namespace)
-	println("update")
+	category = stringsAlias.ToLower(category)
+	ending = stringsAlias.TrimSuffix(ending, "/")
+	beginning = stringsAlias.TrimPrefix(beginning, "/")
+	namespace = stringsAlias.ToUpper(namespace)
+	println(len(value))
 	return value + category + ending + beginning + namespace
 }
 `)
@@ -657,5 +657,212 @@ func countLong(lines []string) int {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("missing %q, got:\n%s", want, joined)
 		}
+	}
+}
+
+func TestBehaviorCloneMatchesReorderedBlocksAcrossFunctions(t *testing.T) {
+	t.Parallel()
+
+	tmp := newTestModule(t)
+	writeFile(t, filepath.Join(tmp, "sample.go"), `package sample
+
+type span struct {
+	first, last, seen int
+	name              string
+}
+
+func record(s *span, day int, name string) {
+	println("record")
+	if day < s.first {
+		s.first = day
+	}
+	if day > s.last {
+		s.last = day
+	}
+	s.seen++
+	s.name = name
+}
+
+func merge(target *span, value int, label string) {
+	if value > target.last {
+		target.last = value
+	}
+	note := "merge"
+	target.name = label
+	if value < target.first {
+		target.first = value
+	}
+	target.seen++
+	println(note)
+}
+`)
+
+	joined := joinMessages(lintInDir(t, tmp))
+	if !strings.Contains(
+		joined,
+		`behavior block in "merge" duplicates block in "record" at sample.go:10`,
+	) {
+		t.Fatalf("expected reordered block clone, got:\n%s", joined)
+	}
+}
+
+func TestParametricCloneReportsBlockFamilies(t *testing.T) {
+	t.Parallel()
+
+	tmp := newTestModule(t)
+	writeFile(t, filepath.Join(tmp, "sample.go"), `package sample
+
+type row struct {
+	name string
+	size int
+}
+
+func fillA(rows []row, out map[string]int) {
+	println(len(rows))
+	for _, r := range rows {
+		if r.size > 0 && r.name != "alpha" {
+			out[r.name] += r.size
+		}
+	}
+	total := len(out)
+	println(total)
+}
+
+func fillB(rows []row, out map[string]int) {
+	if len(rows) == 0 {
+		return
+	}
+	for _, r := range rows {
+		if r.size > 0 && r.name != "beta" {
+			out[r.name] += r.size
+		}
+	}
+	total := len(out)
+	println(total)
+}
+
+func fillC(rows []row, out map[string]int) {
+	rows = append(rows, row{})
+	for _, r := range rows {
+		if r.size > 0 && r.name != "gamma" {
+			out[r.name] += r.size
+		}
+	}
+	total := len(out)
+	println(total)
+}
+`)
+
+	joined := joinMessages(lintInDir(t, tmp))
+	if !strings.Contains(
+		joined,
+		`blocks in "fillA" at sample.go:10, "fillB" at sample.go:23, "fillC" at sample.go:34 differ only in one value: "alpha", "beta", "gamma"`,
+	) {
+		t.Fatalf("expected block family, got:\n%s", joined)
+	}
+}
+
+func TestBehaviorCloneKeepsOrderOfStatementsThatShareMemory(t *testing.T) {
+	t.Parallel()
+
+	const decls = `type counter struct{ count, n int }
+
+func (c *counter) bump(by int) { c.count += by }
+
+func reset(c *counter) { c.count = 0 }
+
+func setFirst(s []int, v int) {
+	undo := func() { s = nil }
+	_ = undo
+	s[0] = v
+}
+`
+
+	cases := []struct {
+		name, params, same, swapped string
+	}{
+		{
+			name:    "map length",
+			params:  "m map[string]int, k string, v int",
+			same:    "m[k] = v\n n := len(m)\n println(n)",
+			swapped: "n := len(m)\n m[k] = v\n println(n)",
+		},
+		{
+			name:    "range over slice",
+			params:  "s []int, v int",
+			same:    "total := 0\n s[0] = v\n for _, e := range s { total += e }\n println(total)",
+			swapped: "total := 0\n for _, e := range s { total += e }\n s[0] = v\n println(total)",
+		},
+		{
+			name:    "append spread",
+			params:  "dst, src []int, v int",
+			same:    "src[0] = v\n dst = append(dst, src...)\n println(len(dst))",
+			swapped: "dst = append(dst, src...)\n src[0] = v\n println(len(dst))",
+		},
+		{
+			name:    "conversion",
+			params:  "bs []byte, v byte",
+			same:    "bs[0] = v\n text := string(bs)\n println(text)",
+			swapped: "text := string(bs)\n bs[0] = v\n println(text)",
+		},
+		{
+			name:    "iterator",
+			params:  "c *counter, seq func(func(int) bool), v int",
+			same:    "total := 0\n c.n = v\n for e := range seq { total += e }\n println(total)",
+			swapped: "total := 0\n for e := range seq { total += e }\n c.n = v\n println(total)",
+		},
+		{
+			name:    "channel",
+			params:  "c *counter, ch chan int, v int",
+			same:    "total := 0\n c.n = v\n for e := range ch { total += e }\n println(total)",
+			swapped: "total := 0\n for e := range ch { total += e }\n c.n = v\n println(total)",
+		},
+		{
+			name:    "slice of array",
+			params:  "arr [4]int, v int",
+			same:    "s := arr[:]\n s[0] = v\n first := arr[0]\n println(first)",
+			swapped: "s := arr[:]\n first := arr[0]\n s[0] = v\n println(first)",
+		},
+		{
+			name:    "method on field root",
+			params:  "row, other *counter, v int",
+			same:    "before := row.count * 2\n row.bump(v + 1)\n after := row.count * 2\n println(before, after)",
+			swapped: "before := row.count * 2\n other.bump(v + 1)\n after := row.count * 2\n println(before, after)",
+		},
+		{
+			name:    "address of field root",
+			params:  "row, other counter",
+			same:    "before := row.count * 2\n reset(&row)\n after := row.count * 2\n println(before, after, other.n)",
+			swapped: "before := row.count * 2\n reset(&other)\n after := row.count * 2\n println(before, after, other.n)",
+		},
+		{
+			name:    "write through captured parameter",
+			params:  "s []int, v int",
+			same:    "setFirst(s, v)\n first := s[0]\n println(first)",
+			swapped: "first := s[0]\n setFirst(s, v)\n println(first)",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			pad := func(body string) string {
+				return "y = x*3 + y*5 - 7*x*y + (x-y)*(x+y)\n " + body
+			}
+
+			tmp := t.TempDir()
+			writeFile(t, filepath.Join(tmp, "go.mod"), "module example.com/sample\n\ngo 1.23\n")
+			writeFile(t, filepath.Join(tmp, "sample.go"), "package sample\n\n"+decls+
+				"\nfunc a(x, y int, "+tc.params+") {\n println(\"a\")\n "+pad(tc.same)+"\n}\n"+
+				"\nfunc b(x, y int, "+tc.params+") {\n defer println()\n "+pad(tc.same)+"\n}\n"+
+				"\nfunc c(x, y int, "+tc.params+") {\n for range 2 { println() }\n "+pad(tc.swapped)+"\n}\n")
+
+			joined := joinMessages(lintInDir(t, tmp))
+			if !strings.Contains(joined, `behavior block in "b" duplicates block in "a"`) ||
+				strings.Contains(joined, `block in "c"`) {
+				t.Fatalf("want only b reported as a copy of a, got:\n%s", joined)
+			}
+		})
 	}
 }

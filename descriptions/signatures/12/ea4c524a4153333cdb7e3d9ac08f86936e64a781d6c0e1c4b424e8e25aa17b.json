@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Marks types whose values are compared as whole values and tracks their nested usage.","flow_signature":"A type is deduplicated, then interface, named, array, or struct handling records comparisons or reads.","boundary_signature":"Nil and previously seen types cause an immediate return."}

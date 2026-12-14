@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records reflected access for eligible fields in a struct type.","flow_signature":"Each field is reflected when its owner is scanned or its type is not a non-empty interface.","boundary_signature":"Foreign fields with non-empty interface types are skipped."}

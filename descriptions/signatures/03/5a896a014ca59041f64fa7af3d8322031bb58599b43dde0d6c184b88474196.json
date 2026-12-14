@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records conversions implied by selected Go syntax forms.","flow_signature":"A syntax node selects declaration, return, send, composite, assertion, or type switch conversion handling.","boundary_signature":"Nodes outside the listed forms produce no conversions here."}

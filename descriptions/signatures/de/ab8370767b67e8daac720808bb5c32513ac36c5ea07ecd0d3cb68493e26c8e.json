@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the tracked node for a type, creating one when none exists.","flow_signature":"A type lookup returns an existing interface node or creates and stores a node with default access.","boundary_signature":"Error types start at whole-read access."}

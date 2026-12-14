@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies a package as scanned, foreign, or standard from its path and scan state.","flow_signature":"A package path is checked for nil, scanned membership, local root or dot, then assigned an ownership class.","boundary_signature":"Nil package paths classify as standard."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records conversions from a type switch expression to each listed case type.","flow_signature":"The guard is inspected for a type assertion, then each case type is paired with the asserted expression type.","boundary_signature":"A guard without a type assertion causes no conversion recording."}

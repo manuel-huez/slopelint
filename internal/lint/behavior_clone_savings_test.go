@@ -111,6 +111,52 @@ func sumB(values []int) {
 `,
 		want: `behavior block in "sumB" duplicates block in "sumA"`,
 	}, {
+		name: "error checked after the block",
+		source: "package sample\n\nimport \"fmt\"\n\n" + `func parse(x int) (int, error) {
+	if x < 0 {
+		return 0, fmt.Errorf("negative %d", x)
+	}
+	return x, nil
+}
+
+func loadA(x int) (int, error) {
+	a, err := parse(x)
+	if err != nil {
+		return 0, err
+	}
+	b, err := parse(a * 2)
+	if err != nil {
+		return 0, fmt.Errorf("load a: %w", err)
+	}
+	return b, nil
+}
+
+func loadB(x int) (int, error) {
+	a, err := parse(x)
+	if err != nil {
+		return 0, err
+	}
+	b, err := parse(a * 2)
+	if err != nil {
+		return 0, fmt.Errorf("load b: %w", err)
+	}
+	return b + 1, nil
+}
+
+func loadC(x int) (int, error) {
+	a, err := parse(x)
+	if err != nil {
+		return 0, err
+	}
+	b, err := parse(a * 2)
+	if err != nil {
+		return 0, fmt.Errorf("load c: %w", err)
+	}
+	return b + 2, nil
+}
+`,
+		want: `behavior block in "loadB" duplicates block in "loadA"`,
+	}, {
 		name: "slice of a local array",
 		source: `package sample
 

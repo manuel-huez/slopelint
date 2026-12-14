@@ -921,10 +921,10 @@ func setFirst(s []int, v int) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			// Two more statements make the block worth a function without
-			// making a block of their own.
+			// One statement that holds two more makes the block worth a
+			// function without making a block of its own.
 			pad := func(body string) string {
-				return "println(3*5 + 7*9)\n println(11*13 - 17*19)\n " + body
+				return "func() {\n println(3*5 + 7*9)\n println(11*13 - 17*19)\n }()\n " + body
 			}
 
 			tmp := t.TempDir()

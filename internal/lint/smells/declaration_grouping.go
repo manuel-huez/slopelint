@@ -53,26 +53,18 @@ func (l declGroupingCheck) checkDeclRuns(decls []ast.Decl) {
 
 	for _, decl := range decls {
 		gen, ok := decl.(*ast.GenDecl)
-		if !ok {
-			l.reportDeclGroupRun(run)
-			run = declGroupRun{}
-			previous = nil
+		rule, supported := declGroupingRule{}, false
 
-			continue
+		if ok {
+			rule, supported = declGroupingRules[gen.Tok]
 		}
 
-		rule, supported := declGroupingRules[gen.Tok]
-		if !supported {
+		if !supported || gen.Lparen.IsValid() {
 			l.reportDeclGroupRun(run)
-			run = declGroupRun{}
-			previous = nil
 
-			continue
-		}
-
-		if gen.Lparen.IsValid() {
-			l.reportDeclGroupRun(run)
-			l.checkGroupedDeclItems(gen, rule)
+			if supported {
+				l.checkGroupedDeclItems(gen, rule)
+			}
 
 			run = declGroupRun{}
 			previous = nil

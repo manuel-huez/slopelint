@@ -3,6 +3,7 @@ package smells
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"go/ast"
 	"go/token"
 	"go/types"
 	"maps"
@@ -883,4 +884,85 @@ func behaviorBuiltinEffects(name string) behaviorEffects {
 	default:
 		return behaviorEffectCall
 	}
+}
+
+func (b behaviorPackage) blockBehaviorEffects(stmts []ast.Stmt) behaviorEffects {
+	var effects behaviorEffects
+
+	for _, stmt := range stmts {
+		ast.Inspect(stmt, func(node ast.Node) bool {
+			nodeEffects, descend := b.behaviorEffectsForNode(node)
+			effects |= nodeEffects
+
+			return descend
+		})
+	}
+
+	return effects
+}
+
+func (b behaviorPackage) behaviorEffectsForNode(node ast.Node) (behaviorEffects, bool) {
+	switch node := node.(type) {
+	case *ast.FuncLit:
+		return 0, false
+	case *ast.AssignStmt:
+		if node.Tok.String() != ":=" && slices.ContainsFunc(node.Lhs, func(lhs ast.Expr) bool {
+			return exprIsBehaviorWrite(b.pkg.TypesInfo, lhs)
+		}) {
+			return behaviorEffectWrite, true
+		}
+	case *ast.IncDecStmt:
+		if exprIsBehaviorWrite(b.pkg.TypesInfo, node.X) {
+			return behaviorEffectWrite, true
+		}
+	case *ast.CallExpr:
+		return b.callBehaviorEffects(node), true
+	default:
+		return behaviorNonMutationEffects(node), true
+	}
+
+	return 0, true
+}
+
+func behaviorNonMutationEffects(node ast.Node) behaviorEffects {
+	switch node := node.(type) {
+	case *ast.CompositeLit:
+		return behaviorEffectAllocate
+	case *ast.GoStmt, *ast.SendStmt, *ast.SelectStmt:
+		return behaviorEffectConcurrent
+	case *ast.DeferStmt:
+		return behaviorEffectDefer
+	case *ast.UnaryExpr:
+		if node.Op == token.ARROW {
+			return behaviorEffectConcurrent
+		}
+	}
+
+	return 0
+}
+
+func exprIsBehaviorWrite(info *types.Info, expr ast.Expr) bool {
+	id, ok := ast.Unparen(expr).(*ast.Ident)
+
+	return !ok || !behaviorNormalizableObject(info.ObjectOf(id))
+}
+
+func (b behaviorPackage) callBehaviorEffects(call *ast.CallExpr) behaviorEffects {
+	if b.pkg.TypesInfo.Types[call.Fun].IsType() {
+		return 0
+	}
+
+	if id, ok := ast.Unparen(call.Fun).(*ast.Ident); ok {
+		if builtin, ok := b.pkg.TypesInfo.ObjectOf(id).(*types.Builtin); ok {
+			return behaviorBuiltinEffects(builtin.Name())
+		}
+	}
+
+	if fn, _, ok := calledFunc(b.pkg.TypesInfo, call); ok {
+		if summary, exists := b.calls[FuncObjectKey(fn)]; exists {
+			return behaviorEffectCall | summary.effects
+		}
+	}
+
+	return behaviorEffectCall
 }

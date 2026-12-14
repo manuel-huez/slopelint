@@ -19,7 +19,10 @@ const (
 	// behaviorMinSavedStatements is how many statements merging the copies
 	// into one function must save, after the function and the calls are
 	// written.
-	behaviorMinSavedStatements = 2
+	behaviorMinSavedStatements = 1
+	// behaviorExitCheckStmts is an if and its return around a call that
+	// exits.
+	behaviorExitCheckStmts = 2
 	// behaviorMaxPartnerBucket skips statements so common that sharing them
 	// says nothing about two lists.
 	behaviorMaxPartnerBucket = 64
@@ -357,7 +360,9 @@ func (l *behaviorBlockList) window(members []int) (behaviorCandidate, bool) {
 	// keeps the results, and checks for a kept exit.
 	if _, ends := l.stmts[last].node.(*ast.ReturnStmt); !ends {
 		cost.exits = exits
-		cost.result = exits || l.outputs(members) > 0
+		cost.outputs = l.outputs(members) > 0
+		cost.result = exits || cost.outputs
+		cost.folds = l.errorCheckedAfter(last)
 	}
 
 	// A single loop or branch that its call would not shorten can still
@@ -422,6 +427,22 @@ func (l *behaviorBlockList) extractable(members []int) bool {
 	}
 
 	return !l.jumpedInto(members) && l.movable(first, last, members)
+}
+
+func (l *behaviorBlockList) errorCheckedAfter(last int) bool {
+	if last+1 >= len(l.stmts) {
+		return false
+	}
+
+	check, ok := l.stmts[last+1].node.(*ast.IfStmt)
+	if !ok || check.Init != nil {
+		return false
+	}
+
+	checked := nonNilErrorCheck(l.pkg.TypesInfo, check.Cond)
+	_, sets := l.stmts[last].access.writes[checked]
+
+	return checked != nil && sets
 }
 
 // returnsLocalArray reports whether a variable read after the members is
@@ -501,14 +522,24 @@ func (l *behaviorBlockList) inside(pos token.Pos, members []int) bool {
 // writes, in statements: the function, which returns the results, and at
 // each copy a call, with a check for a kept exit.
 type behaviorBlockCost struct {
-	stmts  int
-	result bool
-	exits  bool
+	stmts   int
+	result  bool
+	exits   bool
+	outputs bool
+	// folds is set when the statement after the block checks the error that
+	// the block's last statement sets, so that check also checks the call.
+	folds bool
 }
 
+// keptPerCopy is the call, and for an exit that no later check covers, an
+// if and its return. The call sits in that if unless it also keeps outputs.
 func (c behaviorBlockCost) keptPerCopy() int {
-	kept := 1
-	if c.exits {
+	if !c.exits || c.folds {
+		return 1
+	}
+
+	kept := behaviorExitCheckStmts
+	if c.outputs {
 		kept++
 	}
 
@@ -896,85 +927,4 @@ func (b behaviorPackage) behaviorCanonicalObjectKey(
 	default:
 		return "", false
 	}
-}
-
-func (b behaviorPackage) blockBehaviorEffects(stmts []ast.Stmt) behaviorEffects {
-	var effects behaviorEffects
-
-	for _, stmt := range stmts {
-		ast.Inspect(stmt, func(node ast.Node) bool {
-			nodeEffects, descend := b.behaviorEffectsForNode(node)
-			effects |= nodeEffects
-
-			return descend
-		})
-	}
-
-	return effects
-}
-
-func (b behaviorPackage) behaviorEffectsForNode(node ast.Node) (behaviorEffects, bool) {
-	switch node := node.(type) {
-	case *ast.FuncLit:
-		return 0, false
-	case *ast.AssignStmt:
-		if node.Tok.String() != ":=" && slices.ContainsFunc(node.Lhs, func(lhs ast.Expr) bool {
-			return exprIsBehaviorWrite(b.pkg.TypesInfo, lhs)
-		}) {
-			return behaviorEffectWrite, true
-		}
-	case *ast.IncDecStmt:
-		if exprIsBehaviorWrite(b.pkg.TypesInfo, node.X) {
-			return behaviorEffectWrite, true
-		}
-	case *ast.CallExpr:
-		return b.callBehaviorEffects(node), true
-	default:
-		return behaviorNonMutationEffects(node), true
-	}
-
-	return 0, true
-}
-
-func behaviorNonMutationEffects(node ast.Node) behaviorEffects {
-	switch node := node.(type) {
-	case *ast.CompositeLit:
-		return behaviorEffectAllocate
-	case *ast.GoStmt, *ast.SendStmt, *ast.SelectStmt:
-		return behaviorEffectConcurrent
-	case *ast.DeferStmt:
-		return behaviorEffectDefer
-	case *ast.UnaryExpr:
-		if node.Op == token.ARROW {
-			return behaviorEffectConcurrent
-		}
-	}
-
-	return 0
-}
-
-func exprIsBehaviorWrite(info *types.Info, expr ast.Expr) bool {
-	id, ok := ast.Unparen(expr).(*ast.Ident)
-
-	return !ok || !behaviorNormalizableObject(info.ObjectOf(id))
-}
-
-func (b behaviorPackage) callBehaviorEffects(call *ast.CallExpr) behaviorEffects {
-	if b.pkg.TypesInfo.Types[call.Fun].IsType() {
-		return 0
-	}
-
-	if id, ok := ast.Unparen(call.Fun).(*ast.Ident); ok {
-		if builtin, ok := b.pkg.TypesInfo.ObjectOf(id).(*types.Builtin); ok {
-			return behaviorBuiltinEffects(builtin.Name())
-		}
-	}
-
-	if fn, _, ok := calledFunc(b.pkg.TypesInfo, call); ok {
-		if summary, exists := b.calls[FuncObjectKey(fn)]; exists {
-			return behaviorEffectCall | summary.effects
-		}
-	}
-
-	return behaviorEffectCall
 }

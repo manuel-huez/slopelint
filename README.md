@@ -133,9 +133,9 @@ than the typed Go rules.
 | `module_cycle` | Circular imports between modules | – | ✅ | ✅ |
 | `const_grouping`, `var_grouping`, `type_grouping`, `mixed_const_prefixes` | Declarations to group | ✅ | – | – |
 
-Block clones are reported only when one shared function saves at least 2
-statements, after the function and its return, and the call and early-return
-check at each copy.
+Block clones are reported only when one shared function saves at least 1
+statement, after the function and its return, and the call and early-return
+check at each copy. An error check right after the block also checks the call.
 
 ### Size
 

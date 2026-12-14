@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Summarizes field use and set status across supplied sites, including test-only sets.","flow_signature":"Each test site updates test-set status; other sites update set status and non-self use bits.","boundary_signature":"Test sites do not contribute use bits or production set status."}

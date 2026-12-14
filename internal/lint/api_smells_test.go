@@ -307,6 +307,32 @@ func encodeInCoverage(rows []string, coverage Coverage) []string {
 			failure: "unexpected zero-value-arg finding with real caller value, got:\n%s",
 		},
 		{
+			name: "SkipsEmptyStructKeysOfDifferentTypes",
+			path: similarityTestFilename,
+			source: `package sample
+
+import "context"
+
+type sourceKey struct{}
+
+type clusterKey struct{}
+
+func WithSource(ctx context.Context, text string) context.Context {
+	return withText(ctx, sourceKey{}, text)
+}
+
+func WithCluster(ctx context.Context, text string) context.Context {
+	return withText(ctx, clusterKey{}, text)
+}
+
+func withText(ctx context.Context, key any, text string) context.Context {
+	return context.WithValue(ctx, key, text)
+}
+`,
+			want:    `is always called with zero value`,
+			failure: "unexpected zero-value-arg finding for empty struct keys of different types, got:\n%s",
+		},
+		{
 			name: "SkipsProductionErrorPanicInTests",
 			path: "sample_test.go",
 			source: `package sample

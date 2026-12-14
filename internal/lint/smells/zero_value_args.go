@@ -298,7 +298,9 @@ func zeroValueCompositeArg(info *types.Info, arg ast.Expr, paramType types.Type)
 	}
 
 	litType := info.TypeOf(lit)
-	if litType == nil || paramType == nil || !types.AssignableTo(litType, paramType) {
+	// An interface parameter's zero value is nil: T{} in it carries its type.
+	if litType == nil || paramType == nil || types.IsInterface(paramType) ||
+		!types.AssignableTo(litType, paramType) {
 		return false
 	}
 

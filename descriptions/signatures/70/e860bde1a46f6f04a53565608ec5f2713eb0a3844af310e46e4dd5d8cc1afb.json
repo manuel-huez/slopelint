@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts a statement and selected nested statement lists and else-if links.","flow_signature":"The syntax tree adds block, case, and communication bodies plus each else-if link.","boundary_signature":"The initial count is one, even when the input statement is nil."}

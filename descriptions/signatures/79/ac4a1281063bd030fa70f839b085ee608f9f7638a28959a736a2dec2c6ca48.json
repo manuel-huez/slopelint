@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decides whether merging candidates saves statements or qualifies through loops.","flow_signature":"Candidate copies are checked for block kind and loop grouping; minimum statement cost informs the result.","boundary_signature":"An empty candidate slice panics when the first copy is accessed."}

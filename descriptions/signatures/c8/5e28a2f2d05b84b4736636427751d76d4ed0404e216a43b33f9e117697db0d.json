@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Summarizes one statement with structural, control-flow, effect, and access data.","flow_signature":"A statement is inspected and rendered in each key mode; the completed summary is returned.","boundary_signature":"Key hashes use rendered text bytes, and hash write errors are ignored."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether a function parameter is only stored in its body.","flow_signature":"Function and parameter index locate a cached result or declaration; a present body is analyzed and the result cached.","boundary_signature":"Missing packages and variadic final parameters return false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Unwrap parenthesized ancestors and return the remaining stack index.","flow_signature":"Expression and stack input advance across consecutive parenthesis nodes from the stack's end.","boundary_signature":"An empty stack returns the original expression and index minus one."}

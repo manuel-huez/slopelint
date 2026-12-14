@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies an expression as write, read, or no field work.","flow_signature":"Mutation checks take priority; otherwise parent syntax determines selector recursion, dereference recursion, read, or no work.","boundary_signature":"Missing parent context yields no work."}

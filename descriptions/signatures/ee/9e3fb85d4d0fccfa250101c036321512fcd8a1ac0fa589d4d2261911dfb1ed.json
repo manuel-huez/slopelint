@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether an expression names a specific object through an identifier.","flow_signature":"Expression is unparenthesized and matches only when it is an identifier whose used object equals the target.","boundary_signature":"Non-identifier expressions return false."}

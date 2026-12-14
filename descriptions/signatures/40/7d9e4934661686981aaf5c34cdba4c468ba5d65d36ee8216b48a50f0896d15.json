@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a finding with the declaration position, kind, message, and file set.","flow_signature":"Supplied kind and message are formatted with the field label and combined with declaration metadata.","boundary_signature":"The message includes the field name in quotation marks."}

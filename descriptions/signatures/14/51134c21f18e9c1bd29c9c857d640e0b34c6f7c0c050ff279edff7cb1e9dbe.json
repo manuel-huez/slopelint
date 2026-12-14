@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a field scan by visiting production and test declarations across packages","flow_signature":"Non-nil packages contribute production declarations and test declarations with their respective site flags","boundary_signature":"Nil packages are skipped"}

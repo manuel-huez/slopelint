@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Flattens file declarations into one slice in file order","flow_signature":"Each file’s declarations are appended in sequence to the returned declaration slice","boundary_signature":"No files returns a non-nil empty slice"}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether every use of a selected parameter stores its value.","flow_signature":"Parameter position selects an object; body uses are checked until a use fails the stored-value condition.","boundary_signature":"Returns false when the position has no matching parameter."}

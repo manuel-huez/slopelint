@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report whether an expression is a zero value for its target type.","flow_signature":"Expression input is unparenthesized; nil and typed constants are checked before empty struct or array literals.","boundary_signature":"Interface or absent target types reject every non-nil expression."}

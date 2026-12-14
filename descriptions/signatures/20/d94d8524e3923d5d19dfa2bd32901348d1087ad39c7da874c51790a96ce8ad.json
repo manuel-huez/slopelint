@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the variable object used as a selector base.","flow_signature":"The selector base is unparenthesized and must be an identifier before its resolved use is returned.","boundary_signature":"Non-identifier bases return nil."}

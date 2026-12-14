@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record assignments to named struct fields initialized by a composite literal.","flow_signature":"Literal type must be a named struct; each mapped field records assignment use and nonzero values also record setting.","boundary_signature":"Unrecognized or unnamed struct types produce no sites."}

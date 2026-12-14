@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether an expression is mutated through its surrounding syntax","flow_signature":"Parent context is checked, then index, dereference, and non-pointer selector chains are followed","boundary_signature":"Returns false without a parent or when the parent does not mutate the expression"}

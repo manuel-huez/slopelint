@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the named type that owns a field at an index path.","flow_signature":"Each index selects a struct field; the named type is returned at the final path position.","boundary_signature":"Invalid struct types or out-of-range indices return nil."}

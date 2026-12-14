@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns sorted indexes of lists that share qualifying statement keys","flow_signature":"Statement keys form buckets, and pairwise links are added when bucket size stays within the limit","boundary_signature":"Buckets above the maximum size add no links; result slices are non-nil and sorted"}

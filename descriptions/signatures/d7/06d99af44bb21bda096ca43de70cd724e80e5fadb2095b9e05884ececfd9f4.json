@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Produces reflected marshal targets for generic call type arguments.","flow_signature":"Call type arguments and inspected marshal uses are mapped through replacements into targets preserving each codec.","boundary_signature":"Returns nil when type arguments are absent or empty."}

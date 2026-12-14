@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether an expression value occupies a stored context.","flow_signature":"Expression and parent stack are checked for composite fields, returns, assertions, field assignments, or nil comparisons.","boundary_signature":"An empty stack panics when its final element is accessed."}

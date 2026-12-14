@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether an assignment targets a selected struct field with a given key.","flow_signature":"Each left side is unparenthesized; selector selections are compared with the requested field key.","boundary_signature":"Returns false when no left side matches."}

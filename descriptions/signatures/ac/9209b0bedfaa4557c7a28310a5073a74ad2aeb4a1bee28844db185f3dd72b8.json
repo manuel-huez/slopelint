@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Mark types reflected by conversions and calls with interface parameters.","flow_signature":"Call input is classified as a conversion or function call; eligible argument types are scanned for reflection.","boundary_signature":"Calls with ellipsis arguments are skipped."}

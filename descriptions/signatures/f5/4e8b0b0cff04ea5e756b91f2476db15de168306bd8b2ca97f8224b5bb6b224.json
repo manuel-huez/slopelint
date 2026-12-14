@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects reflected field uses for a call and returns their keys","flow_signature":"Resolved function call yields decode and marshal target types, then codec analysis adds field uses","boundary_signature":"Returns nil when the call has no resolved function"}

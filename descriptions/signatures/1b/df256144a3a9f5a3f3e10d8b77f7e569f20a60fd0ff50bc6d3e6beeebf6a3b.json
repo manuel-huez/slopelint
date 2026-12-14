@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies a path as standard when its first segment differs and has no dot","flow_signature":"First slash-delimited segments are compared, and the path’s segment must lack a period","boundary_signature":"Paths with equal first segments or a period in the path segment return false"}

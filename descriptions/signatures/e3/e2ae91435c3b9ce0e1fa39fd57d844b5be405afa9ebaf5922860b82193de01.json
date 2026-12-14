@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combine field use flags while reporting whether any site sets the field.","flow_signature":"Site list accumulates setting status from all sites and use flags from sites outside tests and self assignments.","boundary_signature":"Test and self sites still contribute to the setting result."}

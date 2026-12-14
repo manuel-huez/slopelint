@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Findings report dead code reachable from analyzed package uses.","flow_signature":"Package inputs build declaration and use indexes; graph reachability then produces object and field findings.","boundary_signature":"Nil packages are skipped during declaration indexing."}

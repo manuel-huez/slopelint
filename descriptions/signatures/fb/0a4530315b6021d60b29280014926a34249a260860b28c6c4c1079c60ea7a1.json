@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Produces sorted findings for unreachable declaration roots.","flow_signature":"Non-live candidates are reduced to subgraph roots, sorted, and converted into findings.","boundary_signature":"Returns an empty slice when no unreachable roots remain."}

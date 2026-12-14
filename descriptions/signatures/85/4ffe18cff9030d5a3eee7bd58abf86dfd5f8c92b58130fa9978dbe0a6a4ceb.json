@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether an expression selects a struct field","flow_signature":"Unparenthesized selector is checked for a field-valued type selection","boundary_signature":"Returns false for non-selectors, missing selection data, or non-field selections"}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds closure and self-assignment context to a field use site.","flow_signature":"Stack nodes from inner to outer mark closures and detect pure reads assigned back to the same field.","boundary_signature":"Self context requires one left side and the selected expression as the sole right side."}

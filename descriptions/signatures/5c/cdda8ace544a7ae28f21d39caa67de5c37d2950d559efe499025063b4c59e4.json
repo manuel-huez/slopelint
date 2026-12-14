@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Marks types of exported package scope objects as exposed.","flow_signature":"Package scope names are checked for exported objects, whose types are passed to exposure scanning.","boundary_signature":"Only exported objects contribute types."}

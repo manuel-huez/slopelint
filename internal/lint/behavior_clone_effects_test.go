@@ -82,9 +82,24 @@ func TestBehaviorClonePropagatesEquivalentCallsIntoBlocks(t *testing.T) {
 func adjust(value int) int { return value + 1 }
 
 func Transform(value int) int {
-	if adjust(value) < 0 { return -1 }
-	if adjust(value) == 0 { return 0 }
-	if adjust(value) > 10 { return 10 }
+	if adjust(value) < 0 {
+		return -1
+	}
+	if adjust(value) == 0 {
+		return 0
+	}
+	if adjust(value) > 10 {
+		return 10
+	}
+	if adjust(value) == 3 {
+		return 30
+	}
+	if adjust(value) == 5 {
+		return 50
+	}
+	if adjust(value) == 7 {
+		return 70
+	}
 	return value
 }
 `)
@@ -93,9 +108,24 @@ func Transform(value int) int {
 func increment(input int) int { return input + 1 }
 
 func Transform(input int) int {
-	if increment(input) < 0 { return -1 }
-	if increment(input) == 0 { return 0 }
-	if increment(input) > 10 { return 10 }
+	if increment(input) < 0 {
+		return -1
+	}
+	if increment(input) == 0 {
+		return 0
+	}
+	if increment(input) > 10 {
+		return 10
+	}
+	if increment(input) == 3 {
+		return 30
+	}
+	if increment(input) == 5 {
+		return 50
+	}
+	if increment(input) == 7 {
+		return 70
+	}
 	return input + 1
 }
 `)

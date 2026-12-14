@@ -27,12 +27,7 @@ import (
 )
 
 func analysisCacheRoot(dir string) (string, error) {
-	root, err := slopelintCacheRoot(dir)
-	if err != nil {
-		return "", err
-	}
-
-	return filepath.Join(root, fmt.Sprintf("analysis-v%d", analysisCacheSchema)), nil
+	return slopelintCacheRoot(dir, fmt.Sprintf("analysis-v%d", analysisCacheSchema))
 }
 
 func analysisCacheKey(

@@ -674,11 +674,14 @@ func lintRepoPackage(
 		pkg:        pkg,
 	}
 	if cache != nil {
-		entry, err := buildStandaloneAnalysisCacheEntry(
-			l,
+		entry, err := withAnalysisCacheIssues(
+			analysisCacheEntry{
+				Exports:      cachedExportsForLinter(l),
+				Dependencies: sortedAnalysisCacheDependencies(dependencies),
+			},
 			issues,
-			sortedAnalysisCacheDependencies(dependencies),
 			cache.sourceRoot,
+			issuePosition,
 		)
 		if err == nil {
 			_ = writeAnalysisCacheEntry(cache.shared, cache.path, entry)

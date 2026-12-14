@@ -310,11 +310,6 @@ func (store *Store) readLocal(ctx context.Context) error {
 		return err
 	}
 
-	store.fetchedCommit, err = store.resolve(ctx, store.fetchedRef)
-	if err != nil {
-		return err
-	}
-
 	store.local, err = store.tree(ctx, store.localCommit)
 	if err != nil {
 		return err
@@ -322,25 +317,30 @@ func (store *Store) readLocal(ctx context.Context) error {
 
 	store.entries = maps.Clone(store.local)
 
+	return store.mergeFetched(ctx)
+}
+
+func (store *Store) mergeFetched(ctx context.Context) error {
+	var err error
+
+	store.fetchedCommit, err = store.resolve(ctx, store.fetchedRef)
+	if err != nil {
+		return err
+	}
+
 	fetched, err := store.tree(ctx, store.fetchedCommit)
 	if err != nil {
 		return err
 	}
 
-	store.merge(fetched)
-
-	return nil
-}
-
-func (store *Store) merge(entries map[string]string) {
-	for path, id := range entries {
+	for path, id := range fetched {
 		if current := store.entries[path]; current == "" || id < current {
 			store.entries[path] = id
 		}
 	}
 
 	if store.mode == Replace {
-		return
+		return nil
 	}
 
 	for path := range store.pending {
@@ -348,6 +348,8 @@ func (store *Store) merge(entries map[string]string) {
 			delete(store.pending, path)
 		}
 	}
+
+	return nil
 }
 
 // shareRemote returns the remote of the current branch, else origin, or ""
@@ -406,19 +408,7 @@ func (store *Store) fetch(ctx context.Context) error {
 		return err
 	}
 
-	store.fetchedCommit, err = store.resolve(ctx, store.fetchedRef)
-	if err != nil {
-		return err
-	}
-
-	fetched, err := store.tree(ctx, store.fetchedCommit)
-	if err != nil {
-		return err
-	}
-
-	store.merge(fetched)
-
-	return nil
+	return store.mergeFetched(ctx)
 }
 
 func (store *Store) commitOnce(ctx context.Context) error {

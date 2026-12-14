@@ -16,14 +16,10 @@ const (
 	behaviorMaxBlockSpan       = 16
 	behaviorMinStructuredNodes = 15
 	behaviorMinAdjacentNodes   = 9
-	// behaviorMinSavedNodes is how much smaller each copy must get once the
-	// block moves into a function and the copy only calls it.
-	behaviorMinSavedNodes = 15
-	// behaviorBaseCallNodes is the size of a call without its arguments.
-	behaviorBaseCallNodes = 3
-	// behaviorExitCheckNodes is the size of the if a caller needs around a
-	// kept return, such as if err != nil.
-	behaviorExitCheckNodes = 4
+	// behaviorMinSavedStatements is how many statements merging the copies
+	// into one function must save, after the function and the calls are
+	// written.
+	behaviorMinSavedStatements = 2
 	// behaviorMaxPartnerBucket skips statements so common that sharing them
 	// says nothing about two lists.
 	behaviorMaxPartnerBucket = 64
@@ -66,9 +62,11 @@ type behaviorStmt struct {
 	tokens []behaviorToken
 	keys   [behaviorKeyModes]uint64
 	nodes  int
-	// exit is the size of the largest return, break or continue inside: the
-	// statement a caller keeps to act on the merged function's result.
-	exit    int
+	// stmts counts this statement and every statement nested in it.
+	stmts int
+	// exits is set when a return, break or continue inside would need a
+	// check around the call to the merged function.
+	exits   bool
 	defers  bool
 	effects behaviorEffects
 	access  behaviorAccess
@@ -150,7 +148,8 @@ func (b behaviorPackage) behaviorStatement(
 		node:    stmt,
 		tokens:  encoder.finish(),
 		nodes:   behaviorNodeCount(stmt),
-		exit:    behaviorExitNodes(stmt),
+		stmts:   behaviorStatementCount(stmt),
+		exits:   behaviorExits(stmt, behaviorBranchTargets{}),
 		defers:  behaviorDefers(stmt),
 		effects: b.blockBehaviorEffects([]ast.Stmt{stmt}),
 		access:  b.statementAccess(stmt, escaped),
@@ -332,8 +331,8 @@ func (l *behaviorBlockList) structuredCandidates() []behaviorCandidate {
 
 // window returns the block of the member statements, in an order that does
 // not depend on how independent statements were written. It fails when the
-// members cannot move into one function, or the block is too small to save
-// code once each copy only calls that function.
+// members cannot move into one function, or a call would not be shorter than
+// the block.
 func (l *behaviorBlockList) window(members []int) (behaviorCandidate, bool) {
 	if !l.extractable(members) {
 		return behaviorCandidate{}, false
@@ -341,22 +340,33 @@ func (l *behaviorBlockList) window(members []int) (behaviorCandidate, bool) {
 
 	weight := 0
 	effects := behaviorEffects(0)
+	exits := false
+	cost := behaviorBlockCost{}
 
-	for _, member := range members {
-		weight += l.stmts[member].nodes
-		effects |= l.stmts[member].effects
-	}
-
-	exact := l.render(members, behaviorExactKey)
-
-	// A single loop or branch too small to move into a function can still
-	// merge with an exact copy next to it in the same function.
-	small := weight-l.callCost(members, len(exact.inputs)) < behaviorMinSavedNodes
-	if small && len(members) > 1 {
-		return behaviorCandidate{}, false
+	for _, idx := range members {
+		weight += l.stmts[idx].nodes
+		effects |= l.stmts[idx].effects
+		exits = exits || l.stmts[idx].exits
+		cost.stmts += l.stmts[idx].stmts
 	}
 
 	first, last := members[0], members[len(members)-1]
+	exact := l.render(members, behaviorExactKey)
+
+	// A copy that ends in a return becomes return f(...). Any other copy
+	// keeps the results, and checks for a kept exit.
+	if _, ends := l.stmts[last].node.(*ast.ReturnStmt); !ends {
+		cost.exits = exits
+		cost.result = exits || l.outputs(members) > 0
+	}
+
+	// A single loop or branch that its call would not shorten can still
+	// merge with an exact copy next to it in the same function.
+	shrinks := cost.stmts > cost.keptPerCopy()
+	if !shrinks && len(members) > 1 {
+		return behaviorCandidate{}, false
+	}
+
 	candidate := behaviorCandidate{
 		pkg:     l.pkg,
 		digest:  sha256.Sum256([]byte("block|" + exact.text())),
@@ -367,11 +377,12 @@ func (l *behaviorBlockList) window(members []int) (behaviorCandidate, bool) {
 		weight:  weight,
 		effects: effects,
 		decl:    l.decl,
-		small:   small,
+		loop:    len(members) == 1,
+		cost:    cost,
 		inputs:  strings.Join(exact.inputs, ","),
 	}
 
-	if !small && !l.repeats(members, behaviorCoarseKey) {
+	if shrinks && !l.repeats(members, behaviorCoarseKey) {
 		coarse := l.render(members, behaviorCoarseKey)
 		candidate.coarse = sha256.Sum256([]byte("block|" + coarse.text()))
 		candidate.holes = coarse.holes
@@ -400,11 +411,55 @@ func (l *behaviorBlockList) extractable(members []int) bool {
 	// A check of what the statement before the block computed belongs with
 	// that statement.
 	if _, guard := l.stmts[first].node.(*ast.IfStmt); guard && first > 0 &&
-		l.stmts[first].exit > 0 && l.dep(first-1, first) {
+		l.stmts[first].exits && l.dep(first-1, first) {
+		return false
+	}
+
+	// A merged function returning a slice of a local array moves that array
+	// to the heap.
+	if l.returnsLocalArray(members) {
 		return false
 	}
 
 	return !l.jumpedInto(members) && l.movable(first, last, members)
+}
+
+// returnsLocalArray reports whether a variable read after the members is
+// assigned a slice of a local array.
+func (l *behaviorBlockList) returnsLocalArray(members []int) bool {
+	info := l.pkg.TypesInfo
+	found := false
+
+	for _, member := range members {
+		ast.Inspect(l.stmts[member].node, func(node ast.Node) bool {
+			assign, ok := node.(*ast.AssignStmt)
+			if !ok || len(assign.Lhs) != len(assign.Rhs) {
+				return !found
+			}
+
+			for idx, rhs := range assign.Rhs {
+				slice, isSlice := ast.Unparen(rhs).(*ast.SliceExpr)
+				if !isSlice {
+					continue
+				}
+
+				array, isArrayIdent := ast.Unparen(slice.X).(*ast.Ident)
+
+				target, isTargetIdent := assign.Lhs[idx].(*ast.Ident)
+				if !isArrayIdent || !isTargetIdent || info.Uses[array] == nil {
+					continue
+				}
+
+				_, isArray := info.Uses[array].Type().Underlying().(*types.Array)
+				found = found || isArray && info.Uses[array].Parent() != l.pkg.TypesPkg.Scope() &&
+					l.usedOutside(info.ObjectOf(target), members)
+			}
+
+			return !found
+		})
+	}
+
+	return found
 }
 
 // jumpedInto reports whether a goto or labeled branch outside the members
@@ -431,26 +486,69 @@ func (l *behaviorBlockList) jumpedInto(members []int) bool {
 
 func (l *behaviorBlockList) usedOutside(obj types.Object, members []int) bool {
 	return slices.ContainsFunc(l.uses[obj], func(pos token.Pos) bool {
-		return !slices.ContainsFunc(members, func(member int) bool {
-			node := l.stmts[member].node
-			return node.Pos() <= pos && pos < node.End()
-		})
+		return !l.inside(pos, members)
 	})
 }
 
-// callCost is the size of the code each copy keeps: the call with its
-// arguments and results, and the check that returns when the block would.
-func (l *behaviorBlockList) callCost(members []int, inputs int) int {
-	exit := 0
-	for _, member := range members {
-		exit = max(exit, l.stmts[member].exit)
+func (l *behaviorBlockList) inside(pos token.Pos, members []int) bool {
+	return slices.ContainsFunc(members, func(member int) bool {
+		node := l.stmts[member].node
+		return node.Pos() <= pos && pos < node.End()
+	})
+}
+
+// behaviorBlockCost is what merging copies of a block into one function
+// writes, in statements: the function, which returns the results, and at
+// each copy a call, with a check for a kept exit.
+type behaviorBlockCost struct {
+	stmts  int
+	result bool
+	exits  bool
+}
+
+func (c behaviorBlockCost) keptPerCopy() int {
+	kept := 1
+	if c.exits {
+		kept++
 	}
 
-	if exit > 0 {
-		exit += behaviorExitCheckNodes
+	return kept
+}
+
+// saves reports whether merging the copies into one function saves enough
+// statements.
+func (c behaviorBlockCost) saves(copies int) bool {
+	function := c.stmts + 1
+	if c.result {
+		function++
 	}
 
-	return behaviorBaseCallNodes + inputs + l.outputs(members) + exit
+	return copies*(c.stmts-c.keptPerCopy())-function >= behaviorMinSavedStatements
+}
+
+// behaviorStatementCount counts stmt and the statements nested in it. An
+// else if counts as its own statement.
+func behaviorStatementCount(stmt ast.Stmt) int {
+	count := 1
+
+	ast.Inspect(stmt, func(node ast.Node) bool {
+		switch node := node.(type) {
+		case *ast.BlockStmt:
+			count += len(node.List)
+		case *ast.CaseClause:
+			count += len(node.Body)
+		case *ast.CommClause:
+			count += len(node.Body)
+		case *ast.IfStmt:
+			if _, ok := node.Else.(*ast.IfStmt); ok {
+				count++
+			}
+		}
+
+		return true
+	})
+
+	return count
 }
 
 // repeats reports whether the members are one run of statements written two
@@ -640,23 +738,72 @@ func (l *behaviorBlockList) outputs(members []int) int {
 	return count
 }
 
-func behaviorExitNodes(stmt ast.Stmt) int {
-	exit := 0
+// behaviorBranchTargets marks the unlabeled branches that stay inside the
+// statement being walked: a break inside its loop, switch or select, and a
+// continue inside its loop.
+type behaviorBranchTargets struct {
+	breaks, continues bool
+}
 
-	ast.Inspect(stmt, func(node ast.Node) bool {
-		switch node := node.(type) {
+// behaviorExits reports whether a return or branch inside node leaves it.
+func behaviorExits(node ast.Node, inside behaviorBranchTargets) bool {
+	exits := false
+
+	ast.Inspect(node, func(child ast.Node) bool {
+		switch child := child.(type) {
 		case *ast.FuncLit:
 			return false
 		case *ast.ReturnStmt:
-			exit = max(exit, behaviorNodeCount(node))
+			exits = true
 		case *ast.BranchStmt:
-			exit = max(exit, 1)
+			exits = exits || inside.leaves(child)
+		default:
+			if body, targets := inside.enter(child); body != nil {
+				exits = exits || behaviorExits(body, targets)
+				return false
+			}
 		}
 
-		return true
+		return !exits
 	})
 
-	return exit
+	return exits
+}
+
+func (inside behaviorBranchTargets) leaves(branch *ast.BranchStmt) bool {
+	switch {
+	case branch.Label != nil:
+		return true
+	case branch.Tok == token.BREAK:
+		return !inside.breaks
+	case branch.Tok == token.CONTINUE:
+		return !inside.continues
+	default:
+		return true
+	}
+}
+
+// enter returns the body of a loop, switch or select, and the branches that
+// stay inside it, or nil for any other node.
+func (inside behaviorBranchTargets) enter(node ast.Node) (*ast.BlockStmt, behaviorBranchTargets) {
+	targets := behaviorBranchTargets{breaks: true, continues: inside.continues}
+
+	switch node := node.(type) {
+	case *ast.ForStmt:
+		targets.continues = true
+		return node.Body, targets
+	case *ast.RangeStmt:
+		targets.continues = true
+		return node.Body, targets
+	case *ast.SwitchStmt:
+		return node.Body, targets
+	case *ast.TypeSwitchStmt:
+		return node.Body, targets
+	case *ast.SelectStmt:
+		return node.Body, targets
+	default:
+		return nil, inside
+	}
 }
 
 func behaviorDefers(stmt ast.Stmt) bool {

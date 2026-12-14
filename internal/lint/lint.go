@@ -589,7 +589,13 @@ func RunAnalysis(pass *analysis.Pass, opts Options) ([]Issue, error) {
 
 	if cache != nil {
 		// Cache persistence is best-effort; analysis results remain valid without it.
-		if entry, err := buildAnalysisCacheEntry(pass, l, allIssues, cache.sourceRoot); err == nil {
+		entry, err := withAnalysisCacheIssues(
+			analysisCacheEntry{Exports: cachedExportsForLinter(l)},
+			allIssues,
+			cache.sourceRoot,
+			func(issue Issue) token.Position { return pass.Fset.Position(issue.Pos) },
+		)
+		if err == nil {
 			_ = writeAnalysisCacheEntry(cache.shared, cache.path, entry)
 		}
 

@@ -567,17 +567,12 @@ func (params fmtParamFlow) fmtStringerDelegatedCallParamUses(
 		return nil
 	}
 
-	calleeUses := params.fmtStringerForwardedParamUses(calleePkg, decl, funcsSeen)
-
-	out := make([]fmtStringerParamUse, 0, len(calleeUses))
-	for _, use := range calleeUses {
-		out = append(
-			out,
-			fmtStringerCallerParamUses(info, aliases, sliceAliases, call, use)...,
-		)
-	}
-
-	return dedupeComparable(out, fmtStringerDedupeMinLen)
+	return fmtStringerCallerParamUseList(
+		info,
+		fmtStringerParamState{aliases: aliases, slices: sliceAliases},
+		call,
+		params.fmtStringerForwardedParamUses(calleePkg, decl, funcsSeen),
+	)
 }
 
 func fmtStringerCallerParamUses(

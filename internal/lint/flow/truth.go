@@ -107,12 +107,7 @@ func (c conditionEval) truthBoolSymbol(st state, expr ast.Expr) (triState, *evid
 		return triUnknown, nil
 	}
 
-	copyWhy := f.exact.why
-	if f.exact.value.Text == boolTrueText {
-		return triTrue, &copyWhy
-	}
-
-	return triFalse, &copyWhy
+	return triWhy(f.exact.value.Text == boolTrueText, f.exact.why)
 }
 
 func (c conditionEval) truthNegation(st state, expr ast.Expr) (triState, *evidence) {
@@ -235,23 +230,11 @@ func truthSymbolScalar(
 	}
 
 	if f.exact != nil {
-		equal := f.exact.value == value
-
-		copyWhy := f.exact.why
-		if wantEq == equal {
-			return triTrue, &copyWhy
-		}
-
-		return triFalse, &copyWhy
+		return triWhy(wantEq == (f.exact.value == value), f.exact.why)
 	}
 
 	if ev, ok := f.not[value.key()]; ok {
-		copyWhy := ev
-		if wantEq {
-			return triFalse, &copyWhy
-		}
-
-		return triTrue, &copyWhy
+		return triWhy(!wantEq, ev)
 	}
 
 	return triUnknown, nil

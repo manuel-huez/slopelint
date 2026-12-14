@@ -123,22 +123,50 @@ func Suppressed(input int) int {
 		source: `package sample
 
 var errBad error
-type request struct { name, kind, scope string; size int }
+type request struct { name, kind, owner, region, scope string; size int }
 
 func First(value request) error {
-	if value.name == "" { return errBad }
-	if value.kind == "" { return errBad }
-	if value.size == 0 { return errBad }
-	if value.scope == "" { return errBad }
+	if value.name == "" {
+		return errBad
+	}
+	if value.kind == "" {
+		return errBad
+	}
+	if value.owner == "" {
+		return errBad
+	}
+	if value.region == "" {
+		return errBad
+	}
+	if value.size == 0 {
+		return errBad
+	}
+	if value.scope == "" {
+		return errBad
+	}
 	return nil
 }
 
 func Second(value request) error {
 	//slopelint:ignore behavior_clone -- validation stays at API boundary
-	if value.name == "" { return errBad }
-	if value.kind == "" { return errBad }
-	if value.size == 0 { return errBad }
-	if value.scope == "" { return errBad }
+	if value.name == "" {
+		return errBad
+	}
+	if value.kind == "" {
+		return errBad
+	}
+	if value.owner == "" {
+		return errBad
+	}
+	if value.region == "" {
+		return errBad
+	}
+	if value.size == 0 {
+		return errBad
+	}
+	if value.scope == "" {
+		return errBad
+	}
 	return errBad
 }
 `,

@@ -159,12 +159,9 @@ func truthFromExactLenFact(f fact, limit int64, op token.Token) (triState, *evid
 		return triUnknown, nil, false
 	}
 
-	copyWhy := f.exact.why
-	if compareInts(current, limit, op) {
-		return triTrue, &copyWhy, true
-	}
+	truth, why := triWhy(compareInts(current, limit, op), f.exact.why)
 
-	return triFalse, &copyWhy, true
+	return truth, why, true
 }
 
 func truthFromNonZeroLenFact(f fact, limit int64, op token.Token) (triState, *evidence) {
@@ -178,12 +175,7 @@ func truthFromNonZeroLenFact(f fact, limit int64, op token.Token) (triState, *ev
 		return triUnknown, nil
 	}
 
-	copyWhy := ev
-	if always {
-		return triTrue, &copyWhy
-	}
-
-	return triFalse, &copyWhy
+	return triWhy(always, ev)
 }
 
 type lenRefinement uint8

@@ -215,17 +215,14 @@ func lintScriptFile(name, root string, opts Options) ([]Issue, error) {
 	}
 
 	if cache != nil {
-		cached, err := buildAnalysisCacheIssues(
+		entry, err := withAnalysisCacheIssues(
+			analysisCacheEntry{},
 			issues,
 			root,
-			func(issue Issue) (token.Position, error) { return issue.position, nil },
+			func(issue Issue) token.Position { return issue.position },
 		)
 		if err == nil {
-			_ = writeAnalysisCacheEntry(
-				cache.shared,
-				cache.path,
-				analysisCacheEntry{Issues: cached},
-			)
+			_ = writeAnalysisCacheEntry(cache.shared, cache.path, entry)
 		}
 	}
 

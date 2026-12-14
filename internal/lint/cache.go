@@ -40,17 +40,17 @@ const repoBehaviorCacheHitName = "behavior"
 
 var errAnalysisCacheDisabled = errors.New("analysis cache disabled")
 
-func slopelintCacheRoot(dir string) (string, error) {
-	if dir != "" {
-		return dir, nil
+func slopelintCacheRoot(dir string, elem ...string) (string, error) {
+	if dir == "" {
+		userCacheDir, err := os.UserCacheDir()
+		if err != nil {
+			return "", err
+		}
+
+		dir = filepath.Join(userCacheDir, "slopelint")
 	}
 
-	userCacheDir, err := os.UserCacheDir()
-	if err != nil {
-		return "", err
-	}
-
-	return filepath.Join(userCacheDir, "slopelint"), nil
+	return filepath.Join(append([]string{dir}, elem...)...), nil
 }
 
 type analysisCache struct {
@@ -278,7 +278,12 @@ func (cache *repoAnalysisCache) store(issues []Issue) error {
 		return nil
 	}
 
-	entry, err := buildRepoAnalysisCacheEntry(issues, cache.sourceRoot)
+	entry, err := withAnalysisCacheIssues(
+		analysisCacheEntry{},
+		issues,
+		cache.sourceRoot,
+		issuePosition,
+	)
 	if err != nil {
 		return err
 	}
@@ -331,114 +336,33 @@ func writeFileAtomically(path string, data []byte) error {
 	return os.Rename(name, path)
 }
 
-func buildAnalysisCacheEntry(
-	pass *analysis.Pass,
-	l *linter,
+func withAnalysisCacheIssues(
+	entry analysisCacheEntry,
 	issues []Issue,
 	sourceRoot string,
+	position func(Issue) token.Position,
 ) (analysisCacheEntry, error) {
-	entry := analysisCacheEntry{
-		Issues:  make([]analysisCacheIssue, 0, len(issues)),
-		Exports: cachedExportsForLinter(l),
-	}
-
-	cachedIssues, err := buildAnalysisCacheIssues(
-		issues,
-		sourceRoot,
-		func(issue Issue) (token.Position, error) {
-			return pass.Fset.Position(issue.Pos), nil
-		},
-	)
-	if err != nil {
-		return analysisCacheEntry{}, err
-	}
-
-	entry.Issues = cachedIssues
-
-	return entry, nil
-}
-
-func buildRepoAnalysisCacheEntry(
-	issues []Issue,
-	sourceRoot string,
-) (analysisCacheEntry, error) {
-	entry := analysisCacheEntry{
-		Issues: make([]analysisCacheIssue, 0, len(issues)),
-	}
-
-	cachedIssues, err := buildAnalysisCacheIssues(
-		issues,
-		sourceRoot,
-		func(issue Issue) (token.Position, error) {
-			return issuePosition(issue), nil
-		},
-	)
-	if err != nil {
-		return analysisCacheEntry{}, err
-	}
-
-	entry.Issues = cachedIssues
-
-	return entry, nil
-}
-
-func buildStandaloneAnalysisCacheEntry(
-	l *linter,
-	issues []Issue,
-	dependencies []analysisCacheImportedFact,
-	sourceRoot string,
-) (analysisCacheEntry, error) {
-	entry := analysisCacheEntry{
-		Exports:      cachedExportsForLinter(l),
-		Dependencies: dependencies,
-	}
-
-	cachedIssues, err := buildAnalysisCacheIssues(
-		issues,
-		sourceRoot,
-		func(issue Issue) (token.Position, error) {
-			return issuePosition(issue), nil
-		},
-	)
-	if err != nil {
-		return analysisCacheEntry{}, err
-	}
-
-	entry.Issues = cachedIssues
-
-	return entry, nil
-}
-
-func buildAnalysisCacheIssues(
-	issues []Issue,
-	sourceRoot string,
-	position func(Issue) (token.Position, error),
-) ([]analysisCacheIssue, error) {
-	out := make([]analysisCacheIssue, 0, len(issues))
+	entry.Issues = make([]analysisCacheIssue, 0, len(issues))
 	fileIDs := make(map[string]string)
 
 	for _, issue := range issues {
-		pos, err := position(issue)
-		if err != nil {
-			return nil, err
-		}
-
+		pos := position(issue)
 		if pos.Filename == "" || pos.Offset < 0 {
-			return nil, errors.New(
+			return analysisCacheEntry{}, errors.New(
 				"cannot cache issue without stable source position",
 			)
 		}
 
 		relativePath, err := filepath.Rel(sourceRoot, pos.Filename)
 		if err != nil || !filepath.IsLocal(relativePath) {
-			return nil, errAnalysisCacheDisabled
+			return analysisCacheEntry{}, errAnalysisCacheDisabled
 		}
 
 		fileID := fileIDs[pos.Filename]
 		if fileID == "" {
 			content, readErr := os.ReadFile(pos.Filename)
 			if readErr != nil {
-				return nil, readErr
+				return analysisCacheEntry{}, readErr
 			}
 
 			digest := sha256.Sum256(content)
@@ -446,7 +370,7 @@ func buildAnalysisCacheIssues(
 			fileIDs[pos.Filename] = fileID
 		}
 
-		out = append(out, analysisCacheIssue{
+		entry.Issues = append(entry.Issues, analysisCacheIssue{
 			Filename: filepath.ToSlash(relativePath),
 			FileID:   fileID,
 			Offset:   pos.Offset,
@@ -457,7 +381,7 @@ func buildAnalysisCacheIssues(
 		})
 	}
 
-	return out, nil
+	return entry, nil
 }
 
 func cachedExportsForLinter(l *linter) []analysisCacheExport {

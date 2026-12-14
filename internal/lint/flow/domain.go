@@ -20,6 +20,14 @@ const (
 	triTrue
 )
 
+func triWhy(value bool, why evidence) (triState, *evidence) {
+	if value {
+		return triTrue, &why
+	}
+
+	return triFalse, &why
+}
+
 type ScalarKind uint8
 
 const (

@@ -418,12 +418,12 @@ func (flow fmtConcreteFlow) updateFmtStringerConcreteAssigns(
 			continue
 		}
 
+		delete(state.values, ref)
+		delete(state.slices, ref)
+		delete(state.unknown, ref)
+
 		rhs := fmtStringerRHSExpr(right, len(left), index)
 		if rhs == nil {
-			delete(state.values, ref)
-			delete(state.slices, ref)
-			delete(state.unknown, ref)
-
 			continue
 		}
 
@@ -434,8 +434,6 @@ func (flow fmtConcreteFlow) updateFmtStringerConcreteAssigns(
 		}
 
 		if flow.fmtStringerConcreteExprUnknown(info, snapshot, rhs) {
-			delete(state.values, ref)
-			delete(state.slices, ref)
 			state.unknown[ref] = struct{}{}
 
 			continue
@@ -443,8 +441,6 @@ func (flow fmtConcreteFlow) updateFmtStringerConcreteAssigns(
 
 		sliceTypes := flow.fmtStringerConcreteSliceTypesForExpr(info, snapshot, rhs)
 		if len(sliceTypes) > 0 {
-			delete(state.values, ref)
-			delete(state.unknown, ref)
 			state.slices[ref] = sliceTypes
 
 			continue
@@ -453,15 +449,7 @@ func (flow fmtConcreteFlow) updateFmtStringerConcreteAssigns(
 		valueTypes := flow.fmtStringerConcreteTypesForExpr(info, snapshot, rhs)
 		if len(valueTypes) > 0 {
 			state.values[ref] = valueTypes
-			delete(state.slices, ref)
-			delete(state.unknown, ref)
-
-			continue
 		}
-
-		delete(state.values, ref)
-		delete(state.slices, ref)
-		delete(state.unknown, ref)
 	}
 }
 
@@ -492,10 +480,6 @@ func setFmtStringerConcreteAssignedType(
 	ref fmtStringerVarRef,
 	typ types.Type,
 ) {
-	delete(state.values, ref)
-	delete(state.slices, ref)
-	delete(state.unknown, ref)
-
 	if typ == nil {
 		return
 	}

@@ -209,12 +209,7 @@ func similaritySourceFileForPath(
 }
 
 func similarityVectorCacheRoot(dir string) (string, error) {
-	root, err := slopelintCacheRoot(dir)
-	if err != nil {
-		return "", err
-	}
-
-	return filepath.Join(root, fmt.Sprintf("similarity-v%d", similarityCacheSchema)), nil
+	return slopelintCacheRoot(dir, fmt.Sprintf("similarity-v%d", similarityCacheSchema))
 }
 
 func loadSimilarityVector(shared *sharedCache, root, key string) ([]float32, bool) {

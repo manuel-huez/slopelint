@@ -63,12 +63,14 @@ type behaviorCandidate struct {
 	// parametric_clone.
 	coarse [sha256.Size]byte
 	holes  *behaviorHoles
-	// decl, inputs and small are set for blocks: the enclosing function, the
-	// variables and fields the block reads from outside, and whether the
-	// block is too small to move into a function.
+	// decl, inputs, loop and cost are set for blocks: the enclosing function,
+	// the variables and fields the block reads from outside, whether the
+	// block is one loop or branch, and what merging copies into one function
+	// writes.
 	decl   token.Pos
 	inputs string
-	small  bool
+	loop   bool
+	cost   behaviorBlockCost
 }
 
 type behaviorMatch struct {
@@ -222,19 +224,11 @@ func newBehaviorCandidate(candidate behaviorCandidate, key string) behaviorCandi
 	return candidate
 }
 
-// behaviorBlocksApart reports whether two block copies are not reported: blocks
-// of one function that read different inputs, or a block too small to move
-// into a function that is not in the same function as its copy.
+// behaviorBlocksApart reports whether two block copies are not reported:
+// blocks of one function that read different inputs.
 func behaviorBlocksApart(left, right *behaviorCandidate) bool {
-	if left.kind != behaviorCandidateBlock || right.kind != behaviorCandidateBlock {
-		return false
-	}
-
-	if left.pkg == right.pkg && left.decl == right.decl {
-		return left.inputs != right.inputs
-	}
-
-	return left.small || right.small
+	return left.kind == behaviorCandidateBlock && right.kind == behaviorCandidateBlock &&
+		left.pkg == right.pkg && left.decl == right.decl && left.inputs != right.inputs
 }
 
 func exactBehaviorMatches(candidates []behaviorCandidate) []behaviorMatch {
@@ -258,7 +252,19 @@ func exactBehaviorMatches(candidates []behaviorCandidate) []behaviorMatch {
 		sources.add(candidates, targetIndex)
 	}
 
-	return matches
+	copies := make(map[[sha256.Size]byte][]*behaviorCandidate)
+
+	for _, match := range matches {
+		for _, member := range []*behaviorCandidate{match.source, match.target} {
+			if !slices.Contains(copies[member.digest], member) {
+				copies[member.digest] = append(copies[member.digest], member)
+			}
+		}
+	}
+
+	return slices.DeleteFunc(matches, func(match behaviorMatch) bool {
+		return !behaviorMergeSaves(copies[match.target.digest], 0)
+	})
 }
 
 func newBehaviorSources() *behaviorSources {
@@ -606,8 +612,10 @@ func parametricFindings(group []*behaviorCandidate) []parametricFinding {
 			strings.Join(names, ", "),
 			strings.Join(values, ", "),
 		)
-		for _, member := range group[1:] {
-			findings = append(findings, parametricFinding{target: member, message: message})
+		if behaviorMergeSaves(group, 1) {
+			for _, member := range group[1:] {
+				findings = append(findings, parametricFinding{target: member, message: message})
+			}
 		}
 
 		return findings
@@ -616,7 +624,8 @@ func parametricFindings(group []*behaviorCandidate) []parametricFinding {
 	for targetIdx, target := range group {
 		for _, source := range group[:targetIdx] {
 			holes, cost := source.holes.differences(target.holes)
-			if cost > parametricMaxCost {
+			if cost > parametricMaxCost ||
+				!behaviorMergeSaves([]*behaviorCandidate{source, target}, len(holes)) {
 				continue
 			}
 
@@ -630,6 +639,27 @@ func parametricFindings(group []*behaviorCandidate) []parametricFinding {
 	}
 
 	return findings
+}
+
+// behaviorMergeSaves reports whether merging the copies, which differ in holes
+// values, into one function saves statements; that function is as long as
+// the shortest copy. Merging functions removes all but one, and exact copies of a
+// loop or branch in one function merge into one loop instead.
+func behaviorMergeSaves(copies []*behaviorCandidate, holes int) bool {
+	cost := copies[0].cost
+	loops := holes == 0
+
+	for _, member := range copies {
+		if member.kind != behaviorCandidateBlock {
+			return true
+		}
+
+		loops = loops && member.loop && member.pkg == copies[0].pkg &&
+			member.decl == copies[0].decl
+		cost.stmts = min(cost.stmts, member.cost.stmts)
+	}
+
+	return loops || cost.saves(len(copies))
 }
 
 func parametricNoun(candidate *behaviorCandidate) string {

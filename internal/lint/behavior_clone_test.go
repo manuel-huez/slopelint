@@ -61,9 +61,8 @@ import "errors"
 var errBad = errors.New("bad")
 
 type request struct {
-	name string
-	kind string
-	size int
+	name, kind, owner, region string
+	size, count               int
 }
 
 func create(value request) error {
@@ -73,7 +72,16 @@ func create(value request) error {
 	if value.kind == "" {
 		return errBad
 	}
+	if value.owner == "" {
+		return errBad
+	}
+	if value.region == "" {
+		return errBad
+	}
 	if value.size == 0 {
+		return errBad
+	}
+	if value.count == 0 {
 		return errBad
 	}
 	println("create")
@@ -87,7 +95,16 @@ func update(req request) error {
 	if req.kind == "" {
 		return errBad
 	}
+	if req.owner == "" {
+		return errBad
+	}
+	if req.region == "" {
+		return errBad
+	}
 	if req.size == 0 {
+		return errBad
+	}
+	if req.count == 0 {
 		return errBad
 	}
 	println("update")
@@ -116,21 +133,51 @@ func TestBehaviorCloneDoesNotTreatOrdinaryCommentsAsSuppressions(t *testing.T) {
 
 var errBad error
 
-type request struct { name, kind string; size int }
+type request struct { name, kind, owner, region string; size, count int }
 
 func create(value request) error {
-	if value.name == "" { return errBad }
-	if value.kind == "" { return errBad }
-	if value.size == 0 { return errBad }
+	if value.name == "" {
+		return errBad
+	}
+	if value.kind == "" {
+		return errBad
+	}
+	if value.owner == "" {
+		return errBad
+	}
+	if value.region == "" {
+		return errBad
+	}
+	if value.size == 0 {
+		return errBad
+	}
+	if value.count == 0 {
+		return errBad
+	}
 	println("create")
 	return nil
 }
 
 func update(value request) error {
 	// Keep validation local because update accepts partially migrated records.
-	if value.name == "" { return errBad }
-	if value.kind == "" { return errBad }
-	if value.size == 0 { return errBad }
+	if value.name == "" {
+		return errBad
+	}
+	if value.kind == "" {
+		return errBad
+	}
+	if value.owner == "" {
+		return errBad
+	}
+	if value.region == "" {
+		return errBad
+	}
+	if value.size == 0 {
+		return errBad
+	}
+	if value.count == 0 {
+		return errBad
+	}
 	println("update")
 	return errBad
 }
@@ -319,28 +366,40 @@ func TestBehaviorCloneMatchesBlocksAcrossImportAliases(t *testing.T) {
 
 import text "strings"
 
-func Create(name, kind, suffix, prefix, scope string) string {
+func Create(name string) string {
 	name = text.TrimSpace(name)
-	kind = text.ToLower(kind)
-	suffix = text.TrimSuffix(suffix, "/")
-	prefix = text.TrimPrefix(prefix, "/")
-	scope = text.ToUpper(scope)
+	name = text.ToLower(name)
+	name = text.TrimSuffix(name, "/")
+	name = text.TrimPrefix(name, "/")
+	name = text.ReplaceAll(name, " ", "-")
+	name = text.TrimLeft(name, "-")
+	name = text.TrimRight(name, "-")
+	name = text.Repeat(name, 2)
+	name = text.ToUpper(name)
+	name = text.TrimSuffix(name, ".")
+	name = text.TrimPrefix(name, ".")
 	println("create")
-	return name + kind + suffix + prefix + scope
+	return name
 }
 `)
 	writeFile(t, filepath.Join(tmp, "second", "second.go"), `package second
 
 import stringsAlias "strings"
 
-func Update(value, category, ending, beginning, namespace string) string {
+func Update(value string) string {
 	value = stringsAlias.TrimSpace(value)
-	category = stringsAlias.ToLower(category)
-	ending = stringsAlias.TrimSuffix(ending, "/")
-	beginning = stringsAlias.TrimPrefix(beginning, "/")
-	namespace = stringsAlias.ToUpper(namespace)
+	value = stringsAlias.ToLower(value)
+	value = stringsAlias.TrimSuffix(value, "/")
+	value = stringsAlias.TrimPrefix(value, "/")
+	value = stringsAlias.ReplaceAll(value, " ", "-")
+	value = stringsAlias.TrimLeft(value, "-")
+	value = stringsAlias.TrimRight(value, "-")
+	value = stringsAlias.Repeat(value, 2)
+	value = stringsAlias.ToUpper(value)
+	value = stringsAlias.TrimSuffix(value, ".")
+	value = stringsAlias.TrimPrefix(value, ".")
 	println(len(value))
-	return value + category + ending + beginning + namespace
+	return value
 }
 `)
 
@@ -667,8 +726,8 @@ func TestBehaviorCloneMatchesReorderedBlocksAcrossFunctions(t *testing.T) {
 	writeFile(t, filepath.Join(tmp, "sample.go"), `package sample
 
 type span struct {
-	first, last, seen int
-	name              string
+	first, last, seen, weeks int
+	name                     string
 }
 
 func record(s *span, day int, name string) {
@@ -681,9 +740,15 @@ func record(s *span, day int, name string) {
 	}
 	s.seen++
 	s.name = name
+	if day%7 == 0 {
+		s.weeks++
+	}
 }
 
 func merge(target *span, value int, label string) {
+	if value%7 == 0 {
+		target.weeks++
+	}
 	if value > target.last {
 		target.last = value
 	}
@@ -847,16 +912,18 @@ func setFirst(s []int, v int) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
+			// Two more statements make the block worth a function without
+			// making a block of their own.
 			pad := func(body string) string {
-				return "y = x*3 + y*5 - 7*x*y + (x-y)*(x+y)\n " + body
+				return "println(3*5 + 7*9)\n println(11*13 - 17*19)\n " + body
 			}
 
 			tmp := t.TempDir()
 			writeFile(t, filepath.Join(tmp, "go.mod"), "module example.com/sample\n\ngo 1.23\n")
 			writeFile(t, filepath.Join(tmp, "sample.go"), "package sample\n\n"+decls+
-				"\nfunc a(x, y int, "+tc.params+") {\n println(\"a\")\n "+pad(tc.same)+"\n}\n"+
-				"\nfunc b(x, y int, "+tc.params+") {\n defer println()\n "+pad(tc.same)+"\n}\n"+
-				"\nfunc c(x, y int, "+tc.params+") {\n for range 2 { println() }\n "+pad(tc.swapped)+"\n}\n")
+				"\nfunc a("+tc.params+") {\n println(\"a\")\n "+pad(tc.same)+"\n}\n"+
+				"\nfunc b("+tc.params+") {\n defer println()\n "+pad(tc.same)+"\n}\n"+
+				"\nfunc c("+tc.params+") {\n for range 2 { println() }\n "+pad(tc.swapped)+"\n}\n")
 
 			joined := joinMessages(lintInDir(t, tmp))
 			if !strings.Contains(joined, `behavior block in "b" duplicates block in "a"`) ||

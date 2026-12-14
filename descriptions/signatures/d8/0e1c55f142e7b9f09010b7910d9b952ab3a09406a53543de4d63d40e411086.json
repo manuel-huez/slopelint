@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a cache path from a directory and optional path elements.","flow_signature":"An empty directory is replaced by the user cache directory plus a fixed subdirectory before joining elements.","boundary_signature":"User cache directory lookup errors return an empty path and the error."}

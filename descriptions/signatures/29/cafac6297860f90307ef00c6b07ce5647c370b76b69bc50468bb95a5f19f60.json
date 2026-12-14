@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records an assigned type as a concrete value or an unknown fact.","flow_signature":"Nil types are ignored; interface or any-slice types mark unknown, while other types become values.","boundary_signature":"Interface and any-slice assignments do not populate the concrete value list."}

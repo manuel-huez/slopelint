@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decides whether copying a behavior block meets the minimum line savings.","flow_signature":"Input and function line costs are computed, then subtracted from copy savings for comparison.","boundary_signature":"Result and exported flags each add one function line to the cost."}

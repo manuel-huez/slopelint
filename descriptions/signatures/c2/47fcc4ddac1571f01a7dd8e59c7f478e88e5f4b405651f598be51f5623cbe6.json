@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns known truth and evidence for a boolean symbol expression.","flow_signature":"A boolean expression's symbol fact supplies truth from its exact value and carries its evidence.","boundary_signature":"Absent symbols, non-boolean types, or missing exact boolean facts return unknown."}

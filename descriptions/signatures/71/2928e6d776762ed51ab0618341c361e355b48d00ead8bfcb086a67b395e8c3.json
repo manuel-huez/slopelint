@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a qualified text form for an object, including receiver type for methods.","flow_signature":"Methods with receivers use receiver type and method name; other objects use package and name when available.","boundary_signature":"Objects without a package return only their name."}

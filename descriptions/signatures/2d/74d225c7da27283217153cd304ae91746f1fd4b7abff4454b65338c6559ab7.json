@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts written objects that have uses outside a statement range.","flow_signature":"Writes across members are deduplicated; each object with an outside use adds one to the count.","boundary_signature":"Multiple writes to the same object count once."}

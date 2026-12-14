@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decides whether a statement range can be extracted.","flow_signature":"Defers, exact repeats, dependent leading guards, jumps into ranges, or failed movement checks reject extraction.","boundary_signature":"Any defer or exact repeat makes the range unextractable."}

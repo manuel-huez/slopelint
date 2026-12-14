@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a statement range contains a label used outside it.","flow_signature":"Each member's labeled statements are checked; an externally used label returns true, otherwise inspection continues.","boundary_signature":"Returns false when no contained label has an outside use."}

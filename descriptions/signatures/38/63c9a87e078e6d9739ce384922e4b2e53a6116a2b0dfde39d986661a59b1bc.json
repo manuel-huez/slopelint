@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Encodes a basic literal with typed key, label, and detail values.","flow_signature":"Literal type and constant information form the token; labels longer than the rune limit are truncated.","boundary_signature":"Long labels are limited by rune count and end with an ellipsis."}

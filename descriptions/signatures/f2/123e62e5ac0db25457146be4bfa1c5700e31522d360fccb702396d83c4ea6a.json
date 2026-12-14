@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a stable indexed reference for a key while recording its first labels.","flow_signature":"Existing keys reuse their index; new keys append key, label, and detail before formatting the typed reference.","boundary_signature":"Repeated keys preserve the original label and detail values."}

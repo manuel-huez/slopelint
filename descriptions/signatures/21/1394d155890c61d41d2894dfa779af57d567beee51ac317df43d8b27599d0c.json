@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Renders selected statements in mode-specific order with separators.","flow_signature":"Member indices select statements; ordered tokens are rendered with an ending after each statement.","boundary_signature":""}

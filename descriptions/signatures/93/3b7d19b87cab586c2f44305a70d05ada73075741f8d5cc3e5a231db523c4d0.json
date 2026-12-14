@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether an object's recorded use lies outside selected statements.","flow_signature":"Each recorded position is tested against every member's half-open source span; any position outside all spans matches.","boundary_signature":"Statement starts are included and ends are excluded."}

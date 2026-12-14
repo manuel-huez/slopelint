@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Marks range expressions that may involve unknown memory behavior.","flow_signature":"Channel, signature, and interface types set a barrier and any-memory effect; other types use read-through handling.","boundary_signature":"Underlying-type inspection determines the conservative branch."}

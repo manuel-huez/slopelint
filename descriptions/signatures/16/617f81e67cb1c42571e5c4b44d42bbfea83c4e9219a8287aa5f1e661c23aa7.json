@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Renders behavior tokens into output while applying variable, path, and hole rules.","flow_signature":"Token kinds write text, assign slots, expand non-input paths, or render holes according to mode.","boundary_signature":"Hole tokens append a zero byte in either rendering mode."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a predicate that identifies paths eligible for input treatment.","flow_signature":"Statement writes and variable tokens mark roots used; the returned predicate excludes used or overlapping paths.","boundary_signature":""}

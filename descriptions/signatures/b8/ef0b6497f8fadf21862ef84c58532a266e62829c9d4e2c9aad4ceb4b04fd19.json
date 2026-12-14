@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Joins selected values in the order of requested hole indices.","flow_signature":"Each hole index selects a value; the selected strings are joined with comma-space separators.","boundary_signature":"An empty index list produces an empty string."}

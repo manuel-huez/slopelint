@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Encodes one statement with structural, control, effect, access, and hash data.","flow_signature":"Statement traversal collects tokens, counts, exits, defers, effects, and access before hashing rendered tokens per mode.","boundary_signature":""}

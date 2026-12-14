@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns findings for live candidate fields detected by a field scan.","flow_signature":"Candidate entries are filtered by liveness and kind, then matching scan results are appended.","boundary_signature":"The result is a non-nil empty slice when no candidate produces a finding."}

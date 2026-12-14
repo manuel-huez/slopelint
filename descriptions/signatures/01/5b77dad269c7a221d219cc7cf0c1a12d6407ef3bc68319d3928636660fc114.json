@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Visits an AST node and records field selectors, composite literals, or whole-node uses.","flow_signature":"Field selections add selectors; composite literals use their dedicated handler; other non-test nodes add whole uses.","boundary_signature":"Whole-node uses are skipped for test sites."}

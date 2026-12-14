@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies selected member access as read or as read, assignment, and set.","flow_signature":"Selection metadata and receiver type govern field-use analysis or pointer-receiver method effects.","boundary_signature":"Missing selections and pointer receivers return read use immediately."}

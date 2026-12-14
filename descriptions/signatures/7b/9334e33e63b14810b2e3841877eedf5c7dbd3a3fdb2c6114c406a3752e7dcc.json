@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether an AST node is treated as a pure operand.","flow_signature":"Node kind selects true for listed expression forms, non-arrow unary operators, or calls to builtins.","boundary_signature":"Channel receive unary operators and calls that are not builtins return false."}

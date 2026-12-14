@@ -32,6 +32,9 @@ type Package struct {
 	// GeneratedDecls holds production decls from generated files. They are
 	// never reported, and what they use stays live.
 	GeneratedDecls map[ast.Decl]struct{}
+	// TestDecls holds the decls of test files. A field they set is not
+	// reported as never set.
+	TestDecls []ast.Decl
 	// TrimmedDirs maps -trimpath directories in export-data positions to
 	// package directories on disk. Nil when positions are already absolute.
 	TrimmedDirs map[string]string

@@ -79,9 +79,8 @@ func (wrappers reflectedWrappers) reflectedWrapperMarshalTargetTypes(
 		}
 
 		out = append(out, reflectedMarshalTarget{
-			typ:         reflectedValueType(l.pkg.TypesInfo, call.Args[use.index]),
-			codec:       use.codec,
-			addressable: reflectedMarshalUnaddressable,
+			typ:   reflectedValueType(l.pkg.TypesInfo, call.Args[use.index]),
+			codec: use.codec,
 		})
 	}
 

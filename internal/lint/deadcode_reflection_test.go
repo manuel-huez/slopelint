@@ -155,7 +155,7 @@ func Run() {
 `)
 
 	requireDeadCode(t, tmp, []string{
-		`field "Payload.Live"`,
+		`field "Payload.Live" is unreachable`,
 	}, []string{
 		`exported field "Payload.Dead" is unreachable from repo entrypoints`,
 	})

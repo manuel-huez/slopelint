@@ -357,7 +357,8 @@ func Live() {
 	issues := lintInDir(t, tmp)
 	joined := joinMessages(issues)
 
-	if strings.Contains(joined, `"Pair.First"`) || strings.Contains(joined, `"Pair.Second"`) {
+	if strings.Contains(joined, `"Pair.First" is unreachable`) ||
+		strings.Contains(joined, `"Pair.Second" is unreachable`) {
 		t.Fatalf("unkeyed composite fields reported dead, got:\n%s", joined)
 	}
 }

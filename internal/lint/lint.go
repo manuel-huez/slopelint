@@ -158,8 +158,11 @@ func repoDeadCodeIssues(pkgs []*deadcodecheck.Package) []Issue {
 	return issues
 }
 
+// deadCodePackage also passes the compiled files that Files leaves out, such
+// as cgo output, as generated code: what they use stays live.
 func (l *linter) deadCodePackage() *deadcodecheck.Package {
 	generated := make(map[ast.Decl]struct{})
+	decls := slices.Clone(l.index.productionDecls)
 
 	for _, file := range l.index.productionFiles {
 		if ast.IsGenerated(file) {
@@ -169,17 +172,39 @@ func (l *linter) deadCodePackage() *deadcodecheck.Package {
 		}
 	}
 
+	for _, file := range l.pkg.compiledFiles {
+		if l.pkg.testOnly || slices.Contains(l.pkg.Files, file) ||
+			packageFileIsTest(l.pkg.FSet, file) {
+			continue
+		}
+
+		for _, decl := range file.Decls {
+			generated[decl] = struct{}{}
+			decls = append(decls, decl)
+		}
+	}
+
 	return &deadcodecheck.Package{
 		ImportPath:      l.pkg.ImportPath,
 		Name:            l.pkg.Name,
 		FSet:            l.pkg.FSet,
 		TypesPkg:        l.pkg.TypesPkg,
 		TypesInfo:       l.pkg.TypesInfo,
-		ProductionDecls: l.index.productionDecls,
+		ProductionDecls: decls,
+		TestDecls:       fileDecls(slices.Concat(l.index.testFiles, l.index.testSupportFiles)),
 		ProductionFuncs: l.index.productionFuncs,
 		GeneratedDecls:  generated,
 		TrimmedDirs:     l.pkg.trimmedDirs,
 	}
+}
+
+func fileDecls(files []*ast.File) []ast.Decl {
+	decls := make([]ast.Decl, 0)
+	for _, file := range files {
+		decls = append(decls, file.Decls...)
+	}
+
+	return decls
 }
 
 // scanPackageChecks runs the package-wide smell and dead-code checks after the

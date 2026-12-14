@@ -122,8 +122,9 @@ func findDeadCode(pkgs []*Package, mode deadCodeMode) []Finding {
 	}
 
 	graph.indexEdges(uses)
+	live := graph.liveObjects(uses)
 
-	return graph.findings(uses)
+	return append(graph.findings(live), graph.fieldFindings(pkgs, live, mode)...)
 }
 
 func (graph *deadCodeGraph) addCandidate(key string, decl deadCodeDecl) {

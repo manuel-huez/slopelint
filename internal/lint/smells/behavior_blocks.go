@@ -198,18 +198,13 @@ func behaviorBlockCandidates(lists []*behaviorBlockList) []behaviorCandidate {
 	return slices.Concat(perList...)
 }
 
-type behaviorStmtRef struct {
-	list  int
-	index int
-}
-
 func behaviorPartners(lists []*behaviorBlockList, mode behaviorKeyMode) [][]int {
-	buckets := make(map[uint64][]behaviorStmtRef)
+	buckets := make(map[uint64][]int)
 
 	for listIndex, list := range lists {
 		for stmtIndex := range list.stmts {
 			key := list.stmts[stmtIndex].keys[mode]
-			buckets[key] = append(buckets[key], behaviorStmtRef{list: listIndex, index: stmtIndex})
+			buckets[key] = append(buckets[key], listIndex)
 		}
 	}
 
@@ -229,8 +224,8 @@ func behaviorPartners(lists []*behaviorBlockList, mode behaviorKeyMode) [][]int 
 
 		for idx, left := range refs {
 			for _, right := range refs[idx+1:] {
-				link(left.list, right.list)
-				link(right.list, left.list)
+				link(left, right)
+				link(right, left)
 			}
 		}
 	}

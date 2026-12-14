@@ -388,8 +388,8 @@ var ruleGuides = map[string]ruleGuide{
 		"Derive from the context the function or its caller has, such as ctx, cmd.Context() or r.Context(); start root contexts only in main.",
 	},
 	"dead_code": {
-		"Declarations nothing reachable uses",
-		"Delete them, with the code and tests that only exist for them.",
+		"Declarations nothing reachable uses, fields no code sets, and fields production code never reads",
+		"Delete them, with the code and tests that only exist for them. A field never set is always its zero value: also delete the branches that test it. For a field never read, delete its assignments but keep any side effects of the values assigned.",
 	},
 	"field_leak": {
 		"Code in two or more functions outside a guarded struct changing the same field, or reading into it while it changes",
@@ -418,6 +418,10 @@ var ruleGuides = map[string]ruleGuide{
 	"invalid_ignore": {
 		"Malformed slopelint:ignore directives",
 		"Write `//slopelint:ignore <rule> -- <reason>` for a rule that is not a code review rule.",
+	},
+	"local_field": {
+		"Fields only one function uses, which sets them before every read",
+		"Make the field a local variable of that function.",
 	},
 	"long_function": {
 		"Functions over 40 statements; closures inside count, but one called from two places or passed as a Python callback counts as its own function; a switch counts one per case plus its longest case, and an error check that only returns counts as one",

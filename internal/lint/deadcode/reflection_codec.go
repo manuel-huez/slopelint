@@ -13,7 +13,6 @@ type reflectedHookContext uint8
 type reflectedHookSignatureValidator func(*types.Signature) bool
 
 type reflectedCodec struct {
-	tag                 string
 	decodeHooks         []string
 	decodeAttrHooks     []string
 	decodeMapKeyHooks   []string
@@ -90,11 +89,8 @@ const (
 )
 
 var reflectedCodecsByTag = map[string]reflectedCodec{
-	"": {
-		tag: "",
-	},
+	"": {},
 	reflectedJSONTag: {
-		tag: reflectedJSONTag,
 		decodeHooks: []string{
 			reflectedUnmarshalJSONFromHook, reflectedUnmarshalJSONHook, reflectedUnmarshalTextHook,
 		},
@@ -111,7 +107,6 @@ var reflectedCodecsByTag = map[string]reflectedCodec{
 		marshalMapKeyHooks: []string{reflectedMarshalTextHook},
 	},
 	reflectedXMLTag: {
-		tag:                reflectedXMLTag,
 		decodeHooks:        []string{"UnmarshalXML", reflectedUnmarshalTextHook},
 		decodeAttrHooks:    []string{"UnmarshalXMLAttr", reflectedUnmarshalTextHook},
 		decodeMapKeyHooks:  []string{reflectedUnmarshalTextHook},
@@ -120,7 +115,6 @@ var reflectedCodecsByTag = map[string]reflectedCodec{
 		marshalMapKeyHooks: []string{reflectedMarshalTextHook},
 	},
 	reflectedYAMLTag: {
-		tag:                 reflectedYAMLTag,
 		decodeHooks:         []string{reflectedUnmarshalYAMLHook, reflectedUnmarshalTextHook},
 		decodeAttrHooks:     []string{reflectedUnmarshalYAMLHook, reflectedUnmarshalTextHook},
 		decodeMapKeyHooks:   []string{reflectedUnmarshalYAMLHook, reflectedUnmarshalTextHook},

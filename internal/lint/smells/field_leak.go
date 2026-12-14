@@ -676,7 +676,7 @@ func (l fieldLeakCheck) fieldWork(expr ast.Expr, stack []ast.Node) fieldWork {
 		return writeWork
 	}
 
-	child, parentIdx := unwrapParentParens(expr, stack)
+	child, parentIdx := astutil.UnwrapParentParens(expr, stack)
 	if parentIdx < 0 {
 		return noWork
 	}
@@ -766,7 +766,7 @@ func valueMethodReadsCopy(selection *types.Selection) bool {
 }
 
 func exprIsMutated(expr ast.Expr, stack []ast.Node, info *types.Info) bool {
-	child, parentIdx := unwrapParentParens(expr, stack)
+	child, parentIdx := astutil.UnwrapParentParens(expr, stack)
 	if parentIdx < 0 {
 		return false
 	}
@@ -825,23 +825,6 @@ func parentIndexesChild(parent ast.Node, child ast.Expr) bool {
 	default:
 		return false
 	}
-}
-
-func unwrapParentParens(expr ast.Expr, stack []ast.Node) (ast.Expr, int) {
-	child := expr
-	idx := len(stack) - 1
-
-	for idx >= 0 {
-		paren, ok := stack[idx].(*ast.ParenExpr)
-		if !ok {
-			break
-		}
-
-		child = paren
-		idx--
-	}
-
-	return child, idx
 }
 
 func mutatingBuiltinArg(info *types.Info, call *ast.CallExpr, arg ast.Expr) bool {

@@ -51,9 +51,8 @@ func (refl reflectionUses) reflectedGenericMarshalTypes(
 	out := make([]reflectedMarshalTarget, 0, len(marshals))
 	for _, marshal := range marshals {
 		out = append(out, reflectedMarshalTarget{
-			typ:         substituteReflectedTypeParams(marshal.typ, replacements),
-			codec:       marshal.codec,
-			addressable: reflectedMarshalUnaddressable,
+			typ:   substituteReflectedTypeParams(marshal.typ, replacements),
+			codec: marshal.codec,
 		})
 	}
 

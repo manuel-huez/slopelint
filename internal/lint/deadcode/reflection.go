@@ -12,9 +12,8 @@ type reflectedDecodeTarget struct {
 }
 
 type reflectedMarshalTarget struct {
-	typ         types.Type
-	codec       reflectedCodecUse
-	addressable reflectedMarshalAddressability
+	typ   types.Type
+	codec reflectedCodecUse
 }
 
 type reflectedTypeParamUse struct {
@@ -95,7 +94,7 @@ func (refl reflectionUses) reflectedUses(
 
 	marshalTargets = append(marshalTargets, refl.reflectedGenericMarshalTypes(l, fn, call)...)
 	for _, target := range marshalTargets {
-		walk(target.codec).marshalUses(target.typ, target.addressable)
+		walk(target.codec).marshalUses(target.typ, reflectedMarshalUnaddressable)
 	}
 
 	return out
@@ -180,9 +179,8 @@ func (refl reflectionUses) reflectedMarshalTargetTypes(
 	}
 
 	return []reflectedMarshalTarget{{
-		typ:         reflectedValueType(l.pkg.TypesInfo, call.Args[argIndex]),
-		codec:       codec,
-		addressable: reflectedMarshalUnaddressable,
+		typ:   reflectedValueType(l.pkg.TypesInfo, call.Args[argIndex]),
+		codec: codec,
 	}}
 }
 

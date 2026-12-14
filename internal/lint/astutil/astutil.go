@@ -25,6 +25,26 @@ func UsesObject(node ast.Node, target types.Object, info *types.Info) bool {
 	return found
 }
 
+// UnwrapParentParens skips the parentheses around expr at the end of stack,
+// the nodes that enclose it. It returns the outermost parenthesized form and
+// the index in stack of its parent, or -1.
+func UnwrapParentParens(expr ast.Expr, stack []ast.Node) (ast.Expr, int) {
+	child := expr
+	idx := len(stack) - 1
+
+	for idx >= 0 {
+		paren, ok := stack[idx].(*ast.ParenExpr)
+		if !ok {
+			break
+		}
+
+		child = paren
+		idx--
+	}
+
+	return child, idx
+}
+
 // HasCall reports whether evaluating expr calls a function. Calls inside a
 // function literal run only when the literal is called, so they do not count.
 func HasCall(expr ast.Expr) bool {

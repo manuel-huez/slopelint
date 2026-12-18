@@ -6,45 +6,109 @@ import (
 	"go/types"
 )
 
-func (c conditionEval) refineStates(states []state, expr ast.Expr, wantTrue bool) []state {
-	out := make([]state, 0, len(states))
-	for _, st := range states {
-		out = append(out, c.refineState(st, expr, wantTrue)...)
-	}
-
-	return c.budget.normalize(out)
+type conditionPaths struct {
+	yes, no    []state
+	simplified bool
 }
 
-func (c conditionEval) refineState(st state, expr ast.Expr, wantTrue bool) []state {
+func (p conditionPaths) reachingRight(op token.Token) []state {
+	if op == token.LAND {
+		return p.yes
+	}
+
+	return p.no
+}
+
+func (p conditionPaths) decided() bool {
+	return (len(p.yes) == 0) != (len(p.no) == 0)
+}
+
+func (p conditionPaths) needsReport() bool {
+	return p.decided() && !p.simplified
+}
+
+type junctionCheck func([]state, *ast.BinaryExpr, conditionPaths, conditionPaths) bool
+
+// Partition both outcomes in a single forward walk. Re-evaluating the
+// left prefix at every junction is expensive on long short-circuit chains
+// and can apply writes on paths where the right operand never runs.
+func (c conditionEval) partition(
+	states []state,
+	expr ast.Expr,
+	check junctionCheck,
+) conditionPaths {
+	if len(states) == 0 {
+		return conditionPaths{}
+	}
+
 	expr = ast.Unparen(expr)
-	if tri, _ := c.truth(st, expr); tri == triTrue {
-		if wantTrue {
-			return []state{st}
-		}
+	if neg, ok := expr.(*ast.UnaryExpr); ok && neg.Op == token.NOT {
+		inner := c.partition(states, neg.X, check)
+		inner.yes, inner.no = inner.no, inner.yes
 
-		return nil
-	} else if tri == triFalse {
-		if wantTrue {
-			return nil
-		}
+		return inner
+	}
 
+	e, ok := expr.(*ast.BinaryExpr)
+	if !ok || (e.Op != token.LAND && e.Op != token.LOR) {
+		return c.partitionAtom(states, expr)
+	}
+
+	left := c.partition(states, e.X, check)
+	right := c.partition(left.reachingRight(e.Op), e.Y, check)
+
+	if check != nil {
+		right.simplified = check(states, e, left, right)
+	}
+
+	if e.Op == token.LAND {
+		right.no = c.budget.normalize(append(left.no, right.no...))
+	} else {
+		right.yes = c.budget.normalize(append(left.yes, right.yes...))
+	}
+
+	return right
+}
+
+func (c conditionEval) partitionAtom(states []state, expr ast.Expr) conditionPaths {
+	var paths conditionPaths
+
+	// An operand may overwrite a field checked by the previous operand.
+	for _, st := range c.q.writesOf(expr).apply(states) {
+		tri, _ := c.truth(st, expr)
+		switch tri {
+		case triTrue:
+			paths.yes = append(paths.yes, st)
+		case triFalse:
+			paths.no = append(paths.no, st)
+		case triUnknown:
+			paths.yes = append(paths.yes, c.refineAtom(st, expr, true)...)
+			paths.no = append(paths.no, c.refineAtom(st, expr, false)...)
+		}
+	}
+
+	paths.yes = c.budget.normalize(paths.yes)
+	paths.no = c.budget.normalize(paths.no)
+
+	if test := c.q.stableValue(expr); test != nil {
+		paths.yes, _ = c.budget.split(paths.yes, test, assumption{expr: expr, want: true})
+		_, paths.no = c.budget.split(paths.no, test, assumption{expr: expr})
+	}
+
+	return paths
+}
+
+func (c conditionEval) refineAtom(st state, expr ast.Expr, want bool) []state {
+	switch e := expr.(type) {
+	case *ast.CallExpr:
+		return c.refineCallCondition(st, e, want)
+	case *ast.BinaryExpr:
+		return c.refineBinary(st, e, want)
+	case *ast.Ident, *ast.SelectorExpr:
+		return c.refineBoolSymbol(st, e, want)
+	default:
 		return []state{st}
 	}
-
-	switch expr := expr.(type) {
-	case *ast.UnaryExpr:
-		if expr.Op == token.NOT {
-			return c.refineState(st, expr.X, !wantTrue)
-		}
-	case *ast.CallExpr:
-		return c.refineCallCondition(st, expr, wantTrue)
-	case *ast.BinaryExpr:
-		return c.refineBinary(st, expr, wantTrue)
-	case *ast.Ident, *ast.SelectorExpr:
-		return c.refineBoolSymbol(st, expr, wantTrue)
-	}
-
-	return []state{st}
 }
 
 func (c conditionEval) refineCallCondition(
@@ -52,18 +116,11 @@ func (c conditionEval) refineCallCondition(
 	call *ast.CallExpr,
 	wantTrue bool,
 ) []state {
-	sym, predicate := c.q.predicateCallSymbolOf(call)
-
-	states := []state{st}
 	if next, ok := c.calls.refineCall(st, call, wantTrue); ok {
-		states = next
+		return next
 	}
 
-	if !predicate {
-		return states
-	}
-
-	return c.refinePredicateCallStates(states, sym, call.Pos(), wantTrue)
+	return []state{st}
 }
 
 func (c conditionEval) refineBinary(
@@ -74,10 +131,6 @@ func (c conditionEval) refineBinary(
 	// token.Token includes operators not meaningful for this expression type.
 	//exhaustive:ignore
 	switch expr.Op {
-	case token.LAND:
-		return c.refineLogicalAnd(st, expr.X, expr.Y, wantTrue)
-	case token.LOR:
-		return c.refineLogicalOr(st, expr.X, expr.Y, wantTrue)
 	case token.EQL:
 		return c.refineEquality(st, expr.X, expr.Y, wantTrue, expr.Pos())
 	case token.NEQ:
@@ -87,44 +140,6 @@ func (c conditionEval) refineBinary(
 	default:
 		return []state{st}
 	}
-}
-
-func (c conditionEval) refineLogicalAnd(
-	st state,
-	lhs ast.Expr,
-	rhs ast.Expr,
-	wantTrue bool,
-) []state {
-	if wantTrue {
-		left := c.refineState(st, lhs, true)
-
-		return c.refineStates(left, rhs, true)
-	}
-
-	out := c.refineState(st, lhs, false)
-	leftTrue := c.refineState(st, lhs, true)
-	out = append(out, c.refineStates(leftTrue, rhs, false)...)
-
-	return c.budget.normalize(out)
-}
-
-func (c conditionEval) refineLogicalOr(
-	st state,
-	lhs ast.Expr,
-	rhs ast.Expr,
-	wantTrue bool,
-) []state {
-	if !wantTrue {
-		left := c.refineState(st, lhs, false)
-
-		return c.refineStates(left, rhs, false)
-	}
-
-	out := c.refineState(st, lhs, true)
-	leftFalse := c.refineState(st, lhs, false)
-	out = append(out, c.refineStates(leftFalse, rhs, true)...)
-
-	return c.budget.normalize(out)
 }
 
 func (c conditionEval) refineEquality(
@@ -197,33 +212,6 @@ func (c conditionEval) refineBoolSymbol(st state, expr ast.Expr, wantTrue bool) 
 	}
 
 	return applyBindingCondition(next, sym, resultKind)
-}
-
-func (c conditionEval) refinePredicateCallStates(
-	states []state,
-	sym symbol,
-	pos token.Pos,
-	wantTrue bool,
-) []state {
-	value := Scalar{Kind: ScalarBool, Text: boolFalseText}
-	if wantTrue {
-		value.Text = boolTrueText
-	}
-
-	out := make([]state, 0, len(states))
-	for _, st := range states {
-		next, ok := setExact(
-			st,
-			sym,
-			value,
-			evidence{pos: pos, text: relationText(sym, "==", value)},
-		)
-		if ok {
-			out = append(out, next)
-		}
-	}
-
-	return c.budget.normalize(out)
 }
 
 func refineSymbolOrdered(

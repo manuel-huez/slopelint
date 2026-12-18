@@ -5,6 +5,7 @@ import (
 	"go/token"
 	"go/types"
 	"maps"
+	"slices"
 	"strings"
 
 	smellcheck "github.com/manuel-huez/slopelint/internal/lint/smells"
@@ -98,9 +99,10 @@ func Run(pkg *Package, opts Options) []Export {
 		info:          pkg.TypesInfo,
 		typesPkg:      pkg.TypesPkg,
 		renderCache:   make(map[ast.Node]string),
+		effects:       make(map[ast.Expr]*writeScan),
 		localFuncLits: collectLocalFuncLits(pkg.Files, pkg.TypesInfo),
 	}
-	q.storedLitWrites = collectStoredLitWrites(pkg.Files, q)
+	q.indirectWrites = collectIndirectWrites(pkg.Files, q)
 	explicit := collectContracts(pkg, report)
 	funcs := summarizableFuncs(pkg)
 	calls := &callFacts{
@@ -116,26 +118,28 @@ func Run(pkg *Package, opts Options) []Export {
 
 		return summary.ParallelParams
 	})
+	values := newPureValues(q, pkg.Files)
+
 	for index := range funcs {
-		funcs[index].parallel = parallel[funcs[index].obj]
+		fn := &funcs[index]
+		fn.parallel = parallel[fn.obj]
+		// A fact about a reassigned parameter or modified copy need not
+		// hold for the original argument when the call returns.
+		fn.bindings = slices.DeleteFunc(fn.bindings, func(b summaryBinding) bool {
+			return values.written[b.obj]
+		})
 	}
 
 	// Summary walks repeat the main walk, so their diagnostics are dropped.
 	inferCallSummaries(funcs, calls, newPathWalker(q, calls, discardFinding))
 
-	reported := make(map[reportKey]struct{})
-	walker := newPathWalker(q, calls, func(pos token.Pos, kind, msg string) {
-		reported[reportKey{pos, kind}] = struct{}{}
-		report(pos, kind, msg)
-	})
+	// Relational proofs need the local bodies, not the serialized contracts.
+	q.pure = values
+
+	walker := newPathWalker(q, calls, discardFinding)
 	walker.inv.callers = collectCallerTargets(pkg, q)
-	analyzePackageFiles(pkg.Files, walker, opts.OnFunc)
-	walkCallerSeeds(walker.inv.callers.seeds(), q, calls, func(pos token.Pos, kind, msg string) {
-		if _, ok := reported[reportKey{pos, kind}]; !ok {
-			reported[reportKey{pos, kind}] = struct{}{}
-			report(pos, kind, msg)
-		}
-	})
+	local := analyzePackageFiles(pkg.Files, walker, opts.OnFunc)
+	walkCallerSeeds(walker.inv.callers.seeds(), local, q, calls, report)
 
 	exports := make([]Export, 0, len(funcs))
 	for _, fn := range funcs {
@@ -160,11 +164,19 @@ func PackageFuncObjects(pkg *Package) map[string]*types.Func {
 	return out
 }
 
+type bodyFinding struct {
+	body      *ast.BlockStmt
+	pos       token.Pos
+	kind, msg string
+}
+
 func analyzePackageFiles(
 	files []*ast.File,
 	walker *pathWalker,
 	onFunc func(*ast.FuncType, *ast.FieldList, *ast.BlockStmt),
-) {
+) []bodyFinding {
+	var local []bodyFinding
+
 	analyzeFunction := func(fnType *ast.FuncType, recv *ast.FieldList, body *ast.BlockStmt) {
 		if hasUnsupportedJumps(body) {
 			return
@@ -174,6 +186,9 @@ func analyzePackageFiles(
 			onFunc(fnType, recv, body)
 		}
 
+		walker.report = func(pos token.Pos, kind, msg string) {
+			local = append(local, bodyFinding{body, pos, kind, msg})
+		}
 		walker.execBlock(body.List, []state{newState()})
 	}
 
@@ -194,23 +209,39 @@ func analyzePackageFiles(
 			}
 		})
 	}
+
+	return local
 }
 
-type reportKey struct {
-	pos  token.Pos
-	kind string
-}
+// Publish one set of edits per function. A caller fact may change which
+// copy of a repeated test the walk keeps. Combining both walks could
+// recommend deleting both copies. Keep local evidence for unchanged edits.
+func walkCallerSeeds(
+	seeds []callerSeed, local []bodyFinding, q *exprQuery, calls *callFacts, report reportFunc,
+) {
+	revisited := make(map[*ast.BlockStmt]bool, len(seeds))
+	for _, seed := range seeds {
+		revisited[seed.decl.Body] = true
+	}
 
-// walkCallerSeeds walks each target again from the facts its callers
-// guarantee, and reports what only those facts decide.
-func walkCallerSeeds(seeds []callerSeed, q *exprQuery, calls *callFacts, report reportFunc) {
+	known := make(map[bodyFinding]bool)
+
+	for _, f := range local {
+		if revisited[f.body] {
+			known[f] = true
+		} else {
+			report(f.pos, f.kind, f.msg)
+		}
+	}
+
 	for _, seed := range seeds {
 		if hasUnsupportedJumps(seed.decl.Body) {
 			continue
 		}
 
 		walker := newPathWalker(q, calls, func(pos token.Pos, kind, msg string) {
-			if !strings.Contains(msg, everyCallerText) {
+			if !known[bodyFinding{seed.decl.Body, pos, kind, msg}] &&
+				!strings.Contains(msg, everyCallerText) {
 				msg += "; " + seed.because
 			}
 

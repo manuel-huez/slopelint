@@ -6,22 +6,24 @@ import (
 )
 
 type pathWalker struct {
-	q      *exprQuery
-	cond   conditionEval
-	inv    invalidator
-	calls  *callFacts
-	budget stateBudget
-	report reportFunc
+	q       *exprQuery
+	cond    conditionEval
+	inv     invalidator
+	calls   *callFacts
+	budget  stateBudget
+	report  reportFunc
+	covered map[ast.Expr]bool
 }
 
 func newPathWalker(q *exprQuery, calls *callFacts, report reportFunc) *pathWalker {
 	return &pathWalker{
-		q:      q,
-		cond:   conditionEval{q: q, calls: calls, budget: calls.budget},
-		inv:    invalidator{q: q, calls: calls, budget: calls.budget},
-		calls:  calls,
-		budget: calls.budget,
-		report: report,
+		q:       q,
+		cond:    conditionEval{q: q, calls: calls, budget: calls.budget},
+		inv:     invalidator{q: q, calls: calls, budget: calls.budget},
+		calls:   calls,
+		budget:  calls.budget,
+		report:  report,
+		covered: make(map[ast.Expr]bool),
 	}
 }
 
@@ -39,7 +41,7 @@ func (w *pathWalker) execStmt(stmt ast.Stmt, states []state) flowResult {
 	case *ast.LabeledStmt:
 		return w.execLabeledStmt(stmt, states)
 	case *ast.AssignStmt:
-		return flowResult{next: w.execAssignStmt(stmt, states)}
+		return flowResult{next: w.assign(states, stmt.Tok, stmt.Lhs, stmt.Rhs)}
 	case *ast.DeclStmt:
 		return flowResult{next: w.execDeclStmt(stmt, states)}
 	case *ast.IncDecStmt:
@@ -84,9 +86,9 @@ func (w *pathWalker) execStmt(stmt ast.Stmt, states []state) flowResult {
 	case *ast.SelectStmt:
 		return w.execSelectStmt(stmt, "", states)
 	case *ast.GoStmt:
-		return flowResult{next: w.inv.forCall(states, stmt.Call)}
+		return flowResult{next: w.q.writesOf(stmt.Call).apply(states)}
 	case *ast.DeferStmt:
-		return flowResult{next: states}
+		return flowResult{next: w.q.writesOf(stmt.Call).apply(states)}
 	case *ast.SendStmt:
 		return flowResult{next: w.execSendStmt(stmt, states)}
 	default:
@@ -123,6 +125,17 @@ func (w *pathWalker) execExprStmt(stmt *ast.ExprStmt, states []state) []state {
 }
 
 func (w *pathWalker) execReturnStmt(stmt *ast.ReturnStmt, states []state) flowResult {
+	if w.q.pure != nil {
+		for _, result := range stmt.Results {
+			w.checkBooleanValue(states, result)
+
+			states = w.inv.forExprSideEffects(states, result)
+		}
+
+		// Only the summary walk consumes return states.
+		return flowResult{}
+	}
+
 	out := make([]returnState, 0, len(states))
 	for _, st0 := range states {
 		st := st0
@@ -161,66 +174,24 @@ func (w *pathWalker) execDeclStmt(stmt *ast.DeclStmt, states []state) []state {
 		return states
 	}
 
-	out := make([]state, 0, len(states))
-	for _, st0 := range states {
-		st := st0.clone()
-		reachable := true
+	for _, spec := range gen.Specs {
+		vs := spec.(*ast.ValueSpec)
 
-		for _, spec := range gen.Specs {
-			vs, ok := spec.(*ast.ValueSpec)
-			if !ok {
-				continue
-			}
-
-			st, reachable = w.execValueSpec(st, st0, vs)
-			if !reachable {
-				break
-			}
+		names := make([]ast.Expr, len(vs.Names))
+		for i, name := range vs.Names {
+			names[i] = name
 		}
 
-		if reachable {
-			out = append(out, st)
-		}
+		states = w.assign(states, token.DEFINE, names, vs.Values)
 	}
 
-	return w.budget.normalize(out)
+	return states
 }
 
-func (w *pathWalker) execValueSpec(st state, source state, spec *ast.ValueSpec) (state, bool) {
-	for _, value := range spec.Values {
-		st = w.inv.forExprSideEffectsOne(st, value)
-	}
-
-	if call, ok := singleCall(spec.Values); ok {
-		next, ok := w.calls.applyAlways(st, call)
-		if !ok {
-			return state{}, false
-		}
-
-		st = next
-
-		names := make([]ast.Expr, len(spec.Names))
-		for index, name := range spec.Names {
-			names[index] = name
-		}
-
-		w.bindCallResults(&st, call, names)
-	}
-
-	for index, name := range spec.Names {
-		if name.Name == "_" {
-			continue
-		}
-
+func (w *pathWalker) initializeZero(st state, names []ast.Expr) state {
+	for _, name := range names {
 		sym, ok := w.q.symbolOf(name)
 		if !ok {
-			continue
-		}
-
-		st.invalidatePrefix(sym.key)
-
-		if len(spec.Values) == len(spec.Names) {
-			st = w.assignValue(st, sym, spec.Values[index], source)
 			continue
 		}
 
@@ -229,76 +200,72 @@ func (w *pathWalker) execValueSpec(st state, source state, spec *ast.ValueSpec) 
 			continue
 		}
 
-		if next, ok := setExact(
-			st,
-			sym,
-			zero,
-			evidence{pos: name.Pos(), text: relationText(sym, "==", zero)},
-		); ok {
+		why := evidence{pos: name.Pos(), text: relationText(sym, "==", zero)}
+		if next, ok := setExact(st, sym, zero, why); ok {
 			st = next
 		}
 	}
 
-	return st, true
+	return st
 }
 
-func singleCall(exprs []ast.Expr) (*ast.CallExpr, bool) {
-	if len(exprs) != 1 {
-		return nil, false
-	}
-
-	call, ok := ast.Unparen(exprs[0]).(*ast.CallExpr)
-	if !ok {
-		return nil, false
-	}
-
-	return call, true
-}
-
-func (w *pathWalker) bindCallResults(st *state, call *ast.CallExpr, exprs []ast.Expr) {
-	for idx, expr := range exprs {
+func (w *pathWalker) bindCallResults(st *state, call *ast.CallExpr, lhs []ast.Expr) {
+	for idx, expr := range lhs {
 		sym, ok := w.q.symbolOf(expr)
 		if !ok {
 			continue
 		}
 
-		if binding, ok := w.calls.bindingForCall(call, idx); ok {
+		binding, ok := w.calls.bindingForCall(call, idx)
+		if ok && inputsHaveNoEffects(w.q, call) && !w.overwritesInput(lhs, binding) {
 			st.bindings[sym.key] = binding
 		}
 	}
 }
 
-func (w *pathWalker) execAssignStmt(stmt *ast.AssignStmt, states []state) []state {
+// A predicate about the input to a call need not hold for its result,
+// as in x, ok = replace(x).
+func (w *pathWalker) overwritesInput(lhs []ast.Expr, binding resultBinding) bool {
+	for _, dst := range lhs {
+		if w.q.indirectTarget(dst) {
+			return true
+		}
+
+		if sym, ok := w.q.symbolOf(dst); ok && bindingAffectedByPrefix(binding, sym.key) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// A declaration with values follows assignment rules. In particular,
+// var xs, ok = lookup() does not initialize xs to its zero value.
+func (w *pathWalker) assign(states []state, op token.Token, lhs, rhs []ast.Expr) []state {
+	if len(rhs) == 1 {
+		w.checkBooleanValue(states, rhs[0])
+	}
+
 	out := make([]state, 0, len(states))
-	for _, st0 := range states {
-		st := st0.clone()
-		for _, rhs := range stmt.Rhs {
-			st = w.inv.forExprSideEffectsOne(st, rhs)
-		}
+	for _, before := range states {
+		st := before.clone()
 
-		for _, lhs := range stmt.Lhs {
-			w.inv.invalidateLHS(&st, lhs)
-		}
-
-		if call, ok := singleCall(stmt.Rhs); ok {
-			next, ok := w.calls.applyAlways(st, call)
-			if !ok {
-				continue
+		for _, dst := range lhs {
+			if _, simple := dst.(*ast.Ident); !simple {
+				w.q.writesOf(dst).invalidate(&st)
 			}
-
-			st = next
-			w.bindCallResults(&st, call, stmt.Lhs)
 		}
 
-		if len(stmt.Lhs) == len(stmt.Rhs) {
-			for i := range stmt.Lhs {
-				sym, ok := w.q.symbolOf(stmt.Lhs[i])
-				if !ok {
-					continue
-				}
+		for _, value := range rhs {
+			st = w.inv.forExprSideEffectsOne(st, value)
+		}
 
-				st = w.assignValue(st, sym, stmt.Rhs[i], st0)
-			}
+		for _, dst := range lhs {
+			w.inv.invalidateLHS(&st, dst)
+		}
+
+		if op == token.ASSIGN || op == token.DEFINE {
+			st = w.assignedValues(st, before, lhs, rhs)
 		}
 
 		out = append(out, st)
@@ -307,7 +274,35 @@ func (w *pathWalker) execAssignStmt(stmt *ast.AssignStmt, states []state) []stat
 	return w.budget.normalize(out)
 }
 
+func (w *pathWalker) assignedValues(st, before state, lhs, rhs []ast.Expr) state {
+	if len(rhs) == 0 {
+		return w.initializeZero(st, lhs)
+	}
+
+	// With parallel assignments another expression may write the source,
+	// or a later store may break an alias created by an earlier store.
+	if len(rhs) != 1 {
+		return st
+	}
+
+	if call, ok := ast.Unparen(rhs[0]).(*ast.CallExpr); ok {
+		w.bindCallResults(&st, call, lhs)
+	}
+
+	if len(lhs) == 1 {
+		if sym, ok := w.q.symbolOf(lhs[0]); ok {
+			return w.assignValue(st, sym, rhs[0], before)
+		}
+	}
+
+	return st
+}
+
 func (w *pathWalker) assignValue(dst state, lhs symbol, rhs ast.Expr, rhsState state) state {
+	if !w.q.preservesValue(lhs.typ, rhs) {
+		return dst
+	}
+
 	if rhsSym, ok := w.q.valueSymbolOf(rhs); ok {
 		dst.copyFactsFrom(rhsState, lhs, rhsSym)
 

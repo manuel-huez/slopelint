@@ -104,6 +104,7 @@ type state struct {
 	facts    map[string]fact
 	aliases  map[string]map[string]struct{}
 	bindings map[string]resultBinding
+	order    assumptions
 }
 
 func newState() state {
@@ -119,6 +120,7 @@ func (s state) clone() state {
 		facts:    make(map[string]fact, len(s.facts)),
 		aliases:  make(map[string]map[string]struct{}, len(s.aliases)),
 		bindings: make(map[string]resultBinding, len(s.bindings)),
+		order:    s.order,
 	}
 	for k, v := range s.facts {
 		out.facts[k] = v.clone()
@@ -168,6 +170,8 @@ func (s state) hash() string {
 			b.WriteByte(';')
 		}
 	}
+
+	s.order.hash(&b)
 
 	return b.String()
 }

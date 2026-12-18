@@ -108,7 +108,7 @@ func f(values []int) {
 	}
 
 	invalidations := loopInvalidations(q, rangeStmt.Body.List, nil)
-	if invalidations[symbolForObject(firstErrObj).key] != invalidateFullPrefix {
+	if invalidations.out[symbolForObject(firstErrObj).key] != invalidateFullPrefix {
 		t.Fatalf(
 			"expected local helper closure write to invalidate firstErr, got %#v",
 			invalidations,

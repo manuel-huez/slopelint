@@ -119,7 +119,9 @@ than the typed Go rules.
 | `control_flow_merge`, `boolean_ceremony`, `control_flow_pyramid`, `temp_alias` | Branches to merge, ifs that return `true`/`false`, nested final ifs, single-use aliases | ✅ | ✅ | ✅ |
 | `trivial_wrapper`, `generic_naming` | Private helpers that only forward, generic helper names | ✅ | ✅ | – |
 | `abstraction_overkill` | Private interfaces with one implementation | ✅ | – | – |
-| `redundant_condition`, `redundant_subexpression`, `unreachable_case`, `redundant_default` | Guards and cases that earlier checks, or every caller of a private function, already decide | ✅ | – | – |
+| `redundant_condition`, `redundant_subexpression`, `unreachable_case`, `redundant_default` | Conditions and cases decided by earlier checks or every caller of a private function, and boolean operands that cannot affect the result | ✅ | – | – |
+| `unreachable_range` | Loops over slices that are always empty, including variadic arguments every caller omits | ✅ | – | – |
+| `redundant_guard` | Early returns that agree with the following return, and guarded assignments to local copies that can run unconditionally or be removed | ✅ | – | – |
 | `complexity_simplification`, `guard_complexity` | Complex conditions with a simpler equivalent | ✅ | – | – |
 | `append_ceremony`, `range_ceremony`, `normalization_ceremony`, `serialization_ceremony` | Needless guards around append, range, normalization, and encoding | ✅ | – | – |
 | `loop_membership_scan`, `loop_sort`, `loop_invariant_work`, `loop_external_call`, `nested_lookup_loop`, `pairwise_comparison_loop` | Slow work inside loops | ✅ | – | – |
@@ -189,6 +191,25 @@ cached per declaration, so unchanged code causes no model calls.
 | `invalid_ignore`, `stale_ignore` | Malformed `slopelint:ignore` directives, ignores no finding uses | ✅ | ✅ | ✅ |
 | `invalid_contract`, `stale_complexity_suppression` | Malformed `ensures` directives, complexity `//nolint` that no longer applies | ✅ | – | – |
 | `parse_error` | Files the parser cannot read | – | ✅ | ✅ |
+
+### Go guard checks
+
+For `if a < b { return true }` followed by `return a <= b`, keep the
+second return. The first return can run, but it never changes the answer.
+
+For a fresh local copy, remove an assignment that always leaves the copy
+unchanged. If the assignment only leaves it unchanged when the guard fails,
+keep the assignment and drop the guard. A finding on one operand applies
+only to that operand.
+
+The checks follow integer and string comparisons and simple local helpers.
+They skip a proof if removing or adding an evaluation could cause a side
+effect or panic. Time comparisons can form a chain only when each comparison
+uses the wall clock. Equal instants can still have different Go values.
+
+Caller facts require direct calls in the analyzed build. They can include
+fields copied with a struct and a nil variadic slice when every caller omits
+it. An empty loop does not imply its parameter is unused elsewhere.
 
 ### Directives
 

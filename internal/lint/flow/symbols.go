@@ -11,12 +11,14 @@ import (
 // exprQuery answers read-only syntax and type questions about one package.
 // Path analysis and call summaries share it, so they share its render cache.
 type exprQuery struct {
-	fset            *token.FileSet
-	info            *types.Info
-	typesPkg        *types.Package
-	renderCache     map[ast.Node]string
-	localFuncLits   map[types.Object]*ast.FuncLit
-	storedLitWrites map[string]struct{}
+	fset           *token.FileSet
+	info           *types.Info
+	typesPkg       *types.Package
+	renderCache    map[ast.Node]string
+	localFuncLits  map[types.Object]*ast.FuncLit
+	indirectWrites map[string]struct{}
+	pure           *pureValues
+	effects        map[ast.Expr]*writeScan
 }
 
 func (q *exprQuery) isBoolExpr(expr ast.Expr) bool {

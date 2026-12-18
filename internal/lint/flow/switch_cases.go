@@ -88,31 +88,18 @@ func (c conditionEval) refineStateCase(
 }
 
 func (c conditionEval) refineStateListAsOr(st state, exprs []ast.Expr, wantTrue bool) []state {
-	if len(exprs) == 0 {
-		if wantTrue {
-			return []state{st}
-		}
+	var matched []state
 
-		return nil
+	remaining := []state{st}
+	for _, expr := range exprs {
+		paths := c.partition(remaining, expr, nil)
+		matched = c.budget.normalize(append(matched, paths.yes...))
+		remaining = paths.no
 	}
 
 	if wantTrue {
-		var out []state
-
-		currentFalse := []state{st}
-		for _, expr := range exprs {
-			matched := c.refineStates(currentFalse, expr, true)
-			out = append(out, matched...)
-			currentFalse = c.refineStates(currentFalse, expr, false)
-		}
-
-		return c.budget.normalize(out)
+		return matched
 	}
 
-	current := []state{st}
-	for _, expr := range exprs {
-		current = c.refineStates(current, expr, false)
-	}
-
-	return c.budget.normalize(current)
+	return remaining
 }

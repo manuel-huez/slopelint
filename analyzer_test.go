@@ -65,6 +65,11 @@ func f(req *guard.Req) {
 	if req.Name == "" { println("bad") }
 }
 
+func fits(start, limit int) bool {
+	if start < limit { return true }
+	return start <= limit
+}
+
 func g(req *guard.Req) {
 	err := guard.Check(req)
 	if err != nil { return }
@@ -86,6 +91,8 @@ func g(req *guard.Req) {
 		`condition "req == nil" is always false here`,
 		`condition "req.Name == \"\"" is always false here`,
 		"[redundant_condition] Fix: Delete the redundant code",
+		`when "start < limit" holds`,
+		"[redundant_guard] Fix: Keep the later return",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("missing diagnostic %q in:\n%s", want, joined)

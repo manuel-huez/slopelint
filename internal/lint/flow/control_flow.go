@@ -6,29 +6,19 @@ import (
 )
 
 func (w *pathWalker) execIfStmt(stmt *ast.IfStmt, states []state) flowResult {
-	states = w.inv.forAddresses(w.execOptionalStmt(stmt.Init, states), stmt.Cond)
+	states = w.execOptionalStmt(stmt.Init, states)
 	if len(states) == 0 {
 		return flowResult{}
 	}
 
-	w.checkBooleanSubexpressions(states, stmt.Cond)
-
-	if tri, because := w.cond.truthAcross(states, stmt.Cond); tri == triTrue {
-		w.reportCondition(stmt.Cond, true, because)
-	} else if tri == triFalse {
-		w.reportCondition(stmt.Cond, false, because)
-	}
-
-	thenStates := w.cond.refineStates(states, stmt.Cond, true)
-	elseStates := w.cond.refineStates(states, stmt.Cond, false)
-
-	thenRes := w.execBlock(stmt.Body.List, thenStates)
+	paths := w.condition(states, stmt.Cond)
+	thenRes := w.execBlock(stmt.Body.List, paths.yes)
 
 	var elseRes flowResult
 	if stmt.Else != nil {
-		elseRes = w.execElse(stmt.Else, elseStates)
+		elseRes = w.execElse(stmt.Else, paths.no)
 	} else {
-		elseRes = flowResult{next: elseStates}
+		elseRes = flowResult{next: paths.no}
 	}
 
 	return flowResult{
@@ -59,10 +49,6 @@ func (w *pathWalker) execElse(stmt ast.Stmt, states []state) flowResult {
 
 func (w *pathWalker) execForStmt(stmt *ast.ForStmt, label string, states []state) flowResult {
 	states = w.execOptionalStmt(stmt.Init, states)
-	if stmt.Cond != nil {
-		states = w.inv.forAddresses(states, stmt.Cond)
-	}
-
 	if len(states) == 0 {
 		return flowResult{}
 	}
@@ -75,16 +61,13 @@ func (w *pathWalker) execForStmt(stmt *ast.ForStmt, label string, states []state
 		// The condition runs again after each iteration, so judge it without
 		// the facts about what the body and post statement write.
 		head := w.budget.normalize(writes.apply(states))
-		w.checkBooleanSubexpressions(head, stmt.Cond)
 
-		if tri, because := w.cond.truthAcross(head, stmt.Cond); tri == triFalse {
-			w.reportCondition(stmt.Cond, false, because)
-		} else if tri == triTrue {
-			w.reportCondition(stmt.Cond, true, because)
+		paths := w.condition(head, stmt.Cond)
+		if len(writes.out) > 0 || len(writes.captured) > 0 {
+			paths = w.cond.partition(states, stmt.Cond, nil)
 		}
 
-		enterStates = w.cond.refineStates(states, stmt.Cond, true)
-		exitStates = w.cond.refineStates(states, stmt.Cond, false)
+		enterStates, exitStates = paths.yes, paths.no
 	}
 
 	bodyRes := w.execBlock(stmt.Body.List, w.budget.normalize(writes.apply(enterStates)))
@@ -106,8 +89,9 @@ func (w *pathWalker) execForStmt(stmt *ast.ForStmt, label string, states []state
 	afterLoop = append(afterLoop, consumeLabeledStates(bodyRes.labeledBreaks, label)...)
 
 	if stmt.Cond != nil && len(iterStates) != 0 {
-		widened := wipeFacts(iterStates)
-		afterLoop = append(afterLoop, w.cond.refineStates(widened, stmt.Cond, false)...)
+		// Only immutable facts from before the loop hold on every visit.
+		widened := wipeFacts(states)
+		afterLoop = append(afterLoop, w.cond.partition(widened, stmt.Cond, nil).no...)
 	}
 
 	return flowResult{
@@ -132,6 +116,10 @@ func (w *pathWalker) execRangeStmt(
 	states []state,
 ) flowResult {
 	states = w.inv.forExprSideEffects(states, stmt.X)
+	if w.emptyRange(states, stmt.X) {
+		return flowResult{next: states}
+	}
+
 	enterStates := w.budget.normalize(states)
 	writes := loopInvalidations(w.q, stmt.Body.List, nil)
 	enterStates = w.budget.normalize(writes.apply(enterStates))
@@ -180,6 +168,9 @@ func (w *pathWalker) execSwitchStmt(
 	}
 
 	remaining := states
+	if stmt.Tag != nil {
+		remaining = w.q.writesOf(stmt.Tag).apply(remaining)
+	}
 
 	var acc clauseFlow
 
@@ -208,6 +199,10 @@ func (w *pathWalker) execSwitchStmt(
 
 			continue
 		case len(remaining) > 0:
+			for _, expr := range clause.List {
+				remaining = w.q.writesOf(expr).apply(remaining)
+			}
+
 			tri, because := truthAcrossStates(remaining, func(st state) (triState, *evidence) {
 				return w.cond.truthCase(st, stmt.Tag, clause.List)
 			})

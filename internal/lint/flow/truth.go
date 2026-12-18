@@ -58,6 +58,15 @@ func truthAcrossStates(
 }
 
 func (c conditionEval) truth(st state, expr ast.Expr) (triState, *evidence) {
+	truth, why := c.scalarTruth(st, expr)
+	if truth != triUnknown {
+		return truth, why
+	}
+
+	return c.orderTruth(st, expr)
+}
+
+func (c conditionEval) scalarTruth(st state, expr ast.Expr) (triState, *evidence) {
 	expr = ast.Unparen(expr)
 	if value, ok := c.q.scalarOf(expr); ok && value.Kind == ScalarBool {
 		return boolTextTruth(value.Text), nil
@@ -66,15 +75,6 @@ func (c conditionEval) truth(st state, expr ast.Expr) (triState, *evidence) {
 	switch expr := expr.(type) {
 	case *ast.Ident, *ast.SelectorExpr:
 		return c.truthBoolSymbol(st, expr)
-	case *ast.CallExpr:
-		if sym, ok := c.q.predicateCallSymbolOf(expr); ok {
-			return truthSymbolScalar(
-				st,
-				sym,
-				Scalar{Kind: ScalarBool, Text: boolTrueText},
-				true,
-			)
-		}
 	case *ast.UnaryExpr:
 		if expr.Op != token.NOT {
 			return triUnknown, nil
@@ -112,15 +112,8 @@ func (c conditionEval) truthBoolSymbol(st state, expr ast.Expr) (triState, *evid
 
 func (c conditionEval) truthNegation(st state, expr ast.Expr) (triState, *evidence) {
 	tri, ev := c.truth(st, expr)
-	if tri == triUnknown {
-		return triUnknown, nil
-	}
 
-	if tri == triTrue {
-		return triFalse, ev
-	}
-
-	return triTrue, ev
+	return invert(tri), ev
 }
 
 func (c conditionEval) truthBinary(st state, expr *ast.BinaryExpr) (triState, *evidence) {
@@ -154,6 +147,12 @@ func (c conditionEval) truthJunction(
 
 	right, rightEv := c.truth(st, rhs)
 	if right == decisive {
+		// Dropping the whole condition could also drop a call or a panic
+		// that still occurs on the way to this operand.
+		if left == triUnknown && c.q.stableValue(lhs) == nil {
+			return triUnknown, nil
+		}
+
 		return decisive, rightEv
 	}
 

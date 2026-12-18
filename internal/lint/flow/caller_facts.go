@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -17,6 +18,7 @@ type paramFact struct {
 	nonNil   bool
 	nonEmpty bool
 	value    *Scalar
+	fields   []fieldFact
 }
 
 func (f paramFact) meet(other paramFact) paramFact {
@@ -25,12 +27,18 @@ func (f paramFact) meet(other paramFact) paramFact {
 		out.value = f.value
 	}
 
+	for _, field := range f.fields {
+		if slices.Contains(other.fields, field) {
+			out.fields = append(out.fields, field)
+		}
+	}
+
 	return out
 }
 
 // callerTarget is a private function whose callers are all known: it is never
 // used as a value and cannot implement an interface. facts is the meet of
-// what its calls so far guarantee for each fixed parameter.
+// what its calls so far guarantee for each parameter.
 type callerTarget struct {
 	obj   *types.Func
 	decl  *ast.FuncDecl
@@ -73,7 +81,8 @@ func collectCallerTargets(pkg *Package, q *exprQuery) *callerFacts {
 				continue
 			}
 
-			if obj, ok := pkg.TypesInfo.Defs[fn.Name].(*types.Func); ok && fixedParams(obj) > 0 {
+			if obj, ok := pkg.TypesInfo.Defs[fn.Name].(*types.Func); ok &&
+				obj.Signature().Params().Len() > 0 {
 				targets[obj] = &callerTarget{obj: obj, decl: fn}
 			}
 		}
@@ -171,13 +180,14 @@ func targetCalls(
 			}
 
 			obj, ok := pkg.TypesInfo.Uses[id].(*types.Func)
-			if !ok || targets[obj] == nil {
+			if !ok || targets[obj.Origin()] == nil {
 				return true
 			}
 
+			obj = obj.Origin()
+
 			call := callees[id]
-			if call == nil || call.Ellipsis.IsValid() || len(call.Args) < fixedParams(obj) ||
-				isMethodExpr(pkg.TypesInfo, call.Fun) {
+			if !argumentsMatch(pkg.TypesInfo, call, obj) {
 				delete(targets, obj)
 				return true
 			}
@@ -190,6 +200,22 @@ func targetCalls(
 	}
 
 	return calls, production
+}
+
+func argumentsMatch(info *types.Info, call *ast.CallExpr, fn *types.Func) bool {
+	if call == nil || call.Ellipsis.IsValid() || len(call.Args) < fixedParams(fn) ||
+		isMethodExpr(info, call.Fun) {
+		return false
+	}
+
+	// In f(pair()), a single expression can supply the fixed parameter
+	// AND a variadic argument.
+	if len(call.Args) == 1 {
+		_, tuple := info.TypeOf(call.Args[0]).(*types.Tuple)
+		return !tuple
+	}
+
+	return true
 }
 
 func calleeCalls(files []*ast.File) map[*ast.Ident]*ast.CallExpr {
@@ -242,44 +268,87 @@ func (c *callerFacts) observe(st state, call *ast.CallExpr) {
 	}
 
 	c.observed[call] = struct{}{}
-	useState := argsHaveNoEffects(c.q, call.Args)
+	c.record(target, call, &st)
+}
 
-	facts := make([]paramFact, fixedParams(target.obj))
-	for index := range facts {
-		facts[index] = exprFact(c.q, call.Args[index])
-		if useState {
-			facts[index] = c.stateFact(st, call.Args[index], facts[index])
+// A guard edit can start evaluating an expression on additional paths.
+// Include them before computing caller guarantees, even if a later walk
+// with caller facts is the one that proves the edit. The original call
+// must still be observed separately on the paths that already reach it.
+func (c *callerFacts) includePaths(expr ast.Expr, states []state) {
+	if c == nil {
+		return
+	}
+
+	ast.Inspect(expr, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
 		}
+
+		if target := c.sites[call]; target != nil {
+			for i := range states {
+				c.record(target, call, &states[i])
+			}
+		}
+
+		return true
+	})
+}
+
+func (c *callerFacts) record(target *callerTarget, call *ast.CallExpr, st *state) {
+	useState := st != nil && inputsHaveNoEffects(c.q, call)
+	fixed := fixedParams(target.obj)
+	facts := make([]paramFact, target.obj.Signature().Params().Len())
+
+	for index := range fixed {
+		arg := call.Args[index]
+
+		param := target.obj.Signature().Params().At(index)
+		if !c.q.preservesValue(param.Type(), arg) {
+			continue
+		}
+
+		facts[index] = exprFact(c.q, arg)
+		if useState {
+			facts[index] = c.stateFact(*st, arg, facts[index])
+		}
+	}
+
+	// Go passes a nil slice when no variadic arguments are supplied.
+	if len(facts) > fixed && len(call.Args) == fixed {
+		facts[fixed].value = &nilScalar
 	}
 
 	target.meet(facts)
 }
 
-// argsHaveNoEffects reports arguments that cannot change state while they
-// run, so the state before the call holds for each of them.
-func argsHaveNoEffects(q *exprQuery, args []ast.Expr) bool {
+// A call that computes the receiver or an argument can change another
+// argument before it is read. In that case use only facts from syntax.
+func inputsHaveNoEffects(q *exprQuery, call *ast.CallExpr) bool {
 	clean := true
 
-	for _, arg := range args {
-		ast.Inspect(arg, func(n ast.Node) bool {
-			switch n := n.(type) {
-			case *ast.FuncLit:
-				return false
-			case *ast.CallExpr:
-				if tv, ok := q.info.Types[n.Fun]; !ok || (!tv.IsType() && !tv.IsBuiltin()) {
-					clean = false
-				}
-			case *ast.UnaryExpr:
-				if n.Op == token.AND || n.Op == token.ARROW {
-					if _, lit := ast.Unparen(n.X).(*ast.CompositeLit); !lit {
-						clean = false
-					}
-				}
-			}
+	ast.Inspect(call, func(n ast.Node) bool {
+		if !clean {
+			return false
+		}
 
-			return clean
-		})
-	}
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.CallExpr:
+			if n != call {
+				tv := q.info.Types[n.Fun]
+				clean = tv.IsType() || (tv.IsBuiltin() && !isMutatingBuiltinCall(q.info, n))
+			}
+		case *ast.UnaryExpr:
+			if n.Op == token.AND || n.Op == token.ARROW {
+				_, clean = ast.Unparen(n.X).(*ast.CompositeLit)
+			}
+		}
+
+		return clean
+	})
 
 	return clean
 }
@@ -334,6 +403,51 @@ func (c *callerFacts) stateFact(st state, arg ast.Expr, out paramFact) paramFact
 		out.nonNil = true
 	}
 
+	if _, ok := sym.typ.Underlying().(*types.Struct); ok && len(st.order) != 0 {
+		out.fields = st.order.fieldFacts(c.q.stableValue(arg))
+	}
+
+	return out
+}
+
+type fieldFact struct {
+	field *types.Var
+	value Scalar
+	equal bool
+}
+
+// A direct field of an unmodified struct is copied along with the argument.
+// The same is not true of a field reached through a pointer.
+func (a assumptions) fieldFacts(base *term) []fieldFact {
+	var out []fieldFact
+
+	for _, f := range a {
+		if f.set != same && f.set != less|more {
+			continue
+		}
+
+		x, y := f.x, f.y
+		if x.scalar.Kind != ScalarInvalid && y != nil {
+			x, y = y, x
+		}
+
+		if x.op != token.PERIOD || x.x != base {
+			continue
+		}
+
+		value := Scalar{Kind: ScalarBool, Text: boolTrueText}
+		if y != nil {
+			value = y.scalar
+		}
+
+		if value.Kind != ScalarInvalid {
+			out = append(
+				out,
+				fieldFact{field: x.obj.(*types.Var), value: value, equal: f.set == same},
+			)
+		}
+	}
+
 	return out
 }
 
@@ -359,12 +473,7 @@ func (c *callerFacts) seeds() []callerSeed {
 			continue
 		}
 
-		facts := make([]paramFact, fixedParams(target.obj))
-		for index := range facts {
-			facts[index] = exprFact(c.q, call.Args[index])
-		}
-
-		target.meet(facts)
+		c.record(target, call, nil)
 	}
 
 	out := make([]callerSeed, 0, len(targets))
@@ -385,34 +494,30 @@ func seedState(target *callerTarget) (callerSeed, bool) {
 	name := target.obj.Name()
 	texts := make([]string, 0, len(target.facts))
 
-	for index, fact := range target.facts {
-		param := target.obj.Signature().Params().At(index)
-		sym := symbolForObject(param)
-		op, value := "!=", nilScalar
-
-		switch {
-		case fact.value != nil:
-			op, value = "==", *fact.value
-		case fact.nonEmpty:
-			sym, value = lenSymbolForBase(sym), zeroScalar
-		case !fact.nonNil || !isPointerLike(param.Type()):
-			continue
+	add := func(sym symbol, value Scalar, equal bool, pos token.Pos) bool {
+		op := "!="
+		if equal {
+			op = "=="
 		}
 
-		why := evidence{pos: param.Pos(), text: relationText(sym, op, value), callers: name}
+		why := evidence{pos: pos, text: relationText(sym, op, value), callers: name}
+		texts = append(texts, strconv.Quote(why.text))
 
 		var ok bool
-		if op == "==" {
+		if equal {
 			st, ok = setExact(st, sym, value, why)
 		} else {
 			st, ok = addNot(st, sym, value, why)
 		}
 
-		if !ok {
+		return ok
+	}
+
+	for index, fact := range target.facts {
+		param := target.obj.Signature().Params().At(index)
+		if !fact.seed(param, add) {
 			return callerSeed{}, false
 		}
-
-		texts = append(texts, strconv.Quote(why.text))
 	}
 
 	return callerSeed{
@@ -425,4 +530,26 @@ func seedState(target *callerTarget) (callerSeed, bool) {
 			strings.Join(texts, ", "),
 		),
 	}, len(texts) > 0
+}
+
+func (f paramFact) seed(param *types.Var, add func(symbol, Scalar, bool, token.Pos) bool) bool {
+	sym := symbolForObject(param)
+
+	for _, field := range f.fields {
+		child := sym.child(field.field.Name(), field.field.Type())
+		if !add(child, field.value, field.equal, param.Pos()) {
+			return false
+		}
+	}
+
+	switch {
+	case f.value != nil:
+		return add(sym, *f.value, true, param.Pos())
+	case f.nonEmpty:
+		return add(lenSymbolForBase(sym), zeroScalar, false, param.Pos())
+	case f.nonNil && isPointerLike(param.Type()):
+		return add(sym, nilScalar, false, param.Pos())
+	default:
+		return true
+	}
 }

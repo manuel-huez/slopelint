@@ -3,9 +3,6 @@ package flow
 import (
 	"go/ast"
 	"go/types"
-	"strings"
-
-	smellcheck "github.com/manuel-huez/slopelint/internal/lint/smells"
 )
 
 func (q *exprQuery) symbolScalar(symExpr, scalarExpr ast.Expr) (symbol, Scalar, bool) {
@@ -14,12 +11,21 @@ func (q *exprQuery) symbolScalar(symExpr, scalarExpr ast.Expr) (symbol, Scalar, 
 		return symbol{}, Scalar{}, false
 	}
 
+	// An interface comparison includes the dynamic type. The scalar alone
+	// cannot distinguish, for example, int(1) from uint(1) stored in any.
 	value, ok := q.scalarOf(scalarExpr)
-	if !ok {
+	if !ok || (value.Kind != ScalarNil && types.IsInterface(sym.typ)) {
 		return symbol{}, Scalar{}, false
 	}
 
 	return sym, value, true
+}
+
+// Boxing a concrete value can change nilness and comparison semantics.
+// Only copy facts across identical types or a literal nil.
+func (q *exprQuery) preservesValue(typ types.Type, expr ast.Expr) bool {
+	actual := q.info.TypeOf(expr)
+	return actual == types.Typ[types.UntypedNil] || types.Identical(typ, actual)
 }
 
 func (q *exprQuery) valueSymbolOf(expr ast.Expr) (symbol, bool) {
@@ -27,16 +33,12 @@ func (q *exprQuery) valueSymbolOf(expr ast.Expr) (symbol, bool) {
 		return sym, true
 	}
 
-	if sym, ok := q.lenSymbolOf(expr); ok {
-		return sym, true
-	}
-
-	return q.predicateCallSymbolOf(expr)
+	return q.lenSymbolOf(expr)
 }
 
 func (q *exprQuery) scalarOf(expr ast.Expr) (Scalar, bool) {
 	expr = ast.Unparen(expr)
-	if id, ok := expr.(*ast.Ident); ok && id.Name == nilText {
+	if id, ok := expr.(*ast.Ident); ok && id.Name == nilText && !id.Pos().IsValid() {
 		return Scalar{Kind: ScalarNil, Text: nilText}, true
 	}
 
@@ -98,33 +100,4 @@ func (q *exprQuery) lenSymbolOf(expr ast.Expr) (symbol, bool) {
 	}
 
 	return lenSymbolForBase(base), true
-}
-
-func (q *exprQuery) predicateCallSymbolOf(expr ast.Expr) (symbol, bool) {
-	call, ok := ast.Unparen(expr).(*ast.CallExpr)
-	if !ok || len(call.Args) != 0 || !isBoolType(q.info.TypeOf(call)) {
-		return symbol{}, false
-	}
-
-	obj, key, ok := q.calledFunc(call)
-	if !ok || !smellcheck.IsPredicateName(obj.Name()) {
-		return symbol{}, false
-	}
-
-	sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
-	if !ok || q.info.Selections[sel] == nil {
-		return symbol{}, false
-	}
-
-	receiver, ok := q.symbolOf(sel.X)
-	if !ok {
-		return symbol{}, false
-	}
-
-	return symbol{
-		key:  receiver.key + "|" + predicatePathSegmentPrefix + strings.ReplaceAll(key, "|", "/"),
-		root: receiver.root,
-		name: q.render(call),
-		typ:  q.info.TypeOf(call),
-	}, true
 }

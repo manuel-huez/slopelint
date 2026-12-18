@@ -114,12 +114,14 @@ func (c conditionEval) classifyBoolReturnStates(
 		return nil, false
 	}
 
+	paths := c.partition([]state{st}, expr, nil)
+
 	out := make([]classifiedReturn, 0, returnStateCapacity)
-	for _, next := range c.refineState(st, expr, true) {
+	for _, next := range paths.yes {
 		out = append(out, classifiedReturn{state: next, kind: returnBoolTrue})
 	}
 
-	for _, next := range c.refineState(st, expr, false) {
+	for _, next := range paths.no {
 		out = append(out, classifiedReturn{state: next, kind: returnBoolFalse})
 	}
 

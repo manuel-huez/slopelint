@@ -4,7 +4,6 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"maps"
 	"strings"
 )
 
@@ -18,19 +17,14 @@ type invalidator struct {
 }
 
 func (inv invalidator) invalidateLHS(st *state, lhs ast.Expr) {
-	if sym, ok := inv.q.symbolOf(lhs); ok {
-		st.invalidatePrefix(sym.key)
-		return
-	}
-
-	for root := range inv.q.rootsInExpr(lhs) {
-		st.invalidatePrefix(root)
-	}
+	writes := newWriteScan(inv.q)
+	writes.lhs(lhs)
+	writes.invalidate(st)
 }
 
 func (s *state) invalidatePrefix(prefix string) {
 	for key := range s.facts {
-		if isSameOrChild(key, prefix) || predicateFactInvalidatedByPrefix(key, prefix) {
+		if isSameOrChild(key, prefix) {
 			delete(s.facts, key)
 		}
 	}
@@ -44,18 +38,35 @@ func (s *state) invalidateRoots(roots map[string]struct{}) {
 		return
 	}
 
-	for key := range s.facts {
+	invalidate := func(key string) {
 		root, _, _ := strings.Cut(key, "|")
 		if _, ok := roots[root]; ok {
 			s.invalidatePrefix(root)
+		}
+	}
+
+	for key := range s.facts {
+		invalidate(key)
+	}
+
+	// A copy or a saved predicate can link values before either one
+	// has a known value. A later test must not restore the old link.
+	for key := range s.aliases {
+		invalidate(key)
+	}
+
+	for key, binding := range s.bindings {
+		invalidate(key)
+
+		for _, root := range binding.roots {
+			invalidate(root)
 		}
 	}
 }
 
 func (s *state) invalidateDescendants(prefix string) {
 	for key := range s.facts {
-		if key != prefix &&
-			(isSameOrChild(key, prefix) || predicateFactInvalidatedByPrefix(key, prefix)) {
+		if key != prefix && isSameOrChild(key, prefix) {
 			delete(s.facts, key)
 		}
 	}
@@ -64,23 +75,11 @@ func (s *state) invalidateDescendants(prefix string) {
 	removeBindingsForPrefix(s, prefix)
 }
 
-func predicateFactInvalidatedByPrefix(key string, prefix string) bool {
-	if !strings.Contains(key, "|"+predicatePathSegmentPrefix) {
-		return false
-	}
-
-	root, _, ok := strings.Cut(prefix, "|")
-	if !ok {
-		return false
-	}
-
-	return strings.HasPrefix(key, root+"|"+predicatePathSegmentPrefix)
-}
-
 func wipeFacts(states []state) []state {
 	out := make([]state, len(states))
 	for i := range out {
 		out[i] = newState()
+		out[i].order = states[i].order
 	}
 
 	return out
@@ -102,100 +101,22 @@ func (inv invalidator) forExprSideEffectsOne(st state, expr ast.Expr) state {
 		switch n := n.(type) {
 		case *ast.FuncLit:
 			return false
+		case *ast.BinaryExpr:
+			// A short-circuited call guarantees no postconditions.
+			if n.Op == token.LAND || n.Op == token.LOR {
+				inv.q.writesOf(n).invalidate(&out)
+				return false
+			}
 		case *ast.CallExpr:
 			out = inv.forCallOne(out, n)
-		case *ast.UnaryExpr:
-			// An address stored in a value, such as &x in a map of any,
-			// lets a later call write x without naming it.
-			if n.Op == token.AND {
-				for root := range inv.q.rootsInExpr(n.X) {
-					out.invalidatePrefix(root)
-				}
-			}
 		}
 
-		return true
-	})
-
-	return out
-}
-
-// forAddresses drops facts about values whose address a condition passes on,
-// such as target in errors.As(err, &target): the callee may write them.
-func (inv invalidator) forAddresses(states []state, expr ast.Expr) []state {
-	roots := make(map[string]struct{})
-
-	ast.Inspect(expr, func(n ast.Node) bool {
-		if n, ok := n.(*ast.UnaryExpr); ok && n.Op == token.AND {
-			maps.Copy(roots, inv.q.rootsInExpr(n.X))
-		}
-
-		_, lit := n.(*ast.FuncLit)
-
-		return !lit
-	})
-
-	if len(roots) == 0 {
-		return states
-	}
-
-	out := make([]state, len(states))
-	for index, st := range states {
-		out[index] = st.clone()
-		for root := range roots {
-			out[index].invalidatePrefix(root)
-		}
-	}
-
-	return out
-}
-
-func (inv invalidator) forCall(states []state, call *ast.CallExpr) []state {
-	out := make([]state, 0, len(states))
-	for _, st := range states {
-		out = append(out, inv.forCallOne(st, call))
-	}
-
-	return inv.budget.normalize(out)
-}
-
-// forFuncLitEffects applies writes inside a literal that may run during the
-// call. seen stops recursion through literals that call each other.
-func (inv invalidator) forFuncLitEffects(
-	st state,
-	lit *ast.FuncLit,
-	seen map[*ast.FuncLit]struct{},
-) state {
-	if _, ok := seen[lit]; ok {
-		return st
-	}
-
-	seen[lit] = struct{}{}
-	out := st.clone()
-
-	ast.Inspect(lit.Body, func(n ast.Node) bool {
-		switch n := n.(type) {
-		case *ast.FuncLit:
-			return false
-		case *ast.AssignStmt:
-			for _, lhs := range n.Lhs {
-				inv.invalidateLHS(&out, lhs)
+		// Taking an address can let a later call write the value without
+		// naming it, including a call through a bound method.
+		if x := inv.q.addressed(n); x != nil {
+			for root := range inv.q.rootsInExpr(x) {
+				out.invalidatePrefix(root)
 			}
-		case *ast.IncDecStmt:
-			inv.invalidateLHS(&out, n.X)
-		case *ast.RangeStmt:
-			if n.Key != nil {
-				inv.invalidateLHS(&out, n.Key)
-			}
-
-			if n.Value != nil {
-				inv.invalidateLHS(&out, n.Value)
-			}
-		case *ast.CallExpr:
-			out = inv.forCallOneSeen(out, n, seen)
-		case *ast.SendStmt:
-			out = inv.forExprSideEffectsOne(out, n.Chan)
-			out = inv.forExprSideEffectsOne(out, n.Value)
 		}
 
 		return true
@@ -209,92 +130,16 @@ func (inv invalidator) forCallOne(st state, call *ast.CallExpr) state {
 		inv.callers.observe(st, call)
 	}
 
-	return inv.forCallOneSeen(st, call, make(map[*ast.FuncLit]struct{}))
-}
+	writes := newWriteScan(inv.q)
+	writes.call(call)
+	writes.invalidate(&st)
 
-func (inv invalidator) forCallOneSeen(
-	st state,
-	call *ast.CallExpr,
-	seen map[*ast.FuncLit]struct{},
-) state {
-	if tv, ok := inv.q.info.Types[call.Fun]; ok && tv.IsType() {
-		return st
-	}
-
-	out := st.clone()
-
-	if lit, ok := ast.Unparen(call.Fun).(*ast.FuncLit); ok {
-		out = inv.forFuncLitEffects(out, lit, seen)
-	} else if lit, ok := inv.q.localFuncLitForExpr(call.Fun); ok {
-		out = inv.forFuncLitEffects(out, lit, seen)
-	}
-
-	if recv, ok := pointerMethodReceiver(inv.q.info, call); ok {
-		for root := range inv.q.rootsInExpr(recv) {
-			out.invalidateDescendants(root)
-		}
-	}
-
-	out = inv.callArguments(out, call.Args, seen)
-	out.invalidateRoots(inv.q.storedLitWritesFor(call))
-
-	if isMutatingBuiltinCall(inv.q.info, call) {
-		for _, arg := range call.Args {
-			for root := range inv.q.rootsInExpr(arg) {
-				out.invalidateDescendants(root)
-			}
-		}
-	}
-
-	next, ok := inv.calls.applyAlways(out, call)
+	next, ok := inv.calls.applyAlways(st, call)
 	if !ok {
 		return newState()
 	}
 
 	return next
-}
-
-func (inv invalidator) callArguments(
-	out state,
-	args []ast.Expr,
-	seen map[*ast.FuncLit]struct{},
-) state {
-	for _, arg := range args {
-		ast.Inspect(arg, func(node ast.Node) bool {
-			lit, ok := node.(*ast.FuncLit)
-			if !ok {
-				return true
-			}
-
-			out = inv.forFuncLitEffects(out, lit, seen)
-
-			return false
-		})
-
-		if lit, ok := inv.q.localFuncLitForExpr(arg); ok {
-			out = inv.forFuncLitEffects(out, lit, seen)
-			continue
-		}
-
-		if address, ok := ast.Unparen(arg).(*ast.UnaryExpr); ok && address.Op == token.AND {
-			for root := range inv.q.rootsInExpr(address.X) {
-				out.invalidatePrefix(root)
-			}
-
-			continue
-		}
-
-		tv, ok := inv.q.info.Types[arg]
-		if !ok || !isPointerLike(tv.Type) {
-			continue
-		}
-
-		for root := range inv.q.rootsInExpr(arg) {
-			out.invalidateDescendants(root)
-		}
-	}
-
-	return out
 }
 
 // pointerMethodReceiver returns the receiver expression of a method call that
@@ -306,9 +151,39 @@ func pointerMethodReceiver(info *types.Info, call *ast.CallExpr) (ast.Expr, bool
 	}
 
 	selection := info.Selections[sel]
-	if selection == nil || selection.Kind() != types.MethodVal || !isPointerLike(selection.Recv()) {
+	if selection == nil || selection.Kind() != types.MethodVal ||
+		(!isPointerLike(selection.Recv()) && !takesReceiverAddress(selection)) {
 		return nil, false
 	}
 
 	return sel.X, true
+}
+
+// addressed includes the implicit &v in a selection v.method when method
+// takes a pointer receiver. The selection can outlive the statement.
+func (q *exprQuery) addressed(n ast.Node) ast.Expr {
+	switch e := n.(type) {
+	case *ast.UnaryExpr:
+		if e.Op == token.AND {
+			return e.X
+		}
+	case *ast.SelectorExpr:
+		if takesReceiverAddress(q.info.Selections[e]) {
+			return e.X
+		}
+	}
+
+	return nil
+}
+
+func takesReceiverAddress(sel *types.Selection) bool {
+	if sel == nil || sel.Kind() != types.MethodVal {
+		return false
+	}
+
+	fn := sel.Obj().(*types.Func)
+	_, pointer := types.Unalias(fn.Signature().Recv().Type()).(*types.Pointer)
+	_, viaPointer := types.Unalias(sel.Recv()).(*types.Pointer)
+
+	return pointer && !viaPointer
 }

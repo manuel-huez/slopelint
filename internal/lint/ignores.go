@@ -493,9 +493,16 @@ var ruleGuides = map[string]ruleGuide{
 		"Guards around range that range already handles",
 		"Delete the guard.",
 	},
-	"redundant_condition":     {"Conditions that earlier checks already decide", redundantFix},
-	"redundant_default":       {"Default cases that cannot run", redundantFix},
-	"redundant_subexpression": {"Operands that earlier checks already decide", redundantFix},
+	"redundant_condition": {"Conditions that earlier checks already decide", redundantFix},
+	"redundant_default":   {"Default cases that cannot run", redundantFix},
+	"redundant_guard": {
+		"Guards that cannot change a return value or the final value of a local copy",
+		"Keep the later return, remove the no-op assignment, or make the assignment unconditional as indicated.",
+	},
+	"redundant_subexpression": {
+		"Boolean operands that are already decided or cannot affect the result",
+		"Simplify the indicated operand. Preserve other tests and their side effects.",
+	},
 	"repeated_test_fixture": {
 		"Test fixtures copied between tests",
 		"Build the fixture once in the test builder that owns it.",
@@ -570,6 +577,10 @@ var ruleGuides = map[string]ruleGuide{
 		"Separate responsibilities into clear layers so types depend in one direction.",
 	},
 	"unreachable_case": {"Switch cases that cannot run", redundantFix},
+	"unreachable_range": {
+		"Loops over slices that are always empty",
+		"Remove the loop. Check the slice's other uses separately.",
+	},
 	"unused_private_param": {
 		"Private functions with unused parameters",
 		"Remove the parameter and update callers." + " Name it _ if the signature must keep it.",

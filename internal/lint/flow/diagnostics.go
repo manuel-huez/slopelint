@@ -4,88 +4,106 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"go/types"
 )
 
 type reportFunc func(pos token.Pos, kind, msg string)
 
 func discardFinding(token.Pos, string, string) {}
 
-func (w *pathWalker) checkBooleanSubexpressions(states []state, expr ast.Expr) {
-	switch expr := ast.Unparen(expr).(type) {
-	case *ast.UnaryExpr:
-		if expr.Op == token.NOT {
-			w.checkBooleanSubexpressions(states, expr.X)
+func (w *pathWalker) condition(states []state, expr ast.Expr) conditionPaths {
+	if w.q.pure == nil || w.covered[expr] {
+		return w.cond.partition(states, expr, nil)
+	}
+
+	paths := w.cond.partition(states, expr, w.checkJunction)
+	if paths.decided() {
+		before := w.q.writesOf(expr).apply(states)
+		if tri, why := w.cond.truthAcross(before, expr); tri != triUnknown {
+			w.reportCondition(expr, tri == triTrue, why)
 		}
-	case *ast.BinaryExpr:
-		// token.Token includes operators not meaningful for this expression type.
-		//exhaustive:ignore
-		switch expr.Op {
-		case token.LAND:
-			w.reportRedundantBooleanOperand(states, expr.X, "left side of &&")
-			w.checkBooleanSubexpressions(states, expr.X)
+	}
 
-			leftTrue := w.cond.refineStates(states, expr.X, true)
-			if len(leftTrue) > 0 {
-				if tri, because := w.cond.truthAcross(leftTrue, expr.Y); tri == triTrue {
-					w.reportRedundantSubexpr(
-						expr.Y,
-						"right side of && is always true after the left side",
-						because,
-					)
-				} else if tri == triFalse {
-					w.reportRedundantSubexpr(
-						expr.Y,
-						"right side of && is always false after the left side",
-						because,
-					)
-				}
+	return paths
+}
 
-				w.checkBooleanSubexpressions(leftTrue, expr.Y)
-			}
-		case token.LOR:
-			w.reportRedundantBooleanOperand(states, expr.X, "left side of ||")
-			w.checkBooleanSubexpressions(states, expr.X)
-
-			leftFalse := w.cond.refineStates(states, expr.X, false)
-			if len(leftFalse) > 0 {
-				if tri, because := w.cond.truthAcross(leftFalse, expr.Y); tri == triTrue {
-					w.reportRedundantSubexpr(
-						expr.Y,
-						"right side of || is always true after the left side",
-						because,
-					)
-				} else if tri == triFalse {
-					w.reportRedundantSubexpr(
-						expr.Y,
-						"right side of || is always false after the left side",
-						because,
-					)
-				}
-
-				w.checkBooleanSubexpressions(leftFalse, expr.Y)
-			}
-		}
+// A returned or assigned expression may itself contain a short circuit.
+// Only evaluate pure expressions here, before applying their effects.
+func (w *pathWalker) checkBooleanValue(states []state, expr ast.Expr) {
+	binary, ok := ast.Unparen(expr).(*ast.BinaryExpr)
+	if ok && (binary.Op == token.LAND || binary.Op == token.LOR) && !w.covered[expr] &&
+		w.q.stableValue(expr) != nil {
+		w.cond.partition(states, expr, w.checkJunction)
 	}
 }
 
-func (w *pathWalker) reportRedundantBooleanOperand(
+func (w *pathWalker) checkJunction(
 	states []state,
-	expr ast.Expr,
-	headline string,
-) {
-	tri, because := w.cond.truthAcross(states, expr)
-	if because == nil {
-		return
+	e *ast.BinaryExpr,
+	left, right conditionPaths,
+) bool {
+	changed := left.simplified || right.simplified
+	op := e.Op.String()
+
+	if left.needsReport() {
+		if tri, why := w.cond.truthAcross(states, e.X); tri != triUnknown && why != nil {
+			w.reportRedundantSubexpr(e.X, "left side of "+op+" is always "+truthText(tri), why)
+
+			changed = true
+		}
 	}
 
-	switch tri {
-	case triTrue:
-		w.reportRedundantSubexpr(expr, headline+" is always true", because)
-	case triFalse:
-		w.reportRedundantSubexpr(expr, headline+" is always false", because)
-	case triUnknown:
-		return
+	if right.needsReport() {
+		if tri, why := w.cond.truthAcross(left.reachingRight(e.Op), e.Y); tri != triUnknown {
+			headline := fmt.Sprintf(
+				"right side of %s is always %s after the left side",
+				op,
+				truthText(tri),
+			)
+			w.reportRedundantSubexpr(e.Y, headline, why)
+
+			changed = true
+		}
 	}
+
+	// A nested simplification can rely on the left side. Removing it too
+	// could erase both tests in p && (q && p).
+	if !changed && !left.decided() && !right.decided() && w.leftImplied(states, e) {
+		w.reportRedundantSubexpr(e.X,
+			fmt.Sprintf("left side of %s adds nothing to %q", op, w.q.render(e.Y)), nil)
+
+		return true
+	}
+
+	return changed
+}
+
+func truthText(t triState) string {
+	if t == triTrue {
+		return boolTrueText
+	}
+
+	return boolFalseText
+}
+
+// For A && B, removing A only changes the result if B && !A can hold.
+// For A || B, look for !B && A. Both operands must be safe to evaluate
+// even when the original expression short-circuits.
+func (w *pathWalker) leftImplied(states []state, expr *ast.BinaryExpr) bool {
+	test := w.q.stableValue(expr)
+	if test == nil || test.op != expr.Op {
+		return false
+	}
+
+	yes, no := w.budget.split(states, test.y, assumption{})
+	if expr.Op == token.LAND {
+		_, changed := w.budget.split(yes, test.x, assumption{})
+		return len(yes) > 0 && len(changed) == 0
+	}
+
+	changed, _ := w.budget.split(no, test.x, assumption{})
+
+	return len(no) > 0 && len(changed) == 0
 }
 
 func (w *pathWalker) reportCondition(expr ast.Expr, alwaysTrue bool, because *evidence) {
@@ -121,4 +139,32 @@ func (w *pathWalker) reportRedundantSubexpr(expr ast.Expr, headline string, beca
 
 func relationText(sym symbol, op string, value Scalar) string {
 	return fmt.Sprintf("%s %s %s", sym.name, op, value.String())
+}
+
+// A slice's length belongs to the copied value. The size of an aliased
+// map can change, and an empty channel can still receive a value.
+func (w *pathWalker) emptyRange(states []state, expr ast.Expr) bool {
+	sym, ok := w.q.symbolOf(expr)
+	if !ok {
+		return false
+	}
+
+	if _, slice := sym.typ.Underlying().(*types.Slice); !slice || w.q.stableValue(expr) == nil {
+		return false
+	}
+
+	length := lenSymbolForBase(sym)
+
+	truth, why := truthAcrossStates(states, func(st state) (triState, *evidence) {
+		return truthSymbolScalar(st, length, zeroScalar, true)
+	})
+	if truth != triTrue || why == nil {
+		return false
+	}
+
+	w.report(expr.Pos(), "unreachable_range", fmt.Sprintf(
+		"range over %q never runs; %s", sym.name, w.q.becauseText(*why),
+	))
+
+	return true
 }

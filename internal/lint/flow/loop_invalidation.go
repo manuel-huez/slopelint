@@ -2,7 +2,6 @@ package flow
 
 import (
 	"go/ast"
-	"go/token"
 	"go/types"
 )
 
@@ -23,59 +22,77 @@ const (
 
 type prefixInvalidations map[string]prefixInvalidation
 
-// loopWrites collects every prefix a loop body may write. Facts about them do
-// not hold at the start of a later iteration, so loops drop them on entry.
-type loopWrites struct {
-	q    *exprQuery
-	out  prefixInvalidations
-	seen map[*ast.FuncLit]struct{}
+// writeScan collects possible writes, including calls to stored closures.
+type writeScan struct {
+	q        *exprQuery
+	out      prefixInvalidations
+	captured map[string]struct{}
+	seen     map[*ast.FuncLit]struct{}
 }
 
-func loopInvalidations(q *exprQuery, body []ast.Stmt, post ast.Stmt) prefixInvalidations {
-	writes := loopWrites{
+func newWriteScan(q *exprQuery) *writeScan {
+	return &writeScan{
 		q:    q,
 		out:  make(prefixInvalidations),
 		seen: make(map[*ast.FuncLit]struct{}),
 	}
+}
+
+func loopInvalidations(q *exprQuery, body []ast.Stmt, post ast.Stmt) *writeScan {
+	writes := newWriteScan(q)
 
 	for _, stmt := range body {
-		writes.stmt(stmt)
+		writes.scan(stmt)
 	}
 
 	if post != nil {
-		writes.stmt(post)
+		writes.scan(post)
 	}
 
-	if len(writes.out) == 0 {
-		return nil
-	}
-
-	return writes.out
+	return writes
 }
 
-// apply returns states without the invalidated facts; callers normalize.
-func (invalidations prefixInvalidations) apply(states []state) []state {
-	if len(states) == 0 || len(invalidations) == 0 {
+// Conditions may short-circuit. Forget possible writes, but never apply
+// postconditions of a call that might not execute.
+func (q *exprQuery) writesOf(expr ast.Expr) *writeScan {
+	if effects := q.effects[expr]; effects != nil {
+		return effects
+	}
+
+	writes := newWriteScan(q)
+	writes.scan(expr)
+
+	if _, real := q.info.Types[expr]; real {
+		q.effects[expr] = writes
+	}
+
+	return writes
+}
+
+func (w *writeScan) apply(states []state) []state {
+	if len(states) == 0 || (len(w.out) == 0 && len(w.captured) == 0) {
 		return states
 	}
 
-	out := make([]state, 0, len(states))
-	for _, st0 := range states {
-		st := st0.clone()
-
-		for prefix, mode := range invalidations {
-			if mode == invalidateFullPrefix {
-				st.invalidatePrefix(prefix)
-				continue
-			}
-
-			st.invalidateDescendants(prefix)
-		}
-
-		out = append(out, st)
+	out := make([]state, len(states))
+	for i, st := range states {
+		out[i] = st.clone()
+		w.invalidate(&out[i])
 	}
 
 	return out
+}
+
+func (w *writeScan) invalidate(st *state) {
+	st.invalidateRoots(w.captured)
+
+	for prefix, mode := range w.out {
+		if mode == invalidateFullPrefix {
+			st.invalidatePrefix(prefix)
+		} else {
+			st.invalidateDescendants(prefix)
+		}
+	}
 }
 
 func (invalidations prefixInvalidations) addFull(prefix string) {
@@ -94,8 +111,14 @@ func (invalidations prefixInvalidations) addDescendants(prefix string) {
 	invalidations[prefix] = invalidateDescendantsOnly
 }
 
-func (w loopWrites) stmt(stmt ast.Stmt) {
-	ast.Inspect(stmt, func(n ast.Node) bool {
+func (w *writeScan) scan(node ast.Node) {
+	ast.Inspect(node, func(n ast.Node) bool {
+		if x := w.q.addressed(n); x != nil {
+			for root := range w.q.rootsInExpr(x) {
+				w.out.addFull(root)
+			}
+		}
+
 		switch n := n.(type) {
 		case *ast.FuncLit:
 			return false
@@ -115,31 +138,20 @@ func (w loopWrites) stmt(stmt ast.Stmt) {
 			}
 		case *ast.CallExpr:
 			w.call(n)
-		case *ast.SendStmt:
-			w.expr(n.Chan)
-			w.expr(n.Value)
 		}
 
 		return true
 	})
 }
 
-func (w loopWrites) expr(expr ast.Expr) {
-	ast.Inspect(expr, func(n ast.Node) bool {
-		switch n := n.(type) {
-		case *ast.FuncLit:
-			return false
-		case *ast.CallExpr:
-			w.call(n)
-		}
-
-		return true
-	})
-}
-
-func (w loopWrites) call(call *ast.CallExpr) {
-	if tv, ok := w.q.info.Types[call.Fun]; ok && tv.IsType() {
+func (w *writeScan) call(call *ast.CallExpr) {
+	tv := w.q.info.Types[call.Fun]
+	if tv.IsType() || (tv.IsBuiltin() && !isMutatingBuiltinCall(w.q.info, call)) {
 		return
+	}
+
+	if !tv.IsBuiltin() {
+		w.captured = w.q.indirectWrites
 	}
 
 	if lit, ok := ast.Unparen(call.Fun).(*ast.FuncLit); ok {
@@ -161,7 +173,7 @@ func (w loopWrites) call(call *ast.CallExpr) {
 	}
 }
 
-func (w loopWrites) callArgs(args []ast.Expr) {
+func (w *writeScan) callArgs(args []ast.Expr) {
 	for _, arg := range args {
 		if lit, ok := ast.Unparen(arg).(*ast.FuncLit); ok {
 			w.funcLit(lit)
@@ -173,14 +185,6 @@ func (w loopWrites) callArgs(args []ast.Expr) {
 			continue
 		}
 
-		if unary, ok := ast.Unparen(arg).(*ast.UnaryExpr); ok && unary.Op == token.AND {
-			for root := range w.q.rootsInExpr(unary.X) {
-				w.out.addFull(root)
-			}
-
-			continue
-		}
-
 		tv, ok := w.q.info.Types[arg]
 		if ok && isPointerLike(tv.Type) {
 			w.addDescendants(arg)
@@ -188,13 +192,13 @@ func (w loopWrites) callArgs(args []ast.Expr) {
 	}
 }
 
-func (w loopWrites) addDescendants(expr ast.Expr) {
+func (w *writeScan) addDescendants(expr ast.Expr) {
 	for root := range w.q.rootsInExpr(expr) {
 		w.out.addDescendants(root)
 	}
 }
 
-func (w loopWrites) funcLit(lit *ast.FuncLit) {
+func (w *writeScan) funcLit(lit *ast.FuncLit) {
 	if _, ok := w.seen[lit]; ok {
 		return
 	}
@@ -202,11 +206,15 @@ func (w loopWrites) funcLit(lit *ast.FuncLit) {
 	w.seen[lit] = struct{}{}
 
 	for _, stmt := range lit.Body.List {
-		w.stmt(stmt)
+		w.scan(stmt)
 	}
 }
 
-func (w loopWrites) lhs(lhs ast.Expr) {
+func (w *writeScan) lhs(lhs ast.Expr) {
+	if w.q.indirectTarget(lhs) {
+		w.captured = w.q.indirectWrites
+	}
+
 	if sym, ok := w.q.symbolOf(lhs); ok {
 		w.out.addFull(sym.key)
 
@@ -215,6 +223,19 @@ func (w loopWrites) lhs(lhs ast.Expr) {
 
 	for root := range w.q.rootsInExpr(lhs) {
 		w.out.addFull(root)
+	}
+}
+
+func (q *exprQuery) indirectTarget(lhs ast.Expr) bool {
+	switch e := ast.Unparen(lhs).(type) {
+	case *ast.Ident:
+		return false
+	case *ast.SelectorExpr:
+		sel := q.info.Selections[e]
+		return sel != nil && (sel.Indirect() || q.indirectTarget(e.X))
+	default:
+		// A dereference or indexed store can use a retained address.
+		return true
 	}
 }
 

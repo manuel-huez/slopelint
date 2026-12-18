@@ -11,10 +11,7 @@ import (
 	smellcheck "github.com/manuel-huez/slopelint/internal/lint/smells"
 )
 
-const (
-	lenPathSegment             = "#len"
-	predicatePathSegmentPrefix = "#pred:"
-)
+const lenPathSegment = "#len"
 
 const (
 	scalarKeyParts      = 2
@@ -35,6 +32,7 @@ type CallSummary struct {
 }
 
 type summaryBinding struct {
+	obj    *types.Var
 	target ContractTarget
 	root   string
 }
@@ -146,6 +144,7 @@ func summaryBindingsForFunc(info *types.Info, fn *ast.FuncDecl) []summaryBinding
 				}
 
 				binding := summaryBinding{
+					obj: obj,
 					target: ContractTarget{
 						Param:    paramIndex,
 						Recv:     recv,
@@ -170,7 +169,8 @@ func summaryBindingsForFunc(info *types.Info, fn *ast.FuncDecl) []summaryBinding
 
 func (w *pathWalker) summarize(fn summarizableFunc) CallSummary {
 	// Deferred writes run after return evaluation, so pre-defer facts are not call guarantees.
-	if hasUnsupportedJumps(fn.decl.Body) || functionHasDefer(fn.decl.Body) {
+	if len(fn.bindings) == 0 || hasUnsupportedJumps(fn.decl.Body) ||
+		functionHasDefer(fn.decl.Body) {
 		return CallSummary{}
 	}
 
@@ -321,10 +321,6 @@ func summaryTargetForKey(key string, bindings []summaryBinding) (ContractTarget,
 func validSummaryPath(path []string) bool {
 	for i, segment := range path {
 		if segment == "" {
-			return false
-		}
-
-		if strings.HasPrefix(segment, predicatePathSegmentPrefix) {
 			return false
 		}
 

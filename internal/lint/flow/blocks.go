@@ -6,9 +6,13 @@ import (
 
 func (w *pathWalker) execBlock(stmts []ast.Stmt, states []state) flowResult {
 	res := flowResult{next: w.budget.normalize(states)}
-	for _, stmt := range stmts {
+	for i, stmt := range stmts {
 		if len(res.next) == 0 {
 			break
+		}
+
+		if guard, ok := stmt.(*ast.IfStmt); ok && w.q.pure != nil {
+			w.checkGuard(res.next, guard, stmts, i)
 		}
 
 		step := w.execStmt(stmt, res.next)

@@ -100,6 +100,10 @@ func mergeStates(states []state) state {
 	out.aliases = intersectAliases(states)
 	out.bindings = intersectBindings(states)
 
+	for _, st := range states[1:] {
+		out.order = out.order.common(st.order)
+	}
+
 	return out
 }
 

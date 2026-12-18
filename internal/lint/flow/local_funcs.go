@@ -2,9 +2,8 @@ package flow
 
 import (
 	"go/ast"
-	"go/token"
 	"go/types"
-	"maps"
+	"strings"
 )
 
 // localFuncLitIndex maps function variables to the one literal they ever hold.
@@ -95,15 +94,21 @@ func (q *exprQuery) localFuncLitForExpr(expr ast.Expr) (*ast.FuncLit, bool) {
 	return lit, ok
 }
 
-// collectStoredLitWrites returns the variables that function literals write,
-// except literals called where they are written. A stored literal can run in
-// any later call.
-func collectStoredLitWrites(files []*ast.File, q *exprQuery) map[string]struct{} {
+// A stored closure or a retained pointer may write its target without
+// naming it again. Track those roots even after a later assignment has
+// established new facts about them.
+func collectIndirectWrites(files []*ast.File, q *exprQuery) map[string]struct{} {
 	called := make(map[*ast.FuncLit]struct{})
 	out := make(map[string]struct{})
 
 	for _, file := range files {
 		ast.Inspect(file, func(n ast.Node) bool {
+			if x := q.addressed(n); x != nil {
+				if sym, ok := q.symbolOf(x); ok {
+					out[sym.root] = struct{}{}
+				}
+			}
+
 			switch n := n.(type) {
 			case *ast.CallExpr:
 				if lit, ok := ast.Unparen(n.Fun).(*ast.FuncLit); ok {
@@ -123,37 +128,11 @@ func collectStoredLitWrites(files []*ast.File, q *exprQuery) map[string]struct{}
 }
 
 func (q *exprQuery) addLitWrites(out map[string]struct{}, lit *ast.FuncLit) {
-	add := func(lhs ast.Expr) {
-		if sym, ok := q.symbolOf(lhs); ok {
-			out[sym.root] = struct{}{}
-			return
-		}
+	writes := newWriteScan(q)
+	writes.scan(lit.Body)
 
-		maps.Copy(out, q.rootsInExpr(lhs))
+	for key := range writes.out {
+		root, _, _ := strings.Cut(key, "|")
+		out[root] = struct{}{}
 	}
-
-	ast.Inspect(lit.Body, func(n ast.Node) bool {
-		switch n := n.(type) {
-		case *ast.AssignStmt:
-			if n.Tok != token.DEFINE {
-				for _, lhs := range n.Lhs {
-					add(lhs)
-				}
-			}
-		case *ast.IncDecStmt:
-			add(n.X)
-		}
-
-		return true
-	})
-}
-
-// storedLitWritesFor returns what stored literals write, which call may
-// change. Builtins run no literal.
-func (q *exprQuery) storedLitWritesFor(call *ast.CallExpr) map[string]struct{} {
-	if q.info.Types[call.Fun].IsBuiltin() {
-		return nil
-	}
-
-	return q.storedLitWrites
 }

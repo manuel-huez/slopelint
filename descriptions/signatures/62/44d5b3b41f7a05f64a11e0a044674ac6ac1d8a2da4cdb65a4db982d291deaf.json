@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies whether an expression can be discarded without observable writes.","flow_signature":"Expression kind selects fixed discard rules, write checks, tuple checks, or a false default.","boundary_signature":"Receive operations and slices with either bound present are not discardable."}

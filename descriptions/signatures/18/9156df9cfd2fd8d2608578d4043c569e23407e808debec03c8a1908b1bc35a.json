@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether every result target for an expression is blank.","flow_signature":"The expression type sets result count; each position must have a blank target for true.","boundary_signature":"Non-tuple expressions check one target; tuple expressions check every result."}

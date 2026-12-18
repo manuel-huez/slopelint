@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a result position targets the blank identifier.","flow_signature":"Assignment or value declaration maps the result position to a destination, then checks its identifier.","boundary_signature":"Unmatched result positions and unsupported parent nodes return false."}

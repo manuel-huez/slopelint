@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a parent statement or destination discards an expression result.","flow_signature":"Expression, go, and defer statements discard results; other parents use blank-target checks.","boundary_signature":"A value declaration with an explicit type does not discard its result."}

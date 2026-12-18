@@ -26,6 +26,7 @@ slopelint ./...
 | --- | --- |
 | `-json` | JSON output: `{"issues":[{"position","kind","message"}],"rules":{"<kind>":{"finds","fix"}}}` |
 | `-closed-world` | Treat the module's `main` packages as all entrypoints, so exported dead code is found; needs `./...` from the module root |
+| `-test-inputs` | Include nonblocking notes on fields that ONLY tests appear to populate. Implies `-closed-world` and reuses the same cache entry |
 | `-cache=false` | Ignore cached results |
 | `-max-states=N` | Symbolic states before widening (default 32) |
 | `-version` | Print version |
@@ -119,7 +120,7 @@ than the typed Go rules.
 | `control_flow_merge`, `boolean_ceremony`, `control_flow_pyramid`, `temp_alias` | Branches to merge, ifs that return `true`/`false`, nested final ifs, single-use aliases | ✅ | ✅ | ✅ |
 | `trivial_wrapper`, `generic_naming` | Private helpers that only forward, generic helper names | ✅ | ✅ | – |
 | `abstraction_overkill` | Private interfaces with one implementation | ✅ | – | – |
-| `redundant_condition`, `redundant_subexpression`, `unreachable_case`, `redundant_default` | Conditions and cases decided by earlier checks or every caller of a private function, and boolean operands that cannot affect the result | ✅ | – | – |
+| `redundant_condition`, `redundant_subexpression`, `unreachable_case`, `redundant_default` | Tests decided by earlier checks, private callers or callback arguments, and boolean operands that cannot affect the result | ✅ | – | – |
 | `unreachable_range` | Loops over slices that are always empty, including variadic arguments every caller omits | ✅ | – | – |
 | `redundant_guard` | Early returns that agree with the following return, and guarded assignments to local copies that can run unconditionally or be removed | ✅ | – | – |
 | `complexity_simplification`, `guard_complexity` | Complex conditions with a simpler equivalent | ✅ | – | – |
@@ -131,6 +132,7 @@ than the typed Go rules.
 | `behavior_clone` | Functions or blocks with the same behavior, even with other names or independent statements in another order | ✅ | – | – |
 | `parametric_clone` | Functions or blocks that differ only in one or two constants, fields, callees, or types | ✅ | – | – |
 | `dead_code`, `local_field` | Unreachable declarations, fields never set or never read in production, fields one function could keep as a local | ✅ | – | – |
+| `test_only_input` | With `-test-inputs`, a field read in production whose only direct nonzero assignments come from tests. Notes flag possible indirect writes. Check for supported inputs or test hooks before removing anything | ✅ | – | – |
 | `field_leak`, `type_tangle` | Two or more outside functions changing, or reading into a changing, field of a guarded struct, over 7 mutually dependent types in a package | ✅ | – | – |
 | `module_cycle` | Circular imports between modules | – | ✅ | ✅ |
 | `const_grouping`, `var_grouping`, `type_grouping`, `mixed_const_prefixes` | Declarations to group | ✅ | – | – |
@@ -192,6 +194,20 @@ cached per declaration, so unchanged code causes no model calls.
 | `invalid_contract`, `stale_complexity_suppression` | Malformed `ensures` directives, complexity `//nolint` that no longer applies | ✅ | – | – |
 | `parse_error` | Files the parser cannot read | – | ✅ | ✅ |
 
+### Go dead code
+
+Run `slopelint -closed-world ./...` from the module root to check production
+reachability. When one unused function leads to others, the first warning
+includes the group size and a direct test reference if found. Line counts
+cover function and method declarations. Shared helpers count toward neither
+group.
+
+Add `-test-inputs` to see fields that appear to get nonzero values ONLY in
+tests. Decoders and interface calls can hide writes. If the zero value
+triggers an early return, the note can show how many lines the function
+and its private chain of helpers span. These counts guide review. They do
+NOT prove the code can be deleted. Notes never fail the run.
+
 ### Go guard checks
 
 For `if a < b { return true }` followed by `return a <= b`, keep the
@@ -202,14 +218,23 @@ unchanged. If the assignment only leaves it unchanged when the guard fails,
 keep the assignment and drop the guard. A finding on one operand applies
 only to that operand.
 
-The checks follow integer and string comparisons and simple local helpers.
-They skip a proof if removing or adding an evaluation could cause a side
-effect or panic. Time comparisons can form a chain only when each comparison
-uses the wall clock. Equal instants can still have different Go values.
+The CLI follows simple helpers in the packages you scan. Include both the
+caller and the helper for proofs that need the helper's body. The Go
+analyzer can read bodies in its own package and imported summaries.
 
-Caller facts require direct calls in the analyzed build. They can include
-fields copied with a struct and a nil variadic slice when every caller omits
-it. An empty loop does not imply its parameter is unused elsewhere.
+The checks follow direct calls to private functions and methods. They also
+follow a function literal when its recipient only calls it directly.
+Every call must guarantee the fact, including calls in tests. Examples
+include a non-nil receiver, a field copied with a struct, and a nil slice
+when every caller omits variadic arguments. A loop that never runs can
+still use a parameter that other code needs.
+
+For example, if a helper returns `min(limit, n)`, its result cannot exceed
+`limit`. The checker can follow that bound through a callback to a guarded
+assignment. It skips edits that could add or remove a side effect or panic.
+Only wall-clock comparisons can form chains across three times. Equal
+instants may have different Go values, so replacing a time on a tie also
+requires proof that the helper kept the original value.
 
 ### Directives
 

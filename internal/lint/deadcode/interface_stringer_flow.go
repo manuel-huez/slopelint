@@ -439,7 +439,7 @@ func fmtStringerNamedResults(
 	count int,
 ) []*types.Var {
 	out := make([]*types.Var, count)
-	if decl == nil || decl.Type == nil || decl.Type.Results == nil {
+	if decl.Type == nil || decl.Type.Results == nil {
 		return out
 	}
 

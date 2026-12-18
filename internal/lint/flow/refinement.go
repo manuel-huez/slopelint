@@ -73,6 +73,12 @@ func (c conditionEval) partition(
 func (c conditionEval) partitionAtom(states []state, expr ast.Expr) conditionPaths {
 	var paths conditionPaths
 
+	if call, ok := expr.(*ast.CallExpr); ok && c.callers != nil {
+		for _, st := range states {
+			c.callers.observe(st, call)
+		}
+	}
+
 	// An operand may overwrite a field checked by the previous operand.
 	for _, st := range c.q.writesOf(expr).apply(states) {
 		tri, _ := c.truth(st, expr)

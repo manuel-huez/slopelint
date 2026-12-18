@@ -1,15 +1,18 @@
 package deadcode
 
 import (
+	"cmp"
 	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
 	"slices"
-	"sort"
 )
 
-func (graph *deadCodeGraph) findings(live map[string]struct{}) []Finding {
+func (graph *deadCodeGraph) findings(
+	live map[string]struct{},
+	refs map[string]string,
+) []Finding {
 	dead := make(map[string]deadCodeDecl)
 
 	for obj, decl := range graph.candidates {
@@ -20,33 +23,25 @@ func (graph *deadCodeGraph) findings(live map[string]struct{}) []Finding {
 		dead[obj] = decl
 	}
 
-	dead = graph.unreachableSubgraphRoots(dead)
-
-	ordered := make([]deadCodeDecl, 0, len(dead))
-	for _, decl := range dead {
-		ordered = append(ordered, decl)
+	if len(dead) == 0 {
+		return nil
 	}
 
-	sort.Slice(ordered, func(i, j int) bool {
-		return compareDeadCodeDecl(ordered[i], ordered[j])
+	edges := graph.unreachableSubgraphEdges(dead)
+	finished := deadCodeFinishOrder(dead, edges)
+	components, members := deadCodeComponents(finished, edges.reversed())
+	groups := deadCodeSourceComponents(dead, edges, components, members, refs)
+
+	slices.SortFunc(groups, func(a, b *deadCodeGroup) int {
+		return compareDeadCodeDecl(a.root, b.root)
 	})
 
-	findings := make([]Finding, 0, len(ordered))
-	for _, decl := range ordered {
-		findings = append(findings, decl.issue())
+	findings := make([]Finding, 0, len(groups))
+	for _, group := range groups {
+		findings = append(findings, group.issue())
 	}
 
 	return findings
-}
-
-func (graph *deadCodeGraph) unreachableSubgraphRoots(
-	dead map[string]deadCodeDecl,
-) map[string]deadCodeDecl {
-	edges := graph.unreachableSubgraphEdges(dead)
-	finished := deadCodeFinishOrder(dead, edges)
-	components, componentDecls := deadCodeComponents(finished, edges.reversed())
-
-	return deadCodeSourceComponents(dead, edges, components, componentDecls)
 }
 
 type deadCodeEdges map[string]map[string]struct{}
@@ -164,45 +159,79 @@ func deadCodeComponents(
 	return components, componentDecls
 }
 
+type deadCodeGroup struct {
+	root             deadCodeDecl
+	functions, lines int
+	test             string
+}
+
+// Components arrive in topological order, with cycles already collapsed.
+// Attribute a dependency to a root only if all paths to it start at that
+// root. Propagate shared ownership so no two groups count the same helper.
 func deadCodeSourceComponents(
 	dead map[string]deadCodeDecl,
 	edges deadCodeEdges,
 	components map[string]int,
-	componentDecls [][]string,
-) map[string]deadCodeDecl {
-	incoming := make([]bool, len(componentDecls))
+	members [][]string,
+	refs map[string]string,
+) []*deadCodeGroup {
+	owners := make([]*deadCodeGroup, len(members))
+	shared := &deadCodeGroup{}
 
-	for from, nextKeys := range edges {
-		fromComponent := components[from]
-		for to := range nextKeys {
-			toComponent := components[to]
-			if fromComponent != toComponent {
-				incoming[toComponent] = true
+	var roots []*deadCodeGroup
+
+	for component, keys := range members {
+		group := owners[component]
+		if group == nil {
+			first := slices.MinFunc(keys, func(a, b string) int {
+				return compareDeadCodeDecl(dead[a], dead[b])
+			})
+			group = &deadCodeGroup{root: dead[first]}
+			roots = append(roots, group)
+		}
+
+		for _, key := range keys {
+			if group != shared {
+				group.include(dead[key], refs[key])
+			}
+
+			for to := range edges[key] {
+				next := components[to]
+				if next == component {
+					continue
+				}
+
+				if owners[next] == nil {
+					owners[next] = group
+				} else if owners[next] != group {
+					owners[next] = shared
+				}
 			}
 		}
-	}
-
-	roots := make(map[string]deadCodeDecl)
-
-	for component, keys := range componentDecls {
-		if incoming[component] {
-			continue
-		}
-
-		representative := keys[0]
-		for _, key := range keys[1:] {
-			if compareDeadCodeDecl(dead[key], dead[representative]) {
-				representative = key
-			}
-		}
-
-		roots[representative] = dead[representative]
 	}
 
 	return roots
 }
 
-func (decl deadCodeDecl) issue() Finding {
+func (group *deadCodeGroup) include(decl deadCodeDecl, test string) {
+	if test != "" {
+		reference := decl.name + " in " + test
+		if group.test == "" || reference < group.test {
+			group.test = reference
+		}
+	}
+
+	if fn, ok := decl.node.(*ast.FuncDecl); ok {
+		files := decl.pkg.FSet
+		start := files.PositionFor(fn.Pos(), false).Line
+		end := files.PositionFor(fn.End()-1, false).Line
+		group.functions++
+		group.lines += end - start + 1
+	}
+}
+
+func (group *deadCodeGroup) issue() Finding {
+	decl := group.root
 	message := fmt.Sprintf(
 		`private %s %q is never used by production code`,
 		decl.kind,
@@ -220,28 +249,35 @@ func (decl deadCodeDecl) issue() Finding {
 	return Finding{
 		Pos:     decl.pos,
 		Kind:    "dead_code",
-		Message: message,
+		Message: message + group.details(),
 		FSet:    decl.pkg.FSet,
 	}
 }
 
-func compareDeadCodeDecl(left, right deadCodeDecl) bool {
-	leftPos := left.pkg.FSet.Position(left.pos)
-	rightPos := right.pkg.FSet.Position(right.pos)
+func (group *deadCodeGroup) details() string {
+	var message string
 
-	if leftPos.Filename != rightPos.Filename {
-		return leftPos.Filename < rightPos.Filename
+	if group.functions > 1 {
+		message += fmt.Sprintf(
+			". This group contains %d functions or methods spanning %d lines",
+			group.functions,
+			group.lines,
+		)
 	}
 
-	if leftPos.Line != rightPos.Line {
-		return leftPos.Line < rightPos.Line
+	if group.test != "" {
+		message += ". Test code references " + group.test
 	}
 
-	if leftPos.Column != rightPos.Column {
-		return leftPos.Column < rightPos.Column
-	}
+	return message
+}
 
-	return left.name < right.name
+func compareDeadCodeDecl(left, right deadCodeDecl) int {
+	a := left.pkg.FSet.Position(left.pos)
+	b := right.pkg.FSet.Position(right.pos)
+
+	return cmp.Or(cmp.Compare(a.Filename, b.Filename), cmp.Compare(a.Line, b.Line),
+		cmp.Compare(a.Column, b.Column), cmp.Compare(left.name, right.name))
 }
 
 // fieldFindings reports live fields that no code sets, that production code
@@ -249,43 +285,60 @@ func compareDeadCodeDecl(left, right deadCodeDecl) bool {
 // closed-world mode, other packages can read the types the exported API
 // reaches as a whole.
 func (graph *deadCodeGraph) fieldFindings(
-	pkgs []*Package,
+	scan *fieldScan,
 	live map[string]struct{},
 	mode deadCodeMode,
 ) []Finding {
-	scan := scanFields(pkgs)
-	findings := make([]Finding, 0)
+	var references map[string]int
 
-	if mode == deadCodePrivate {
-		for _, pkg := range pkgs {
-			if pkg != nil {
-				scan.exposeAPI(pkg.TypesPkg)
-			}
-		}
-	}
+	findings := make([]Finding, 0)
 
 	for key, decl := range graph.candidates {
 		if _, ok := live[key]; !ok || decl.kind != "field" {
 			continue
 		}
 
-		if finding, ok := scan.fieldFinding(decl, scan.sites[key]); ok {
-			findings = append(findings, finding)
+		sites := scan.sites[key]
+
+		finding, ok := scan.fieldFinding(decl, sites, mode)
+		if !ok {
+			continue
 		}
+
+		if finding.Kind == testInputKind {
+			if references == nil {
+				references = graph.liveReferences(live)
+			}
+
+			finding.Message += graph.inputImpact(sites, references, scan.testRefs)
+		}
+
+		findings = append(findings, finding)
 	}
 
 	return findings
 }
 
-func (scan *fieldScan) fieldFinding(decl deadCodeDecl, sites []fieldSite) (Finding, bool) {
+func (scan *fieldScan) fieldFinding(
+	decl deadCodeDecl,
+	sites []fieldSite,
+	mode deadCodeMode,
+) (Finding, bool) {
 	use, set := fieldUses(sites)
 	_, readAll := scan.readAll[decl.owner]
 	_, writeAll := scan.writeAll[decl.owner]
 	_, overwritten := scan.overwritten[decl.owner]
 
 	switch {
-	case !set && use&fieldRead != 0 && !writeAll:
-		return decl.fieldIssue("dead_code", "is never set, so it is always the zero value"), true
+	case use&fieldRead != 0 && use&fieldSet == 0:
+		if !set && !writeAll {
+			return decl.fieldIssue(
+				"dead_code",
+				"is never set, so it is always the zero value",
+			), true
+		}
+
+		return scan.testInputFinding(decl, sites, mode)
 	case use&fieldRead == 0 && use&fieldAssign != 0 && !readAll:
 		return decl.fieldIssue("dead_code", "is set but never read by production code"), true
 	case readAll || writeAll || overwritten:
@@ -301,6 +354,178 @@ func (scan *fieldScan) fieldFinding(decl deadCodeDecl, sites []fieldSite) (Findi
 		"local_field",
 		fmt.Sprintf("is used only in %s, which sets it before reading it", fn.Name.Name),
 	), true
+}
+
+const testInputKind = "test_only_input"
+
+func (scan *fieldScan) recordField(key string, site fieldSite) {
+	scan.sites[key] = append(scan.sites[key], site)
+	if site.test {
+		// A field needs its owner as well as the identifier.
+		scan.recordTestUse(key, site)
+	}
+}
+
+// A test reference is useful evidence when reviewing a deletion. It
+// does not make the declaration reachable from production.
+func (scan *fieldScan) recordTestUse(key string, site fieldSite) {
+	if key != "" && scan.testRefs[key] == "" {
+		scan.testRefs[key] = testSource(site.pkg, site.fn)
+	}
+}
+
+func testSource(pkg *Package, fn *ast.FuncDecl) string {
+	if fn != nil {
+		return fn.Name.Name
+	}
+
+	return "a package-level test fixture in " + pkg.ImportPath
+}
+
+// A direct test assignment is evidence to review, never a deletion proof.
+// When whole-value writes are possible, compare against explicit production
+// literals only. Skip tagged fields and types built solely by decoders.
+func (scan *fieldScan) testInputFinding(
+	decl deadCodeDecl,
+	sites []fieldSite,
+	mode deadCodeMode,
+) (Finding, bool) {
+	if mode != deadCodeRepo {
+		return Finding{}, false
+	}
+
+	message := "has no apparent nonzero production assignment. "
+
+	if _, indirect := scan.writeAll[decl.owner]; indirect {
+		field, _ := decl.node.(*ast.Field)
+		if _, built := scan.constructed[decl.owner]; !built || field == nil || field.Tag != nil {
+			return Finding{}, false
+		}
+
+		message = "has no direct nonzero production assignment. Indirect writes are possible. "
+	}
+
+	for _, site := range sites {
+		if !site.test || site.use&fieldInput == 0 {
+			continue
+		}
+
+		return decl.fieldIssue(
+			testInputKind,
+			message+"One test assignment is in "+testSource(site.pkg, site.fn),
+		), true
+	}
+
+	return Finding{}, false
+}
+
+// This is a conditional review estimate. Count the largest group starting
+// with an early return controlled by this field. Do not add overlapping
+// estimates or assume that a missing direct assignment rules out a write.
+func (graph *deadCodeGraph) inputImpact(
+	sites []fieldSite,
+	refs map[string]int,
+	tests map[string]string,
+) string {
+	var largest deadCodeGroup
+
+	for _, site := range sites {
+		if site.test || site.sel == nil || site.fn == nil || !site.returnsForZero() {
+			continue
+		}
+
+		key := deadCodeObjectKey(site.pkg.TypesInfo.Defs[site.fn.Name])
+		if refs[key] == 0 {
+			continue
+		}
+
+		group := graph.functionGroup(key, refs, tests)
+		if group.lines > largest.lines {
+			largest = group
+		}
+	}
+
+	if largest.functions <= 1 {
+		return ""
+	}
+
+	return fmt.Sprintf(
+		". If %s always takes its first return, review it and the helpers only it reaches",
+		largest.root.name,
+	) + largest.details()
+}
+
+func (site fieldSite) returnsForZero() bool {
+	if site.fn.Body == nil || len(site.fn.Body.List) <= 1 {
+		return false
+	}
+
+	guard, ok := site.fn.Body.List[0].(*ast.IfStmt)
+	if !ok || guard.Init != nil || guard.Else != nil || len(guard.Body.List) != 1 {
+		return false
+	}
+
+	ret, ok := guard.Body.List[0].(*ast.ReturnStmt)
+	if !ok {
+		return false
+	}
+
+	for _, result := range ret.Results {
+		v := site.pkg.TypesInfo.Types[result]
+		if v.Value == nil && !v.IsNil() {
+			return false
+		}
+	}
+
+	return site.zeroTest(ast.Unparen(guard.Cond))
+}
+
+func (site fieldSite) zeroTest(expr ast.Expr) bool {
+	// In len(load().items) == 0, load still runs on the early return.
+	if _, direct := ast.Unparen(site.sel.X).(*ast.Ident); !direct {
+		return false
+	}
+
+	if negation, ok := expr.(*ast.UnaryExpr); ok {
+		return negation.Op == token.NOT && ast.Unparen(negation.X) == site.sel
+	}
+
+	test, ok := expr.(*ast.BinaryExpr)
+	if !ok || test.Op != token.EQL {
+		return false
+	}
+
+	info := site.pkg.TypesInfo
+	if !zeroValue(info, test.Y, info.TypeOf(test.X)) {
+		return false
+	}
+
+	if ast.Unparen(test.X) == site.sel {
+		return true
+	}
+
+	return site.zeroLength(ast.Unparen(test.X))
+}
+
+func (site fieldSite) zeroLength(expr ast.Expr) bool {
+	call, ok := expr.(*ast.CallExpr)
+	if !ok || len(call.Args) != 1 || ast.Unparen(call.Args[0]) != site.sel {
+		return false
+	}
+
+	info := site.pkg.TypesInfo
+
+	name, _ := call.Fun.(*ast.Ident)
+	if name == nil || info.Uses[name] != types.Universe.Lookup("len") {
+		return false
+	}
+
+	switch info.TypeOf(site.sel).Underlying().(type) {
+	case *types.Map, *types.Slice, *types.Chan, *types.Basic:
+		return true
+	default:
+		return false
+	}
 }
 
 func (decl deadCodeDecl) fieldIssue(kind string, message string) Finding {
@@ -333,8 +558,9 @@ func fieldUses(sites []fieldSite) (use fieldUse, set bool) {
 // then never outlives one call, so a local variable can hold it. A recursive
 // call could see another call's value, so none may follow.
 func localFieldFunc(sites []fieldSite) *ast.FuncDecl {
-	sites = slices.DeleteFunc(slices.Clone(sites), func(site fieldSite) bool { return site.test })
-	if len(sites) == 0 {
+	// A test can observe the field after the production function returns.
+	if len(sites) == 0 ||
+		slices.ContainsFunc(sites, func(site fieldSite) bool { return site.test }) {
 		return nil
 	}
 

@@ -555,6 +555,10 @@ var ruleGuides = map[string]ruleGuide{
 		"Tests that run serially or call t.Parallel() twice",
 		"Do what the finding says. A serial test needs `//slopelint:serial <reason>` that names the shared state.",
 	},
+	"test_only_input": {
+		"Review only. Production reads a field that only test code appears to populate directly",
+		"Check whether the field is an intentional test hook or a supported input before changing it.",
+	},
 	"test_repeated_steps": {"Tests that should share a table or fixture", reviewFix},
 	"test_serial_excuse":  {"Weak //slopelint:serial reasons", reviewFix},
 	"test_sleep": {

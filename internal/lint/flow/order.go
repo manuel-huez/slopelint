@@ -37,6 +37,9 @@ func (o order) reverse() order {
 type comparison struct {
 	x, y *term
 	set  order
+	// A tied comparison implies identical Go values only when the
+	// producer kept the original value on every tie.
+	exactTie bool
 }
 
 func (t *term) comparison(want bool) comparison {
@@ -89,6 +92,10 @@ func (a assumptions) hash(b *strings.Builder) {
 		b.WriteByte('|')
 		b.WriteString(strconv.Itoa(v.x.id))
 		b.WriteByte('0' + byte(v.set))
+
+		if v.exactTie {
+			b.WriteByte('!')
+		}
 
 		if v.y != nil {
 			b.WriteByte(':')
@@ -381,4 +388,14 @@ func (b stateBudget) split(states []state, test *term, src assumption) (yes, no 
 	}
 
 	return yes, no
+}
+
+func (a assumptions) exactOnTie(x, y *term) bool {
+	for _, f := range a {
+		if f.exactTie && ((f.x == x && f.y == y) || (f.x == y && f.y == x)) {
+			return true
+		}
+	}
+
+	return false
 }

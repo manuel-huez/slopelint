@@ -2,6 +2,7 @@ package deadcode
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
 	"strings"
 )
@@ -10,6 +11,10 @@ import (
 // reach codec calls, following delegated calls and function literal args.
 type reflectedTypeParams struct {
 	decls *funcDeclIndex
+	// External generic functions have no typed bodies in this analysis.
+	// Parse each source file once for all call sites and both codec directions.
+	files map[string]*ast.File
+	fset  *token.FileSet
 }
 
 func (refl reflectionUses) reflectedGenericDecodeTypes(
@@ -25,7 +30,7 @@ func (refl reflectionUses) reflectedGenericDecodeTypes(
 	// Source inspection wins; name fallback is only for external generic codecs.
 	decodes, inspected := refl.typeParams.reflectedDecodeTypeParamDecodes(fn)
 	if !inspected {
-		decodes = fallbackGenericDecodeTypeParamDecodes(fn, typeArgs.Len(), l.pkg)
+		decodes = refl.typeParams.fallbackGenericDecodeTypeParamDecodes(fn, typeArgs.Len(), l.pkg)
 	}
 
 	return reflectedGenericTargetsForTypeArgs(typeArgs, decodes)
@@ -43,7 +48,7 @@ func (refl reflectionUses) reflectedGenericMarshalTypes(
 
 	marshals, inspected := refl.typeParams.reflectedMarshalTypeParamUses(fn)
 	if !inspected {
-		marshals = fallbackGenericMarshalTypeParamUses(fn, l.pkg)
+		marshals = refl.typeParams.fallbackGenericMarshalTypeParamUses(fn, l.pkg)
 	}
 
 	replacements := reflectedTypeParamReplacements(fn, typeArgs)
@@ -59,12 +64,12 @@ func (refl reflectionUses) reflectedGenericMarshalTypes(
 	return out
 }
 
-func fallbackGenericDecodeTypeParamDecodes(
+func (typeParams reflectedTypeParams) fallbackGenericDecodeTypeParamDecodes(
 	fn *types.Func,
 	count int,
 	pkg *Package,
 ) []reflectedTypeParamUse {
-	uses, inspected := sourceGenericDecodeTypeParamDecodes(fn, pkg)
+	uses, inspected := typeParams.sourceGenericDecodeTypeParamDecodes(fn, pkg)
 	if inspected {
 		return dedupeComparable(uses, reflectedDedupeMinLen)
 	}
@@ -113,11 +118,11 @@ func nameFallbackGenericDecodeTypeParamDecodes(
 	return out
 }
 
-func fallbackGenericMarshalTypeParamUses(
+func (typeParams reflectedTypeParams) fallbackGenericMarshalTypeParamUses(
 	fn *types.Func,
 	pkg *Package,
 ) []reflectedMarshalTypeParamUse {
-	uses := sourceGenericMarshalTypeParamUses(fn, pkg)
+	uses := typeParams.sourceGenericMarshalTypeParamUses(fn, pkg)
 	if len(uses) == 0 {
 		return nil
 	}
@@ -125,11 +130,11 @@ func fallbackGenericMarshalTypeParamUses(
 	return dedupeReflectedMarshalTypeParamUses(uses)
 }
 
-func sourceGenericMarshalTypeParamUses(
+func (typeParams reflectedTypeParams) sourceGenericMarshalTypeParamUses(
 	fn *types.Func,
 	pkg *Package,
 ) []reflectedMarshalTypeParamUse {
-	scan, ok := sourceGenericCodecScanFor(
+	scan, ok := typeParams.sourceGenericCodecScanFor(
 		fn,
 		pkg,
 		func(codec reflectedPackageCodec) map[string]reflectedCodecFunc {
@@ -501,7 +506,7 @@ func (typeParams reflectedTypeParams) collectDelegatedReflectedTypeParamDecodes(
 
 	decodes, inspected := typeParams.reflectedDecodeTypeParamDecodesSeen(callee, funcsSeen)
 	if !inspected {
-		decodes = fallbackGenericDecodeTypeParamDecodes(callee, typeArgs.Len(), pkg)
+		decodes = typeParams.fallbackGenericDecodeTypeParamDecodes(callee, typeArgs.Len(), pkg)
 	}
 
 	for _, decode := range decodes {
@@ -599,7 +604,7 @@ func (typeParams reflectedTypeParams) collectDelegatedReflectedTypeParamMarshals
 
 	marshals, inspected := typeParams.reflectedMarshalTypeParamUsesSeen(callee, funcsSeen)
 	if !inspected {
-		marshals = fallbackGenericMarshalTypeParamUses(callee, pkg)
+		marshals = typeParams.fallbackGenericMarshalTypeParamUses(callee, pkg)
 	}
 
 	replacements := reflectedTypeParamReplacements(callee, typeArgs)

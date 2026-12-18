@@ -29,7 +29,7 @@ func (s *state) invalidatePrefix(prefix string) {
 		}
 	}
 
-	removeAliasPrefix(s, prefix, false)
+	removeAliasPrefix(s, prefix)
 	removeBindingsForPrefix(s, prefix)
 }
 
@@ -64,17 +64,6 @@ func (s *state) invalidateRoots(roots map[string]struct{}) {
 	}
 }
 
-func (s *state) invalidateDescendants(prefix string) {
-	for key := range s.facts {
-		if key != prefix && isSameOrChild(key, prefix) {
-			delete(s.facts, key)
-		}
-	}
-
-	removeAliasPrefix(s, prefix, true)
-	removeBindingsForPrefix(s, prefix)
-}
-
 func wipeFacts(states []state) []state {
 	out := make([]state, len(states))
 	for i := range out {
@@ -97,7 +86,9 @@ func (inv invalidator) forExprSideEffects(states []state, expr ast.Expr) []state
 func (inv invalidator) forExprSideEffectsOne(st state, expr ast.Expr) state {
 	out := st.clone()
 
-	ast.Inspect(expr, func(n ast.Node) bool {
+	var visit func(ast.Node) bool
+
+	visit = func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.FuncLit:
 			return false
@@ -108,7 +99,23 @@ func (inv invalidator) forExprSideEffectsOne(st state, expr ast.Expr) state {
 				return false
 			}
 		case *ast.CallExpr:
+			// Constant calls such as unsafe.Sizeof do not evaluate
+			// their operands, even if an operand contains a call.
+			if inv.q.info.Types[n].Value != nil {
+				return false
+			}
+
+			// Argument and receiver calls run before the outer function
+			// can establish any postconditions.
+			ast.Inspect(n.Fun, visit)
+
+			for _, arg := range n.Args {
+				ast.Inspect(arg, visit)
+			}
+
 			out = inv.forCallOne(out, n)
+
+			return false
 		}
 
 		// Taking an address can let a later call write the value without
@@ -120,7 +127,8 @@ func (inv invalidator) forExprSideEffectsOne(st state, expr ast.Expr) state {
 		}
 
 		return true
-	})
+	}
+	ast.Inspect(expr, visit)
 
 	return out
 }
@@ -140,23 +148,6 @@ func (inv invalidator) forCallOne(st state, call *ast.CallExpr) state {
 	}
 
 	return next
-}
-
-// pointerMethodReceiver returns the receiver expression of a method call that
-// may write through it.
-func pointerMethodReceiver(info *types.Info, call *ast.CallExpr) (ast.Expr, bool) {
-	sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
-	if !ok {
-		return nil, false
-	}
-
-	selection := info.Selections[sel]
-	if selection == nil || selection.Kind() != types.MethodVal ||
-		(!isPointerLike(selection.Recv()) && !takesReceiverAddress(selection)) {
-		return nil, false
-	}
-
-	return sel.X, true
 }
 
 // addressed includes the implicit &v in a selection v.method when method

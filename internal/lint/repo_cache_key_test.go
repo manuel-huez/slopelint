@@ -4,8 +4,48 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+// Moving the sole caller across the test boundary leaves the set of paths
+// and the set of content hashes unchanged. Its production role still changes.
+func TestRepoCacheTracksCallerMovingToTest(t *testing.T) {
+	t.Parallel()
+
+	const (
+		live  = "package sample\nfunc Run() { check(true) }\n"
+		other = "package sample\nfunc Other() {}\n"
+	)
+
+	tmp := newTestModule(t)
+	prod := filepath.Join(tmp, "run.go")
+	test := filepath.Join(tmp, "run_test.go")
+	writeFile(
+		t,
+		filepath.Join(tmp, "guard.go"),
+		"package sample\nfunc check(v bool) { if !v { panic(1) } }\n",
+	)
+	writeFile(t, prod, live)
+	writeFile(t, test, other)
+
+	opts := Options{CacheEnabled: true, cacheDir: t.TempDir()}
+
+	first := joinMessages(lintInDirWithOptions(t, tmp, opts))
+	if !strings.Contains(first, "every caller of check") {
+		t.Fatalf("no production caller proof:\n%s", first)
+	}
+
+	writeFile(t, prod, other)
+	writeFile(t, test, live)
+
+	cached := joinMessages(lintInDirWithOptions(t, tmp, opts))
+
+	fresh := joinMessages(lintInDirWithOptions(t, tmp, Options{}))
+	if strings.Contains(cached, "every caller of check") || cached != fresh {
+		t.Fatalf("stale caller proof:\n%s\nfresh:\n%s", cached, fresh)
+	}
+}
 
 func TestRepoAnalysisGitDigestTracksLintInputs(t *testing.T) {
 	t.Parallel()
@@ -81,6 +121,59 @@ func TestRepoAnalysisGitDigestSkipsIgnoredGoTreesAndNestedModules(t *testing.T) 
 
 	if digest != baseline {
 		t.Fatal("ignored Go trees or nested module invalidated repository cache")
+	}
+}
+
+func TestRepoAnalysisGitDigestTracksIgnoredCgoHeaders(t *testing.T) {
+	t.Setenv("CGO_ENABLED", "1")
+	tmp := newTestModule(t)
+	writeFile(t, filepath.Join(tmp, "sample.go"), `package sample
+
+// #include "generated/include/value.h"
+// #include "headers/config.h"
+import "C"
+`)
+	writeFile(t, filepath.Join(tmp, ".gitignore"), "generated/\nheaders/config.h\n")
+	writeFile(t, filepath.Join(tmp, "headers", "base.h"), "")
+	initTestGitRepository(t, tmp)
+
+	header := filepath.Join(tmp, "generated", "include", "value.h")
+	config := filepath.Join(tmp, "headers", "config.h")
+
+	writeFile(t, header, "#define VALUE 1\n")
+	writeFile(t, config, "#define CONFIG 1\n")
+
+	digest := func() string {
+		t.Helper()
+
+		got, err := repoAnalysisSourceDigestForTest(tmp, []string{allPackagesPattern})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return got
+	}
+
+	original := digest()
+
+	writeFile(t, filepath.Join(tmp, "generated", ".cache", "unused.h"), "unused\n")
+	writeFile(t, filepath.Join(tmp, "generated", "data.txt"), "unused\n")
+
+	if digest() != original {
+		t.Fatal("unrelated generated files invalidated the cache")
+	}
+
+	writeFile(t, header, "#define VALUE 2\n")
+
+	changed := digest()
+	if changed == original {
+		t.Fatal("missed a changed header in an ignored directory")
+	}
+
+	writeFile(t, config, "#define CONFIG 2\n")
+
+	if digest() == changed {
+		t.Fatal("missed an individually ignored header")
 	}
 }
 

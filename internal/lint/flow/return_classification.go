@@ -8,12 +8,19 @@ import (
 )
 
 func (c conditionEval) classifyReturnStates(st state, results []ast.Expr) []returnState {
-	if len(results) == 0 {
+	// A forwarded tuple is not a single nil or boolean result.
+	if len(results) == 0 || len(results) != c.results.Len() || c.q.mixesReturnEffects(results) {
 		return []returnState{{state: st}}
 	}
 
 	current := []returnState{{state: st}}
+
 	for index, expr := range results {
+		// Boxing a typed nil pointer produces a non-nil interface.
+		if !c.q.preservesValue(c.results.At(index).Type(), expr) {
+			continue
+		}
+
 		next := make([]returnState, 0, len(current))
 		for _, ret := range current {
 			if states, ok := c.classifyBoolReturnStates(ret.state, expr); ok {
@@ -36,6 +43,32 @@ func (c conditionEval) classifyReturnStates(st state, results []ast.Expr) []retu
 	}
 
 	return current
+}
+
+// Classification starts after evaluating all results. In return read(p),
+// change(p), reapplying the first call's contract could undo the second
+// call's invalidation. Constants and literal nil cannot interfere.
+func (q *exprQuery) mixesReturnEffects(results []ast.Expr) bool {
+	if len(results) <= 1 {
+		return false
+	}
+
+	var (
+		dynamic int
+		writes  bool
+	)
+
+	for _, result := range results {
+		v := q.info.Types[result]
+		if v.Value != nil || v.IsNil() {
+			continue
+		}
+
+		dynamic++
+		writes = writes || q.writesOf(result).hasWrites()
+	}
+
+	return dynamic > 1 && writes
 }
 
 func appendClassifiedReturnStates(
@@ -142,6 +175,10 @@ func (c conditionEval) classifyNilReturnStates(st state, expr ast.Expr) ([]class
 
 	call, ok := ast.Unparen(expr).(*ast.CallExpr)
 	if ok {
+		if c.q.nonNilConstructor(call) {
+			return []classifiedReturn{{state: st, kind: returnNonNil}}, true
+		}
+
 		summary := c.calls.forCall(call)
 
 		result, ok := summary.Results[0]

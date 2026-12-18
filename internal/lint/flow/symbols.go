@@ -29,8 +29,8 @@ func (q *exprQuery) symbolOf(expr ast.Expr) (symbol, bool) {
 	expr = ast.Unparen(expr)
 	switch expr := expr.(type) {
 	case *ast.Ident:
-		obj := q.info.ObjectOf(expr)
-		if _, ok := obj.(*types.Var); !ok {
+		obj, ok := q.info.ObjectOf(expr).(*types.Var)
+		if !ok || obj.Pkg() == nil || obj.Parent() == obj.Pkg().Scope() {
 			return symbol{}, false
 		}
 
@@ -107,9 +107,8 @@ func (q *exprQuery) becauseText(ev evidence) string {
 	pos := q.fset.Position(ev.pos)
 	if pos.IsValid() {
 		return fmt.Sprintf(
-			"reachable paths already establish %q at %s:%d",
+			"reachable paths already establish %q at line %d",
 			ev.text,
-			pos.Filename,
 			pos.Line,
 		)
 	}

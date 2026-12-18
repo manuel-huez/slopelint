@@ -310,10 +310,21 @@ func Live() {
 }
 `)
 
+	writeFile(t, filepath.Join(tmp, "lib", "lib_test.go"), `package lib
+import "testing"
+
+func TestFixture(t *testing.T) {
+	value := LiveType{UnusedExported: "manual"}
+	if value.unusedPrivate != "" { t.Fatal("unexpected value") }
+}
+`)
+
 	issues := lintInDir(t, tmp)
 	joined := joinMessages(issues)
 
 	for _, want := range []string{
+		"Test code references LiveType.UnusedExported in TestFixture",
+		"Test code references LiveType.unusedPrivate in TestFixture",
 		`exported const "DeadConst" is unreachable from repo entrypoints`,
 		`exported var "DeadVar" is unreachable from repo entrypoints`,
 		`exported type "DeadType" is unreachable from repo entrypoints`,

@@ -28,6 +28,7 @@ type reader struct {
 	seen    map[int]bool
 	testSet int
 	scratch int
+	observable int
 }
 
 type printed struct{ note string }
@@ -78,8 +79,9 @@ func Use(data []byte) int {
 
 func (r *reader) local() int {
 	r.scratch = 2
+	r.observable = 3
 
-	return r.scratch * 2
+	return r.scratch * r.observable
 }
 
 func describe(r *reader) int { return len(r.sink.String()) }
@@ -121,6 +123,13 @@ type resettable struct{ tmp int }
 type namer struct{ name string }
 
 type testDecoded struct{ value int }
+
+type reported struct{ value int; buf [4]byte; written mutating }
+
+type mutating int
+func (v *mutating) String() string { *v = 42; return "logged" }
+
+type customLog struct{ value int }
 
 type shape interface{ area() int }
 
@@ -177,6 +186,10 @@ func (n *namer) getter(name string) func() string {
 
 func decodedValue(d testDecoded) int { return d.value }
 
+func ReportedValue(r reported) int { return r.value + int(r.buf[0]) + int(r.written) }
+
+func CustomLogValue(c customLog) int { return c.value }
+
 func boolInt(ok bool) int {
 	if ok {
 		return 1
@@ -192,15 +205,25 @@ import (
 	"testing"
 )
 
+func logElsewhere(t testing.TB) {
+	t.Logf("%v", []customLog{{}})
+}
+
 func TestReader(t *testing.T) {
 	if (reader{testSet: 1}).testSet != 1 {
 		t.Fatal("testSet")
 	}
 
-	var d testDecoded
-	if json.Unmarshal([]byte("{}"), &d) != nil {
-		t.Fatal("decode")
+	var r reader
+	r.local()
+	if r.observable != 3 {
+		t.Fatal("lost value")
 	}
+
+	var d testDecoded
+	var result reported
+	t.Logf("decode: %v, %v", json.Unmarshal([]byte("{}"), &d), []reported{result})
+	t.Logf("%p %v %v", &result.value, result.buf[:], &result.written)
 }
 `)
 
@@ -208,6 +231,7 @@ func TestReader(t *testing.T) {
 		`"reader.sink"`,
 		`"reader.seen"`,
 		`"reader.testSet"`,
+		`"reader.observable"`,
 		`"printed.note"`,
 		`"decoded.value"`,
 		`"keyed.id"`,
@@ -224,9 +248,13 @@ func TestReader(t *testing.T) {
 		`"resettable.tmp"`,
 		`"namer.name"`,
 		`"testDecoded.value"`,
+		`"customLog.value"`,
+		`"reported.written" is never set`,
 	}, []string{
 		`field "reader.hook" is never set, so it is always the zero value`,
 		`field "reader.cleared" is never set`,
+		`field "reported.value" is never set`,
+		`field "reported.buf" is never set`,
 		`field "reader.count" is set but never read by production code`,
 		`field "reader.tag" is set but never read`,
 		`field "reader.items" is set but never read`,

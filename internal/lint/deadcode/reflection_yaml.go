@@ -482,8 +482,7 @@ func mergeYAMLMarshalReturnStates(
 }
 
 func yamlMarshalRepresentationResult(info *types.Info, decl *ast.FuncDecl) *types.Var {
-	if decl == nil || decl.Type == nil || decl.Type.Results == nil ||
-		len(decl.Type.Results.List) == 0 {
+	if decl.Type == nil || decl.Type.Results == nil || len(decl.Type.Results.List) == 0 {
 		return nil
 	}
 

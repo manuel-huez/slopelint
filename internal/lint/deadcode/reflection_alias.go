@@ -112,10 +112,6 @@ func (l *packageLinter) reflectedAliasTargetNamedFromCallContext(
 }
 
 func (l *packageLinter) deadCodeCallContextFunc(call *ast.CallExpr) *ast.FuncDecl {
-	if call == nil {
-		return nil
-	}
-
 	for _, fn := range l.pkg.ProductionFuncs {
 		if fn != nil && fn.Body != nil && nodeContainsPos(fn.Body, call.Pos()) {
 			return fn

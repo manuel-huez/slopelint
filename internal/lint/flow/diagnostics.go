@@ -69,6 +69,12 @@ func (w *pathWalker) checkJunction(
 	// A nested simplification can rely on the left side. Removing it too
 	// could erase both tests in p && (q && p).
 	if !changed && !left.decided() && !right.decided() && w.leftImplied(states, e) {
+		skipped := left.yes
+		if e.Op == token.LAND {
+			skipped = left.no
+		}
+
+		w.inv.callers.includePaths(e.Y, skipped)
 		w.reportRedundantSubexpr(e.X,
 			fmt.Sprintf("left side of %s adds nothing to %q", op, w.q.render(e.Y)), nil)
 

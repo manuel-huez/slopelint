@@ -25,6 +25,7 @@ type Package struct {
 	FSet      *token.FileSet
 	TypesPkg  *types.Package
 	TypesInfo *types.Info
+	prepared  *pureValues
 }
 
 // Export is one package function's inferred and explicit summary.
@@ -36,10 +37,12 @@ type Export struct {
 
 // Options configures a single-package flow run.
 type Options struct {
-	MaxStates int
-	External  func(*types.Func) (CallSummary, bool)
-	Report    func(pos token.Pos, kind, msg string)
-	OnFunc    func(fnType *ast.FuncType, recv *ast.FieldList, body *ast.BlockStmt)
+	// In the repository runner, check bodies after all packages are available.
+	DeferChecks bool
+	MaxStates   int
+	External    func(*types.Func) (CallSummary, bool)
+	Report      func(pos token.Pos, kind, msg string)
+	OnFunc      func(fnType *ast.FuncType, recv *ast.FieldList, body *ast.BlockStmt)
 }
 
 type flowResult struct {
@@ -94,15 +97,8 @@ func Run(pkg *Package, opts Options) []Export {
 		report = discardFinding
 	}
 
-	q := &exprQuery{
-		fset:          pkg.FSet,
-		info:          pkg.TypesInfo,
-		typesPkg:      pkg.TypesPkg,
-		renderCache:   make(map[ast.Node]string),
-		effects:       make(map[ast.Expr]*writeScan),
-		localFuncLits: collectLocalFuncLits(pkg.Files, pkg.TypesInfo),
-	}
-	q.indirectWrites = collectIndirectWrites(pkg.Files, q)
+	values := pkg.prepare(opts.OnFunc)
+	q := values.q
 	explicit := collectContracts(pkg, report)
 	funcs := summarizableFuncs(pkg)
 	calls := &callFacts{
@@ -118,7 +114,6 @@ func Run(pkg *Package, opts Options) []Export {
 
 		return summary.ParallelParams
 	})
-	values := newPureValues(q, pkg.Files)
 
 	for index := range funcs {
 		fn := &funcs[index]
@@ -133,13 +128,16 @@ func Run(pkg *Package, opts Options) []Export {
 	// Summary walks repeat the main walk, so their diagnostics are dropped.
 	inferCallSummaries(funcs, calls, newPathWalker(q, calls, discardFinding))
 
-	// Relational proofs need the local bodies, not the serialized contracts.
-	q.pure = values
+	if opts.DeferChecks {
+		pkg.prepared = values
+	} else {
+		sources := make(Sources)
+		sources.Add(pkg)
+		values.sources = sources
+		q.pure = values
 
-	walker := newPathWalker(q, calls, discardFinding)
-	walker.inv.callers = collectCallerTargets(pkg, q)
-	local := analyzePackageFiles(pkg.Files, walker, opts.OnFunc)
-	walkCallerSeeds(walker.inv.callers.seeds(), local, q, calls, report)
+		checkBodies(pkg, calls, nil, report)
+	}
 
 	exports := make([]Export, 0, len(funcs))
 	for _, fn := range funcs {
@@ -151,6 +149,107 @@ func Run(pkg *Package, opts Options) []Export {
 	}
 
 	return exports
+}
+
+func (pkg *Package) prepare(
+	onFunc func(*ast.FuncType, *ast.FieldList, *ast.BlockStmt),
+) *pureValues {
+	q := &exprQuery{
+		fset:          pkg.FSet,
+		info:          pkg.TypesInfo,
+		typesPkg:      pkg.TypesPkg,
+		renderCache:   make(map[ast.Node]string),
+		effects:       make(map[ast.Expr]*writeScan),
+		localFuncLits: collectLocalFuncLits(pkg.Files, pkg.TypesInfo),
+	}
+	values := newPureValues(q, pkg.Files)
+	forEachBody(pkg.Files, func(typ *ast.FuncType, recv *ast.FieldList, body *ast.BlockStmt) {
+		values.bodies = append(values.bodies, body)
+		if onFunc != nil {
+			onFunc(typ, recv, body)
+		}
+	})
+
+	return values
+}
+
+// Sources indexes checked function bodies by package and receiver. Imported
+// objects come from export data, so they do not have the same object identity
+// as the source declarations. The index is read-only during checks.
+type Sources map[string]functionBody
+
+type functionBody struct {
+	decl *ast.FuncDecl
+	fn   *types.Func
+	info *types.Info
+}
+
+func (src Sources) Add(pkg *Package) {
+	for _, file := range pkg.Files {
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+
+			obj, ok := pkg.TypesInfo.Defs[fn.Name].(*types.Func)
+			if !ok {
+				continue
+			}
+
+			src[smellcheck.FuncObjectKey(obj)] = functionBody{
+				decl: fn,
+				fn:   obj,
+				info: pkg.TypesInfo,
+			}
+		}
+	}
+}
+
+// Check uses current source bodies and the same summaries whether a package
+// was analyzed in this run or replayed from its package cache.
+func (src Sources) Check(
+	pkg *Package,
+	summaries map[string]CallSummary,
+	imported Callbacks,
+	maxStates int,
+	report func(token.Pos, string, string),
+) Callbacks {
+	values := pkg.prepared
+
+	pkg.prepared = nil
+	if values == nil {
+		values = pkg.prepare(nil)
+	}
+
+	q := values.q
+	q.pure = values
+	values.sources = src
+
+	return checkBodies(
+		pkg,
+		&callFacts{q: q, budget: stateBudget(maxStates), inferred: summaries},
+		imported,
+		report,
+	)
+}
+
+func checkBodies(pkg *Package, calls *callFacts, imported Callbacks, report reportFunc) Callbacks {
+	q := calls.q
+	walker := newPathWalker(q, calls, report)
+	callers := collectCallerTargets(pkg, calls)
+	walker.inv.callers = callers
+	walker.cond.callers = callers
+
+	return callers.walk(q.pure.bodies, imported, func(body *ast.BlockStmt, target *callerTarget) {
+		seed, ok := callers.seed(target)
+		if !ok {
+			walker.execBlock(body.List, []state{newState()})
+			return
+		}
+
+		walker.checkSeededBody(body, seed)
+	})
 }
 
 // PackageFuncObjects maps function keys to type objects for summarizable package functions.
@@ -165,31 +264,18 @@ func PackageFuncObjects(pkg *Package) map[string]*types.Func {
 }
 
 type bodyFinding struct {
-	body      *ast.BlockStmt
 	pos       token.Pos
 	kind, msg string
 }
 
-func analyzePackageFiles(
+func forEachBody(
 	files []*ast.File,
-	walker *pathWalker,
-	onFunc func(*ast.FuncType, *ast.FieldList, *ast.BlockStmt),
-) []bodyFinding {
-	var local []bodyFinding
-
+	visit func(*ast.FuncType, *ast.FieldList, *ast.BlockStmt),
+) {
 	analyzeFunction := func(fnType *ast.FuncType, recv *ast.FieldList, body *ast.BlockStmt) {
-		if hasUnsupportedJumps(body) {
-			return
+		if !hasUnsupportedJumps(body) {
+			visit(fnType, recv, body)
 		}
-
-		if onFunc != nil {
-			onFunc(fnType, recv, body)
-		}
-
-		walker.report = func(pos token.Pos, kind, msg string) {
-			local = append(local, bodyFinding{body, pos, kind, msg})
-		}
-		walker.execBlock(body.List, []state{newState()})
 	}
 
 	for _, file := range files {
@@ -209,45 +295,37 @@ func analyzePackageFiles(
 			}
 		})
 	}
-
-	return local
 }
 
-// Publish one set of edits per function. A caller fact may change which
-// copy of a repeated test the walk keeps. Combining both walks could
-// recommend deleting both copies. Keep local evidence for unchanged edits.
-func walkCallerSeeds(
-	seeds []callerSeed, local []bodyFinding, q *exprQuery, calls *callFacts, report reportFunc,
-) {
-	revisited := make(map[*ast.BlockStmt]bool, len(seeds))
-	for _, seed := range seeds {
-		revisited[seed.decl.Body] = true
+// Publish only edits proved by the seeded walk. A second walk, needed
+// only for bodies with findings, distinguishes purely local explanations.
+// It cannot contribute call facts or conflicting recommendations.
+func (w *pathWalker) checkSeededBody(body *ast.BlockStmt, seed callerSeed) {
+	var findings []bodyFinding
+
+	report := w.report
+	w.report = func(pos token.Pos, kind, msg string) {
+		findings = append(findings, bodyFinding{pos, kind, msg})
+	}
+	w.execBlock(body.List, []state{seed.state})
+	w.report = report
+
+	if len(findings) == 0 {
+		return
 	}
 
-	known := make(map[bodyFinding]bool)
+	local := make(map[bodyFinding]bool)
+	check := newPathWalker(w.q, w.calls, func(pos token.Pos, kind, msg string) {
+		local[bodyFinding{pos, kind, msg}] = true
+	})
+	check.execBlock(body.List, []state{newState()})
 
-	for _, f := range local {
-		if revisited[f.body] {
-			known[f] = true
-		} else {
-			report(f.pos, f.kind, f.msg)
-		}
-	}
-
-	for _, seed := range seeds {
-		if hasUnsupportedJumps(seed.decl.Body) {
-			continue
+	for _, f := range findings {
+		if !local[f] && !strings.Contains(f.msg, everyCallerText) {
+			f.msg += "; " + seed.because
 		}
 
-		walker := newPathWalker(q, calls, func(pos token.Pos, kind, msg string) {
-			if !known[bodyFinding{seed.decl.Body, pos, kind, msg}] &&
-				!strings.Contains(msg, everyCallerText) {
-				msg += "; " + seed.because
-			}
-
-			report(pos, kind, msg)
-		})
-		walker.execBlock(seed.decl.Body.List, []state{seed.state})
+		report(f.pos, f.kind, f.msg)
 	}
 }
 

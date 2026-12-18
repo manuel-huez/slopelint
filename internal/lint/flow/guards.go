@@ -13,23 +13,26 @@ func (w *pathWalker) checkGuard(states []state, guard *ast.IfStmt, block []ast.S
 	}
 
 	test := w.q.stableValue(guard.Cond)
-	if test == nil {
-		return
-	}
 
-	if known, _ := w.cond.truthAcross(states, guard.Cond); known != triUnknown {
-		// An impossible or guaranteed branch belongs to redundant_condition.
-		return
-	}
+	var taken, skipped []state
 
-	taken, skipped := w.budget.split(states, test, assumption{})
-	if len(taken) == 0 || len(skipped) == 0 {
-		return
+	if test != nil {
+		if known, _ := w.cond.truthAcross(states, guard.Cond); known != triUnknown {
+			// An impossible or guaranteed branch belongs to redundant_condition.
+			return
+		}
+
+		taken, skipped = w.budget.split(states, test, assumption{})
+		if len(taken) == 0 || len(skipped) == 0 {
+			return
+		}
 	}
 
 	switch action := guard.Body.List[0].(type) {
 	case *ast.ReturnStmt:
-		w.checkReturns(taken, guard, action, otherReturn(guard, block[i+1:]))
+		if test != nil {
+			w.checkReturns(taken, guard, action, otherReturn(guard, block[i+1:]))
+		}
 	case *ast.AssignStmt:
 		if i > 0 && guard.Else == nil {
 			w.checkAssignment(states, taken, skipped, guard, action, block[i-1])
@@ -112,7 +115,16 @@ func (w *pathWalker) equalResults(states []state, typ types.Type, x, y *term) bo
 	}
 
 	if !orderedBasic(typ) {
-		return x == y && (x.op == token.IDENT || x.scalar == nilScalar)
+		if x == y && (x.op == token.IDENT || x.scalar == nilScalar) {
+			return true
+		}
+
+		x, y = w.q.pure.clockPair(x, y)
+		for _, st := range states {
+			if !st.order.exactOnTie(x, y) {
+				return false
+			}
+		}
 	}
 
 	for _, st := range states {
@@ -138,7 +150,7 @@ func (w *pathWalker) checkAssignment(
 	lhs, rhs := assign.Lhs[0], assign.Rhs[0]
 
 	typ := w.q.info.TypeOf(lhs)
-	if !orderedBasic(typ) || !types.Identical(typ, w.q.info.TypeOf(rhs)) {
+	if !types.Identical(typ, w.q.info.TypeOf(rhs)) {
 		return
 	}
 
@@ -146,6 +158,11 @@ func (w *pathWalker) checkAssignment(
 
 	value := w.q.stableValue(rhs)
 	if old == nil || value == nil {
+		return
+	}
+
+	if taken == nil {
+		w.checkAssignmentClause(states, guard.Cond, assign, old, value)
 		return
 	}
 
@@ -193,7 +210,7 @@ func (q *exprQuery) initialCopy(previous ast.Stmt, lhs ast.Expr) *term {
 
 	base := q.stableValue(init.Rhs[0])
 	if field != nil {
-		return q.pure.fieldValue(base, field)
+		return q.pure.fieldValue(base, q.info.Selections[field])
 	}
 
 	return base
@@ -202,26 +219,40 @@ func (q *exprQuery) initialCopy(previous ast.Stmt, lhs ast.Expr) *term {
 func (w *pathWalker) checkAssignmentClause(
 	states []state, cond ast.Expr, assign *ast.AssignStmt, old, value *term,
 ) {
-	test := w.q.stableValue(cond)
-
 	and, ok := ast.Unparen(cond).(*ast.BinaryExpr)
-	if !ok || and.Op != token.LAND || test.op != token.LAND {
+	if !ok || and.Op != token.LAND {
 		return
 	}
 
 	for _, omitLeft := range []bool{false, true} {
-		x, y := test.x, test.y
-
 		keep, omit := and.X, and.Y
 		if omitLeft {
 			keep, omit = omit, keep
-			x, y = y, x
 		}
 
-		active, _ := w.budget.split(states, x, assumption{})
+		x, y := w.q.stableValue(keep), w.q.stableValue(omit)
+		if y == nil {
+			continue
+		}
+
+		active := states
+		if x != nil {
+			active, _ = w.budget.split(states, x, assumption{})
+		} else if omitLeft || w.q.referencesCopy(keep, assign.Lhs[0]) {
+			// The first operand still runs on exactly the original paths.
+			// If we cannot expand it, prove the edit for either outcome
+			// and require that it cannot access the fresh copy.
+			continue
+		}
 
 		_, extra := w.budget.split(active, y, assumption{})
 		if len(extra) > 0 && w.equalResults(extra, w.q.info.TypeOf(assign.Lhs[0]), old, value) {
+			w.inv.callers.includePaths(assign.Rhs[0], extra)
+
+			if omitLeft {
+				w.inv.callers.includePaths(keep, states)
+			}
+
 			w.reportRedundantSubexpr(omit, fmt.Sprintf(
 				"when %q holds and this test fails, %q leaves the local copy unchanged",
 				w.q.render(keep), w.q.render(assign),
@@ -231,4 +262,21 @@ func (w *pathWalker) checkAssignmentClause(
 			return
 		}
 	}
+}
+
+func (q *exprQuery) referencesCopy(expr, lhs ast.Expr) bool {
+	sym, ok := q.symbolOf(lhs)
+	if !ok {
+		return true
+	}
+
+	for n := range ast.Preorder(expr) {
+		if id, ok := n.(*ast.Ident); ok {
+			if ref, ok := q.symbolOf(id); ok && ref.root == sym.root {
+				return true
+			}
+		}
+	}
+
+	return false
 }

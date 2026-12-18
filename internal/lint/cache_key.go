@@ -106,20 +106,10 @@ func standaloneAnalysisCacheKey(
 
 	cacheFiles := make([]analysisCacheFile, len(files))
 	for index, file := range files {
-		cacheFiles[index] = analysisCacheFile{SHA256: file.SHA256}
-		// Only test-support naming diagnostics depend on ordinary source filenames.
-		if testOnly {
-			cacheFiles[index].Name = file.RelativePath
-		}
+		cacheFiles[index] = cacheSourceIdentity(file.RelativePath, file.SHA256, testOnly)
 	}
 
-	sort.Slice(cacheFiles, func(i, j int) bool {
-		if cacheFiles[i].SHA256 == cacheFiles[j].SHA256 {
-			return cacheFiles[i].Name < cacheFiles[j].Name
-		}
-
-		return cacheFiles[i].SHA256 < cacheFiles[j].SHA256
-	})
+	sortCacheSources(cacheFiles)
 
 	imports := make([]analysisCacheTypeAPI, 0, len(importPaths))
 	for _, path := range importPaths {
@@ -433,6 +423,17 @@ func analysisCacheExecutableStamp() (analysisCacheExecutable, error) {
 	}, nil
 }
 
+// Production files can move without changing a package's diagnostics.
+// Keep each digest tied to its test role. Test-support naming rules also
+// need the full relative path.
+func cacheSourceIdentity(name, digest string, testOnly bool) analysisCacheFile {
+	if !testOnly && !strings.HasSuffix(name, "_test.go") {
+		name = ""
+	}
+
+	return analysisCacheFile{Name: name, SHA256: digest}
+}
+
 func analysisCacheFiles(pass *analysis.Pass) ([]analysisCacheFile, error) {
 	files := make([]analysisCacheFile, 0, len(pass.Files))
 
@@ -450,14 +451,25 @@ func analysisCacheFiles(pass *analysis.Pass) ([]analysisCacheFile, error) {
 		}
 
 		sum := sha256.Sum256(content)
-		files = append(files, analysisCacheFile{SHA256: hex.EncodeToString(sum[:])})
+		files = append(
+			files,
+			cacheSourceIdentity(filepath.Base(name), hex.EncodeToString(sum[:]), false),
+		)
 	}
 
-	sort.Slice(files, func(i, j int) bool {
-		return files[i].SHA256 < files[j].SHA256
-	})
+	sortCacheSources(files)
 
 	return files, nil
+}
+
+func sortCacheSources(files []analysisCacheFile) {
+	sort.Slice(files, func(i, j int) bool {
+		if files[i].SHA256 == files[j].SHA256 {
+			return files[i].Name < files[j].Name
+		}
+
+		return files[i].SHA256 < files[j].SHA256
+	})
 }
 
 func readAnalysisFile(pass *analysis.Pass, name string) ([]byte, error) {

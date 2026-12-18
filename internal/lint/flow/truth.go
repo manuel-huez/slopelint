@@ -3,12 +3,15 @@ package flow
 import (
 	"go/ast"
 	"go/token"
+	"go/types"
 )
 
 type conditionEval struct {
-	q      *exprQuery
-	calls  *callFacts
-	budget stateBudget
+	results *types.Tuple
+	callers *callerFacts
+	q       *exprQuery
+	calls   *callFacts
+	budget  stateBudget
 }
 
 func (c conditionEval) truthAcross(states []state, expr ast.Expr) (triState, *evidence) {

@@ -22,19 +22,8 @@ type useCollector struct {
 	reflect reflectionUses
 }
 
-func (uses *useCollector) resetFmtStringerVarSummaries(live map[string]struct{}) {
-	uses.fmt.resetFmtStringerVarSummaries(live)
-}
-
-func (uses *useCollector) usesFrom(
-	l *packageLinter,
-	node ast.Node,
-) map[string]struct{} {
+func (uses *useCollector) staticUses(l *packageLinter, node ast.Node) map[string]struct{} {
 	out := make(map[string]struct{})
-
-	for key := range uses.fmt.fmtStringerFlowUses(l, node) {
-		out[key] = struct{}{}
-	}
 
 	ast.Inspect(node, func(n ast.Node) bool {
 		if n == nil {
@@ -215,6 +204,9 @@ const (
 	fieldAssign
 	// fieldSet may store a value other than the zero value.
 	fieldSet
+	// fieldInput is an explicit value, rather than a possible write
+	// via an alias or a constant that is zero in this build.
+	fieldInput
 )
 
 // fieldSite is one selector or composite literal key that names a field.
@@ -229,7 +221,7 @@ type fieldSite struct {
 	stmt      *ast.AssignStmt
 	scope     ast.Node
 	inClosure bool
-	// test marks a site in a test file. Only its writes count.
+	// Tests can set fields or observe values after a function returns.
 	test bool
 }
 
@@ -240,19 +232,23 @@ type fieldSite struct {
 // whole changes of tests count.
 type fieldScan struct {
 	sites        map[string][]fieldSite
+	testRefs     map[string]string
 	readAll      map[string]struct{}
 	writeAll     map[string]struct{}
 	overwritten  map[string]struct{}
+	constructed  map[string]struct{}
 	reflectSeen  map[types.Type]reflectedMarshalAddressability
 	comparedSeen map[types.Type]struct{}
 }
 
-func scanFields(pkgs []*Package) *fieldScan {
+func scanFields(pkgs []*Package, mode deadCodeMode) *fieldScan {
 	scan := &fieldScan{
 		sites:        make(map[string][]fieldSite),
+		testRefs:     make(map[string]string),
 		readAll:      make(map[string]struct{}),
 		writeAll:     make(map[string]struct{}),
 		overwritten:  make(map[string]struct{}),
+		constructed:  make(map[string]struct{}),
 		reflectSeen:  make(map[types.Type]reflectedMarshalAddressability),
 		comparedSeen: make(map[types.Type]struct{}),
 	}
@@ -276,6 +272,12 @@ func scanFields(pkgs []*Package) *fieldScan {
 
 	scan.readAll = readAll
 
+	if mode == deadCodePrivate {
+		for _, pkg := range pkgs {
+			scan.exposeAPI(pkg.TypesPkg)
+		}
+	}
+
 	return scan
 }
 
@@ -292,6 +294,10 @@ func (scan *fieldScan) visit(site fieldSite, n ast.Node, stack []ast.Node) {
 	info := site.pkg.TypesInfo
 
 	switch n := n.(type) {
+	case *ast.Ident:
+		if site.test {
+			scan.recordTestUse(deadCodeObjectKey(info.Uses[n]), site)
+		}
 	case *ast.SelectorExpr:
 		selection := info.Selections[n]
 		if selection != nil && selection.Kind() == types.FieldVal {
@@ -325,7 +331,7 @@ func (scan *fieldScan) addSelector(
 	}
 
 	site.addContext(info, stack, key)
-	scan.sites[key] = append(scan.sites[key], site)
+	scan.recordField(key, site)
 }
 
 func (site *fieldSite) addContext(info *types.Info, stack []ast.Node, key string) {
@@ -409,7 +415,7 @@ func selectorUse(info *types.Info, expr ast.Expr, stack []ast.Node) (fieldUse, *
 		}
 	}
 
-	return nodeUse(info, stack[index], child), nil
+	return nodeUse(info, stack[:index+1], child), nil
 }
 
 func assignUse(
@@ -424,8 +430,8 @@ func assignUse(
 		return fieldRead, nil
 	case assign.Tok != token.ASSIGN:
 		return fieldAssign | fieldSet, nil
-	case len(assign.Rhs) == len(assign.Lhs) && zeroValue(info, assign.Rhs[lhs], info.TypeOf(child)):
-		return fieldAssign, assign
+	case len(assign.Rhs) == len(assign.Lhs):
+		return assignedValue(info, assign.Rhs[lhs], info.TypeOf(child)), assign
 	default:
 		return fieldAssign | fieldSet, assign
 	}
@@ -434,8 +440,9 @@ func assignUse(
 // nodeUse reports what parent does with child, a field: an increment or
 // range assignment overwrites it, and taking its address lets any code
 // change it.
-func nodeUse(info *types.Info, parent ast.Node, child ast.Expr) fieldUse {
-	switch parent := parent.(type) {
+func nodeUse(info *types.Info, stack []ast.Node, child ast.Expr) fieldUse {
+	last := len(stack) - 1
+	switch parent := stack[last].(type) {
 	case *ast.IncDecStmt:
 		return fieldAssign | fieldSet
 	case *ast.RangeStmt:
@@ -444,15 +451,41 @@ func nodeUse(info *types.Info, parent ast.Node, child ast.Expr) fieldUse {
 		}
 	case *ast.UnaryExpr:
 		if parent.Op == token.AND {
-			return fieldRead | fieldAssign | fieldSet
+			return aliasUse(info, parent, stack[:last])
 		}
 	case *ast.SliceExpr:
 		if parent.X == child && isArray(info.TypeOf(child)) {
-			return fieldRead | fieldAssign | fieldSet
+			return aliasUse(info, parent, stack[:last])
 		}
 	}
 
 	return fieldRead
+}
+
+func aliasUse(info *types.Info, expr ast.Expr, stack []ast.Node) fieldUse {
+	const alias = fieldRead | fieldAssign | fieldSet
+
+	_, parent := astutil.UnwrapParentParens(expr, stack)
+	if parent < 0 {
+		return alias
+	}
+
+	call, ok := stack[parent].(*ast.CallExpr)
+	if !ok || !testingLogCall(info, call) {
+		return alias
+	}
+
+	// A user-defined formatter could change its own receiver.
+	typ, ok := info.TypeOf(expr).(interface{ Elem() types.Type })
+	if !ok {
+		return alias
+	}
+
+	if _, basic := types.Unalias(typ.Elem()).(*types.Basic); basic {
+		return fieldRead
+	}
+
+	return alias
 }
 
 // memberUse reports what selecting a method or field of a field value does
@@ -486,6 +519,21 @@ func isArray(typ types.Type) bool {
 	_, ok := types.Unalias(typ).Underlying().(*types.Array)
 
 	return ok
+}
+
+// A named constant can vary by build. If it is zero here, keep the field
+// but do not count that expression as evidence of a nonzero test input.
+func assignedValue(info *types.Info, expr ast.Expr, target types.Type) fieldUse {
+	if zeroValue(info, expr, target) {
+		return fieldAssign
+	}
+
+	value := info.Types[expr].Value
+	if target == nil || (value != nil && !types.IsInterface(target) && zeroConstant(value)) {
+		return fieldAssign | fieldSet
+	}
+
+	return fieldAssign | fieldSet | fieldInput
 }
 
 // zeroValue reports whether storing expr in a field of type target stores
@@ -541,6 +589,10 @@ func (scan *fieldScan) addCompositeLit(site fieldSite, lit *ast.CompositeLit) {
 		return
 	}
 
+	if !site.test && len(lit.Elts) > 0 {
+		scan.constructed[deadCodeObjectKey(named.Obj())] = struct{}{}
+	}
+
 	forEachCompositeLitStructField(
 		lit,
 		structType,
@@ -550,12 +602,12 @@ func (scan *fieldScan) addCompositeLit(site fieldSite, lit *ast.CompositeLit) {
 				return
 			}
 
-			site.use = fieldAssign
-			if field == nil || !zeroValue(site.pkg.TypesInfo, value, field.Type()) {
-				site.use |= fieldSet
+			site.use = fieldAssign | fieldSet
+			if field != nil {
+				site.use = assignedValue(site.pkg.TypesInfo, value, field.Type())
 			}
 
-			scan.sites[key] = append(scan.sites[key], site)
+			scan.recordField(key, site)
 		},
 	)
 }
@@ -567,6 +619,10 @@ func (scan *fieldScan) addWholeUses(site fieldSite, n ast.Node, stack []ast.Node
 
 	switch n := n.(type) {
 	case *ast.CallExpr:
+		if site.test && testingLogCall(info, n) {
+			return
+		}
+
 		scan.addCallConversions(info, n)
 	case *ast.AssignStmt:
 		scan.addAssign(site, n)

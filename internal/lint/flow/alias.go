@@ -50,28 +50,12 @@ func addAliasEdge(st *state, left, right string) {
 	st.aliases[left][right] = struct{}{}
 }
 
-func removeAliasPrefix(st *state, prefix string, descendantsOnly bool) {
-	if len(st.aliases) == 0 {
-		return
-	}
-
-	toRemove := make(map[string]struct{})
-
+func removeAliasPrefix(st *state, prefix string) {
 	for key := range st.aliases {
-		if descendantsOnly {
-			if key != prefix && isSameOrChild(key, prefix) {
-				toRemove[key] = struct{}{}
-			}
-
+		if !isSameOrChild(key, prefix) {
 			continue
 		}
 
-		if isSameOrChild(key, prefix) {
-			toRemove[key] = struct{}{}
-		}
-	}
-
-	for key := range toRemove {
 		for peer := range st.aliases[key] {
 			delete(st.aliases[peer], key)
 

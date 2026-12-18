@@ -12,19 +12,24 @@ import (
 type term struct {
 	termKey
 	id, size int
+	// time.Local is mutable. Its value affects the representation
+	// returned by Local and Unix, but never the wall-clock ordering.
+	variableLocation bool
 }
 
 type termKey struct {
 	op     token.Token
 	x, y   *term
 	obj    types.Object
+	field  string
 	scalar Scalar
 	wall   bool
 }
 
 type pureValues struct {
 	q       *exprQuery
-	funcs   map[*types.Func]*ast.FuncDecl
+	bodies  []*ast.BlockStmt
+	sources Sources
 	initial map[*types.Var]ast.Expr
 	written map[*types.Var]bool
 	terms   map[termKey]*term
@@ -34,18 +39,13 @@ type pureValues struct {
 func newPureValues(q *exprQuery, files []*ast.File) *pureValues {
 	p := &pureValues{
 		q:       q,
-		funcs:   make(map[*types.Func]*ast.FuncDecl),
 		initial: make(map[*types.Var]ast.Expr),
 		written: make(map[*types.Var]bool),
 		terms:   make(map[termKey]*term),
 		cache:   make(map[ast.Expr]*term),
 	}
 
-	for _, file := range files {
-		for node := range ast.Preorder(file) {
-			p.record(node)
-		}
-	}
+	q.indirectWrites = p.collectWrites(files)
 
 	return p
 }
@@ -53,15 +53,7 @@ func newPureValues(q *exprQuery, files []*ast.File) *pureValues {
 // Only local values with one definition qualify. Include writes in closures
 // and implicit address taking by method values, even outside a call.
 func (p *pureValues) record(node ast.Node) {
-	if x := p.q.addressed(node); x != nil {
-		p.markWrite(x)
-	}
-
 	switch n := node.(type) {
-	case *ast.FuncDecl:
-		if fn, ok := p.q.info.Defs[n.Name].(*types.Func); ok && n.Body != nil {
-			p.funcs[fn] = n
-		}
 	case *ast.AssignStmt:
 		p.assignment(n.Lhs, n.Rhs)
 	case *ast.ValueSpec:
@@ -111,6 +103,12 @@ func (p *pureValues) markWrite(expr ast.Expr) {
 
 			return
 		case *ast.SelectorExpr:
+			// Writing through a pointer changes its target, not the
+			// pointer value. Such fields never qualify as stable terms.
+			if sel := p.q.info.Selections[e]; sel != nil && sel.Indirect() {
+				return
+			}
+
 			expr = e.X
 		case *ast.IndexExpr:
 			expr = e.X
@@ -129,7 +127,12 @@ func (p *pureValues) intern(key termKey) *term {
 	for _, child := range []*term{key.x, key.y} {
 		if child != nil {
 			t.size += min(child.size, expressionBudget)
+			t.variableLocation = t.variableLocation || child.variableLocation
 		}
+	}
+
+	if fn, ok := key.obj.(*types.Func); ok && key.wall {
+		t.variableLocation = fn.Name() != "UTC"
 	}
 
 	p.terms[key] = t
@@ -146,6 +149,7 @@ const expressionBudget = 96
 
 type expressionBuilder struct {
 	*pureValues
+	q         *exprQuery
 	remaining int
 	args      map[*types.Var]*term
 }
@@ -160,7 +164,7 @@ func (q *exprQuery) stableValue(expr ast.Expr) *term {
 		return t
 	}
 
-	b := expressionBuilder{pureValues: p, remaining: expressionBudget}
+	b := expressionBuilder{pureValues: p, q: q, remaining: expressionBudget}
 
 	t := b.build(expr)
 	if t != nil && t.size > expressionBudget {
@@ -187,7 +191,7 @@ func (b *expressionBuilder) build(expr ast.Expr) *term {
 	case *ast.Ident:
 		return b.variable(e)
 	case *ast.SelectorExpr:
-		return b.fieldValue(b.build(e.X), e)
+		return b.fieldValue(b.build(e.X), b.q.info.Selections[e])
 	case *ast.UnaryExpr:
 		if e.Op == token.NOT {
 			return b.negate(b.build(e.X))
@@ -197,9 +201,7 @@ func (b *expressionBuilder) build(expr ast.Expr) *term {
 	case *ast.CallExpr:
 		return b.call(e)
 	case *ast.CompositeLit:
-		if len(e.Elts) == 0 && isTime(b.q.info.TypeOf(e)) {
-			return b.zeroTime()
-		}
+		return b.structValue(e)
 	}
 
 	return nil
@@ -207,12 +209,16 @@ func (b *expressionBuilder) build(expr ast.Expr) *term {
 
 func (b *expressionBuilder) variable(id *ast.Ident) *term {
 	v, ok := b.q.info.ObjectOf(id).(*types.Var)
-	if !ok || v.IsField() || v.Pkg() == nil || v.Parent() == v.Pkg().Scope() || b.written[v] {
+	if !ok || v.IsField() || v.Pkg() == nil || v.Parent() == v.Pkg().Scope() {
 		return nil
 	}
 
 	if b.args != nil {
 		return b.args[v]
+	}
+
+	if b.written[v] {
+		return nil
 	}
 
 	// Reading a local is safe even if computing its initial value was not.
@@ -225,14 +231,82 @@ func (b *expressionBuilder) variable(id *ast.Ident) *term {
 	return b.intern(termKey{op: token.IDENT, obj: v})
 }
 
-func (p *pureValues) fieldValue(x *term, e *ast.SelectorExpr) *term {
-	sel := p.q.info.Selections[e]
+// Keep field values, including their conditional definitions, when a
+// helper constructs a struct. All initializers must be safe to evaluate.
+func (b *expressionBuilder) structValue(lit *ast.CompositeLit) *term {
+	typ := b.q.info.TypeOf(lit)
+	if _, ok := typ.Underlying().(*types.Struct); !ok || len(lit.Elts) > b.remaining {
+		return nil
+	}
+
+	if isTime(typ) && len(lit.Elts) == 0 {
+		return b.zeroTime()
+	}
+
+	out := b.intern(termKey{op: token.LBRACE})
+
+	for _, item := range lit.Elts {
+		kv, ok := item.(*ast.KeyValueExpr)
+		if !ok {
+			return nil
+		}
+
+		id, ok := kv.Key.(*ast.Ident)
+		if !ok || b.q.info.ObjectOf(id) == nil ||
+			!b.q.preservesValue(b.q.info.ObjectOf(id).Type(), kv.Value) {
+			return nil
+		}
+
+		val := b.build(kv.Value)
+		if val == nil {
+			return nil
+		}
+
+		out = b.intern(termKey{op: token.LBRACE, field: id.Name, x: val, y: out})
+	}
+
+	return out
+}
+
+func (p *pureValues) fieldValue(x *term, sel *types.Selection) *term {
 	if x == nil || sel == nil || sel.Kind() != types.FieldVal || sel.Indirect() ||
 		len(sel.Index()) != 1 {
 		return nil
 	}
 
-	return p.intern(termKey{op: token.PERIOD, obj: sel.Obj(), x: x})
+	return p.field(x, sel.Obj().Name(), sel.Type())
+}
+
+func (p *pureValues) field(x *term, name string, typ types.Type) *term {
+	if x.op == token.LBRACE {
+		for f := x; f.x != nil; f = f.y {
+			if f.field == name {
+				return f.x
+			}
+		}
+
+		if s, ok := zeroScalarOfType(typ); ok {
+			return p.literal(s)
+		}
+
+		return nil
+	}
+
+	if x.op == token.IF {
+		if x.size > expressionBudget {
+			return nil
+		}
+
+		yes, no := p.field(x.y.x, name, typ), p.field(x.y.y, name, typ)
+		if yes == nil || no == nil {
+			return nil
+		}
+
+		return p.choice(x.x, yes, no)
+	}
+
+	// Different packages can hold different copies of the field object.
+	return p.intern(termKey{op: token.PERIOD, field: name, x: x})
 }
 
 func (p *pureValues) negate(x *term) *term {
@@ -260,10 +334,46 @@ func (b *expressionBuilder) binary(expr *ast.BinaryExpr) *term {
 
 	if comparison && x.scalar != nilScalar && y.scalar != nilScalar &&
 		(!orderedBasic(b.q.info.TypeOf(expr.X)) || !orderedBasic(b.q.info.TypeOf(expr.Y))) {
-		return nil
+		return b.structZeroTest(expr, x, y)
 	}
 
 	return b.intern(termKey{op: expr.Op, x: x, y: y})
+}
+
+// Go equality against a zero struct is safe even if a field is an
+// interface: the zero value's dynamic type is nil. Keep it distinct from
+// time.Time.Equal and IsZero, which compare instants, not representations.
+func (b *expressionBuilder) structZeroTest(expr *ast.BinaryExpr, x, y *term) *term {
+	t := b.q.info.TypeOf(expr.X)
+	if _, ok := t.Underlying().(*types.Struct); !ok ||
+		!types.Identical(t, b.q.info.TypeOf(expr.Y)) {
+		return nil
+	}
+
+	if x.zeroStruct() {
+		x, y = y, x
+	}
+
+	if !y.zeroStruct() || x.variableLocation {
+		return nil
+	}
+
+	test := b.intern(termKey{op: token.FUNC, field: zeroStructTest, x: x})
+	if x.zeroStruct() {
+		test = b.literal(Scalar{Kind: ScalarBool, Text: boolTrueText})
+	}
+
+	if expr.Op == token.NEQ {
+		return b.negate(test)
+	}
+
+	return test
+}
+
+const zeroStructTest = "zero struct"
+
+func (t *term) zeroStruct() bool {
+	return t.op == token.STRUCT || (t.op == token.LBRACE && t.x == nil)
 }
 
 func orderedBasic(t types.Type) bool {
@@ -281,11 +391,14 @@ func (b *expressionBuilder) call(call *ast.CallExpr) *term {
 		return b.conversion(call)
 	}
 
-	if calledBuiltin(b.q.info, call) == "len" {
+	switch name := calledBuiltin(b.q.info, call); name {
+	case "len":
 		return b.length(call.Args[0])
+	case "min", "max":
+		return b.extreme(name, call)
 	}
 
-	fn, _, ok := b.q.calledFunc(call)
+	fn, key, ok := b.q.calledFunc(call)
 	if !ok || fn.Pkg() == nil || fn.Signature().Variadic() {
 		return nil
 	}
@@ -294,28 +407,35 @@ func (b *expressionBuilder) call(call *ast.CallExpr) *term {
 		return b.timeCall(fn, call)
 	}
 
-	decl := b.funcs[fn]
-	if decl == nil || fn.Signature().Results().Len() != 1 || !supportedResult(fn.Signature()) {
+	body, ok := b.sources[key]
+	if !ok || fn != fn.Origin() || !supportedResult(fn.Signature()) {
 		return nil
 	}
 
-	params := b.arguments(fn.Signature(), call)
+	params := b.arguments(fn.Signature(), body.fn.Signature(), call)
 	if params == nil {
 		return nil
 	}
 
-	outer := b.args
+	outer, context := b.args, b.q
 	b.args = params
-	result := b.returns(decl.Body.List)
-	b.args = outer
+	b.q = &exprQuery{info: body.info}
+	result := b.returns(body.decl.Body.List)
+	b.args, b.q = outer, context
 
 	return result
 }
 
 func supportedResult(sig *types.Signature) bool {
+	if sig.Results().Len() != 1 {
+		return false
+	}
+
 	t := sig.Results().At(0).Type()
 
-	return isBoolType(t) || orderedBasic(t) || isTime(t)
+	_, isStruct := t.Underlying().(*types.Struct)
+
+	return isBoolType(t) || orderedBasic(t) || isStruct
 }
 
 func (b *expressionBuilder) conversion(call *ast.CallExpr) *term {
@@ -323,25 +443,53 @@ func (b *expressionBuilder) conversion(call *ast.CallExpr) *term {
 		return nil
 	}
 
-	// A conversion between integer types with the same representation
-	// changes neither the value nor its order.
-	src, ok := b.q.info.TypeOf(call.Args[0]).Underlying().(*types.Basic)
-	if !ok || src.Info()&types.IsInteger == 0 || src != b.q.info.TypeOf(call).Underlying() {
+	// Same-representation conversions preserve the value, including all
+	// bits of time.Time when a named wrapper converts to or from it.
+	src, dst := b.q.info.TypeOf(call.Args[0]), b.q.info.TypeOf(call)
+	if !types.Identical(src.Underlying(), dst.Underlying()) {
+		return nil
+	}
+
+	if !orderedBasic(src) && !isTime(src) && !isTime(dst) {
 		return nil
 	}
 
 	return b.build(call.Args[0])
 }
 
-func (b *expressionBuilder) length(arg ast.Expr) *term {
-	// A copy of a slice has its own length. A map or channel does not.
-	switch typ := b.q.info.TypeOf(arg).Underlying().(type) {
+func (b *expressionBuilder) extreme(name string, call *ast.CallExpr) *term {
+	if len(call.Args) != 2 || !orderedBasic(b.q.info.TypeOf(call)) {
+		return nil
+	}
+
+	x, y := b.build(call.Args[0]), b.build(call.Args[1])
+	if x == nil || y == nil {
+		return nil
+	}
+
+	op := token.LSS
+	if name == "max" {
+		op = token.GTR
+	}
+
+	return b.choice(b.intern(termKey{op: op, x: x, y: y}), x, y)
+}
+
+// A slice or string copies its length. A map or channel can change
+// through an alias, even when passed as a literal.
+func copiesLength(t types.Type) bool {
+	switch typ := t.Underlying().(type) {
 	case *types.Slice:
+		return true
 	case *types.Basic:
-		if typ.Info()&types.IsString == 0 {
-			return nil
-		}
+		return typ.Info()&types.IsString != 0
 	default:
+		return false
+	}
+}
+
+func (b *expressionBuilder) length(arg ast.Expr) *term {
+	if !copiesLength(b.q.info.TypeOf(arg)) {
 		return nil
 	}
 
@@ -354,21 +502,16 @@ func (b *expressionBuilder) length(arg ast.Expr) *term {
 }
 
 func (b *expressionBuilder) receiver(call *ast.CallExpr) *term {
-	sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
-	if !ok {
+	recv, sel := b.q.directReceiver(call)
+	if sel == nil || sel.Indirect() {
 		return nil
 	}
 
-	s := b.q.info.Selections[sel]
-	if s == nil || s.Kind() != types.MethodVal || s.Indirect() || len(s.Index()) != 1 {
-		return nil
-	}
-
-	return b.build(sel.X)
+	return b.build(recv)
 }
 
 func (b *expressionBuilder) arguments(
-	sig *types.Signature,
+	sig, source *types.Signature,
 	call *ast.CallExpr,
 ) map[*types.Var]*term {
 	if len(call.Args) != sig.Params().Len() || len(call.Args) > b.remaining {
@@ -382,7 +525,7 @@ func (b *expressionBuilder) arguments(
 			return nil
 		}
 
-		args[recv] = x
+		args[source.Recv()] = x
 	}
 
 	for i, arg := range call.Args {
@@ -396,7 +539,7 @@ func (b *expressionBuilder) arguments(
 			return nil
 		}
 
-		args[param] = x
+		args[source.Params().At(i)] = x
 	}
 
 	return args
@@ -415,28 +558,84 @@ func (b *expressionBuilder) returns(stmts []ast.Stmt) *term {
 		if len(stmts) == 1 && len(s.Results) == 1 {
 			return b.build(s.Results[0])
 		}
+	case *ast.AssignStmt:
+		if b.bind(s, nil) {
+			return b.returns(stmts[1:])
+		}
 	case *ast.IfStmt:
-		if s.Init != nil || s.Else != nil {
-			return nil
-		}
-
-		test := b.build(s.Cond)
-		if test == nil {
-			return nil
-		}
-
-		yes, no := b.returns(s.Body.List), b.returns(stmts[1:])
-		if yes == nil || no == nil {
-			return nil
-		}
-
-		return b.choice(test, yes, no)
+		return b.branch(s, stmts[1:])
 	}
 
 	return nil
 }
 
+func (b *expressionBuilder) branch(s *ast.IfStmt, tail []ast.Stmt) *term {
+	if s.Init != nil || s.Else != nil || len(s.Body.List) != 1 {
+		return nil
+	}
+
+	test := b.build(s.Cond)
+	if test == nil {
+		return nil
+	}
+
+	if assign, ok := s.Body.List[0].(*ast.AssignStmt); ok {
+		if assign.Tok != token.ASSIGN || !b.bind(assign, test) {
+			return nil
+		}
+
+		return b.returns(tail)
+	}
+
+	yes, no := b.returns(s.Body.List), b.returns(tail)
+	if yes == nil || no == nil {
+		return nil
+	}
+
+	return b.choice(test, yes, no)
+}
+
+// Only assignments to a local initialized here, or to a by-value parameter,
+// can be substituted without changing storage visible outside the call.
+func (b *expressionBuilder) bind(s *ast.AssignStmt, test *term) bool {
+	if (s.Tok != token.DEFINE && s.Tok != token.ASSIGN) || len(s.Lhs) != 1 || len(s.Rhs) != 1 {
+		return false
+	}
+
+	id, ok := ast.Unparen(s.Lhs[0]).(*ast.Ident)
+	if !ok {
+		return false
+	}
+
+	v, ok := b.q.info.ObjectOf(id).(*types.Var)
+	if !ok || !b.q.preservesValue(v.Type(), s.Rhs[0]) {
+		return false
+	}
+
+	old := b.args[v]
+	if s.Tok == token.ASSIGN && old == nil {
+		return false
+	}
+
+	val := b.build(s.Rhs[0])
+	if val == nil {
+		return false
+	}
+
+	if test != nil {
+		val = b.choice(test, val, old)
+	}
+
+	b.args[v] = val
+
+	return true
+}
+
 func (p *pureValues) choice(test, yes, no *term) *term {
+	if yes == no {
+		return yes
+	}
+
 	if yes.scalar.Kind == ScalarBool {
 		if yes.scalar.Text == boolTrueText {
 			return p.intern(termKey{op: token.LOR, x: test, y: no})
@@ -515,12 +714,11 @@ func (b *expressionBuilder) unixTime(fn *types.Func, call *ast.CallExpr) *term {
 }
 
 func (p *pureValues) timeComparison(name string, x, y *term) *term {
-	// Go uses the monotonic readings if both times have one. Mixing that
-	// order with wall-clock edges would make transitivity unsound.
-	if y == nil || (!x.wall && !y.wall) {
+	if y == nil {
 		return nil
 	}
 
+	x, y = p.clockPair(x, y)
 	op := token.LSS
 
 	switch name {
@@ -532,3 +730,17 @@ func (p *pureValues) timeComparison(name string, x, y *term) *term {
 
 	return p.intern(termKey{op: op, x: x, y: y})
 }
+
+// When both operands might carry monotonic readings, keep the order local
+// to this pair. Reversing the comparison is safe. Chaining through a third
+// time could switch from monotonic to wall time.
+func (p *pureValues) clockPair(x, y *term) (*term, *term) {
+	if x.wall || y.wall {
+		return x, y
+	}
+
+	return p.intern(termKey{op: token.FUNC, field: clockReading, x: x, y: y}),
+		p.intern(termKey{op: token.FUNC, field: clockReading, x: y, y: x})
+}
+
+const clockReading = "time reading"

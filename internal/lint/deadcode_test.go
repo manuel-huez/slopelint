@@ -125,14 +125,43 @@ func testOnlyEntry() int {
 }
 
 func testOnlyLeaf(state testOnlyState) int {
-	return state.value
+	return shared(state.value)
 }
 
-func Live() {}
+func shared(n int) int { return n }
+func otherRoot() int { return shared(2) }
+
+type plan struct { reads []int }
+
+func cost(p plan) int {
+	if len(p.reads) == 0 { return 0 }
+	return price(p.reads[0]) + fee()
+}
+
+func price(n int) int { return n * 2 }
+func fee() int { return 1 }
+
+func Live() { println(cost(plan{}), auditCost(), fee()) }
+
+func auditedPlan() plan {
+	println("audit")
+	return plan{}
+}
+
+func auditCost() int {
+	if len(auditedPlan().reads) == 0 { return 0 }
+	return fee()
+}
 `)
 	writeFile(t, filepath.Join(tmp, "lib", "lib_test.go"), `package lib
 
 import "testing"
+
+func TestCost(t *testing.T) {
+	t.Parallel()
+	p := plan{reads: []int{1}}
+	if price(p.reads[0]) != 2 { t.Fatal("wrong price") }
+}
 
 func TestTestOnlyEntry(t *testing.T) {
 	if got := testOnlyEntry(); got != 1 {
@@ -147,6 +176,22 @@ func TestTestOnlyEntry(t *testing.T) {
 		`private function "testOnlyEntry" is never used by production code`,
 	) {
 		t.Fatalf("expected internal-test-only subgraph root finding, got:\n%s", joined)
+	}
+
+	if !strings.Contains(
+		joined,
+		"2 functions or methods spanning 6 lines. Test code references testOnlyEntry in TestTestOnlyEntry",
+	) {
+		t.Fatalf("chain should exclude the helper shared with otherRoot:\n%s", joined)
+	}
+
+	for _, want := range []string{
+		"One test assignment is in TestCost. If cost always takes its first return",
+		"2 functions or methods spanning 5 lines. Test code references price in TestCost",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("missing conditional cost group without shared fee %q:\n%s", want, joined)
+		}
 	}
 
 	for _, cascade := range []string{
@@ -198,6 +243,10 @@ func TestTestOnlyEntry(t *testing.T) {
 		`exported function "TestOnlyEntry" is unreachable from repo entrypoints`,
 	) {
 		t.Fatalf("expected external-test-only subgraph root finding, got:\n%s", joined)
+	}
+
+	if !strings.Contains(joined, "Test code references TestOnlyEntry in TestTestOnlyEntry") {
+		t.Fatalf("missing external test reference:\n%s", joined)
 	}
 
 	if strings.Contains(joined, `private function "testOnlyLeaf"`) {

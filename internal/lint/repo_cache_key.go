@@ -463,7 +463,9 @@ func repoAnalysisGitDigest(
 	}
 
 	if needsIgnoredScan {
-		// Cgo can include headers outside package directories.
+		// Cgo can include ignored headers outside package directories. Ask
+		// Git for directory names so we can skip excluded trees before
+		// listing their contents. Only tracked scripts are linted.
 		ignored, err := repoAnalysisGitOutput(
 			root,
 			"ignored files",
@@ -471,11 +473,12 @@ func repoAnalysisGitDigest(
 				gitListFilesCommand,
 				"--others",
 				"--ignored",
+				"--directory",
 				"--exclude-standard",
 				"-z",
 				"--",
 			},
-			pathspecs...,
+			repoAnalysisSourcePathspecs...,
 		)
 		if err != nil {
 			return "", err
@@ -573,19 +576,22 @@ func repoAnalysisApplyWorktree(
 			continue
 		}
 
+		path := filepath.Join(root, name)
 		if strings.HasSuffix(name, "/") {
-			return errAnalysisCacheDisabled
+			err = repoAnalysisWalkSources(
+				path,
+				repoAnalysisSourcePathspecs,
+				repoAnalysisIgnoredNativeTree,
+				func(file string) error {
+					return repoAnalysisAddListedFile(files, root, file, objectFormat)
+				},
+			)
+		} else {
+			err = repoAnalysisAddListedFile(files, root, path, objectFormat)
 		}
 
-		delete(files, name)
-
-		objectID, blobErr := repoAnalysisBlobID(root, name, objectFormat)
-		if blobErr != nil {
-			return blobErr
-		}
-
-		if objectID != "" {
-			files[name] = objectID
+		if err != nil {
+			return err
 		}
 	}
 
@@ -597,21 +603,21 @@ func repoAnalysisExcludedWorktreePath(root, name string) (bool, error) {
 	// files keep underscore directories such as __tests__ but skip hidden,
 	// testdata, and installed or vendored dependency trees. A nested go.mod
 	// does not bound them: repositories add one to hide script trees from Go.
-	script := outline.LanguageFor(name) != ""
 	components := strings.Split(filepath.ToSlash(name), "/")
+	dirs := components[:len(components)-1]
 
-	for _, component := range components[:len(components)-1] {
-		if repoAnalysisIgnoredComponent(component, script) {
-			return true, nil
-		}
+	if outline.LanguageFor(name) != "" {
+		return slices.ContainsFunc(dirs, func(dir string) bool {
+			return dir == "node_modules" || dir == "vendor" || dir == "testdata" ||
+				strings.HasPrefix(dir, ".")
+		}), nil
 	}
 
-	if script {
-		return false, nil
+	if slices.ContainsFunc(dirs, repoAnalysisIgnoredNativeTree) {
+		return true, nil
 	}
 
-	// Go also excludes nested modules. Git can list an ignored directory
-	// instead of its files; other directories need a conservative miss.
+	// An ignored directory may itself be a nested Go module.
 	dir := filepath.Dir(name)
 	if strings.HasSuffix(name, "/") {
 		dir = filepath.Clean(name)
@@ -629,18 +635,6 @@ func repoAnalysisExcludedWorktreePath(root, name string) (bool, error) {
 	}
 
 	return false, nil
-}
-
-func repoAnalysisIgnoredComponent(component string, script bool) bool {
-	if strings.HasPrefix(component, ".") || component == "testdata" {
-		return true
-	}
-
-	if script {
-		return component == "node_modules" || component == "vendor"
-	}
-
-	return strings.HasPrefix(component, "_")
 }
 
 func repoAnalysisBlobID(root, name, objectFormat string) (string, error) {
@@ -687,36 +681,29 @@ func repoAnalysisWalkDigest(
 ) (string, error) {
 	hash := sha256.New()
 
-	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
+	err := repoAnalysisWalkSources(
+		root,
+		pathspecs,
+		repoAnalysisIgnoredDirectory,
+		func(path string) error {
+			content, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
 
-		if entry.IsDir() {
-			return repoAnalysisWalkDirectory(root, path, entry.Name())
-		}
+			relative, err := filepath.Rel(root, path)
+			if err != nil {
+				return err
+			}
 
-		if !repoAnalysisSourceFile(entry.Name(), pathspecs) {
+			_, _ = hash.Write([]byte(filepath.ToSlash(relative)))
+			_, _ = hash.Write([]byte{0})
+			_, _ = hash.Write(content)
+			_, _ = hash.Write([]byte{0})
+
 			return nil
-		}
-
-		content, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-
-		relative, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
-		}
-
-		_, _ = hash.Write([]byte(filepath.ToSlash(relative)))
-		_, _ = hash.Write([]byte{0})
-		_, _ = hash.Write(content)
-		_, _ = hash.Write([]byte{0})
-
-		return nil
-	})
+		},
+	)
 	if err != nil {
 		return "", err
 	}
@@ -724,22 +711,43 @@ func repoAnalysisWalkDigest(
 	return hex.EncodeToString(hash.Sum(nil)), nil
 }
 
-func repoAnalysisWalkDirectory(root, path, name string) error {
-	if path == root {
+// Go ignores hidden trees and nested modules. Ignored Cgo inputs can
+// include vendored headers even when Go does not list them as package files.
+func repoAnalysisWalkSources(
+	root string,
+	pathspecs []string,
+	skipDirectory func(string) bool,
+	add func(string) error,
+) error {
+	return filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+
+		if !entry.IsDir() {
+			if repoAnalysisSourceFile(entry.Name(), pathspecs) {
+				return add(path)
+			}
+
+			return nil
+		}
+
+		if path == root {
+			return nil
+		}
+
+		if skipDirectory(entry.Name()) {
+			return filepath.SkipDir
+		}
+
+		if _, err := os.Stat(filepath.Join(path, goModFilename)); err == nil {
+			return filepath.SkipDir
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+
 		return nil
-	}
-
-	if repoAnalysisIgnoredDirectory(name) {
-		return filepath.SkipDir
-	}
-
-	if _, err := os.Stat(filepath.Join(path, goModFilename)); err == nil {
-		return filepath.SkipDir
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-
-	return nil
+	})
 }
 
 func repoAnalysisSubmodulesSupported(root string) (bool, error) {
@@ -783,8 +791,11 @@ func repoAnalysisSubmodulesSupported(root string) (bool, error) {
 }
 
 func repoAnalysisIgnoredDirectory(name string) bool {
-	return name == "testdata" || name == "vendor" ||
-		strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")
+	return name == "vendor" || repoAnalysisIgnoredNativeTree(name)
+}
+
+func repoAnalysisIgnoredNativeTree(name string) bool {
+	return name == "testdata" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")
 }
 
 func repoAnalysisSourceFile(name string, pathspecs []string) bool {

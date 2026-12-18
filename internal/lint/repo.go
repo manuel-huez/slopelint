@@ -359,12 +359,13 @@ func lintRepoPackageInputs(
 	repoDeadCode := opts.ClosedWorld && hasMainPackageInputs(inputs)
 	repoOpts := opts
 	repoOpts.skipDeadCode = repoDeadCode
-	repoOpts.skipBehaviorClones = true
+	repoOpts.deferRepoChecks = true
 
 	summaries := make(map[string]flowcheck.CallSummary)
 	results := make(map[string]repoPackageLintResult, len(inputs))
 
-	for _, level := range repoPackageDependencyLevels(inputs) {
+	levels := repoPackageDependencyLevels(inputs)
+	for _, level := range levels {
 		current, err := lintRepoPackageLevel(
 			level,
 			summaries,
@@ -400,7 +401,14 @@ func lintRepoPackageInputs(
 		}
 	}
 
-	behaviorIssues, err := repoBehaviorIssues(inputs, results, repoOpts, loadContext)
+	behaviorIssues, err := repoBehaviorIssues(
+		inputs,
+		levels,
+		results,
+		summaries,
+		repoOpts,
+		loadContext,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -418,7 +426,9 @@ func lintRepoPackageInputs(
 
 func repoBehaviorIssues(
 	inputs []repoPackageInput,
+	levels [][]repoPackageInput,
 	results map[string]repoPackageLintResult,
+	summaries map[string]flowcheck.CallSummary,
 	opts Options,
 	loadContext *packageLoadContext,
 ) ([]Issue, error) {
@@ -438,15 +448,16 @@ func repoBehaviorIssues(
 	err := runPackageJobs(len(inputs), func(index int) error {
 		input := inputs[index]
 
-		pkg := results[input.importPath].pkg
-		if pkg == nil {
-			// Cross-package behavior needs current AST and types after package cache replay.
-			var loadErr error
+		if l := results[input.importPath].linter; l != nil {
+			linters[index] = l
+			return nil
+		}
 
-			pkg, loadErr = loadedRepoPackage(input, loadContext)
-			if loadErr != nil {
-				return loadErr
-			}
+		// A replay can skip loading an entire package. We need its source
+		// again if any body in the repository changed.
+		pkg, err := loadedRepoPackage(input, loadContext)
+		if err != nil {
+			return err
 		}
 
 		linters[index] = newLinter(pkg, opts)
@@ -457,13 +468,20 @@ func repoBehaviorIssues(
 		return nil, err
 	}
 
+	sources := make(flowcheck.Sources)
 	pkgs := make([]*smellcheck.Package, len(linters))
 	byPackage := make(map[*smellcheck.Package]*linter, len(linters))
+	byPath := make(map[string]*linter, len(linters))
 
 	for index, l := range linters {
-		pkg := l.smellsPackage()
+		pkg := l.repoBehaviorPackage(sources)
 		pkgs[index] = pkg
 		byPackage[pkg] = l
+		byPath[inputs[index].importPath] = l
+	}
+
+	if err := checkRepoFlows(levels, byPath, sources, summaries); err != nil {
+		return nil, err
 	}
 
 	for pkg, findings := range smellcheck.RunBehaviorRepo(pkgs) {
@@ -480,9 +498,41 @@ func repoBehaviorIssues(
 	return issues, nil
 }
 
+func checkRepoFlows(
+	levels [][]repoPackageInput,
+	byPath map[string]*linter,
+	sources flowcheck.Sources,
+	summaries map[string]flowcheck.CallSummary,
+) error {
+	callbacks := make(flowcheck.Callbacks)
+	for _, level := range levels {
+		exported := make([]flowcheck.Callbacks, len(level))
+		if err := runPackageJobs(len(level), func(index int) error {
+			l := byPath[level[index].importPath]
+			exported[index] = sources.Check(
+				&l.flow,
+				summaries,
+				callbacks,
+				l.maxStates,
+				l.sink.report,
+			)
+
+			return nil
+		}); err != nil {
+			return err
+		}
+
+		for _, facts := range exported {
+			maps.Copy(callbacks, facts)
+		}
+	}
+
+	return nil
+}
+
 // repoBehaviorCache keys cross-package behavior findings by every package
 // cache key. Each key hashes one package's source and imported APIs, so the set
-// covers every function body the shared SSA analysis reads. File paths join the
+// covers every body used by the SSA and flow checks. File paths join the
 // key because messages name the matching file. Paths are virtual import-path
 // names so cached findings replay after a checkout moves.
 func repoBehaviorCache(
@@ -671,12 +721,12 @@ func lintRepoPackage(
 		cacheKey:   cacheKey,
 		issues:     issues,
 		exports:    cachedExportsForLinter(l),
-		pkg:        pkg,
+		linter:     l,
 	}
 	if cache != nil {
 		entry, err := withAnalysisCacheIssues(
 			analysisCacheEntry{
-				Exports:      cachedExportsForLinter(l),
+				Exports:      result.exports,
 				Dependencies: sortedAnalysisCacheDependencies(dependencies),
 			},
 			issues,
@@ -693,6 +743,17 @@ func lintRepoPackage(
 	}
 
 	return result, nil
+}
+
+// Reuse the package index and flow inputs. Repository diagnostics have
+// their own cache entry and must exclude the package-only findings.
+func (l *linter) repoBehaviorPackage(sources flowcheck.Sources) *smellcheck.Package {
+	l.sink = newIssueSink(l.pkg.FSet)
+	l.external = nil
+	l.exports = nil
+	sources.Add(&l.flow)
+
+	return l.smellsPackage()
 }
 
 func loadedRepoPackage(
@@ -742,7 +803,6 @@ func cachedRepoPackageLintResult(
 		importPath: input.importPath,
 		issues:     issues,
 		exports:    exports,
-		pkg:        input.pkg,
 	}
 	if repoDeadCode {
 		pkg, err := loadedRepoPackage(input, loadContext)
@@ -750,8 +810,8 @@ func cachedRepoPackageLintResult(
 			return repoPackageLintResult{}, false
 		}
 
-		result.deadCode = newLinter(pkg, opts).deadCodePackage()
-		result.pkg = pkg
+		result.linter = newLinter(pkg, opts)
+		result.deadCode = result.linter.deadCodePackage()
 	}
 
 	return result, true
@@ -784,7 +844,7 @@ type repoPackageLintResult struct {
 	issues   []Issue
 	exports  []analysisCacheExport
 	deadCode *deadcodecheck.Package
-	pkg      *LoadedPackage
+	linter   *linter
 }
 
 func hasMainPackageInputs(inputs []repoPackageInput) bool {

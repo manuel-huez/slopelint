@@ -10,9 +10,10 @@ import (
 )
 
 const (
-	allPackages   = "./..."
-	cacheDisabled = "-cache=false"
-	jsonFlag      = "-json"
+	allPackages     = "./..."
+	cacheDisabled   = "-cache=false"
+	jsonFlag        = "-json"
+	closedWorldFlag = "-closed-world"
 )
 
 func TestAnalysisDriverRequested(t *testing.T) {
@@ -34,7 +35,7 @@ func TestAnalysisDriverRequested(t *testing.T) {
 		{name: "profile", args: []string{"-cpuprofile=cpu.out", allPackages}, want: true},
 		{name: "debug", args: []string{"-debug=f", allPackages}, want: true},
 		{name: "unitchecker config", args: []string{"vet.cfg"}, want: true},
-		{name: "standalone", args: []string{"-closed-world", allPackages}, want: false},
+		{name: "standalone", args: []string{closedWorldFlag, allPackages}, want: false},
 		{name: "standalone cache", args: []string{cacheDisabled, allPackages}, want: false},
 		{name: "standalone version", args: []string{"-version"}, want: false},
 		{name: "after separator", args: []string{"--", jsonFlag}, want: false},
@@ -61,8 +62,13 @@ func TestRunStandaloneRejectsUsageErrors(t *testing.T) {
 	}{
 		{name: "no patterns", want: "usage: slopelint"},
 		{
+			name: "partial test input scan",
+			args: []string{"-test-inputs", "./internal/..."},
+			want: "slopelint -test-inputs ./...",
+		},
+		{
 			name: "partial closed world",
-			args: []string{"-closed-world", "./internal/..."},
+			args: []string{closedWorldFlag, "./internal/..."},
 			want: "-closed-world needs the whole module",
 		},
 	} {
@@ -138,6 +144,73 @@ func TestRunStandaloneWritesRepositoryJSON(t *testing.T) {
 
 	if output.Issues == nil {
 		t.Fatal("JSON issues must encode as an array")
+	}
+}
+
+func TestRunStandaloneTestInputs(t *testing.T) {
+	t.Setenv("SLOPELINT_SIMILARITY", "off")
+	t.Chdir(t.TempDir())
+
+	for name, content := range map[string]string{
+		"go.mod": "module example.com/sample\n\ngo 1.22\n",
+		"main.go": `package main
+type config struct { manual, live, fixture, disabled bool }
+type option struct { live, viaTest bool }
+
+func main() {
+	v := config{live: true}
+	o := option{live: true}
+	var printable any = &o
+	println(printable, v.manual, v.live, v.fixture, v.disabled, o.viaTest, o.live)
+}
+`,
+		"main_test.go": `package main
+import "testing"
+
+const disabled = false
+var testCase = config{fixture: true, disabled: disabled}
+
+func TestManual(t *testing.T) {
+	t.Parallel()
+	v := config{manual: true, live: true}
+	o := option{viaTest: true}
+	if v.manual != testCase.fixture { t.Fatalf("%v %v", &v, o.viaTest) }
+}
+`,
+	} {
+		if err := os.WriteFile(name, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, flag := range []string{closedWorldFlag, "-test-inputs"} {
+		var output strings.Builder
+
+		code := runStandalone(t.Context(), []string{flag, allPackages}, io.Discard, &output)
+		if code != 0 {
+			t.Fatalf("%s changed the exit code to %d: %s", flag, code, output.String())
+		}
+
+		if flag == closedWorldFlag {
+			if output.Len() != 0 {
+				t.Fatalf("unexpected default output: %s", output.String())
+			}
+
+			continue
+		}
+
+		got := output.String()
+		if strings.Count(got, "One test assignment") != 3 {
+			t.Fatalf("unexpected test inputs: %s", got)
+		}
+
+		for _, want := range []string{
+			"config.manual", "TestManual", "config.fixture", "option.viaTest", "Indirect writes are possible",
+		} {
+			if !strings.Contains(got, want) {
+				t.Fatalf("missing %q in %s", want, got)
+			}
+		}
 	}
 }
 

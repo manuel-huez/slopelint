@@ -30,29 +30,30 @@ const (
 
 // Options controls linter behavior.
 type Options struct {
-	MaxStates          int
-	CacheEnabled       bool
-	cacheDir           string
-	cacheBuildID       string
-	shared             *sharedCache
-	CacheHitHook       func(string)
-	ClosedWorld        bool
-	skipDeadCode       bool
-	skipBehaviorClones bool
+	MaxStates       int
+	CacheEnabled    bool
+	cacheDir        string
+	cacheBuildID    string
+	shared          *sharedCache
+	CacheHitHook    func(string)
+	ClosedWorld     bool
+	skipDeadCode    bool
+	deferRepoChecks bool
 }
 
 // linter runs every check for one package: path analysis plus the smells,
 // structure and dead-code sub-packages. run fills exports, which cache and
 // fact export read afterwards.
 type linter struct {
-	pkg                *LoadedPackage
-	index              packageIndex
-	maxStates          int
-	sink               *issueSink
-	exports            []flowcheck.Export
-	external           func(*types.Func) (flowcheck.CallSummary, bool)
-	skipDeadCode       bool
-	skipBehaviorClones bool
+	pkg             *LoadedPackage
+	flow            flowcheck.Package
+	index           packageIndex
+	maxStates       int
+	sink            *issueSink
+	exports         []flowcheck.Export
+	external        func(*types.Func) (flowcheck.CallSummary, bool)
+	skipDeadCode    bool
+	deferRepoChecks bool
 }
 
 func newLinter(pkg *LoadedPackage, opts Options) *linter {
@@ -61,12 +62,18 @@ func newLinter(pkg *LoadedPackage, opts Options) *linter {
 	}
 
 	return &linter{
-		pkg:                pkg,
-		index:              newPackageIndex(pkg),
-		maxStates:          opts.MaxStates,
-		sink:               newIssueSink(pkg.FSet),
-		skipDeadCode:       opts.skipDeadCode,
-		skipBehaviorClones: opts.skipBehaviorClones,
+		pkg: pkg,
+		flow: flowcheck.Package{
+			Files:     pkg.Files,
+			FSet:      pkg.FSet,
+			TypesPkg:  pkg.TypesPkg,
+			TypesInfo: pkg.TypesInfo,
+		},
+		index:           newPackageIndex(pkg),
+		maxStates:       opts.MaxStates,
+		sink:            newIssueSink(pkg.FSet),
+		skipDeadCode:    opts.skipDeadCode,
+		deferRepoChecks: opts.deferRepoChecks,
 	}
 }
 
@@ -82,10 +89,11 @@ func (l *linter) run(external func(*types.Func) (flowcheck.CallSummary, bool)) {
 		TypesInfo: l.pkg.TypesInfo,
 	})
 
-	l.exports = flowcheck.Run(l.flowPackage(), flowcheck.Options{
-		MaxStates: l.maxStates,
-		External:  external,
-		Report:    l.sink.report,
+	l.exports = flowcheck.Run(&l.flow, flowcheck.Options{
+		MaxStates:   l.maxStates,
+		DeferChecks: l.deferRepoChecks,
+		External:    external,
+		Report:      l.sink.report,
 		OnFunc: func(fnType *ast.FuncType, recv *ast.FieldList, body *ast.BlockStmt) {
 			for _, finding := range structure.ScanFunctionBody(fnType, recv, body) {
 				l.sink.report(finding.Pos, finding.Kind, finding.Message)
@@ -94,15 +102,6 @@ func (l *linter) run(external func(*types.Func) (flowcheck.CallSummary, bool)) {
 	})
 
 	l.scanPackageChecks()
-}
-
-func (l *linter) flowPackage() *flowcheck.Package {
-	return &flowcheck.Package{
-		Files:     l.pkg.Files,
-		FSet:      l.pkg.FSet,
-		TypesPkg:  l.pkg.TypesPkg,
-		TypesInfo: l.pkg.TypesInfo,
-	}
 }
 
 func (l *linter) issues() []Issue {
@@ -213,7 +212,7 @@ func (l *linter) scanPackageChecks() {
 	pkg := l.smellsPackage()
 	l.addSmellFindings(smellcheck.RunDefault(pkg))
 
-	if !l.skipBehaviorClones {
+	if !l.deferRepoChecks {
 		l.addSmellFindings(smellcheck.RunBehaviorPackage(pkg))
 	}
 

@@ -3,13 +3,8 @@ package flow
 import (
 	"go/ast"
 	"go/types"
-)
-
-type prefixInvalidation uint8
-
-const (
-	invalidateDescendantsOnly prefixInvalidation = iota + 1
-	invalidateFullPrefix
+	"maps"
+	"strings"
 )
 
 const (
@@ -20,20 +15,18 @@ const (
 	builtinClose  = "close"
 )
 
-type prefixInvalidations map[string]prefixInvalidation
-
 // writeScan collects possible writes, including calls to stored closures.
 type writeScan struct {
 	q        *exprQuery
-	out      prefixInvalidations
-	captured map[string]struct{}
+	out      map[string]bool
 	seen     map[*ast.FuncLit]struct{}
+	indirect bool
 }
 
 func newWriteScan(q *exprQuery) *writeScan {
 	return &writeScan{
 		q:    q,
-		out:  make(prefixInvalidations),
+		out:  make(map[string]bool),
 		seen: make(map[*ast.FuncLit]struct{}),
 	}
 }
@@ -69,8 +62,12 @@ func (q *exprQuery) writesOf(expr ast.Expr) *writeScan {
 	return writes
 }
 
+func (w *writeScan) hasWrites() bool {
+	return w.indirect || len(w.out) > 0
+}
+
 func (w *writeScan) apply(states []state) []state {
-	if len(states) == 0 || (len(w.out) == 0 && len(w.captured) == 0) {
+	if len(states) == 0 || !w.hasWrites() {
 		return states
 	}
 
@@ -84,38 +81,29 @@ func (w *writeScan) apply(states []state) []state {
 }
 
 func (w *writeScan) invalidate(st *state) {
-	st.invalidateRoots(w.captured)
-
-	for prefix, mode := range w.out {
-		if mode == invalidateFullPrefix {
-			st.invalidatePrefix(prefix)
-		} else {
-			st.invalidateDescendants(prefix)
-		}
-	}
-}
-
-func (invalidations prefixInvalidations) addFull(prefix string) {
-	if prefix == "" {
-		return
+	// Storing through one pointer can change a field reached through a
+	// different pointer. Preserve the pointer values, but never export
+	// facts about their old contents or reapply a saved predicate.
+	if w.indirect {
+		maps.DeleteFunc(
+			st.facts,
+			func(key string, _ fact) bool { return strings.Contains(key, "|") },
+		)
+		clear(st.aliases)
+		clear(st.bindings)
+		st.invalidateRoots(w.q.indirectWrites)
 	}
 
-	invalidations[prefix] = invalidateFullPrefix
-}
-
-func (invalidations prefixInvalidations) addDescendants(prefix string) {
-	if prefix == "" || invalidations[prefix] == invalidateFullPrefix {
-		return
+	for prefix := range w.out {
+		st.invalidatePrefix(prefix)
 	}
-
-	invalidations[prefix] = invalidateDescendantsOnly
 }
 
 func (w *writeScan) scan(node ast.Node) {
 	ast.Inspect(node, func(n ast.Node) bool {
 		if x := w.q.addressed(n); x != nil {
 			for root := range w.q.rootsInExpr(x) {
-				w.out.addFull(root)
+				w.out[root] = true
 			}
 		}
 
@@ -150,55 +138,25 @@ func (w *writeScan) call(call *ast.CallExpr) {
 		return
 	}
 
-	if !tv.IsBuiltin() {
-		w.captured = w.q.indirectWrites
-	}
+	// Calls can reach a pointer through an interface, a closure or
+	// retained state even when no pointer occurs in the argument list.
+	w.indirect = true
+	w.funcLit(call.Fun)
 
-	if lit, ok := ast.Unparen(call.Fun).(*ast.FuncLit); ok {
-		w.funcLit(lit)
-	} else if lit, ok := w.q.localFuncLitForExpr(call.Fun); ok {
-		w.funcLit(lit)
-	}
-
-	if recv, ok := pointerMethodReceiver(w.q.info, call); ok {
-		w.addDescendants(recv)
-	}
-
-	w.callArgs(call.Args)
-
-	if isMutatingBuiltinCall(w.q.info, call) {
-		for _, arg := range call.Args {
-			w.addDescendants(arg)
-		}
+	for _, arg := range call.Args {
+		w.funcLit(arg)
 	}
 }
 
-func (w *writeScan) callArgs(args []ast.Expr) {
-	for _, arg := range args {
-		if lit, ok := ast.Unparen(arg).(*ast.FuncLit); ok {
-			w.funcLit(lit)
-			continue
-		}
-
-		if lit, ok := w.q.localFuncLitForExpr(arg); ok {
-			w.funcLit(lit)
-			continue
-		}
-
-		tv, ok := w.q.info.Types[arg]
-		if ok && isPointerLike(tv.Type) {
-			w.addDescendants(arg)
+func (w *writeScan) funcLit(expr ast.Expr) {
+	lit, ok := ast.Unparen(expr).(*ast.FuncLit)
+	if !ok {
+		lit, ok = w.q.localFuncLitForExpr(expr)
+		if !ok {
+			return
 		}
 	}
-}
 
-func (w *writeScan) addDescendants(expr ast.Expr) {
-	for root := range w.q.rootsInExpr(expr) {
-		w.out.addDescendants(root)
-	}
-}
-
-func (w *writeScan) funcLit(lit *ast.FuncLit) {
 	if _, ok := w.seen[lit]; ok {
 		return
 	}
@@ -212,17 +170,17 @@ func (w *writeScan) funcLit(lit *ast.FuncLit) {
 
 func (w *writeScan) lhs(lhs ast.Expr) {
 	if w.q.indirectTarget(lhs) {
-		w.captured = w.q.indirectWrites
+		w.indirect = true
 	}
 
 	if sym, ok := w.q.symbolOf(lhs); ok {
-		w.out.addFull(sym.key)
+		w.out[sym.key] = true
 
 		return
 	}
 
 	for root := range w.q.rootsInExpr(lhs) {
-		w.out.addFull(root)
+		w.out[root] = true
 	}
 }
 

@@ -223,29 +223,43 @@ func (q *exprQuery) calledFunc(call *ast.CallExpr) (*types.Func, string, bool) {
 	}
 }
 
+// A call that computes the receiver or an argument can change another
+// argument before it is read. In that case use only facts from syntax.
+func inputsHaveNoEffects(q *exprQuery, call *ast.CallExpr) bool {
+	clean := true
+
+	ast.Inspect(call, func(n ast.Node) bool {
+		if !clean {
+			return false
+		}
+
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.CallExpr:
+			if n != call {
+				tv := q.info.Types[n.Fun]
+				clean = tv.IsType() || (tv.IsBuiltin() && !isMutatingBuiltinCall(q.info, n))
+			}
+		case *ast.UnaryExpr:
+			if n.Op == token.AND || n.Op == token.ARROW {
+				_, clean = ast.Unparen(n.X).(*ast.CompositeLit)
+			}
+		}
+
+		return clean
+	})
+
+	return clean
+}
+
 func (q *exprQuery) symbolForContractTarget(
 	call *ast.CallExpr,
 	target ContractTarget,
 ) (symbol, bool) {
-	var baseExpr ast.Expr
-
-	if target.Recv {
-		sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
-		if !ok {
-			return symbol{}, false
-		}
-
-		baseExpr = sel.X
-	} else {
-		if target.Param < 0 || target.Param >= len(call.Args) {
-			return symbol{}, false
-		}
-
-		if target.Variadic && call.Ellipsis == token.NoPos {
-			return symbol{}, false
-		}
-
-		baseExpr = call.Args[target.Param]
+	baseExpr := q.contractArgument(call, target)
+	if baseExpr == nil || q.indirectTarget(baseExpr) {
+		return symbol{}, false
 	}
 
 	base, ok := q.symbolOf(baseExpr)
@@ -253,7 +267,57 @@ func (q *exprQuery) symbolForContractTarget(
 		return symbol{}, false
 	}
 
+	// A postcondition on the callee's copy cannot restore a value the
+	// caller lost through a captured variable or an address.
+	if _, escaped := q.indirectWrites[base.root]; escaped ||
+		q.writesOf(call).out[base.root] {
+		return symbol{}, false
+	}
+
 	return q.symbolForPath(base, target.Path)
+}
+
+// A promoted method binds an embedded field. A method expression
+// supplies the receiver separately, shifting the argument positions.
+func (q *exprQuery) directReceiver(call *ast.CallExpr) (ast.Expr, *types.Selection) {
+	sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+	if !ok {
+		return nil, nil
+	}
+
+	s := q.info.Selections[sel]
+	if s == nil || s.Kind() != types.MethodVal || len(s.Index()) != 1 {
+		return nil, nil
+	}
+
+	return sel.X, s
+}
+
+func (q *exprQuery) contractArgument(call *ast.CallExpr, target ContractTarget) ast.Expr {
+	fn, _, ok := q.calledFunc(call)
+	if !ok || isMethodExpr(q.info, call.Fun) {
+		return nil
+	}
+
+	sig := fn.Signature()
+
+	if target.Recv {
+		recv, _ := q.directReceiver(call)
+		if recv == nil || !q.preservesValue(sig.Recv().Type(), recv) {
+			return nil
+		}
+
+		return recv
+	}
+
+	i := target.Param
+	if i < 0 || i >= len(call.Args) || i >= sig.Params().Len() ||
+		(target.Variadic && call.Ellipsis == token.NoPos) ||
+		!q.preservesValue(sig.Params().At(i).Type(), call.Args[i]) {
+		return nil
+	}
+
+	return call.Args[i]
 }
 
 func (q *exprQuery) symbolForPath(base symbol, path []string) (symbol, bool) {

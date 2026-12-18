@@ -32,6 +32,8 @@ func writeAnalysisCacheDiagnosticFile(t *testing.T, path string) {
 	writeFile(t, path, analysisCacheDiagnosticSource)
 }
 
+const sampleImportPath = "example.com/sample"
+
 func TestAnalysisCacheRootIncludesSchema(t *testing.T) {
 	t.Parallel()
 
@@ -53,7 +55,7 @@ func TestRunAnalysisCachesUnchangedPackage(t *testing.T) {
 	writeAnalysisCacheDiagnosticFile(t, filepath.Join(tmp, "sample.go"))
 
 	pkgs := loadPackagesForTest(t, tmp)
-	pkg := mustPackage(t, pkgs, "example.com/sample")
+	pkg := mustPackage(t, pkgs, sampleImportPath)
 
 	pass1, state1 := newAnalysisTestPass(pkg, nil)
 
@@ -105,7 +107,7 @@ func TestRunAnalysisCacheInvalidatesAcrossBuilds(t *testing.T) {
 	tmp := newTestModule(t)
 	cacheDir := t.TempDir()
 	writeAnalysisCacheDiagnosticFile(t, filepath.Join(tmp, "sample.go"))
-	pkg := mustPackage(t, loadPackagesForTest(t, tmp), "example.com/sample")
+	pkg := mustPackage(t, loadPackagesForTest(t, tmp), sampleImportPath)
 
 	run := func(buildID string) (string, []string) {
 		t.Helper()
@@ -347,7 +349,7 @@ func TestStandalonePackageCacheSurvivesSourceRename(t *testing.T) {
 	opts.CacheHitHook = func(importPath string) { hits = append(hits, importPath) }
 	second := lintLoadedPackages(loadPackagesForTest(t, tmp), opts)
 
-	if !slices.Equal(hits, []string{"example.com/sample"}) {
+	if !slices.Equal(hits, []string{sampleImportPath}) {
 		t.Fatalf("renamed package cache hits = %v", hits)
 	}
 
@@ -618,6 +620,92 @@ func Present(value *Value) bool { return value != nil && value.Name != "" }
 			joinMessages(first),
 			joinMessages(reverted),
 		)
+	}
+}
+
+// A change to a callback argument can leave both the package API and
+// scalar summaries unchanged. The importer may replay but the proof cannot.
+func TestCallbackBoundsFollowHelperBodyOnReplay(t *testing.T) {
+	t.Parallel()
+
+	tmp := newTestModule(t)
+	source := filepath.Join(tmp, "ranges", "span.go")
+
+	const original = `package ranges
+
+import "time"
+
+type Date time.Time
+func (d Date) Before(other Date) bool { return time.Time(d).Before(time.Time(other)) }
+type Span struct { End Date }
+func (s Span) Clip(other Span) Span {
+	end := s.End
+	if other.End.Before(end) { end = other.End }
+	return Span{End: end}
+}
+func Each(spans []Span, request Span, visit func(Span, Span) bool) bool {
+	for _, span := range spans {
+		if !visit(span, span.Clip(request)) { return false }
+	}
+	return true
+}
+`
+	writeFile(t, source, original)
+	writeFile(t, filepath.Join(tmp, "sample.go"), `package sample
+import "example.com/sample/ranges"
+
+func Visit(spans []ranges.Span, request ranges.Span, active bool) bool {
+	return ranges.Each(spans, request, func(whole, part ranges.Span) bool {
+		result := choose(whole, part, active)
+		return result.End.Before(request.End)
+	})
+}
+func choose(base, limited ranges.Span, current bool) ranges.Span {
+	out := base
+	if current && limited.End.Before(base.End) { out.End = limited.End }
+	return out
+}
+`)
+
+	var hits []string
+
+	opts := Options{
+		CacheEnabled: true,
+		cacheDir:     t.TempDir(),
+		CacheHitHook: func(name string) { hits = append(hits, name) },
+	}
+	first := joinMessages(lintInDirWithOptions(t, tmp, opts))
+
+	const proof = `"out.End = limited.End" leaves the local copy unchanged: "limited.End.Before(base.End)"`
+	if !strings.Contains(first, proof) || !strings.Contains(first, "original value on ties") {
+		t.Fatalf("missed strict clip or removed current check:\n%s", first)
+	}
+
+	// Keeping the other value on a tie can change its location or clock.
+	writeFile(
+		t,
+		source,
+		strings.Replace(original, "other.End.Before(end)", "!end.Before(other.End)", 1),
+	)
+
+	hits = nil
+
+	changed := joinMessages(lintInDirWithOptions(t, tmp, opts))
+	if !slices.Equal(hits, []string{sampleImportPath}) || strings.Contains(changed, proof) {
+		t.Fatalf("body edit hits %v, findings:\n%s", hits, changed)
+	}
+
+	if fresh := joinMessages(lintInDir(t, tmp)); fresh != changed {
+		t.Fatalf("cached and fresh findings differ:\n%s\n%s", changed, fresh)
+	}
+
+	writeFile(t, source, original)
+
+	hits = nil
+
+	reverted := joinMessages(lintInDirWithOptions(t, tmp, opts))
+	if reverted != first || !slices.Contains(hits, repoBehaviorCacheHitName) {
+		t.Fatalf("revert hits %v, findings:\n%s", hits, reverted)
 	}
 }
 

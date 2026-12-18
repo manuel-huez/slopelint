@@ -97,13 +97,18 @@ func (q *exprQuery) localFuncLitForExpr(expr ast.Expr) (*ast.FuncLit, bool) {
 // A stored closure or a retained pointer may write its target without
 // naming it again. Track those roots even after a later assignment has
 // established new facts about them.
-func collectIndirectWrites(files []*ast.File, q *exprQuery) map[string]struct{} {
+func (p *pureValues) collectWrites(files []*ast.File) map[string]struct{} {
+	q := p.q
 	called := make(map[*ast.FuncLit]struct{})
 	out := make(map[string]struct{})
 
 	for _, file := range files {
 		ast.Inspect(file, func(n ast.Node) bool {
+			p.record(n)
+
 			if x := q.addressed(n); x != nil {
+				p.markWrite(x)
+
 				if sym, ok := q.symbolOf(x); ok {
 					out[sym.root] = struct{}{}
 				}

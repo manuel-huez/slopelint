@@ -215,6 +215,20 @@ func f(req Req) {
 	req.Name = ""
 	if req.Name == "" { println("ok") }
 }
+
+func clearName(v any) { v.(*Req).Name = "" }
+func ThroughInterface(req *Req) {
+	var alias any = req
+	if req.Name == "" { return }
+	clearName(alias)
+	if req.Name == "" { println("cleared") }
+}
+
+func WithCallback(req *Req, change func()) {
+	if req.Name == "" { return }
+	change()
+	if req.Name == "" { println("changed") }
+}
 `)
 
 	issues := lintInDir(t, tmp)
@@ -397,6 +411,13 @@ func Clip(whole, part window, active bool) window {
 	return out
 }
 
+func KeepCall(a, b int, current func() bool) int {
+	if b > a { return a }
+	out := a
+	if current() && b < a { out = b }
+	return out
+}
+
 func Replace(a, b int) int {
 	out := a
 	if b != a { out = b }
@@ -424,6 +445,7 @@ func NoChange(a, b int) int {
 		`left side of || adds nothing to "s >= \"a\"": "s > \"y\""`,
 		`when "a <= 0" holds`,
 		`when "active" holds and this test fails, "out.stop = part.stop" leaves the local copy unchanged: "part.stop < whole.stop"`,
+		`when "current()" holds and this test fails, "out = b" leaves the local copy unchanged: "b < a"`,
 		`"out = b" can run unconditionally; when "b != a" fails`,
 		`when "a == b" holds, "out = b" leaves the local copy unchanged`,
 	} {
@@ -513,6 +535,27 @@ func Guarded(x, y int, active bool) int {
 	return out
 }
 
+func ChangesCopy(a, b int, adjust func(*int) bool) int {
+	if b > a { return a }
+	out := a
+	if adjust(&out) && b < a { out = b }
+	return out
+}
+
+func ChangesThroughClosure(a, b int) int {
+	if b > a { return a }
+	out := a
+	if func() bool { out = 9; return true }() && b < a { out = b }
+	return out
+}
+
+func DifferentLocations(t time.Time) {
+	time.Local = time.FixedZone("X", 0)
+	if t.Local() == (time.Time{}) { return }
+	time.Local = time.UTC
+	if t.Local() == (time.Time{}) { println("zero") }
+}
+
 func PreserveZone(a, b time.Time) time.Time {
 	out := a
 	if !a.Equal(b.UTC()) { out = b }
@@ -556,7 +599,8 @@ func Different(a, b int) (bool, int) {
 `)
 
 	issues := lintInDir(t, tmp)
-	if hasIssueKind(issues, "redundant_guard") || hasIssueKind(issues, "redundant_subexpression") {
+	if hasIssueKind(issues, "redundant_guard") || hasIssueKind(issues, "redundant_subexpression") ||
+		strings.Contains(joinMessages(issues), `condition "t.Local()`) {
 		t.Fatalf("unsafe guard removal:\n%s", joinMessages(issues))
 	}
 }

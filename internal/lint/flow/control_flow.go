@@ -63,7 +63,7 @@ func (w *pathWalker) execForStmt(stmt *ast.ForStmt, label string, states []state
 		head := w.budget.normalize(writes.apply(states))
 
 		paths := w.condition(head, stmt.Cond)
-		if len(writes.out) > 0 || len(writes.captured) > 0 {
+		if writes.hasWrites() {
 			paths = w.cond.partition(states, stmt.Cond, nil)
 		}
 

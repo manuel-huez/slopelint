@@ -38,12 +38,11 @@ type summaryBinding struct {
 }
 
 type summarizableFunc struct {
-	decl        *ast.FuncDecl
-	obj         *types.Func
-	key         string
-	bindings    []summaryBinding
-	resultCount int
-	parallel    []int
+	decl     *ast.FuncDecl
+	obj      *types.Func
+	key      string
+	bindings []summaryBinding
+	parallel []int
 }
 
 type classifiedReturn struct {
@@ -108,11 +107,10 @@ func summarizableFuncs(pkg *Package) []summarizableFunc {
 
 			obj := pkg.TypesInfo.ObjectOf(fn.Name).(*types.Func)
 			out = append(out, summarizableFunc{
-				decl:        fn,
-				obj:         obj,
-				key:         smellcheck.FuncObjectKey(obj),
-				bindings:    bindings,
-				resultCount: obj.Signature().Results().Len(),
+				decl:     fn,
+				obj:      obj,
+				key:      smellcheck.FuncObjectKey(obj),
+				bindings: bindings,
 			})
 		}
 	}
@@ -174,6 +172,7 @@ func (w *pathWalker) summarize(fn summarizableFunc) CallSummary {
 		return CallSummary{}
 	}
 
+	w.cond.results = fn.obj.Signature().Results()
 	res := w.execBlock(fn.decl.Body.List, []state{newState()})
 
 	returns := append([]returnState{}, res.returns...)
@@ -189,7 +188,7 @@ func (w *pathWalker) summarize(fn summarizableFunc) CallSummary {
 		Always: w.summaryContractsForReturns(returns, fn.bindings, 0, returnUnspecified),
 	}
 
-	for index := range fn.resultCount {
+	for index := range w.cond.results.Len() {
 		result := ResultSummary{
 			WhenTrue:   w.summaryContractsForReturns(returns, fn.bindings, index, returnBoolTrue),
 			WhenFalse:  w.summaryContractsForReturns(returns, fn.bindings, index, returnBoolFalse),
@@ -238,16 +237,24 @@ func (w *pathWalker) summaryContractsForReturns(
 	resultIndex int,
 	kind returnKind,
 ) []GuardContract {
+	// A bare return or a forwarded tuple can also produce this result.
+	// Unknown alternatives must participate in the join, or a guard on
+	// just one return path can become a guarantee on every call.
 	states := make([]state, 0, len(returns))
+	matched := kind == returnUnspecified
+
 	for _, ret := range returns {
-		if kind != returnUnspecified && ret.kinds[resultIndex] != kind {
+		actual := ret.kinds[resultIndex]
+		if kind != returnUnspecified && actual != returnUnspecified && actual != kind {
 			continue
 		}
+
+		matched = matched || actual == kind
 
 		states = append(states, ret.state)
 	}
 
-	if len(states) == 0 {
+	if !matched || len(states) == 0 {
 		return nil
 	}
 
@@ -495,7 +502,7 @@ func (c *callFacts) forCall(call *ast.CallExpr) CallSummary {
 
 	summary := c.inferred[key]
 
-	if len(summary.Always) == 0 && len(summary.Results) == 0 {
+	if c.external != nil && len(summary.Always) == 0 && len(summary.Results) == 0 {
 		if external, ok := c.external(obj); ok {
 			summary = external
 		}

@@ -283,11 +283,107 @@ func g(req *guard.Req) {
 func TestSkipsFactsCallsDoNotGuarantee(t *testing.T) {
 	t.Parallel()
 
+	const (
+		invertedGuard = `condition "!v"`
+		invertedField = `condition "!p.OK"`
+	)
+
 	tests := []struct {
 		name     string
 		source   string
 		unwanted string
 	}{
+		{
+			name: "typed nil pointer returned as an interface",
+			source: `
+import "errors"
+func check(v bool) any {
+	if v { return errors.New("x") }
+	var p *int
+	return p
+}
+func Use(v bool) { if check(v) != nil { if !v { println(1) } } }
+`,
+			unwanted: invertedGuard,
+		},
+		{
+			name: "forwarded tuple with an unconditional guarantee",
+			source: `
+func pass(v,ok bool) (bool,error) { if !ok { panic(1) }; return v,nil }
+func mixed(v,ok bool) (bool,error) { if v { return true,nil }; return pass(!v,ok) }
+func Demo(v,ok bool) { x,_ := mixed(v,ok); if x { if !v { println(1) } } }
+`,
+			unwanted: invertedGuard,
+		},
+		{
+			name: "guarded argument copied before a write through another argument",
+			source: `
+type S struct{ OK bool }
+func Require(old bool, p *S, next bool) { if !old { panic(1) }; p.OK = next }
+func Demo(p *S,next bool) { Require(p.OK,p,next); if !p.OK { println(1) } }
+`,
+			unwanted: invertedField,
+		},
+		{
+			name: "aliased pointer receivers",
+			source: `
+type S struct{ OK bool }
+func Change(a,b *S,next bool) { a.OK=true; b.OK=next }
+func Demo(p *S,next bool) { Change(p,p,next); if !p.OK { println(1) } }
+`,
+			unwanted: invertedField,
+		},
+		{
+			name: "second return expression changes the first call's input",
+			source: `
+type S struct{ OK bool }
+func read(p *S) bool { return p.OK }
+func change(p *S, v bool) int { p.OK = v; return 0 }
+func pair(p *S, v bool) (bool, int) { return read(p), change(p, v) }
+func Demo(p *S, v bool) { ok,_ := pair(p,v); if ok { if !p.OK { println(1) } } }
+`,
+			unwanted: invertedField,
+		},
+		{
+			name: "unclassified tuple return may also be false",
+			source: `
+type input struct{}
+func load() (int, bool) { return 1, false }
+func (p *input) read() (int, bool) {
+	if p == nil { return 0, false }
+	return load()
+}
+func (p *input) retry() { if p == nil { return }; println(p) }
+func Run(p *input) {
+	if _, ok := p.read(); ok { return }
+	p.retry()
+}
+`,
+			unwanted: `condition "p == nil" is always true`,
+		},
+		{
+			name: "embedded pointer can change through another name",
+			source: `
+type inner struct{ OK bool }
+type wrapper struct{ *inner }
+func Run(w wrapper, alias *inner) {
+	if w.OK { alias.OK = false; check(w) }
+}
+func check(w wrapper) { if !w.OK { panic(1) } }
+`,
+			unwanted: `condition "!w.OK"`,
+		},
+		{
+			name: "callback runs before parent call",
+			source: `
+func Run(ok bool, use func(bool) int) { must(ok, use(ok)) }
+func must(ok bool, _ int) { if !ok { panic(1) } }
+func Demo() {
+	Run(false, func(v bool) int { if !v { println("called") }; return 0 })
+}
+`,
+			unwanted: invertedGuard,
+		},
 		{
 			name: "defer mutates parameter",
 			source: `
@@ -590,6 +686,12 @@ func check(active bool, n int) bool {
 	if !active { return false }
 	return n > 1
 }
+
+func ViaAnd(active bool, n int) bool { return active && allowed(active, n) }
+func allowed(enabled bool, n int) bool {
+	if !enabled { return false }
+	return n > 1
+}
 `)
 
 	issues := lintInDir(t, tmp)
@@ -597,6 +699,7 @@ func check(active bool, n int) bool {
 
 	if !strings.Contains(joined, `"return run(p, n)" already gives the same result`) ||
 		!strings.Contains(joined, `"return check(active, n)" already gives the same result`) ||
+		!strings.Contains(joined, `left side of && adds nothing to "allowed(active, n)"`) ||
 		hasIssueKind(issues, "redundant_condition") {
 		t.Fatalf("the caller can drop its guard only if the callee keeps it:\n%s", joined)
 	}
@@ -652,5 +755,245 @@ func fromTest() { tested(func(){}) }
 		) ||
 		strings.Count(joined, "every caller of") != 2 {
 		t.Fatalf("unexpected variadic facts:\n%s", joined)
+	}
+}
+
+func TestForwardedFieldsAndCallbackBounds(t *testing.T) {
+	t.Parallel()
+
+	tmp := newTestModule(t)
+	writeFile(t, filepath.Join(tmp, "span", "span.go"), `package span
+
+type Range struct { End int; Valid bool }
+type Mark struct { Value any }
+type Pair struct { Start, End Mark }
+func (v Mark) Empty() bool { return v == Mark{} }
+func (p Pair) Empty() bool { return p.Start.Empty() && p.End.Empty() }
+
+func (s Range) Ready(limit int) bool { return s.Valid && s.End > limit }
+func (s Range) Clip(other Range) Range {
+	return Range{End: min(s.End, other.End), Valid: true}
+}
+
+func Visit(s, other Range, use func(Range, Range) bool) bool {
+	return use(s, s.Clip(other))
+}
+
+func Filter(items []Range, limit int, use func(Range) bool) bool {
+	for _, item := range items {
+		if !item.Ready(limit) { continue }
+		if !use(item) { return false }
+	}
+	return true
+}
+`)
+	writeFile(t, filepath.Join(tmp, "sample.go"), `package sample
+
+import "example.com/sample/span"
+
+func Choose(s, other span.Range, active bool) bool {
+	return span.Visit(s,other,func(whole, part span.Range) bool {
+		return forward(whole,part,active).Valid
+	})
+}
+func apply(whole, part span.Range, active bool) span.Range {
+	if !part.Valid { panic("not validated") }
+	out := whole
+	if active && part.End < whole.End { out.End = part.End }
+	return out
+}
+func forward(a,b span.Range, active bool) span.Range { return apply(a,b,active) }
+
+func Check(items []span.Range, limit int) bool {
+	return span.Filter(items,limit,func(selected span.Range) bool {
+		if !selected.Valid { panic("not selected") }
+		return accepted(selected)
+	})
+}
+func accepted(item span.Range) bool {
+	if !item.Valid { panic("not accepted") }
+	return item.End > 0
+}
+
+func Nested(s span.Range, n int) bool {
+	if !s.Ready(n) { return false }
+	if s.End <= n { panic(n) }
+	return s.End < 100
+}
+
+func HasGap(s span.Pair) bool {
+	return s.Empty() || s.Start.Empty() || s.End.Empty()
+}
+
+type task struct { name string }
+func (t *task) run() {
+	if t == nil { panic("not initialized") }
+	println(t.name)
+}
+func Call(t *task, next func() int) {
+	if t == nil { return }
+	t.name = "scheduled"
+	schedule(t, next())
+}
+func schedule(t *task, priority int) { if priority > 1 { t.run() } }
+
+func WithBound(maximum, n int) {
+	if n > maximum { return }
+	if valid(n,maximum) { println(n) }
+}
+func valid(count, limit int) bool {
+	if count > limit { panic("too large") }
+	return count != 0
+}
+`)
+
+	joined := joinMessages(lintInDir(t, tmp))
+	for _, want := range []string{
+		`condition "!part.Valid" is always false here; every caller of apply`,
+		`when "active" holds and this test fails, "out.End = part.End" leaves the local copy unchanged: "part.End < whole.End"`,
+		`"part.End <= whole.End"`,
+		`condition "!selected.Valid" is always false here; every caller of the callback to Filter`,
+		`condition "!item.Valid" is always false here; every caller of accepted`,
+		`condition "s.End <= n" is always false`,
+		`left side of || adds nothing to "s.Start.Empty()": "s.Empty()"`,
+		`condition "t == nil" is always false here; every caller of run`,
+		`condition "count > limit" is always false here; every caller of valid`,
+	} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("missing %q in:\n%s", want, joined)
+		}
+	}
+}
+
+func TestCallbackBoundsStopAtUnknowns(t *testing.T) {
+	t.Parallel()
+
+	tmp := newTestModule(t)
+	writeFile(t, filepath.Join(tmp, "sample.go"), `package sample
+
+import "unsafe"
+
+type window struct { End int }
+type visitor func(window, window) bool
+var saved visitor
+
+func escaped(w window, visit visitor) bool {
+	saved = visit
+	return visit(w, window{End:min(w.End, 7)})
+}
+func mixed(w, other window, visit visitor) bool {
+	return visit(w, window{End:min(other.End, w.End)}) && visit(w,other)
+}
+func open(w, other window, visit visitor) bool {
+	return visit(w,cut(w,other))
+}
+func cut(w, other window) window {
+	end := w.End
+	if end == 0 || other.End < end { end = other.End }
+	return window{End:end}
+}
+
+var enabled bool
+func reset() { enabled = false }
+func AfterReset(use func(bool)) { if !enabled { return }; reset(); use(enabled) }
+
+type flag bool
+func (flag) require(ok flag) { if !ok { panic(1) } }
+func ByMethod(v flag, use func(flag)) { flag.require(v, true); use(v) }
+
+type embedded struct{ OK bool }
+func (e embedded) require() { if !e.OK { panic(1) } }
+type wrapper struct{ embedded; OK bool }
+func ByPromotion(w wrapper, use func(wrapper)) { w.require(); use(w) }
+
+func requireValue(v any) { if v == nil { panic(1) } }
+func Box(p *int, use func(*int)) { requireValue(p); use(p) }
+
+func requireBool(v bool) int { if !v { panic(1) }; return 0 }
+func BySize(v bool, use func(bool)) { _ = unsafe.Sizeof(requireBool(v)); use(v) }
+
+func Visit(c chan int, use func(chan int)) {
+	if len(c) != 0 { use(c) }
+}
+func Fresh(use func(map[int]int)) { use(map[int]int{1:1}) }
+func must(ok bool, f func()) { if !ok { panic(1) }; f() }
+func Send(ok bool, use func(bool)) { must(ok, func(){ ok=false }); use(ok) }
+func Demo(c chan int) {
+	enabled = true
+	AfterReset(func(v bool) { if !v { println("reset") } })
+	ByMethod(false, func(v flag) { if !v { println("receiver") } })
+	ByPromotion(wrapper{embedded:embedded{OK:true}}, func(w wrapper) {
+		if !w.OK { println("outer") }
+	})
+	Box(nil, func(p *int) { if p == nil { println("typed nil") } })
+	BySize(false, func(v bool) { if !v { println("not evaluated") } })
+	Visit(c, func(q chan int) { <-q; if len(q)==0 { println("drained") } })
+	Fresh(func(q map[int]int) {
+		alias := []map[int]int{q}
+		clear(alias[0])
+		if len(q)==0 { println("cleared") }
+	})
+	Send(true, func(v bool) { if !v { println("changed") } })
+}
+
+func Run(w, other window, active bool) bool {
+	escaped(w,func(a,b window) bool {
+		out := a
+		if active && b.End < a.End { out.End = b.End }
+		return out.End > 0
+	})
+	mixed(w,other,func(c,d window) bool {
+		out := c
+		if active && d.End < c.End { out.End = d.End }
+		return out.End > 1
+	})
+	return open(w,other,func(e,f window) bool {
+		out := e
+		if active && f.End < e.End { out.End = f.End }
+		return out.End > 2
+	})
+}
+
+func (w *window) guard() bool {
+	if w == nil { return false }
+	return w.End > 0
+}
+func UseGuard(w *window) bool {
+	if w != nil { println(w.End) }
+	return w.guard()
+}
+
+func (w *window) change() bool { w.End++; return true }
+func use(w, part window, active bool) window {
+	change := part.change
+	change()
+	out := w
+	if active && part.End < w.End { out.End = part.End }
+	return out
+}
+func Edit(w window, n int, active bool) window {
+	return use(w, window{End:min(n,w.End)}, active)
+}
+
+func Forward(w window, n int, active bool) window {
+	return one(w,window{End:min(n,w.End)},active)
+}
+func one(w, part window, active bool) window { return two(w,part,active) }
+func two(w, part window, active bool) window {
+	if part.End == 0 { return one(w,window{End:20},active) }
+	out := w
+	if active && part.End < w.End { out.End = part.End }
+	return out
+}
+`)
+
+	issues := lintInDir(t, tmp)
+	if hasIssueKind(issues, "redundant_condition") ||
+		hasIssueKind(issues, "redundant_subexpression") ||
+		hasIssueKind(issues, "redundant_guard") {
+		t.Fatalf(
+			"a callback, mutation or recursive call can violate the bound:\n%s",
+			joinMessages(issues),
+		)
 	}
 }

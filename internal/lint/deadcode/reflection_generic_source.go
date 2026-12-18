@@ -9,11 +9,11 @@ import (
 	"strings"
 )
 
-func sourceGenericDecodeTypeParamDecodes(
+func (typeParams reflectedTypeParams) sourceGenericDecodeTypeParamDecodes(
 	fn *types.Func,
 	pkg *Package,
 ) ([]reflectedTypeParamUse, bool) {
-	scan, ok := sourceGenericCodecScanFor(
+	scan, ok := typeParams.sourceGenericCodecScanFor(
 		fn,
 		pkg,
 		func(codec reflectedPackageCodec) map[string]reflectedCodecFunc {
@@ -53,7 +53,7 @@ type sourceGenericCodecScan struct {
 	indexes      map[*types.TypeParam]int
 }
 
-func sourceGenericCodecScanFor(
+func (typeParams reflectedTypeParams) sourceGenericCodecScanFor(
 	fn *types.Func,
 	pkg *Package,
 	funcs func(reflectedPackageCodec) map[string]reflectedCodecFunc,
@@ -63,7 +63,7 @@ func sourceGenericCodecScanFor(
 		return sourceGenericCodecScan{}, false
 	}
 
-	file, decl, ok := sourceFuncFileDecl(fn, pkg)
+	file, decl, ok := typeParams.sourceFuncFileDecl(fn, pkg)
 	if !ok {
 		return sourceGenericCodecScan{}, false
 	}
@@ -88,7 +88,7 @@ func (scan sourceGenericCodecScan) callArg(
 	return codec, call.Args[argIndex], true
 }
 
-func sourceFuncFileDecl(
+func (typeParams reflectedTypeParams) sourceFuncFileDecl(
 	fn *types.Func,
 	pkg *Package,
 ) (*ast.File, *ast.FuncDecl, bool) {
@@ -101,14 +101,23 @@ func sourceFuncFileDecl(
 		return nil, nil, false
 	}
 
-	fileFSet := token.NewFileSet()
+	file, cached := typeParams.files[filename]
+	if !cached {
+		var err error
 
-	file, err := parser.ParseFile(fileFSet, filename, nil, 0)
-	if err != nil {
+		file, err = parser.ParseFile(typeParams.fset, filename, nil, parser.SkipObjectResolution)
+		if err != nil {
+			file = nil
+		}
+
+		typeParams.files[filename] = file
+	}
+
+	if file == nil {
 		return nil, nil, false
 	}
 
-	decl := sourceFuncDecl(file, fileFSet, fn, pkg.FSet)
+	decl := sourceFuncDecl(file, typeParams.fset, fn, pkg.FSet)
 	if decl == nil || decl.Body == nil {
 		return nil, nil, false
 	}
@@ -122,10 +131,6 @@ func sourceFuncDecl(
 	fn *types.Func,
 	fset *token.FileSet,
 ) *ast.FuncDecl {
-	if fn == nil || fileFSet == nil || fset == nil {
-		return nil
-	}
-
 	target := fset.Position(fn.Pos())
 	targetReceiver := sourceFuncReceiverName(fn)
 	candidates := make([]*ast.FuncDecl, 0, 1)

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognizes whether an expression tests a selected field against its zero value.","flow_signature":"A direct receiver field selection is checked against negation, equality with zero, or zero length.","boundary_signature":"Indirect receivers and unsupported expression forms return false."}

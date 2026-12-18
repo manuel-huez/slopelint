@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether multiple dynamic return values include writes.","flow_signature":"Multiple results are scanned, counting nonconstant, nonnil values and tracking writes in those expressions.","boundary_signature":"At most one result, or no writes among multiple dynamic values, returns false."}

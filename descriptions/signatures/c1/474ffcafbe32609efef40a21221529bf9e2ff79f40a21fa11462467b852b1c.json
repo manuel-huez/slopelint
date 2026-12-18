@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports field assignment findings when the observed use and scan mode support them.","flow_signature":"Field use, write evidence, and mode select a finding kind and test writer list.","boundary_signature":"Returns no finding when required constructor, field tag, or test writers are absent."}

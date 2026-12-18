@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies selected builtin calls as pure for the caller.","flow_signature":"Builtin name is matched against a fixed set, producing a boolean classification.","boundary_signature":"Panic, print, println, and recover are classified as pure."}

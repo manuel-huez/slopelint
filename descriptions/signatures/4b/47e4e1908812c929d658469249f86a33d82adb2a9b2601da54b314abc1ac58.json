@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a call may write according to its type and built-in operation.","flow_signature":"Non-builtins pass unless they are types; builtins pass only for five named operations.","boundary_signature":"Type conversions return false; unrecognized builtins return false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Accepts expressions that qualify as safe operands for guard checks.","flow_signature":"Unparenthesized expression type and constant information determine whether the operand is safe.","boundary_signature":"Length calls qualify only with one argument that is an identifier."}

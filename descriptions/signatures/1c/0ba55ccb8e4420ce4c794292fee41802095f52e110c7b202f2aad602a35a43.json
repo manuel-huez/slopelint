@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extracts a collection expression and integer limit from a length comparison operand.","flow_signature":"Length call and constant limit are checked before rendering its sole argument.","boundary_signature":"Returns failure unless the call is builtin len with exactly one argument."}

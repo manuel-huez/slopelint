@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies the length symbol associated with an expression's base symbol.","flow_signature":"Builtin length call resolves its sole argument to a base symbol, then maps that symbol.","boundary_signature":"Fails when the expression, argument count, builtin, or base symbol does not match."}

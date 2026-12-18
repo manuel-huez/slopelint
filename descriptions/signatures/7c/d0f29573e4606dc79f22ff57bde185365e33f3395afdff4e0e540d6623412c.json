@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Visits declaration nodes to collect field-use records for a site.","flow_signature":"Sets the function declaration, then preorder traversal records each node with its ancestor stack.","boundary_signature":"In test code, traversal skips a call subtree when its type has a constant value."}

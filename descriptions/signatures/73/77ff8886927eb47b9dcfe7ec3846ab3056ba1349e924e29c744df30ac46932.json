@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records selector field usage with its context when a field key exists.","flow_signature":"Selector, stack, and key produce usage metadata, context, and a recorded field site.","boundary_signature":"Empty keys return immediately without recording a site."}

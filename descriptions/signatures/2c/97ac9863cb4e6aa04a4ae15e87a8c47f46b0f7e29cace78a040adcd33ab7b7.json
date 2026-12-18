@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Marks indirect writes and scans function literals for calls that may write.","flow_signature":"Call write potential gates marking indirect state and scanning the function plus arguments.","boundary_signature":"Calls that cannot write return without changing scan state."}

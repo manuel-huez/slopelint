@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports a field finding when its observed use pattern meets a rule.","flow_signature":"Field use flags and owner access records choose input, dead assignment, no finding, or local field result.","boundary_signature":"A read paired with a set is handled before owner-wide access checks."}

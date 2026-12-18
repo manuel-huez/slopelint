@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies a call by validation effect and returns its recognized effect category.","flow_signature":"Call syntax and type information select a pure, work, or unknown effect through ordered checks.","boundary_signature":"Unresolved functions return unknown; unlisted builtins return work."}

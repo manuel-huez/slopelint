@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether an expression is the first argument of an accepted lookup call.","flow_signature":"First argument identity is checked before membership scan or builtin name recognition.","boundary_signature":"Accepts membership scan calls, len, and append only."}

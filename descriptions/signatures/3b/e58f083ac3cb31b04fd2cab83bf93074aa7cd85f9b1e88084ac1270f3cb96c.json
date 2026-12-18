@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognizes selected calls whose returned value is classified as non-nil.","flow_signature":"Built-in allocation calls pass; otherwise package path and function name must match specified constructors.","boundary_signature":"Unknown, package-less, or unlisted functions return false."}

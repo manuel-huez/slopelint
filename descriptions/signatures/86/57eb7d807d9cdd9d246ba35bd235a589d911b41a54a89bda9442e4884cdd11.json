@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies whether a field value counts as a test use.","flow_signature":"Walks enclosing nodes backward and decides from calls, arrows, assignments, statements, or literals.","boundary_signature":"Call use may be ignored for testing log calls unless the field is set."}

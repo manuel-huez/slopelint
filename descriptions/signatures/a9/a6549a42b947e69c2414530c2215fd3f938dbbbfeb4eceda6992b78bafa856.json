@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Deletes facts, aliases, and bindings whose keys match a prefix or its descendants.","flow_signature":"Removes matching fact keys, then delegates alias and binding removal for the same prefix.","boundary_signature":"Prefix matching includes the exact key and child keys."}

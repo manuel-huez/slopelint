@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a field selector use with context when its key is nonempty.","flow_signature":"Selector metadata determines use and statement; test reads may be cleared before context and recording.","boundary_signature":"An empty key returns immediately without recording the selector."}

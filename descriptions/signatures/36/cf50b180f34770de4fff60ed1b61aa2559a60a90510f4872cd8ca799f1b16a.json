@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects eligible function literals passed as callback arguments.","flow_signature":"Call arguments are checked for literals, then implementation and signature matching append callback records.","boundary_signature":"Calls with a compile-time value are not traversed further."}

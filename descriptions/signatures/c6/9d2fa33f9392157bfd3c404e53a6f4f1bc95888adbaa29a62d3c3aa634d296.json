@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies test context from package mode or a test-file suffix.","flow_signature":"Test-only mode returns true; otherwise the node filename is checked for the test suffix.","boundary_signature":""}

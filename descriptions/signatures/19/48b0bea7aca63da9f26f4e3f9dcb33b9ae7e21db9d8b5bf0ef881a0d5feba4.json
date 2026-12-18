@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether an expression result counts as a value use.","flow_signature":"Ancestor nodes classify calls and assignments; statement or function literal contexts count as uses.","boundary_signature":"Calls yielding values or recognized logging calls stop with false."}

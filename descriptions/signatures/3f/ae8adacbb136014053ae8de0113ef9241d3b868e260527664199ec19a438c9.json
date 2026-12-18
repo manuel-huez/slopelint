@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies field usage and returns a supported finding when evidence permits.","flow_signature":"Production and test use flags select dead code, input, or local field findings.","boundary_signature":"Read and write-all, read-all, or overwritten evidence can suppress findings."}

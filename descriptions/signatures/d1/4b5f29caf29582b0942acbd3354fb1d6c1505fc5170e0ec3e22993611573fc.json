@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Visits syntax nodes to record identifier, field, composite, and whole uses.","flow_signature":"Node kind selects identifier, field selector, or composite handling before whole-use recording.","boundary_signature":"Test composite literals are added only when their value is used."}

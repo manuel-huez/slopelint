@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a called function only when package and test-file checks allow it.","flow_signature":"Called-function lookup must succeed; non-time package calls in tests return failure.","boundary_signature":"Time-package calls remain eligible in test files."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines field-use flags separately for production and test sites.","flow_signature":"Each non-self site contributes its use flags to the production or test result.","boundary_signature":"Self sites are skipped."}

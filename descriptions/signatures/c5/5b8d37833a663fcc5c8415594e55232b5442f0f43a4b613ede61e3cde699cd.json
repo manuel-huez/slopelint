@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Prepares expression analysis and returns collected function bodies.","flow_signature":"Package files build query and pure-value state; each body is stored and optionally passed to a callback.","boundary_signature":""}

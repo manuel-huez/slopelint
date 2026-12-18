@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds caller analysis from production declarations and indexed uses.","flow_signature":"Production function declarations seed private and callback targets, then use indexing populates caller facts.","boundary_signature":""}

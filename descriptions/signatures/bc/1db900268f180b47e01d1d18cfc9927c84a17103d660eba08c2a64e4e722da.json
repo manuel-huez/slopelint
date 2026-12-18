@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports findings for result slots whose values are not fixed or observed.","flow_signature":"A result scan propagates observations, checks function slots and fixed constants, then returns diagnostic findings.","boundary_signature":"A nil scan returns nil; fixed functions are skipped."}

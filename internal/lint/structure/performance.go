@@ -606,7 +606,7 @@ func callArgsMayMutate(info *types.Info, call *ast.CallExpr) bool {
 }
 
 func pureBuiltinCall(info *types.Info, call *ast.CallExpr) bool {
-	switch builtinName(info, call) {
+	switch astutil.BuiltinName(info, call) {
 	case "cap", "complex", "imag", builtinLenName, "max", "min",
 		"panic", "print", "println", "real", "recover":
 		return true

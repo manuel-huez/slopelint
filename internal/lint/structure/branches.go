@@ -7,6 +7,8 @@ import (
 	"go/token"
 	"go/types"
 	"strings"
+
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 )
 
 type returnGuard struct {
@@ -244,7 +246,7 @@ func safeGuardOperand(info *types.Info, expr ast.Expr) bool {
 	case *ast.BasicLit:
 		return true
 	case *ast.CallExpr:
-		if len(expr.Args) != 1 || builtinName(info, expr) != builtinLenName {
+		if len(expr.Args) != 1 || astutil.BuiltinName(info, expr) != builtinLenName {
 			return false
 		}
 

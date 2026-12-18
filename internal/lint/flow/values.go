@@ -3,6 +3,8 @@ package flow
 import (
 	"go/ast"
 	"go/types"
+
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 )
 
 func (q *exprQuery) symbolScalar(symExpr, scalarExpr ast.Expr) (symbol, Scalar, bool) {
@@ -90,7 +92,7 @@ func (q *exprQuery) lenSymbolOf(expr ast.Expr) (symbol, bool) {
 		return symbol{}, false
 	}
 
-	if calledBuiltin(q.info, call) != "len" {
+	if astutil.BuiltinName(q.info, call) != "len" {
 		return symbol{}, false
 	}
 

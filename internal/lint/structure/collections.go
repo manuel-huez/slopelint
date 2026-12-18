@@ -173,7 +173,7 @@ func (r collectionRules) assignAppendsGuardedSlice(assign *ast.AssignStmt, sourc
 
 	call, ok := ast.Unparen(assign.Rhs[0]).(*ast.CallExpr)
 	if !ok || call.Ellipsis == token.NoPos || len(call.Args) != 2 ||
-		builtinName(r.q.pkg.TypesInfo, call) != "append" {
+		astutil.BuiltinName(r.q.pkg.TypesInfo, call) != "append" {
 		return false
 	}
 
@@ -213,7 +213,7 @@ func (r collectionRules) lenCompareOperand(
 	info := r.q.pkg.TypesInfo
 
 	call, ok := ast.Unparen(lenExpr).(*ast.CallExpr)
-	if !ok || len(call.Args) != 1 || builtinName(info, call) != builtinLenName {
+	if !ok || len(call.Args) != 1 || astutil.BuiltinName(info, call) != builtinLenName {
 		return "", 0, false
 	}
 
@@ -251,19 +251,6 @@ func lenCompareProvesEmpty(op token.Token, limit int64) bool {
 	default:
 		return false
 	}
-}
-
-func builtinName(info *types.Info, call *ast.CallExpr) string {
-	id, ok := ast.Unparen(call.Fun).(*ast.Ident)
-	if !ok {
-		return ""
-	}
-
-	if builtin, ok := info.ObjectOf(id).(*types.Builtin); ok {
-		return builtin.Name()
-	}
-
-	return ""
 }
 
 func (r collectionRules) collectionGuardSource(expr ast.Expr, shape guardShape) (rangeGuard, bool) {

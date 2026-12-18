@@ -585,8 +585,12 @@ func Present(value *Value) bool { return value != nil && value.Name != "" }
 		t.Fatalf("summary-edit repo lint: %v", err)
 	}
 
-	if !slices.Equal(hits, []string{otherPkg}) {
-		t.Fatalf("summary edit cache hits = %v, want only unrelated package", hits)
+	// The production caller uses the summary. A test of Present must not.
+	sort.Strings(hits)
+
+	wantHits = []string{"example.com/sample/dep_test", otherPkg}
+	if !slices.Equal(hits, wantHits) {
+		t.Fatalf("summary edit cache hits = %v, want %v", hits, wantHits)
 	}
 
 	// Without repo-level results, a revert must reuse package and behavior
@@ -603,13 +607,8 @@ func Present(value *Value) bool { return value != nil && value.Name != "" }
 
 	sort.Strings(hits)
 
-	// use and dep_test keep one entry per key, last written with the edited dep
-	// summary, so only they re-lint; the repo-wide behavior pass replays.
-	wantHits = []string{
-		repoBehaviorCacheHitName,
-		"example.com/sample/dep",
-		otherPkg,
-	}
+	// Only the production caller needs the reverted summary.
+	wantHits = append([]string{repoBehaviorCacheHitName, "example.com/sample/dep"}, wantHits...)
 	if !slices.Equal(hits, wantHits) {
 		t.Fatalf("revert cache hits = %v, want %v", hits, wantHits)
 	}

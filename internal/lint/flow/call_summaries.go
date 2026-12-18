@@ -495,7 +495,7 @@ func (f fact) notValue(key string) Scalar {
 }
 
 func (c *callFacts) forCall(call *ast.CallExpr) CallSummary {
-	obj, key, ok := c.q.calledFunc(call)
+	obj, key, ok := c.q.implementationCall(call)
 	if !ok {
 		return CallSummary{}
 	}

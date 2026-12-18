@@ -150,7 +150,19 @@ func TestRunStandaloneTestInputs(t *testing.T) {
 		"go.mod": "module example.com/sample\n\ngo 1.22\n",
 		"main.go": `package main
 type config struct { manual, live, fixture, disabled bool }
-type option struct { live, viaTest, unset bool }
+type option struct { live, viaTest, unset, empty bool }
+
+type report struct {
+	name string
+	empty bool
+	flags map[string]bool
+	done chan bool
+	data []byte
+}
+var defaults = option{live:true}
+var current = report{name:"active"}
+func enabled(o option) bool { return o.unset || o.viaTest }
+func visit(fn func(bool)) { fn(true) }
 
 func choose(v bool, audit *bool, extra, rank int) int {
 	switch rank {
@@ -165,13 +177,18 @@ func choose(v bool, audit *bool, extra, rank int) int {
 func main() {
 	v := config{live: true}
 	println(choose(v.live, &v.live, 0, 1), choose(v.manual, new(bool), 0, 2))
-	o := option{live: true}
+	o := defaults
 	var printable any = &o
-	println(printable, v.manual, v.live, v.fixture, v.disabled, o.viaTest, o.live, o.unset)
+	println(printable, v.manual, v.live, v.fixture, v.disabled, o.viaTest, o.live, o.empty, enabled(o))
+	println(current.name, current.empty, len(current.flags), len(current.done), len(current.data))
+	visit(func(x bool) { println(x) })
 }
 `,
 		"main_test.go": `package main
-import "testing"
+import (
+ "testing"
+ "unsafe"
+)
 
 const disabled = false
 var testCase = config{fixture: true, disabled: disabled}
@@ -180,8 +197,20 @@ func TestManual(t *testing.T) {
 	t.Parallel()
 	v := config{manual: true, live: true}
 	o := option{viaTest: true}
+	_ = defaults.unset
+	_ = &defaults.unset
+	var _ bool = defaults.unset
+	_, _ = map[bool]int{}[defaults.unset]
+	_ = option{unset:true}
+	t.Log(defaults.unset, unsafe.Sizeof(defaults.unset), unsafe.Sizeof(enabled(option{unset:true})))
+	if _, ok := current.flags["x"]; ok { t.Fatal("unexpected flag") }
+	select { case _ = <-current.done: t.Fatal("early signal"); default: }
+	dst := []byte{1}
+	_ = copy(dst, current.data)
+	if dst[0] != 1 { t.Fatal("unexpected data") }
 	if choose(v.live, nil, 0, 1) != 9 || choose(v.live, &v.live, 2, 1) != 7 ||
-	    choose(v.live, nil, 2, 0) != 5 || v.manual != testCase.fixture { t.Fatalf("%v %v", &v, o.viaTest) }
+	    choose(v.live, nil, 2, 0) != 5 || v.manual != testCase.fixture ||
+	    defaults.empty || current.empty || !enabled(o) { t.Fatalf("%v %v", &v, o.viaTest) }
 }
 `,
 	} {
@@ -192,28 +221,68 @@ func TestManual(t *testing.T) {
 
 	var output, stderr strings.Builder
 
+	// The zero default is observed. Only the input with no test case blocks.
+	if code := runStandalone(
+		t.Context(),
+		[]string{closedWorldFlag, allPackages},
+		&output,
+		&stderr,
+	); code != exitIssues {
+		t.Fatalf("missing input case exited %d: %s", code, stderr.String())
+	}
+
+	text := stderr.String()
+	if !strings.Contains(text, "[error] unassigned_input") ||
+		!strings.Contains(text, `field "option.unset"`) ||
+		strings.Contains(text, `field "option.empty"`) ||
+		!strings.Contains(text, "[warning] test_only_input") ||
+		!strings.Contains(text, "errors=1 warnings=6") {
+		t.Fatalf("unexpected input diagnostics:\n%s", text)
+	}
+
+	const scenario = `package main
+import "testing"
+func TestEnabled(t *testing.T) {
+	t.Parallel()
+	if !enabled(option{unset:true}) { t.Fatal("expected explicit activation") }
+	visit(func(got bool) { if !got { t.Fatal("expected callback to see activation") } })
+}
+`
+	if err := os.WriteFile("enabled_test.go", []byte(scenario), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	output.Reset()
+	stderr.Reset()
+
 	args := []string{closedWorldFlag, jsonFlag, allPackages}
 	if code := runStandalone(t.Context(), args, &output, &stderr); code != 0 {
 		t.Fatalf(
-			"advisories changed the exit code to %d: %s %s",
+			"warnings changed the exit code to %d: %s %s",
 			code,
 			stderr.String(),
 			output.String(),
 		)
 	}
 
+	checkInputWarnings(t, output.String())
+}
+
+func checkInputWarnings(t *testing.T, data string) {
+	t.Helper()
+
 	var result struct {
 		Issues []standaloneJSONIssue `json:"issues"`
 	}
-	if err := json.Unmarshal([]byte(output.String()), &result); err != nil {
+	if err := json.Unmarshal([]byte(data), &result); err != nil {
 		t.Fatal(err)
 	}
 
 	got := map[string][]string{}
 
 	for _, issue := range result.Issues {
-		if !issue.Advisory {
-			t.Errorf("missing advisory marker: %+v", issue)
+		if issue.Severity != "warning" {
+			t.Errorf("expected a warning: %+v", issue)
 		}
 
 		got[issue.Kind] = append(got[issue.Kind], issue.Message)
@@ -225,8 +294,7 @@ func TestManual(t *testing.T) {
 			`"extra > 0" is false`,
 			`"audit == nil" is false`,
 		},
-		"test_only_input":  {"config.manual", "config.fixture", "option.viaTest"},
-		"unassigned_input": {"option.unset"},
+		"test_only_input": {"config.manual", "config.fixture", "option.viaTest", "option.unset"},
 	}
 	for kind, checks := range want {
 		messages := strings.Join(got[kind], "\n")
@@ -363,7 +431,7 @@ func Second(a, b, c, d, e, f, g int) int { return a * b * c * d * e * f * g }
 
 	text := stderr.String()
 
-	header := "long_param_list: Functions with over 6 parameters, " +
+	header := "[error] long_param_list: Functions with over 6 parameters, " +
 		"not counting Python parameters with defaults (2)\n  Fix: "
 	if strings.Count(text, header) != 1 ||
 		!strings.Contains(text, `sample.go:3:6: function "First" has 7 parameters`) ||
@@ -375,10 +443,17 @@ func Second(a, b, c, d, e, f, g int) int { return a * b * c * d * e * f * g }
 	_ = runStandalone(t.Context(), []string{cacheDisabled, jsonFlag, "./..."}, &stdout, io.Discard)
 
 	var output struct {
-		Rules map[string]standaloneJSONRule `json:"rules"`
+		Issues []standaloneJSONIssue         `json:"issues"`
+		Rules  map[string]standaloneJSONRule `json:"rules"`
 	}
 	if err := json.Unmarshal([]byte(stdout.String()), &output); err != nil ||
-		output.Rules["long_param_list"].Fix == "" {
+		len(output.Issues) == 0 || output.Rules["long_param_list"].Fix == "" {
 		t.Fatalf("JSON rules = %v, err = %v", output.Rules, err)
+	}
+
+	for _, issue := range output.Issues {
+		if issue.Severity != "error" {
+			t.Errorf("expected an error: %+v", issue)
+		}
 	}
 }

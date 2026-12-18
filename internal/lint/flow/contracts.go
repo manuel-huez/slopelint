@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	smellcheck "github.com/manuel-huez/slopelint/internal/lint/smells"
+
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 )
 
 const contractPrefix = "slopelint:ensures"
@@ -196,6 +198,22 @@ func (q *exprQuery) contractEvidenceText(
 	)
 }
 
+// A test can assert what the current implementation returns or guarantees.
+// Do not use that implementation to prove its own regression test redundant.
+// Local facts and the built-in model of time operations still apply.
+func (q *exprQuery) implementationCall(call *ast.CallExpr) (*types.Func, string, bool) {
+	fn, key, ok := q.calledFunc(call)
+	if !ok || fn.Pkg() == nil {
+		return nil, "", false
+	}
+
+	if fn.Pkg().Path() != timePackage && q.inTest(call) {
+		return nil, "", false
+	}
+
+	return fn, key, true
+}
+
 func (q *exprQuery) calledFunc(call *ast.CallExpr) (*types.Func, string, bool) {
 	switch fun := ast.Unparen(call.Fun).(type) {
 	case *ast.Ident:
@@ -238,8 +256,7 @@ func inputsHaveNoEffects(q *exprQuery, call *ast.CallExpr) bool {
 			return false
 		case *ast.CallExpr:
 			if n != call {
-				tv := q.info.Types[n.Fun]
-				clean = tv.IsType() || (tv.IsBuiltin() && !isMutatingBuiltinCall(q.info, n))
+				clean = !astutil.CallMayWrite(q.info, n)
 			}
 		case *ast.UnaryExpr:
 			if n.Op == token.AND || n.Op == token.ARROW {

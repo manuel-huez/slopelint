@@ -270,6 +270,98 @@ func (graph *deadCodeGraph) functionGroup(
 	return group
 }
 
+// Inspect production and test references in one walk. Whole-value use
+// covers reflection, generic code, conversions and comparisons that may
+// access a field without naming it.
+type usageScan struct {
+	results      *resultScan
+	sites        map[string][]fieldSite
+	testRefs     map[string]string
+	readAll      map[string]struct{}
+	writeAll     map[string]struct{}
+	overwritten  map[string]struct{}
+	constructed  map[string]string
+	reflectSeen  map[types.Type]reflectedMarshalAddressability
+	comparedSeen map[types.Type]struct{}
+}
+
+func (graph *deadCodeGraph) scanUses(
+	pkgs []*Package,
+	mode deadCodeMode,
+	live map[string]struct{},
+) *usageScan {
+	scan := &usageScan{
+		sites:        make(map[string][]fieldSite),
+		testRefs:     make(map[string]string),
+		readAll:      make(map[string]struct{}),
+		writeAll:     make(map[string]struct{}),
+		overwritten:  make(map[string]struct{}),
+		constructed:  make(map[string]string),
+		reflectSeen:  make(map[types.Type]reflectedMarshalAddressability),
+		comparedSeen: make(map[types.Type]struct{}),
+	}
+
+	if mode == deadCodeRepo {
+		scan.results = graph.resultCandidates(live)
+	}
+
+	pkgs = slices.DeleteFunc(slices.Clone(pkgs), func(pkg *Package) bool { return pkg == nil })
+
+	for _, pkg := range pkgs {
+		for _, decl := range pkg.ProductionDecls {
+			scan.visitDecl(fieldSite{pkg: pkg}, decl)
+		}
+	}
+
+	readAll := scan.readAll
+	scan.readAll = make(map[string]struct{})
+
+	for _, pkg := range pkgs {
+		for _, decl := range pkg.TestDecls {
+			scan.visitDecl(fieldSite{pkg: pkg, test: true}, decl)
+		}
+	}
+
+	scan.readAll = readAll
+
+	if mode == deadCodePrivate {
+		for _, pkg := range pkgs {
+			scan.exposeAPI(pkg.TypesPkg)
+		}
+	}
+
+	return scan
+}
+
+func (scan *usageScan) visitDecl(site fieldSite, decl ast.Decl) {
+	site.fn, _ = decl.(*ast.FuncDecl)
+
+	// A constant call such as unsafe.Sizeof can require the signature
+	// of a function in its argument without evaluating any field values.
+	var unevaluatedEnd token.Pos
+
+	ast.PreorderStack(decl, nil, func(n ast.Node, stack []ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok {
+			scan.recordIdent(site, id, stack)
+		}
+
+		if site.test {
+			if n.Pos() < unevaluatedEnd {
+				return true
+			}
+
+			if call, ok := n.(*ast.CallExpr); ok && site.pkg.TypesInfo.Types[call].Value != nil {
+				unevaluatedEnd = call.End()
+				return true
+			}
+		}
+
+		scan.visit(site, n, stack)
+
+		return true
+	})
+}
+
 // Each position in a tuple has its own consumers. A direct return
 // forwards demand from the caller's result to the corresponding callee
 // result. All other uses, including an escaped function, are observations.
@@ -473,6 +565,34 @@ func discardsResult(parent ast.Node, value ast.Expr, index int) bool {
 	switch n := parent.(type) {
 	case *ast.ExprStmt, *ast.GoStmt, *ast.DeferStmt:
 		return true
+	case *ast.ValueSpec:
+		// A typed declaration may constrain a function's signature.
+		if n.Type != nil {
+			return false
+		}
+	}
+
+	return blankTarget(parent, value, index)
+}
+
+// A comma-ok check may discard the value and still observe presence.
+func allTargetsBlank(info *types.Info, parent ast.Node, value ast.Expr) bool {
+	count := 1
+	if tuple, ok := info.TypeOf(value).(*types.Tuple); ok {
+		count = tuple.Len()
+	}
+
+	for i := range count {
+		if !blankTarget(parent, value, i) {
+			return false
+		}
+	}
+
+	return true
+}
+
+func blankTarget(parent ast.Node, value ast.Expr, index int) bool {
+	switch n := parent.(type) {
 	case *ast.AssignStmt:
 		i, ok := resultOffset(n.Rhs, value, index, len(n.Lhs))
 		if !ok {
@@ -484,7 +604,7 @@ func discardsResult(parent ast.Node, value ast.Expr, index int) bool {
 		return ok && dst.Name == "_"
 	case *ast.ValueSpec:
 		i, ok := resultOffset(n.Values, value, index, len(n.Names))
-		return ok && n.Type == nil && n.Names[i].Name == "_"
+		return ok && n.Names[i].Name == "_"
 	}
 
 	return false

@@ -325,21 +325,14 @@ func (scan *usageScan) fieldFinding(
 	sites []fieldSite,
 	mode deadCodeMode,
 ) (Finding, bool) {
-	use, set := fieldUses(sites)
+	use, tests := fieldUses(sites)
 	_, readAll := scan.readAll[decl.owner]
 	_, writeAll := scan.writeAll[decl.owner]
 	_, overwritten := scan.overwritten[decl.owner]
 
 	switch {
-	case use&fieldRead != 0 && use&fieldSet == 0:
-		if !set && !writeAll {
-			return decl.fieldIssue(
-				"dead_code",
-				"is never set, so it is always the zero value",
-			), true
-		}
-
-		return scan.inputFinding(decl, sites, mode, set)
+	case use&(fieldRead|fieldSet) == fieldRead:
+		return scan.inputFinding(decl, sites, mode, tests)
 	case use&fieldRead == 0 && use&fieldAssign != 0 && !readAll:
 		return decl.fieldIssue("dead_code", "is set but never read by production code"), true
 	case readAll || writeAll || overwritten:
@@ -383,25 +376,15 @@ func testSource(pkg *Package, fn *ast.FuncDecl) string {
 	return "a package-level test fixture in " + pkg.ImportPath
 }
 
-type construction struct {
-	production string
-	test       string
-}
-
 func (scan *usageScan) recordConstruction(key string, site fieldSite) {
-	inputs := scan.constructed[key]
-	if site.test {
-		if inputs.test == "" {
-			inputs.test = testSource(site.pkg, site.fn)
-		}
-	} else if inputs.production == "" {
-		inputs.production = "a package-level initializer"
-		if site.fn != nil {
-			inputs.production = site.fn.Name.Name
-		}
+	if scan.constructed[key] != "" {
+		return
 	}
 
-	scan.constructed[key] = inputs
+	scan.constructed[key] = "a package initializer"
+	if site.fn != nil {
+		scan.constructed[key] = site.fn.Name.Name
+	}
 }
 
 // A direct test assignment is evidence to review, never a deletion proof.
@@ -411,27 +394,36 @@ func (scan *usageScan) inputFinding(
 	decl deadCodeDecl,
 	sites []fieldSite,
 	mode deadCodeMode,
-	set bool,
+	tests fieldUse,
 ) (Finding, bool) {
+	// A test can require the default, with or without indirect writes.
+	if tests != 0 && tests&fieldSet == 0 {
+		return Finding{}, false
+	}
+
+	_, indirect := scan.writeAll[decl.owner]
+	if tests == 0 && !indirect {
+		return decl.fieldIssue("dead_code", "is never set, so it is always the zero value"), true
+	}
+
 	if mode != deadCodeRepo {
 		return Finding{}, false
 	}
 
 	message := "has no apparent nonzero production assignment. "
 
-	if _, indirect := scan.writeAll[decl.owner]; indirect {
+	if indirect {
 		field, _ := decl.node.(*ast.Field)
 
-		examples := scan.constructed[decl.owner]
-		if examples.production == "" || field == nil || field.Tag != nil {
+		constructor := scan.constructed[decl.owner]
+		if constructor == "" || field == nil || field.Tag != nil {
 			return Finding{}, false
 		}
 
-		if !set && examples.test != "" {
+		if tests == 0 {
 			return decl.fieldIssue("unassigned_input", fmt.Sprintf(
-				"has no direct nonzero assignment, including tests. %s and %s both construct this type. Indirect writes are possible",
-				examples.production,
-				examples.test,
+				"has no direct nonzero production assignment or direct test use. Production constructs the type in %s. Indirect writes are possible",
+				constructor,
 			)), true
 		}
 
@@ -585,19 +577,22 @@ func (decl deadCodeDecl) fieldIssue(kind string, message string) Finding {
 	}
 }
 
-// fieldUses joins what production code does at sites. Reads that only build
-// the field's own next value, as in x.f = append(x.f, v), are not reads. set
-// reports whether any code, tests included, may set the field.
-func fieldUses(sites []fieldSite) (use fieldUse, set bool) {
+// Keep test use separate from production. A read that only builds the
+// field's next value, as in x.f = append(x.f, v), observes no result.
+func fieldUses(sites []fieldSite) (production, tests fieldUse) {
 	for _, site := range sites {
-		set = set || site.use&fieldSet != 0
+		if site.self {
+			continue
+		}
 
-		if !site.test && !site.self {
-			use |= site.use
+		if site.test {
+			tests |= site.use
+		} else {
+			production |= site.use
 		}
 	}
 
-	return use, set
+	return production, tests
 }
 
 // localFieldFunc returns the function that holds every site when its first

@@ -21,6 +21,7 @@ const (
 
 // Package holds the parsed and type-checked inputs for path analysis.
 type Package struct {
+	TestOnly         bool
 	CompareTestCalls bool
 	Files            []*ast.File
 	FSet             *token.FileSet
@@ -157,6 +158,7 @@ func (pkg *Package) prepare(
 ) *pureValues {
 	q := &exprQuery{
 		fset:          pkg.FSet,
+		testOnly:      pkg.TestOnly,
 		info:          pkg.TypesInfo,
 		typesPkg:      pkg.TypesPkg,
 		renderCache:   make(map[ast.Node]string),

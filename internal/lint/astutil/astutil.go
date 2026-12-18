@@ -45,6 +45,36 @@ func UnwrapParentParens(expr ast.Expr, stack []ast.Node) (ast.Expr, int) {
 	return child, idx
 }
 
+// BuiltinName returns the predeclared function's name, or "" for other calls.
+func BuiltinName(info *types.Info, call *ast.CallExpr) string {
+	id, ok := ast.Unparen(call.Fun).(*ast.Ident)
+	if !ok {
+		return ""
+	}
+
+	if builtin, ok := info.ObjectOf(id).(*types.Builtin); ok {
+		return builtin.Name()
+	}
+
+	return ""
+}
+
+// CallMayWrite distinguishes ordinary calls and mutating builtins from
+// conversions and builtins that cannot modify their inputs.
+func CallMayWrite(info *types.Info, call *ast.CallExpr) bool {
+	tv := info.Types[call.Fun]
+	if !tv.IsBuiltin() {
+		return !tv.IsType()
+	}
+
+	switch BuiltinName(info, call) {
+	case "copy", "clear", "delete", "append", "close":
+		return true
+	default:
+		return false
+	}
+}
+
 // HasCall reports whether evaluating expr calls a function. Calls inside a
 // function literal run only when the literal is called, so they do not count.
 func HasCall(expr ast.Expr) bool {

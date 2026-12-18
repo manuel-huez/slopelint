@@ -6,11 +6,14 @@ import (
 	"go/token"
 	"go/types"
 	"strings"
+
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 )
 
 // exprQuery answers read-only syntax and type questions about one package.
 // Path analysis and call summaries share it, so they share its render cache.
 type exprQuery struct {
+	testOnly       bool
 	fset           *token.FileSet
 	info           *types.Info
 	typesPkg       *types.Package
@@ -75,7 +78,7 @@ func (q *exprQuery) rootsInExpr(expr ast.Expr) map[string]struct{} {
 }
 
 func (q *exprQuery) callNeverReturns(call *ast.CallExpr) bool {
-	return calledBuiltin(q.info, call) == panicText
+	return astutil.BuiltinName(q.info, call) == panicText
 }
 
 func (q *exprQuery) render(node ast.Node) string {

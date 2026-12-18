@@ -4,6 +4,8 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 )
 
 type validationEffect uint8
@@ -34,7 +36,7 @@ func (e *validationEffects) callEffect(call *ast.CallExpr) validationEffect {
 		return validationPure
 	}
 
-	if name := builtinName(info, call); name != "" {
+	if name := astutil.BuiltinName(info, call); name != "" {
 		switch name {
 		case "len", "cap", "complex", "imag", "real", "min", "max", "make", "new":
 			return validationPure

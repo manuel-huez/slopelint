@@ -131,7 +131,7 @@ func lookupOnlyCallArg(info *types.Info, call *ast.CallExpr, use ast.Node) bool 
 		return true
 	}
 
-	name := builtinName(info, call)
+	name := astutil.BuiltinName(info, call)
 
 	return name == "len" || name == "append"
 }

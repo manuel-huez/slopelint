@@ -4,7 +4,11 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 )
+
+const timePackage = "time"
 
 // A term denotes a stable value. Equal terms share an address, including
 // after substituting arguments into a helper. An unsupported expression has
@@ -391,19 +395,19 @@ func (b *expressionBuilder) call(call *ast.CallExpr) *term {
 		return b.conversion(call)
 	}
 
-	switch name := calledBuiltin(b.q.info, call); name {
+	switch name := astutil.BuiltinName(b.q.info, call); name {
 	case "len":
 		return b.length(call.Args[0])
 	case "min", "max":
 		return b.extreme(name, call)
 	}
 
-	fn, key, ok := b.q.calledFunc(call)
-	if !ok || fn.Pkg() == nil || fn.Signature().Variadic() {
+	fn, key, ok := b.q.implementationCall(call)
+	if !ok || fn.Signature().Variadic() {
 		return nil
 	}
 
-	if fn.Pkg().Path() == "time" {
+	if fn.Pkg().Path() == timePackage {
 		return b.timeCall(fn, call)
 	}
 
@@ -653,7 +657,7 @@ func (p *pureValues) choice(test, yes, no *term) *term {
 func isTime(t types.Type) bool {
 	named, ok := types.Unalias(t).(*types.Named)
 
-	return ok && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == "time" &&
+	return ok && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == timePackage &&
 		named.Obj().Name() == "Time"
 }
 

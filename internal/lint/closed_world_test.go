@@ -96,6 +96,7 @@ func Loop(n int) (bool,int) {
 func Lookup() (int, bool) { return 1,true }
 func callback() int {return 1}
 func Both() int {return 2}
+func Packet() [8]byte {return [8]byte{}}
 func hidden() int {return 3}
 func Deferred() (n int) {
 	defer func(){ println(n) }()
@@ -127,16 +128,19 @@ func Run() {
 	var _,ok=lib.Lookup()
 	println(a,b,c,ok,lib.Deferred(),lib.Closure())
 	lib.Run()
+	lib.Packet()
 	lib.ViaInterface()
 `)
 	writeFile(t, filepath.Join(dir, "lib", "caller_test.go"), `package lib_test
 import (
   "example.com/sample/lib"
   "testing"
+  "unsafe"
 )
 func TestAvailable(t *testing.T) {
 	t.Parallel()
 	if _, ok, err:=lib.Forward(); !ok || err!=nil {t.Fatal(err)}
+	if unsafe.Sizeof(lib.Packet()) != 8 {t.Fatal("wrong packet size")}
 }
 `)
 	writeFile(t, filepath.Join(dir, "lib", "external.go"), `package lib
@@ -189,7 +193,7 @@ func init(){ println(read(),readHost(lib.Host{})) }
 				continue
 			}
 
-			if issue.Advisory() != (issue.Kind == "test_only_result") {
+			if (RuleSeverity(issue.Kind) == SeverityWarning) != (issue.Kind == "test_only_result") {
 				t.Errorf("incorrect severity for %s", issue.Kind)
 			}
 
@@ -212,6 +216,7 @@ func init(){ println(read(),readHost(lib.Host{})) }
 		`unused_result result 1 of "forwarded"`,
 		`unused_result result 1 of "Loop"`,
 		`unused_result result 1 of "Lookup"`,
+		`test_only_result result 1 of "Packet" is used by TestAvailable`,
 		`test_only_result result 2 of "measure" is used by TestAvailable`,
 		`test_only_result result 2 of "Forward" is used by TestAvailable`,
 	}
@@ -221,5 +226,5 @@ func init(){ println(read(),readHost(lib.Host{})) }
 import "example.com/sample/lib"
 func init(){ println(lib.Pair());println(lib.Forward()) }
 `)
-	check(want[2:4])
+	check(want[2:5])
 }

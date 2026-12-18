@@ -5,14 +5,8 @@ import (
 	"go/types"
 	"maps"
 	"strings"
-)
 
-const (
-	builtinCopy   = "copy"
-	builtinClear  = "clear"
-	builtinDelete = "delete"
-	builtinAppend = "append"
-	builtinClose  = "close"
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 )
 
 // writeScan collects possible writes, including calls to stored closures.
@@ -135,8 +129,7 @@ func (w *writeScan) scan(node ast.Node) {
 }
 
 func (w *writeScan) call(call *ast.CallExpr) {
-	tv := w.q.info.Types[call.Fun]
-	if tv.IsType() || (tv.IsBuiltin() && !isMutatingBuiltinCall(w.q.info, call)) {
+	if !astutil.CallMayWrite(w.q.info, call) {
 		return
 	}
 
@@ -196,29 +189,6 @@ func (q *exprQuery) indirectTarget(lhs ast.Expr) bool {
 	default:
 		// A dereference or indexed store can use a retained address.
 		return true
-	}
-}
-
-// calledBuiltin returns the name of the builtin call calls, or "".
-func calledBuiltin(info *types.Info, call *ast.CallExpr) string {
-	id, ok := ast.Unparen(call.Fun).(*ast.Ident)
-	if !ok {
-		return ""
-	}
-
-	if _, ok := info.ObjectOf(id).(*types.Builtin); !ok {
-		return ""
-	}
-
-	return id.Name
-}
-
-func isMutatingBuiltinCall(info *types.Info, call *ast.CallExpr) bool {
-	switch calledBuiltin(info, call) {
-	case builtinCopy, builtinClear, builtinDelete, builtinAppend, builtinClose:
-		return true
-	default:
-		return false
 	}
 }
 

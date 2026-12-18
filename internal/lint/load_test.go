@@ -1,6 +1,7 @@
 package lint
 
 import (
+	"cmp"
 	"go/ast"
 	"go/build"
 	"go/parser"
@@ -148,23 +149,23 @@ func TestRepositoryTestSupportRoleTracksImportersAndCache(t *testing.T) {
 		name             string
 		pattern          string
 		subdir           string
-		productionImport bool
+		productionImport string
 		want             []string
 		wantHit          string
 		wantMisses       []string
 	}{
 		{name: "cold", pattern: allPackagesPattern, want: baseline},
 		{name: "warm", pattern: allPackagesPattern, want: baseline, wantHit: repoAnalysisCacheHitName},
-		{name: "add production importer", pattern: allPackagesPattern, productionImport: true, want: production, wantHit: "example.com/sample/internal/externalfixture", wantMisses: []string{"example.com/sample/internal/fixture", "example.com/sample/internal/leaf"}},
+		{name: "add production importer", pattern: allPackagesPattern, productionImport: testSupportFixturePath, want: production, wantHit: "example.com/sample/internal/externalfixture", wantMisses: []string{"example.com/sample/internal/fixture", "example.com/sample/internal/leaf"}},
 		{name: "remove production importer", pattern: allPackagesPattern, want: baseline},
 		{name: "partial pattern", pattern: "./internal/...", want: partial},
 		{name: "partial directory", pattern: allPackagesPattern, subdir: filepath.Dir(testSupportFixturePath), want: partial},
 	} {
 		t.Run(step.name, func(t *testing.T) {
-			importPath := "example.com/sample/internal/mixed"
-			if step.productionImport {
-				importPath = "example.com/sample/internal/fixture"
-			}
+			importPath := "example.com/sample/" + cmp.Or(
+				step.productionImport,
+				testSupportMixedPath,
+			)
 
 			writeFile(
 				t,
@@ -190,11 +191,16 @@ func TestRepositoryTestSupportRoleTracksImportersAndCache(t *testing.T) {
 				t.Fatalf("panic packages = %v, want %v", panicPackages, step.want)
 			}
 
-			if !strings.Contains(
-				joinMessages(issues),
-				`condition "s == \"\"" is always false here`,
-			) {
-				t.Fatalf("test support lost structural finding: %s", joinMessages(issues))
+			messages := joinMessages(issues)
+			if !strings.Contains(messages, `condition "s == \"\"" is always false here`) {
+				t.Fatalf("test support lost structural finding: %s", messages)
+			}
+
+			// A check on the current return value protects a test fixture.
+			// The same check becomes redundant for production importers.
+			inProduction := slices.Contains(step.want, testSupportFixtureFile)
+			if strings.Contains(messages, "active(true)") != inProduction {
+				t.Fatalf("fixture assertion, production=%v: %s", inProduction, messages)
 			}
 
 			if step.wantHit != "" && !slices.Contains(hits, step.wantHit) {
@@ -348,7 +354,13 @@ import (
 	"example.com/sample/internal/mixed"
 )
 
-func Run(err error) { leaf.Must(err); mixed.Must(err) }
+func active(b bool) bool { return b }
+
+func Run(err error) {
+	leaf.Must(err)
+	mixed.Must(err)
+	if !active(true) { panic("expected active") }
+}
 
 func Guard(s string) {
 	if s == "" { return }

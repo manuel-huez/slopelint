@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"flag"
@@ -132,7 +133,7 @@ func runStandalone(ctx context.Context, args []string, stdout, stderr io.Writer)
 	closedWorld := flags.Bool(
 		"closed-world",
 		false,
-		"check dead code and test inputs using the module's main packages as all production entrypoints (run ./... from the module root)",
+		"check dead code, inputs and results using the module's main packages as all production entrypoints (run ./... from the module root)",
 	)
 
 	printVersion := flags.Bool("version", false, "print the slopelint version and exit")
@@ -186,7 +187,10 @@ func runStandalone(ctx context.Context, args []string, stdout, stderr io.Writer)
 		return reportStandaloneError(stderr, err)
 	}
 
-	if slices.ContainsFunc(issues, func(issue lint.Issue) bool { return !issue.Advisory() }) {
+	if slices.ContainsFunc(
+		issues,
+		func(issue lint.Issue) bool { return lint.RuleSeverity(issue.Kind) == lint.SeverityError },
+	) {
 		_, _ = fmt.Fprintln(stderr, lint.IgnoreHint)
 
 		return exitIssues
@@ -266,20 +270,31 @@ func writeStandaloneIssues(stderr io.Writer, issues []lint.Issue) error {
 		byKind[issue.Kind] = append(byKind[issue.Kind], issue)
 	}
 
-	var out strings.Builder
+	var (
+		out      strings.Builder
+		warnings int
+	)
 
-	for _, kind := range slices.Sorted(maps.Keys(byKind)) {
+	kinds := slices.SortedFunc(maps.Keys(byKind), func(a, b string) int {
+		return cmp.Or(cmp.Compare(lint.RuleSeverity(a), lint.RuleSeverity(b)), cmp.Compare(a, b))
+	})
+	for _, kind := range kinds {
+		severity := lint.RuleSeverity(kind)
 		finds, fix := lint.RuleGuide(kind)
+
 		group := byKind[kind]
+		if severity == lint.SeverityWarning {
+			warnings += len(group)
+		}
 
 		if finds != "" {
 			kind += ": " + finds
 		}
 
-		fmt.Fprintf(&out, "%s (%d)\n", kind, len(group))
+		fmt.Fprintf(&out, "[%s] %s (%d)\n", severity, kind, len(group))
 
 		if fix != "" {
-			if !group[0].Advisory() {
+			if severity == lint.SeverityError {
 				fix = "Fix: " + fix
 			}
 
@@ -291,6 +306,10 @@ func writeStandaloneIssues(stderr io.Writer, issues []lint.Issue) error {
 		}
 
 		out.WriteString("\n")
+	}
+
+	if len(issues) > 0 {
+		fmt.Fprintf(&out, "slopelint: errors=%d warnings=%d\n", len(issues)-warnings, warnings)
 	}
 
 	_, err := io.WriteString(stderr, out.String())
@@ -332,7 +351,7 @@ type standaloneJSONIssue struct {
 	Position string `json:"position"`
 	Kind     string `json:"kind"`
 	Message  string `json:"message"`
-	Advisory bool   `json:"advisory,omitempty"`
+	Severity string `json:"severity"`
 }
 
 type standaloneJSONRule struct {
@@ -356,7 +375,7 @@ func writeJSONIssues(out io.Writer, issues []lint.Issue) error {
 			Position: lint.FormatIssuePosition(issue),
 			Kind:     issue.Kind,
 			Message:  issue.Message,
-			Advisory: issue.Advisory(),
+			Severity: lint.RuleSeverity(issue.Kind),
 		})
 
 		finds, fix := lint.RuleGuide(issue.Kind)

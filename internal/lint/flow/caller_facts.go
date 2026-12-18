@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	smellcheck "github.com/manuel-huez/slopelint/internal/lint/smells"
+
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 )
 
 const everyCallerText = "every caller of"
@@ -147,7 +149,7 @@ func collectCallerTargets(pkg *Package, calls *callFacts) *callerFacts {
 	targets := make(map[types.Object]*callerTarget)
 
 	for _, file := range pkg.Files {
-		if isTestFile(pkg.FSet, file) {
+		if calls.q.inTest(file) {
 			continue
 		}
 
@@ -244,7 +246,7 @@ func (c *callerFacts) indexUses(pkg *Package, targets map[types.Object]*callerTa
 	ifaceMethods := make(map[string]bool)
 
 	for _, file := range pkg.Files {
-		test := isTestFile(pkg.FSet, file)
+		test := c.q.inTest(file)
 
 		ast.PreorderStack(file, nil, func(node ast.Node, stack []ast.Node) bool {
 			switch n := node.(type) {
@@ -348,7 +350,7 @@ func (c *callerFacts) collectLiterals(call *ast.CallExpr) bool {
 			continue
 		}
 
-		fn, key, ok := c.q.calledFunc(call)
+		fn, key, ok := c.q.implementationCall(call)
 		if !ok || !argumentsMatch(c.q.info, call, fn.Signature()) || fn != fn.Origin() {
 			continue
 		}
@@ -396,8 +398,9 @@ func isMethodExpr(info *types.Info, fun ast.Expr) bool {
 	return ok && info.Selections[sel] != nil && info.Selections[sel].Kind() == types.MethodExpr
 }
 
-func isTestFile(fset *token.FileSet, file *ast.File) bool {
-	return strings.HasSuffix(fset.PositionFor(file.Pos(), false).Filename, "_test.go")
+func (q *exprQuery) inTest(node ast.Node) bool {
+	return q.testOnly || q.fset != nil &&
+		strings.HasSuffix(q.fset.PositionFor(node.Pos(), false).Filename, "_test.go")
 }
 
 func (c *callerFacts) observe(st state, call *ast.CallExpr) {
@@ -539,7 +542,7 @@ func exprFact(q *exprQuery, expr ast.Expr) paramFact {
 }
 
 func (q *exprQuery) nonNilConstructor(call *ast.CallExpr) bool {
-	builtin := calledBuiltin(q.info, call)
+	builtin := astutil.BuiltinName(q.info, call)
 	if builtin == "new" || builtin == "make" {
 		return true
 	}

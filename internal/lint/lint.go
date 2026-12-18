@@ -65,6 +65,7 @@ func newLinter(pkg *LoadedPackage, opts Options) *linter {
 		pkg: pkg,
 		flow: flowcheck.Package{
 			Files:            pkg.Files,
+			TestOnly:         pkg.testOnly,
 			CompareTestCalls: opts.repoDeadCode && !pkg.testOnly,
 			FSet:             pkg.FSet,
 			TypesPkg:         pkg.TypesPkg,
@@ -301,18 +302,20 @@ type Issue struct {
 	position token.Position
 }
 
-// Advisory reports evidence for review that does not make the scan fail.
-func (issue Issue) Advisory() bool {
-	return advisoryRule(issue.Kind)
-}
+const (
+	SeverityError   = "error"
+	SeverityWarning = "warning"
+)
 
-func advisoryRule(kind string) bool {
+// RuleSeverity controls both output and the standalone exit code.
+// Warnings identify differences in usage that may be intentional.
+func RuleSeverity(kind string) string {
 	switch kind {
-	case "test_only_input", "test_only_guard", "unassigned_input", "test_only_result":
-		return true
+	case "test_only_input", "test_only_guard", "test_only_result":
+		return SeverityWarning
 	}
 
-	return false
+	return SeverityError
 }
 
 func sortIssues(issues []Issue) {

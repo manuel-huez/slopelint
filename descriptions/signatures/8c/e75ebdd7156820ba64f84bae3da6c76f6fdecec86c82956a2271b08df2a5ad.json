@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Analyzes range-loop paths and returns the reachable flow outcomes.","flow_signature":"Range expression updates input states; loop paths collect writes, key and value assignments, and body outcomes.","boundary_signature":"Empty ranges return updated states without entering the loop body."}

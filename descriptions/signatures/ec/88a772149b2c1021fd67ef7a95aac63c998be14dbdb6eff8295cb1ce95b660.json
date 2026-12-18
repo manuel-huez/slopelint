@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records roots that may be written by nodes in an AST subtree.","flow_signature":"AST inspection records addressed roots and assignment, increment, range, or call writes; nested function literals stop traversal.","boundary_signature":"Function literal contents are excluded from scanning."}

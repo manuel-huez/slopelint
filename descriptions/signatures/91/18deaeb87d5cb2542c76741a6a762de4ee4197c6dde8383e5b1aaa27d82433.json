@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Seeds a target from its completed facts, returning whether they constrain state.","flow_signature":"A callback provider supplies completed facts when present; otherwise the target is completed, then its facts seed state.","boundary_signature":"A nil target returns an empty seed and false."}

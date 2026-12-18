@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects possible writes for each non-nil destination expression.","flow_signature":"Each destination is scanned for writes and processed as a left-hand side; the accumulated scan is returned.","boundary_signature":""}

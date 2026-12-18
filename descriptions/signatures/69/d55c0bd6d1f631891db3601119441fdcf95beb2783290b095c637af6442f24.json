@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Applies recorded writes to flow outcomes after a yielded value.","flow_signature":"When writes exist, next and labeled paths are updated; returned states are invalidated and their kinds cleared.","boundary_signature":"With no writes, the result remains unchanged."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns condition decisions observed while executing a block from one start state.","flow_signature":"A path walker records condition decisions, executes the block with the start state, then returns those decisions.","boundary_signature":""}

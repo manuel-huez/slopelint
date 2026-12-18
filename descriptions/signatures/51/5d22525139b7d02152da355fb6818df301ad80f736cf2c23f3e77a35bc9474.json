@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds ordering bounds between related arguments under split path assumptions.","flow_signature":"Argument references identify distinct values; split states determine replacement order and add a bound when constrained.","boundary_signature":"Missing references and identical values are skipped."}

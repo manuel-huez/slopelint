@@ -136,6 +136,7 @@ than the typed Go rules.
 | `parametric_clone` | Functions or blocks that differ only in one or two constants, fields, callees, or types | ✅ | – | – |
 | `dead_code`, `local_field` | Unreachable declarations, fields never set or never read in production, fields one function could keep as a local | ✅ | – | – |
 | `unused_result` | A Go return value discarded by all callers, including tests and callers that forward results | ✅ | – | – |
+| `unasserted_result` | A result discarded by production whose test uses end in diagnostics or discarded calculations | ✅ | – | – |
 | `test_only_result` | A return value read in test code and discarded by production callers | ✅ | – | – |
 | `test_only_guard` | A condition with opposite outcomes for production callers and a direct test call | ✅ | – | – |
 | `test_only_input` | A field read in production that ONLY tests appear to set directly to a nonzero value | ✅ | – | – |
@@ -214,8 +215,15 @@ individual return values across packages. If `wrap` returns `read()` and
 all calls to `wrap` discard the second value, Slopelint can flag that value
 in both signatures. Keep required operations and error handling. The check
 skips errors, indirect calls, exported methods and methods that could
-implement an interface. It stops following a value at a named return or
-a local variable.
+implement an interface. It can follow locals, field reads, slice lengths
+and arithmetic. It stops at a control decision, a possible panic or a use
+it cannot trace.
+
+`unasserted_result` blocks when production discards a result and every
+test use ends in a discarded calculation or a diagnostic argument.
+Remove the result or add a test that checks the outcome. Keep any required
+effects of the call. A custom formatter can observe its arguments, so
+Slopelint treats such uses as unknown.
 
 `unassigned_input` is an error for missing evidence. Production constructs
 a type with a nonempty literal and reads an untagged field. Slopelint sees
@@ -227,7 +235,9 @@ it and checks the outcome. A test may also require the default value.
 These three warnings identify differences between production and test code.
 
 - `test_only_result` names a test or fixture that takes a value discarded
-  by production callers.
+  by production callers. For a direct comparison, it also names a value
+  that leads to a test failure if the comparison runs. An unknown use,
+  such as a call to a test helper, stays a warning.
 - `test_only_guard` compares a private function's production calls with
   individual calls in Go test files. For example, production always passes
   a callback and one test passes `nil`. The warning names the test or fixture

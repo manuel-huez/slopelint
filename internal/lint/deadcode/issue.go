@@ -710,10 +710,18 @@ func (graph *deadCodeGraph) resultFindings(scan *resultScan) []Finding {
 			kind := "unused_result"
 			message := fmt.Sprintf("result %d of %q", index+1, decl.name)
 
-			if use.test != "" {
+			switch {
+			case use.test.name != "" && !use.test.unknown && use.test.check == "":
+				kind = "unasserted_result"
+				message += " is discarded in production. Test uses, including " + use.test.name + ", end in discarded values or diagnostic arguments"
+			case use.test.name != "":
 				kind = "test_only_result"
-				message += " is used by " + use.test + " but no production caller reads it"
-			} else {
+
+				message += " is used by " + use.test.name + " but no production caller reads it"
+				if use.test.check != "" {
+					message += ". " + use.test.check
+				}
+			default:
 				message += " is never read by production or test callers"
 			}
 

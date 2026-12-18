@@ -556,8 +556,12 @@ var ruleGuides = map[string]ruleGuide{
 		"Do what the finding says. A serial test needs `//slopelint:serial <reason>` that names the shared state.",
 	},
 	"unused_result": {
-		"Go results discarded by all callers, including through direct returns",
+		"Go results discarded by all callers, including through intermediate calculations",
 		"Remove the unused result and adjust callers. Preserve required effects, error handling and deferred work.",
+	},
+	"unasserted_result": {
+		"A return value discarded by production only feeds diagnostics or discarded computations in tests",
+		"Remove the unused value or check the behavior it represents in a test. Preserve the call's effects.",
 	},
 	"test_only_result": {
 		"A test reads a result that production callers discard",

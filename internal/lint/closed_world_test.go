@@ -228,3 +228,118 @@ func init(){ println(lib.Pair());println(lib.Forward()) }
 `)
 	check(want[2:5])
 }
+
+func TestClosedWorldDistinguishesAssertionsFromDiagnostics(t *testing.T) {
+	t.Parallel()
+
+	dir := newTestModule(t)
+	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
+type Record struct{ Label string }
+type printable int
+func (printable) String() string { panic("a formatter can fail the test") }
+func Count() (int,bool) { return 7,true }
+func Read() Record {return Record{"live"}}
+func Render() printable {return 1}
+func Trace() int {return 1}
+func Width() int {return 8}
+func Value() int {return 3}
+func Discarded() int {return 3}
+func Hidden() int {return 8}
+func Source() int {return 42}
+func Needed() int {return 2}
+func Use() (int,int) {
+   v:=Source()
+   divisor:=Needed()
+   return v*2, 8/divisor
+}`)
+	writeTestMain(t, dir, `
+    lib.Count()
+    lib.Read()
+    lib.Render()
+    lib.Trace()
+    lib.Value()
+    lib.Hidden()
+    lib.Use()
+    lib.Width()
+    _=lib.Discarded()>2
+`)
+	writeFile(t, filepath.Join(dir, "lib", "reader_test.go"), `package lib_test
+import ("testing";"fmt";"example.com/sample/lib")
+type custom struct{t *testing.T}
+func (c custom) Format(s fmt.State,verb rune){
+    if n,_:=s.Width();n!=8{c.t.Error(n)}
+}
+func TestCheck(t *testing.T){
+    count,ok:=lib.Count()
+    if !ok || count != 7 {t.Fatalf("count=%v",count)}
+    row:=lib.Read()
+    if row.Label!="live" {t.Fatal(row.Label)}
+    held:=lib.Trace()
+    t.Log(held)
+    if !ok {t.Fatalf("diagnostic %d",held)}
+    t.Log(lib.Render())
+    t.Logf("%*v",lib.Width(),custom{t})
+    other:=lib.Value()
+    _=other>2
+    missing:=lib.Hidden()
+    accept(t,missing)
+}
+func accept(t *testing.T,v int){if v==0 {t.Fatal(v)}}`)
+	opts := Options{ClosedWorld: true, CacheEnabled: true, cacheDir: t.TempDir()}
+	check := func() string {
+		t.Helper()
+
+		issues, err := LintRepository(t.Context(), nil, dir, opts, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var rows []string
+
+		for _, issue := range issues {
+			rows = append(rows, issue.Kind+" "+issue.Message)
+		}
+
+		return strings.Join(rows, "\n")
+	}
+
+	got := check()
+	for _, text := range []string{
+		"rejects result 1 of Count = 0", "rejects result 2 of Count = false",
+		`rejects result 1 of Read.Label = ""`,
+		`test_only_result result 1 of "Width"`, `test_only_result result 1 of "Render"`, `test_only_result result 1 of "Hidden"`,
+		`unasserted_result result 1 of "Trace"`, `unasserted_result result 1 of "Value"`,
+		`unused_result result 1 of "Discarded"`, `unused_result result 1 of "Source"`, `unused_result result 1 of "Use"`,
+	} {
+		if !strings.Contains(got, text) {
+			t.Errorf("missing %s in:\n%s", text, got)
+		}
+	}
+
+	if strings.Contains(got, `of "Needed"`) || RuleSeverity("unasserted_result") != SeverityError {
+		t.Fatalf("misclassified production use or severity:\n%s", got)
+	}
+
+	removeRepoAnalysisResultsForTest(t, opts.cacheDir)
+
+	var behaviorHit bool
+
+	opts.CacheHitHook = func(name string) {
+		if name == repoBehaviorCacheHitName {
+			behaviorHit = true
+		}
+	}
+
+	if next := check(); next != got || !behaviorHit {
+		t.Fatalf("behavior cache hit %v, result evidence:\n%s", behaviorHit, next)
+	}
+
+	writeFile(t, filepath.Join(dir, "lib", "extra_test.go"), `package lib_test
+import ("testing";"example.com/sample/lib")
+func TestTrace(t *testing.T){if lib.Trace()!=1{t.Error("wrong value")}}`)
+
+	if next := check(); strings.Contains(next, `unasserted_result result 1 of "Trace"`) ||
+		!strings.Contains(next, "extra_test.go:3 rejects result 1 of Trace = 0") {
+		t.Fatalf("test change failed to replace diagnostic-only evidence:\n%s", next)
+	}
+}

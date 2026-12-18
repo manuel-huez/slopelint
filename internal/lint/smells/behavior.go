@@ -97,14 +97,16 @@ type behaviorPackageSources struct {
 	maximumStart int
 }
 
-// RunBehaviorRepo reports behavior clones across every supplied package.
-func RunBehaviorRepo(pkgs []*Package) map[*Package][]Finding {
+// RunBehaviorRepo reports clones and returns the program for checks that
+// also need the SSA of tests and of functions too small to be clone candidates.
+func RunBehaviorRepo(pkgs []*Package) (map[*Package][]Finding, *ssa.Program) {
 	pkgs = append([]*Package(nil), pkgs...)
 	sort.Slice(pkgs, func(i, j int) bool {
 		return pkgs[i].TypesPkg.Path() < pkgs[j].TypesPkg.Path()
 	})
 
-	analysis := buildBehaviorSSAAnalysis(pkgs)
+	program := buildBehaviorSSAPackages(pkgs)
+	analysis := buildBehaviorSSAAnalysis(pkgs, program)
 	allCandidateFunctions := make([]behaviorSSAFunction, 0)
 
 	for _, pkg := range pkgs {
@@ -132,7 +134,7 @@ func RunBehaviorRepo(pkgs []*Package) map[*Package][]Finding {
 
 	blocks := behaviorBlockCandidates(slices.Concat(lists...))
 
-	return reportBehaviorClones(append(slices.Concat(functions...), blocks...))
+	return reportBehaviorClones(append(slices.Concat(functions...), blocks...)), program
 }
 
 func behaviorParallel(count int, run func(index int)) {

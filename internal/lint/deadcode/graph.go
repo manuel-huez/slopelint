@@ -6,6 +6,9 @@ import (
 	"go/types"
 	"maps"
 	"slices"
+
+	"github.com/manuel-huez/slopelint/internal/lint/observe"
+	"golang.org/x/tools/go/ssa"
 )
 
 type deadCodeMode uint8
@@ -27,6 +30,7 @@ type deadCodeDecl struct {
 }
 
 type deadCodeGraph struct {
+	calls      callIndex
 	candidates map[string]deadCodeDecl
 	rootUses   []deadCodeRootUse
 	rootKeys   map[string]struct{}
@@ -55,16 +59,22 @@ func (index *funcDeclIndex) forEachPackage(fn func(*Package)) {
 
 // Private reports production-dead private declarations within one package.
 func Private(pkg *Package) []Finding {
-	return findDeadCode([]*Package{pkg}, deadCodePrivate)
+	return findDeadCode([]*Package{pkg}, nil)
 }
 
 // Repo reports declarations unreachable from repository entrypoints.
-func Repo(pkgs []*Package) []Finding {
-	return findDeadCode(pkgs, deadCodeRepo)
+func Repo(pkgs []*Package, program *ssa.Program) []Finding {
+	return findDeadCode(pkgs, program)
 }
 
-func findDeadCode(pkgs []*Package, mode deadCodeMode) []Finding {
+func findDeadCode(pkgs []*Package, program *ssa.Program) []Finding {
+	mode := deadCodePrivate
+	if program != nil {
+		mode = deadCodeRepo
+	}
+
 	graph := &deadCodeGraph{
+		calls:      callIndex{program: program},
 		candidates: make(map[string]deadCodeDecl),
 		rootUses:   make([]deadCodeRootUse, 0),
 		rootKeys:   make(map[string]struct{}),
@@ -362,23 +372,27 @@ func (scan *usageScan) visitDecl(site fieldSite, decl ast.Decl) {
 	})
 }
 
-// Each position in a tuple has its own consumers. A direct return
-// forwards demand from the caller's result to the corresponding callee
-// result. All other uses, including an escaped function, are observations.
+// Each position in a tuple has its own consumers. A result used only
+// to produce another result inherits that result's consumers.
 type resultUse struct {
 	observed bool
-	test     string
+	test     testDemand
 	discard  string
 	forwards []*resultUse
 }
 
 type resultScan struct {
+	calls   *callIndex
 	slots   map[string][]resultUse
 	methods map[string]bool
 }
 
 func (graph *deadCodeGraph) resultCandidates(live map[string]struct{}) *resultScan {
-	scan := &resultScan{slots: make(map[string][]resultUse), methods: make(map[string]bool)}
+	scan := &resultScan{
+		calls:   &graph.calls,
+		slots:   make(map[string][]resultUse),
+		methods: make(map[string]bool),
+	}
 
 	for key := range live {
 		fn, ok := graph.candidates[key].obj.(*types.Func)
@@ -429,8 +443,10 @@ func (scan *usageScan) recordIdent(site fieldSite, id *ast.Ident, stack []ast.No
 	value, parents := directCallResult(id, stack)
 
 	forward := results.forwarded(site, parents)
+
+	call := resultCall{scan: results, site: site, value: value, parents: parents}
 	for i := range slots {
-		slots[i].record(site, value, parents, i, forward)
+		call.record(&slots[i], i, forward)
 	}
 }
 
@@ -493,10 +509,15 @@ func (scan *resultScan) forwarded(site fieldSite, parents []ast.Node) []resultUs
 	return scan.slots[deadCodeObjectKey(site.pkg.TypesInfo.Defs[site.fn.Name])]
 }
 
-func (use *resultUse) record(
-	site fieldSite,
-	value ast.Expr,
-	parents []ast.Node,
+type resultCall struct {
+	scan    *resultScan
+	site    fieldSite
+	value   ast.Expr
+	parents []ast.Node
+}
+
+func (call resultCall) record(
+	use *resultUse,
 	index int,
 	forward []resultUse,
 ) {
@@ -504,12 +525,13 @@ func (use *resultUse) record(
 		return
 	}
 	// A generic result may implement error only at this instantiation.
+	value, site := call.value, call.site
 	if value == nil || protectedResult(site.pkg.TypesInfo.TypeOf(value), index) {
 		use.observed = true
 		return
 	}
 
-	parent := parents[len(parents)-1]
+	parent := call.parents[len(call.parents)-1]
 	if ret, ok := parent.(*ast.ReturnStmt); ok {
 		if dst, found := resultOffset(ret.Results, value, index, len(forward)); found {
 			forward[dst].forwards = append(forward[dst].forwards, use)
@@ -528,11 +550,121 @@ func (use *resultUse) record(
 		return
 	}
 
-	if !site.test {
-		use.observed = true
-	} else if use.test == "" {
-		use.test = testSource(site.pkg, site.fn)
+	if site.test {
+		ssaCall, uses := call.scan.calls.lookup(call.site, call.value)
+		check, unknown := uses.TestResult(ssaCall, index, site.pkg.FSet)
+		use.test.merge(
+			testDemand{name: testSource(site.pkg, site.fn), check: check, unknown: unknown},
+		)
+	} else {
+		use.observed = !call.forward(use, index)
 	}
+}
+
+// The usage walk visits all references in a declaration together. Keep only
+// the current function's calls, including those inside its function literals.
+type callIndex struct {
+	program *ssa.Program
+	decl    *ast.FuncDecl
+	calls   map[token.Pos]*ssa.Call
+	uses    observe.Uses
+}
+
+func (idx *callIndex) lookup(site fieldSite, expr ast.Expr) (*ssa.Call, observe.Uses) {
+	call, ok := ast.Unparen(expr).(*ast.CallExpr)
+	if !ok || site.fn == nil {
+		return nil, nil
+	}
+
+	if idx.decl != site.fn {
+		idx.decl = site.fn
+		idx.calls = make(map[token.Pos]*ssa.Call)
+		idx.uses = make(observe.Uses)
+
+		if fn, ok := site.pkg.TypesInfo.Defs[site.fn.Name].(*types.Func); ok {
+			idx.add(idx.program.FuncValue(fn))
+		}
+	}
+
+	return idx.calls[call.Lparen], idx.uses
+}
+
+func (idx *callIndex) add(fn *ssa.Function) {
+	if fn == nil {
+		return
+	}
+
+	for _, block := range fn.Blocks {
+		for _, ins := range block.Instrs {
+			if call, ok := ins.(*ssa.Call); ok && call.Pos().IsValid() {
+				idx.calls[call.Pos()] = call
+			}
+		}
+	}
+
+	for _, child := range fn.AnonFuncs {
+		idx.add(child)
+	}
+}
+
+// A reached comparison can reject a replacement even if other parts
+// of the test are opaque. An opaque use vetoes a claim of no observation.
+type testDemand struct {
+	name    string
+	check   string
+	unknown bool
+}
+
+func (d *testDemand) merge(other testDemand) bool {
+	before := *d
+	if d.name == "" || (d.check == "" && other.check != "") {
+		d.name, d.check = other.name, other.check
+	}
+
+	d.unknown = d.unknown || other.unknown
+
+	return before != *d
+}
+
+// Follow an evaluated, local result through total operations only. A control
+// decision, possible panic, pointer write, call or escape can observe it even
+// when the function's own return values go unread.
+func (call resultCall) forward(use *resultUse, slot int) bool {
+	if call.site.fn == nil {
+		return false
+	}
+
+	info := call.site.pkg.TypesInfo
+	obj := info.Defs[call.site.fn.Name]
+
+	ssaCall, uses := call.scan.calls.lookup(call.site, call.value)
+	if ssaCall == nil || ssaCall.Parent().Object() != obj {
+		return false
+	}
+
+	targets, known := uses.ReturnedThrough(ssaCall, slot)
+	if !known {
+		return false
+	}
+
+	if len(targets) == 0 {
+		if use.discard == "" {
+			use.discard = call.site.fn.Name.Name
+		}
+
+		return true
+	}
+
+	outputs := call.scan.slots[deadCodeObjectKey(obj)]
+	if len(outputs) == 0 {
+		return false
+	}
+
+	for _, index := range targets {
+		outputs[index].forwards = append(outputs[index].forwards, use)
+	}
+
+	return true
 }
 
 func protectedResult(typ types.Type, index int) bool {
@@ -662,10 +794,5 @@ func (use *resultUse) inherit(parent *resultUse) bool {
 		changed = true
 	}
 
-	if use.test == "" && parent.test != "" {
-		use.test = parent.test
-		changed = true
-	}
-
-	return changed
+	return use.test.merge(parent.test) || changed
 }

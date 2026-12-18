@@ -88,5 +88,7 @@ func RunPackage(pkg *Package) []Finding {
 
 // RunBehaviorPackage reports behavior clones inside one package.
 func RunBehaviorPackage(pkg *Package) []Finding {
-	return RunBehaviorRepo([]*Package{pkg})[pkg]
+	findings, _ := RunBehaviorRepo([]*Package{pkg})
+
+	return findings[pkg]
 }

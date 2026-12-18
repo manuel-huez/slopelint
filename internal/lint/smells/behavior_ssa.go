@@ -139,7 +139,7 @@ func behaviorSSAFunctionClosure(roots []behaviorSSAFunction) []*ssa.Function {
 	return all
 }
 
-func buildBehaviorSSAAnalysis(pkgs []*Package) *behaviorSSAAnalysis {
+func buildBehaviorSSAAnalysis(pkgs []*Package, program *ssa.Program) *behaviorSSAAnalysis {
 	analysis := &behaviorSSAAnalysis{
 		candidates:    make(map[*Package][]behaviorSSAFunction, len(pkgs)),
 		interfaces:    behaviorInterfaces(pkgs),
@@ -148,11 +148,9 @@ func buildBehaviorSSAAnalysis(pkgs []*Package) *behaviorSSAAnalysis {
 		objectSummary: make(map[string]behaviorSummary),
 		objectMemory:  make(map[string]behaviorMemory),
 	}
-	ssaPkgs := buildBehaviorSSAPackages(pkgs)
-
 	for _, pkg := range pkgs {
 		b := behaviorPackage{pkg: pkg}
-		roots := b.behaviorSSAFunctions(ssaPkgs[pkg])
+		roots := b.behaviorSSAFunctions(program.Package(pkg.TypesPkg))
 		functions := behaviorSSAFunctionClosure(roots)
 		analysis.functions = append(analysis.functions, functions...)
 		analysis.candidates[pkg] = append(roots, b.behaviorClosureCandidates(functions)...)
@@ -261,15 +259,14 @@ func (b behaviorPackage) behaviorClosureCandidates(
 	return candidates
 }
 
-func buildBehaviorSSAPackages(pkgs []*Package) map[*Package]*ssa.Package {
-	ssaPkgs := make(map[*Package]*ssa.Package, len(pkgs))
+func buildBehaviorSSAPackages(pkgs []*Package) *ssa.Program {
 	if len(pkgs) == 0 {
-		return ssaPkgs
+		return nil
 	}
 
 	program := ssa.NewProgram(pkgs[0].FSet, ssa.InstantiateGenerics)
 	for _, pkg := range pkgs {
-		ssaPkgs[pkg] = program.CreatePackage(pkg.TypesPkg, pkg.CompiledFiles, pkg.TypesInfo, true)
+		program.CreatePackage(pkg.TypesPkg, pkg.CompiledFiles, pkg.TypesInfo, true)
 	}
 
 	for _, pkg := range pkgs {
@@ -282,7 +279,7 @@ func buildBehaviorSSAPackages(pkgs []*Package) map[*Package]*ssa.Package {
 
 	program.Build()
 
-	return ssaPkgs
+	return program
 }
 
 func (b behaviorPackage) behaviorSSAFunctions(ssaPkg *ssa.Package) []behaviorSSAFunction {

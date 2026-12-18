@@ -3,6 +3,8 @@ package deadcode
 import (
 	"go/ast"
 	"go/types"
+
+	"github.com/manuel-huez/slopelint/internal/lint/observe"
 )
 
 // The concrete testing methods format their arguments. Printing a slice
@@ -10,19 +12,7 @@ import (
 // Keep ordinary calls through testing.TB conservative: a custom method can
 // change the arguments. We still visit calls inside the arguments.
 func testingLogCall(info *types.Info, call *ast.CallExpr) bool {
-	fn := calledFunc(info, call)
-	if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != "testing" {
-		return false
-	}
-
-	switch fn.Name() {
-	case "Log", "Logf", "Error", "Errorf", "Fatal", "Fatalf", "Skip", "Skipf":
-		recv := fn.Signature().Recv()
-
-		return recv != nil && isPointer(recv.Type())
-	default:
-		return false
-	}
+	return observe.FormatsDiagnostic(calledFunc(info, call))
 }
 
 // fmtConcreteFlow tracks the concrete types that reach fmt calls, so String

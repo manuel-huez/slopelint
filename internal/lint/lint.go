@@ -16,6 +16,7 @@ import (
 	smellcheck "github.com/manuel-huez/slopelint/internal/lint/smells"
 	structurecheck "github.com/manuel-huez/slopelint/internal/lint/structure"
 	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/ssa"
 )
 
 const (
@@ -143,8 +144,13 @@ type LoadedPackage struct {
 	trimmedDirs map[string]string
 }
 
-func repoDeadCodeIssues(pkgs []*deadcodecheck.Package) []Issue {
-	findings := deadcodecheck.Repo(pkgs)
+func repoDeadCodeIssues(linters []*linter, program *ssa.Program) []Issue {
+	pkgs := make([]*deadcodecheck.Package, len(linters))
+	for i, l := range linters {
+		pkgs[i] = l.deadCodePackage()
+	}
+
+	findings := deadcodecheck.Repo(pkgs, program)
 	issues := make([]Issue, 0, len(findings))
 
 	for _, finding := range findings {

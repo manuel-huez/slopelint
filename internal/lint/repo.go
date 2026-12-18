@@ -12,7 +12,6 @@ import (
 	"strings"
 	"sync"
 
-	deadcodecheck "github.com/manuel-huez/slopelint/internal/lint/deadcode"
 	flowcheck "github.com/manuel-huez/slopelint/internal/lint/flow"
 	smellcheck "github.com/manuel-huez/slopelint/internal/lint/smells"
 )
@@ -153,7 +152,7 @@ func (opts Options) checksRepoRule(rule string) bool {
 		return false
 	}
 
-	if rule == "unused_result" || rule == "unassigned_input" ||
+	if rule == "unused_result" || rule == "unasserted_result" || rule == "unassigned_input" ||
 		RuleSeverity(rule) == SeverityWarning {
 		return opts.repoDeadCode
 	}
@@ -398,18 +397,11 @@ func lintRepoPackageInputs(
 		}
 	}
 
-	var (
-		issues   []Issue
-		deadPkgs = make([]*deadcodecheck.Package, 0, len(inputs))
-	)
+	var issues []Issue
 
 	for _, input := range inputs {
 		result := results[input.importPath]
 		issues = append(issues, result.issues...)
-
-		if opts.repoDeadCode {
-			deadPkgs = append(deadPkgs, result.deadCode)
-		}
 	}
 
 	behaviorIssues, err := repoBehaviorIssues(
@@ -426,10 +418,6 @@ func lintRepoPackageInputs(
 
 	issues = append(issues, behaviorIssues...)
 
-	if opts.repoDeadCode {
-		issues = append(issues, repoDeadCodeIssues(deadPkgs)...)
-	}
-
 	sortIssues(issues)
 
 	return issues, nil
@@ -444,14 +432,8 @@ func repoBehaviorIssues(
 	loadContext *packageLoadContext,
 ) ([]Issue, error) {
 	cache, files := repoBehaviorCache(inputs, results, opts)
-	if entry, ok := cache.load(); ok {
-		if issues, valid := replayStandaloneAnalysisIssues(entry, files); valid {
-			if opts.CacheHitHook != nil {
-				opts.CacheHitHook(repoBehaviorCacheHitName)
-			}
-
-			return issues, nil
-		}
+	if issues, ok := cachedBehaviorIssues(cache, files, opts); ok {
+		return issues, nil
 	}
 
 	linters := make([]*linter, len(inputs))
@@ -495,7 +477,8 @@ func repoBehaviorIssues(
 		return nil, err
 	}
 
-	for pkg, findings := range smellcheck.RunBehaviorRepo(pkgs) {
+	clones, program := smellcheck.RunBehaviorRepo(pkgs)
+	for pkg, findings := range clones {
 		byPackage[pkg].addSmellFindings(findings)
 	}
 
@@ -504,9 +487,31 @@ func repoBehaviorIssues(
 		issues = append(issues, l.issues()...)
 	}
 
+	if opts.repoDeadCode {
+		issues = append(issues, repoDeadCodeIssues(linters, program)...)
+	}
+
 	storeRepoBehaviorCache(cache, files, issues)
 
 	return issues, nil
+}
+
+func cachedBehaviorIssues(
+	cache *analysisCache,
+	files []analysisCacheSourceFile,
+	opts Options,
+) ([]Issue, bool) {
+	entry, ok := cache.load()
+	if !ok {
+		return nil, false
+	}
+
+	issues, valid := replayStandaloneAnalysisIssues(entry, files)
+	if valid && opts.CacheHitHook != nil {
+		opts.CacheHitHook(repoBehaviorCacheHitName)
+	}
+
+	return issues, valid
 }
 
 func checkRepoFlows(
@@ -685,13 +690,7 @@ func lintRepoPackage(
 
 		return key, err
 	})
-	if cached, ok := cachedRepoPackageLintResult(
-		cache,
-		input,
-		summaries,
-		opts,
-		loadContext,
-	); ok {
+	if cached, ok := cachedRepoPackageLintResult(cache, input, summaries, opts); ok {
 		cached.cacheKey = cacheKey
 		return cached, nil
 	}
@@ -745,10 +744,6 @@ func lintRepoPackage(
 		}
 	}
 
-	if opts.repoDeadCode {
-		result.deadCode = l.deadCodePackage()
-	}
-
 	return result, nil
 }
 
@@ -783,7 +778,6 @@ func cachedRepoPackageLintResult(
 	input repoPackageInput,
 	summaries map[string]flowcheck.CallSummary,
 	opts Options,
-	loadContext *packageLoadContext,
 ) (repoPackageLintResult, bool) {
 	if cache == nil {
 		return repoPackageLintResult{}, false
@@ -805,22 +799,11 @@ func cachedRepoPackageLintResult(
 		return repoPackageLintResult{}, false
 	}
 
-	result := repoPackageLintResult{
+	return repoPackageLintResult{
 		importPath: input.importPath,
 		issues:     issues,
 		exports:    exports,
-	}
-	if opts.repoDeadCode {
-		pkg, err := loadedRepoPackage(input, loadContext)
-		if err != nil {
-			return repoPackageLintResult{}, false
-		}
-
-		result.linter = newLinter(pkg, opts)
-		result.deadCode = result.linter.deadCodePackage()
-	}
-
-	return result, true
+	}, true
 }
 
 func sortedAnalysisCacheDependencies(
@@ -849,7 +832,6 @@ type repoPackageLintResult struct {
 	cacheKey string
 	issues   []Issue
 	exports  []analysisCacheExport
-	deadCode *deadcodecheck.Package
 	linter   *linter
 }
 

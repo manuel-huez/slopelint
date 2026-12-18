@@ -24,9 +24,8 @@ slopelint ./...
 
 | Flag | Purpose |
 | --- | --- |
-| `-json` | JSON output: `{"issues":[{"position","kind","message"}],"rules":{"<kind>":{"finds","fix"}}}` |
-| `-closed-world` | Treat the module's `main` packages as all entrypoints, so exported dead code is found; needs `./...` from the module root |
-| `-test-inputs` | Include nonblocking notes on fields that ONLY tests appear to populate. Implies `-closed-world` and reuses the same cache entry |
+| `-json` | Emit `issues` and `rules`. Each issue has `position`, `kind` and `message`. Review notes also have `"advisory": true` |
+| `-closed-world` | Check dead code and test inputs with the module's `main` packages as all production entrypoints. Use `./...` from the module root |
 | `-cache=false` | Ignore cached results |
 | `-max-states=N` | Symbolic states before widening (default 32) |
 | `-version` | Print version |
@@ -34,7 +33,8 @@ slopelint ./...
 Text output groups findings by rule. Each group names the rule, what it
 finds, and how to fix it once; each finding line keeps `path:line:col:`.
 
-Exit codes: `0` clean, `1` failure, `2` usage error, `3` findings.
+Exit codes are `0` for clean runs or review notes alone, `1` for failure,
+`2` for usage errors and `3` for other findings.
 
 `go vet -vettool="$(command -v slopelint)" ./...` also works, per package and
 without model checks or repo-wide dead code. go vet prints each finding alone,
@@ -132,7 +132,9 @@ than the typed Go rules.
 | `behavior_clone` | Functions or blocks with the same behavior, even with other names or independent statements in another order | ✅ | – | – |
 | `parametric_clone` | Functions or blocks that differ only in one or two constants, fields, callees, or types | ✅ | – | – |
 | `dead_code`, `local_field` | Unreachable declarations, fields never set or never read in production, fields one function could keep as a local | ✅ | – | – |
-| `test_only_input` | With `-test-inputs`, a field read in production whose only direct nonzero assignments come from tests. Notes flag possible indirect writes. Check for supported inputs or test hooks before removing anything | ✅ | – | – |
+| `test_only_guard` | A condition with opposite outcomes for production callers and a direct test call | ✅ | – | – |
+| `test_only_input` | A field read in production that ONLY tests appear to set directly to a nonzero value | ✅ | – | – |
+| `unassigned_input` | An untagged field read in production with no direct nonzero value in production or tests, where indirect writes are possible | ✅ | – | – |
 | `field_leak`, `type_tangle` | Two or more outside functions changing, or reading into a changing, field of a guarded struct, over 7 mutually dependent types in a package | ✅ | – | – |
 | `module_cycle` | Circular imports between modules | – | ✅ | ✅ |
 | `const_grouping`, `var_grouping`, `type_grouping`, `mixed_const_prefixes` | Declarations to group | ✅ | – | – |
@@ -202,11 +204,25 @@ includes the group size and a direct test reference if found. Line counts
 cover function and method declarations. Shared helpers count toward neither
 group.
 
-Add `-test-inputs` to see fields that appear to get nonzero values ONLY in
-tests. Decoders and interface calls can hide writes. If the zero value
-triggers an early return, the note can show how many lines the function
-and its private chain of helpers span. These counts guide review. They do
-NOT prove the code can be deleted. Notes never fail the run.
+In modules with a `main` package, that run also checks for three kinds of
+review notes. They never fail the run.
+
+- `test_only_guard` compares a private function's production calls with
+  individual calls in Go test files. For example, production always passes
+  a callback and one test passes `nil`. The note names the test or fixture
+  and the check that changes when reached. An unknown input is insufficient.
+  Slopelint compares up to `-max-states` distinct test inputs per function
+  (32 by default).
+- `test_only_input` names test code that supplies an input. If zero triggers
+  an early return, the note can estimate the lines in that function and the
+  helpers that depend on it.
+- `unassigned_input` names two places that construct a type when Slopelint
+  finds no direct nonzero assignment to one field. Decoders and interface
+  calls can hide writes.
+
+Slopelint reads source files. A test call does NOT establish that an assertion
+depends on the branch or that a user needs it. Check the named tests before
+removing a path. Run again after an edit to find newly unused helpers.
 
 ### Go guard checks
 

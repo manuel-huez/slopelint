@@ -11,15 +11,32 @@ func TestRepoDeadCodeRequiresClosedWorld(t *testing.T) {
 	t.Parallel()
 
 	tmp := newTestModule(t)
-	writeFile(t, filepath.Join(tmp, "cmd", "app", "main.go"), `package main
-
-func main() {}
-`)
 	writeFile(t, filepath.Join(tmp, "lib", "lib.go"), `package lib
 
 func PublicAPI() {}
 `)
 
+	writeFile(t, filepath.Join(tmp, "integration", "smoke_test.go"), "package main\n")
+
+	issues, err := LintRepository(
+		t.Context(),
+		[]string{allPackagesPattern},
+		tmp,
+		Options{ClosedWorld: true},
+		nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if strings.Contains(joinMessages(issues), `exported function "PublicAPI"`) {
+		t.Fatalf("a test-only main should not close a library:\n%s", joinMessages(issues))
+	}
+
+	writeFile(t, filepath.Join(tmp, "cmd", "app", "main.go"), `package main
+
+func main() {}
+`)
 	pkgs := loadPackagesForTest(t, tmp)
 
 	openWorld := joinMessages(lintLoadedPackages(pkgs, Options{MaxStates: 32}))

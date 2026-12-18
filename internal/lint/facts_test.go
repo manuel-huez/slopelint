@@ -2,6 +2,7 @@ package lint
 
 import (
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -460,6 +461,179 @@ func NoChange(a, b int) int {
 
 	if strings.Contains(joined, `when "w.stop == 0"`) {
 		t.Fatalf("the missing bound can change the result:\n%s", joined)
+	}
+}
+
+func TestCallerConstantsStopAtWrites(t *testing.T) {
+	t.Parallel()
+	tmp := newTestModule(t)
+	writeFile(t, filepath.Join(tmp, "sample.go"), `package sample
+
+type Inner struct{ N int }
+type Outer struct{ Inner }
+
+func Run() {
+	selectValue(1)
+	switchValue(1)
+	repeat := 1
+	for repeat > 0 && func() bool { repeat=0; return true }() {}
+	var x Outer
+	x.N = 1
+	x.Inner.N = 0
+	if x.N > 0 { println(x.N) }
+	x.Inner.N = 1
+	x.N = 0
+	if x.Inner.N > 0 { println(x.N) }
+	x.N = 1
+	x.Inner = Inner{}
+	if x.N == 1 { println(x.N) }
+}
+
+func selectValue(send int) {
+	var ch chan int
+	select {
+	case ch <- func() int {send = 0; return 0}():
+	default:
+		if send > 0 { println(send) }
+	}
+}
+
+func switchValue(tag int) {
+	switch tag {
+	case func() int {tag = 0; return -1}(): return
+	case 1: if tag > 0 { println(tag) }
+	}
+}
+func receiveValue(read int, ch chan int) {
+	select {
+	case read = <-ch: if read > 0 { println(read) }
+	default: if read > 0 { println("kept") }
+	}
+}
+
+func Receive(ch chan int) { receiveValue(5, ch) }
+func Iterate() {
+	next := 1
+	before := func(yield func()bool) { next = 0; yield() }
+	for range before { if next > 0 { println(next) } }
+	empty := 1
+	none := func(yield func()bool) { empty=0 }
+	for range none { return }
+	if empty > 0 { println(empty) }
+
+	stop := 1
+	after := func(yield func()bool) { yield(); stop=0 }
+	for range after { stop=1; break }
+	if stop > 0 { println(stop) }
+}
+
+func Effect(ch chan bool, xs []bool) {
+	switch {
+	case <-ch && false: println(0)
+	case xs[0] && false: println(1)
+	}
+}
+`)
+
+	joined := joinMessages(lintInDir(t, tmp))
+	for _, expr := range []string{"send > 0", "tag > 0", "x.N > 0", "x.Inner.N > 0", "x.N == 1", "next > 0", "empty > 0", "stop > 0"} {
+		if strings.Contains(joined, "condition "+strconv.Quote(expr)) {
+			t.Fatalf("stale value after write to %s:\n%s", expr, joined)
+		}
+	}
+
+	if strings.Contains(joined, "switch case") {
+		t.Fatalf("the case expression can block or panic:\n%s", joined)
+	}
+
+	if strings.Contains(joined, `"repeat > 0"`) {
+		t.Fatalf("the condition itself writes the loop variable:\n%s", joined)
+	}
+
+	if strings.Count(joined, `condition "read > 0" is always true`) != 1 {
+		t.Fatalf("only the chosen receive overwrites its destination:\n%s", joined)
+	}
+}
+
+func TestCallerBoundsReachPrivateHelpers(t *testing.T) {
+	t.Parallel()
+
+	tmp := newTestModule(t)
+	writeFile(t, filepath.Join(tmp, "sample.go"), `package sample
+
+type input struct { limit int; spare, forced bool }
+type batch int
+func (qty batch) flush() { if qty < 2 { println("bad") } }
+
+func (n batch) apply() { if n <= 0 { println("bad") } }
+func (n batch) validate(cap batch) { if cap < n {println("bad")} }
+func (in input) run() {
+	if in.spare { println("bad") }
+	if in.forced { println("sometimes") }
+}
+
+func Dispatch(x int, in input, unknown bool) {
+	input{limit: 1}.run()
+	input{forced: true}.run()
+	batch(2).flush()
+	batch(10).flush()
+	sized(4)
+	sized(20)
+	overlap(1)
+	overlap(-1)
+	unsure(4)
+	limited(max(x, 15))
+	if x <= 0 || 12 < in.limit { return }
+	forward(x, in)
+	mutate(in, unknown)
+}
+func Guard(qty, cap batch) {
+	if qty > 0 {qty.apply()}
+	if cap >= qty {qty.validate(cap)}
+}
+func mutate(in input, unknown bool) {
+	if unknown { in.limit = 99 }
+	mixed(in)
+}
+
+func forward(x int, in input) {
+	checked(x)
+	window(in)
+}
+
+func checked(n int) { if n <= 0 { println("bad") } }
+func window(d input) { if d.limit > 12 { println("bad") } }
+func limited(clamped int) { if clamped < 15 { println("bad") } }
+func sized(size int) { if size < 4 || size > 20 { println("bad") } }
+func overlap(signed int) { if signed < 0 { println("negative") } }
+func unsure(option int) { if option == 0 { println("default") } }
+func mixed(m input) { if m.limit > 12 { println("large") } }
+`)
+	writeFile(t, filepath.Join(tmp, "sample_test.go"), `package sample
+
+func fixture(v int) { unsure(v) }
+`)
+
+	joined := joinMessages(lintInDir(t, tmp))
+	for _, want := range []string{
+		`condition "n <= 0" is always false here`,
+		`condition "d.limit > 12" is always false here`,
+		`condition "clamped < 15" is always false here`,
+		`"size < 4 || size > 20" is always false`,
+		`condition "qty < 2" is always false here`,
+		`condition "in.spare" is always false here`,
+		`condition "cap < n" is always false here`,
+		`every caller of apply guarantees "n > 0"`,
+	} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("missing %q:\n%s", want, joined)
+		}
+	}
+
+	for _, bad := range []string{"signed < 0", "option == 0", "m.limit > 12", "in.forced"} {
+		if strings.Contains(joined, bad) {
+			t.Fatalf("other callers or writes invalidate %q:\n%s", bad, joined)
+		}
 	}
 }
 

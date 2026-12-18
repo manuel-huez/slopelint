@@ -21,7 +21,7 @@ const (
 
 // IgnoreHint tells agents when they may add an ignore. It is printed once
 // after findings, not in each message.
-const IgnoreHint = "slopelint: fix each finding in the code. First check what each part is for, who owns and calls it, and delete, merge or simplify what does not need to exist. Only when no clean change improves the code, show the user your plan and why it fails, and ask. Add `//slopelint:ignore <rule> -- <reason>` (`#` in Python) on the line above the reported line only after the user approves. Code review findings cannot be ignored."
+const IgnoreHint = "slopelint: fix each blocking finding in the code. Review notes are optional. First check what each part is for, who owns and calls it, and delete, merge or simplify what does not need to exist. Only when no clean change improves the code, show the user your plan and why it fails, and ask. Add `//slopelint:ignore <rule> -- <reason>` (`#` in Python) on the line above the reported line only after the user approves. Code review findings cannot be ignored."
 
 // ignoreDirective is one `slopelint:ignore <rule> -- <reason>` comment. It
 // covers the first code line after it, or its own line when it trails code;
@@ -554,6 +554,14 @@ var ruleGuides = map[string]ruleGuide{
 	"test_not_parallel": {
 		"Tests that run serially or call t.Parallel() twice",
 		"Do what the finding says. A serial test needs `//slopelint:serial <reason>` that names the shared state.",
+	},
+	"unassigned_input": {
+		"Review only. Production reads a field with no direct nonzero assignment in production or tests",
+		"Look for indirect writes or a missing input before removing the field.",
+	},
+	"test_only_guard": {
+		"Review only. Production inputs and a test input decide a condition differently",
+		"Keep the branch if the tested input is supported. Otherwise review the branch and its test together.",
 	},
 	"test_only_input": {
 		"Review only. Production reads a field that only test code appears to populate directly",

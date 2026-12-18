@@ -58,8 +58,8 @@ func (w *pathWalker) execForStmt(stmt *ast.ForStmt, label string, states []state
 	writes := loopInvalidations(w.q, stmt.Body.List, stmt.Post)
 
 	if stmt.Cond != nil {
-		// The condition runs again after each iteration, so judge it without
-		// the facts about what the body and post statement write.
+		// The next iteration sees writes by the condition itself, too.
+		writes.scan(stmt.Cond)
 		head := w.budget.normalize(writes.apply(states))
 
 		paths := w.condition(head, stmt.Cond)
@@ -120,23 +120,13 @@ func (w *pathWalker) execRangeStmt(
 		return flowResult{next: states}
 	}
 
-	enterStates := w.budget.normalize(states)
+	iterator := newWriteScan(w.q)
+	iterator.iterator(stmt.X)
+	states = iterator.apply(states)
 	writes := loopInvalidations(w.q, stmt.Body.List, nil)
-	enterStates = w.budget.normalize(writes.apply(enterStates))
+	enterStates := w.budget.normalize(writes.apply(states))
 
-	bodyStart := make([]state, 0, len(enterStates))
-	for _, st0 := range enterStates {
-		st := st0.clone()
-		if stmt.Key != nil {
-			w.inv.invalidateLHS(&st, stmt.Key)
-		}
-
-		if stmt.Value != nil {
-			w.inv.invalidateLHS(&st, stmt.Value)
-		}
-
-		bodyStart = append(bodyStart, st)
-	}
+	bodyStart := w.q.writesTo(stmt.Key, stmt.Value).apply(enterStates)
 
 	bodyRes := w.execBlock(stmt.Body.List, bodyStart)
 	iterStates := w.budget.normalize(append(bodyRes.next, bodyRes.continues...))
@@ -149,12 +139,16 @@ func (w *pathWalker) execRangeStmt(
 	out = append(out, consumeLabeledStates(bodyRes.labeledBreaks, label)...)
 	out = append(out, iterStates...)
 
-	return flowResult{
+	result := flowResult{
 		next:             w.budget.normalize(out),
 		labeledBreaks:    w.budget.normalizeLabeled(bodyRes.labeledBreaks),
 		labeledContinues: w.budget.normalizeLabeled(bodyRes.labeledContinues),
 		returns:          bodyRes.returns,
 	}
+
+	iterator.afterYield(&result)
+
+	return result
 }
 
 func (w *pathWalker) execSwitchStmt(
@@ -167,64 +161,37 @@ func (w *pathWalker) execSwitchStmt(
 		return flowResult{}
 	}
 
-	remaining := states
-	if stmt.Tag != nil {
-		remaining = w.q.writesOf(stmt.Tag).apply(remaining)
-	}
+	matches, remaining := w.cond.matchCases(stmt, states)
 
-	var acc clauseFlow
+	var (
+		acc     clauseFlow
+		carried []state
+	)
 
-	carriedFallthrough := make([]state, 0)
-	defaultSeen := false
-
-	for _, raw := range stmt.Body.List {
+	for i, raw := range stmt.Body.List {
 		clause := raw.(*ast.CaseClause)
+		match := matches[i]
 
-		caseStates := append([]state{}, carriedFallthrough...)
-
-		switch {
-		case len(clause.List) == 0:
-			defaultSeen = true
-
-			caseStates = append(caseStates, remaining...)
-		case len(remaining) == 0 && len(carriedFallthrough) == 0:
-			w.report(
-				clause.Case,
-				"unreachable_case",
-				fmt.Sprintf(
+		if len(carried) == 0 && len(match.states) == 0 && len(clause.List) > 0 {
+			if match.skipped {
+				w.report(clause.Case, "unreachable_case", fmt.Sprintf(
 					"switch case %q is unreachable here; previous cases already cover all reachable values",
 					w.q.renderCaseClauseHeader(clause),
-				),
-			)
+				))
+			} else if !match.effects {
+				w.reportCase(clause, match.why)
+			}
 
 			continue
-		case len(remaining) > 0:
-			for _, expr := range clause.List {
-				remaining = w.q.writesOf(expr).apply(remaining)
-			}
-
-			tri, because := truthAcrossStates(remaining, func(st state) (triState, *evidence) {
-				return w.cond.truthCase(st, stmt.Tag, clause.List)
-			})
-			if tri == triFalse && len(carriedFallthrough) == 0 {
-				w.reportCase(clause, because)
-			}
-
-			caseStates = append(
-				caseStates,
-				w.cond.refineStatesCase(remaining, stmt.Tag, clause.List, true)...,
-			)
-			remaining = w.cond.refineStatesCase(remaining, stmt.Tag, clause.List, false)
 		}
 
-		caseRes := w.execBlock(clause.Body, w.budget.normalize(caseStates))
+		caseStates := w.budget.normalize(append(match.states, carried...))
+		caseRes := w.execBlock(clause.Body, caseStates)
 		acc.add(label, caseRes)
-		carriedFallthrough = w.budget.normalize(caseRes.fallthroughs)
+		carried = w.budget.normalize(caseRes.fallthroughs)
 	}
 
-	if !defaultSeen {
-		acc.addNext(remaining)
-	}
+	acc.addNext(remaining)
 
 	return acc.result(w.budget)
 }
@@ -278,14 +245,27 @@ func (w *pathWalker) execSelectStmt(
 		return flowResult{}
 	}
 
+	// Go evaluates every channel and send value before choosing a case.
+	// Only a selected receive evaluates its assignment destinations.
+	for _, raw := range stmt.Body.List {
+		switch comm := raw.(*ast.CommClause).Comm.(type) {
+		case *ast.SendStmt:
+			states = w.execSendStmt(comm, states)
+		case *ast.ExprStmt:
+			states = w.inv.forExprSideEffects(states, comm.X)
+		case *ast.AssignStmt:
+			states = w.inv.forExprSideEffects(states, comm.Rhs[0])
+		}
+	}
+
 	var acc clauseFlow
 
 	for _, raw := range stmt.Body.List {
 		clause := raw.(*ast.CommClause)
 		clauseStates := states
 
-		if clause.Comm != nil {
-			clauseStates = w.execStmt(clause.Comm, clauseStates).next
+		if recv, ok := clause.Comm.(*ast.AssignStmt); ok {
+			clauseStates = w.q.writesTo(recv.Lhs...).apply(states)
 		}
 
 		caseRes := w.execBlock(clause.Body, clauseStates)

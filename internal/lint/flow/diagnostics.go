@@ -12,11 +12,12 @@ type reportFunc func(pos token.Pos, kind, msg string)
 func discardFinding(token.Pos, string, string) {}
 
 func (w *pathWalker) condition(states []state, expr ast.Expr) conditionPaths {
-	if w.q.pure == nil || w.covered[expr] {
+	if w.q.pure == nil || w.covered[expr] || w.cond.decisions != nil {
 		return w.cond.partition(states, expr, nil)
 	}
 
 	paths := w.cond.partition(states, expr, w.checkJunction)
+
 	if paths.decided() {
 		before := w.q.writesOf(expr).apply(states)
 		if tri, why := w.cond.truthAcross(before, expr); tri != triUnknown {
@@ -173,4 +174,25 @@ func (w *pathWalker) emptyRange(states []state, expr ast.Expr) bool {
 	))
 
 	return true
+}
+
+func (w *pathWalker) reportTestGuard(
+	expr ast.Expr,
+	function, example string,
+	production, test triState,
+) {
+	pos := expr.Pos()
+
+	var text string
+
+	if e, ok := expr.(*ast.BinaryExpr); ok && w.q.caseTests[e.Y] == e {
+		pos = e.Y.Pos()
+		text = w.q.render(e.X) + " == " + w.q.render(e.Y)
+	} else {
+		text = w.q.render(expr)
+	}
+
+	w.report(pos, "test_only_guard", fmt.Sprintf(
+		"when reached in %s, %q is %s for production calls and %s for a call in %s",
+		function, text, truthText(production), truthText(test), example))
 }

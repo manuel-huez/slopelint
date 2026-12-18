@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -35,7 +36,9 @@ func (f paramFact) meet(other paramFact) paramFact {
 		}
 	}
 
-	out.bounds = commonBounds(f.bounds, other.bounds)
+	if out.value == nil {
+		out.commonBounds(f.orderedBounds(), other.orderedBounds())
+	}
 
 	return out
 }
@@ -49,18 +52,69 @@ type callerTarget struct {
 	callback callbackID
 	calls    []*ast.CallExpr
 	facts    []paramFact
-	seen     bool
+	examples *callExamples
 }
 
-func (t *callerTarget) meet(facts []paramFact) {
-	if !t.seen {
-		t.facts, t.seen = facts, true
+func mergeArguments(current, facts []paramFact) []paramFact {
+	if current == nil {
+		return facts
+	}
+
+	for index := range current {
+		current[index] = current[index].meet(facts[index])
+	}
+
+	return current
+}
+
+// Keep the production join and one input per direct test call. Neither
+// contributes assumptions to the normal walk, which still checks all calls.
+type callExamples struct {
+	production []paramFact
+	tests      map[*ast.CallExpr]*testInput
+	order      []*testInput
+}
+
+type testInput struct {
+	name  string
+	facts []paramFact
+}
+
+func (t *callerTarget) addTestCall(call *ast.CallExpr, stack []ast.Node) {
+	if t.callback.key != "" {
 		return
 	}
 
-	for index := range t.facts {
-		t.facts[index] = t.facts[index].meet(facts[index])
+	if t.examples == nil {
+		t.examples = &callExamples{tests: make(map[*ast.CallExpr]*testInput)}
 	}
+
+	input := &testInput{name: "a package-level test fixture"}
+
+	for _, n := range stack {
+		if fn, ok := n.(*ast.FuncDecl); ok {
+			input.name = fn.Name.Name
+			break
+		}
+	}
+
+	t.examples.tests[call] = input
+	t.examples.order = append(t.examples.order, input)
+}
+
+func (e *callExamples) record(call *ast.CallExpr, facts []paramFact) {
+	dst := &e.production
+	if input := e.tests[call]; input != nil {
+		dst = &input.facts
+	}
+
+	// The normal caller join will mutate its own slice.
+	if *dst == nil {
+		*dst = slices.Clone(facts)
+		return
+	}
+
+	*dst = mergeArguments(*dst, facts)
 }
 
 // Callback facts are local to a run. Argument positions and field names
@@ -80,7 +134,7 @@ type callbackLiteral struct {
 
 type callerFacts struct {
 	*pureValues
-	budget    stateBudget
+	calls     *callFacts
 	sites     map[*ast.CallExpr]*callerTarget
 	observed  map[*ast.CallExpr]struct{}
 	providers map[callbackID]*callerTarget
@@ -119,7 +173,7 @@ func collectCallerTargets(pkg *Package, calls *callFacts) *callerFacts {
 
 	c := &callerFacts{
 		pureValues: calls.q.pure,
-		budget:     calls.budget,
+		calls:      calls,
 		sites:      make(map[*ast.CallExpr]*callerTarget),
 		observed:   make(map[*ast.CallExpr]struct{}),
 		providers:  make(map[callbackID]*callerTarget),
@@ -191,12 +245,13 @@ func (c *callerFacts) indexUses(pkg *Package, targets map[types.Object]*callerTa
 
 	for _, file := range pkg.Files {
 		test := isTestFile(pkg.FSet, file)
+
 		ast.PreorderStack(file, nil, func(node ast.Node, stack []ast.Node) bool {
 			switch n := node.(type) {
 			case *ast.InterfaceType:
 				recordInterfaceMethods(ifaceMethods, n)
 			case *ast.CallExpr:
-				c.collectLiterals(n)
+				return c.collectLiterals(n)
 			case *ast.Ident:
 				obj := pkg.TypesInfo.Uses[n]
 				if fn, ok := obj.(*types.Func); ok {
@@ -215,8 +270,13 @@ func (c *callerFacts) indexUses(pkg *Package, targets map[types.Object]*callerTa
 				}
 
 				owners[call] = owner
+
 				target.calls = append(target.calls, call)
-				production[target] = production[target] || !test
+				if !test {
+					production[target] = true
+				} else if pkg.CompareTestCalls {
+					target.addTestCall(call, stack)
+				}
 			}
 
 			return true
@@ -276,7 +336,12 @@ func (c *callerFacts) addTarget(
 	}
 }
 
-func (c *callerFacts) collectLiterals(call *ast.CallExpr) {
+func (c *callerFacts) collectLiterals(call *ast.CallExpr) bool {
+	// Constant calls such as unsafe.Sizeof evaluate no arguments.
+	if c.q.info.Types[call].Value != nil {
+		return false
+	}
+
 	for index, arg := range call.Args {
 		lit, ok := ast.Unparen(arg).(*ast.FuncLit)
 		if !ok {
@@ -290,6 +355,8 @@ func (c *callerFacts) collectLiterals(call *ast.CallExpr) {
 
 		c.literals = append(c.literals, callbackLiteral{callbackID{key, index}, lit, fn.Name()})
 	}
+
+	return true
 }
 
 func argumentsMatch(info *types.Info, call *ast.CallExpr, sig *types.Signature) bool {
@@ -330,7 +397,7 @@ func isMethodExpr(info *types.Info, fun ast.Expr) bool {
 }
 
 func isTestFile(fset *token.FileSet, file *ast.File) bool {
-	return strings.HasSuffix(fset.Position(file.Pos()).Filename, "_test.go")
+	return strings.HasSuffix(fset.PositionFor(file.Pos(), false).Filename, "_test.go")
 }
 
 func (c *callerFacts) observe(st state, call *ast.CallExpr) {
@@ -370,69 +437,78 @@ func (c *callerFacts) includePaths(expr ast.Expr, states []state) {
 
 func (c *callerFacts) record(target *callerTarget, call *ast.CallExpr, st *state) {
 	sig := target.sig
-	fixed := fixedParams(sig)
+	n := sig.Params().Len()
+	values := argumentValues{facts: make([]paramFact, n, n+1)}
+	observe := func(i int, arg ast.Expr) {
+		typ := callParameter(sig, i).Type()
+		fact, x := c.argumentFact(st, typ, arg)
 
-	facts := make([]paramFact, sig.Params().Len())
-	for index := range fixed {
-		facts[index] = c.argumentFact(st, sig.Params().At(index), call.Args[index])
+		values.facts[i] = fact
+		if x != nil && n <= defaultMaxStates {
+			values.collect(c.pureValues, i, typ, x)
+		}
 	}
 
-	if st != nil {
-		c.relateArguments(*st, call.Args[:fixed], sig, facts)
+	fixed := fixedParams(sig)
+	for index := range fixed {
+		observe(index, call.Args[index])
 	}
 
 	// Go passes a nil slice when no variadic arguments are supplied.
 	if sig.Variadic() && len(call.Args) == fixed {
-		facts[fixed].value = &nilScalar
+		values.facts[fixed] = paramFact{value: &nilScalar}
 	}
 
 	if recv := sig.Recv(); recv != nil {
-		facts = append(facts, c.receiverFact(st, recv, call))
+		values.facts = append(values.facts, paramFact{})
+
+		if arg, s := c.q.directReceiver(call); s != nil {
+			// A pointer receiver can be nil. An implicit & on a value cannot.
+			if ptr, ok := recv.Type().(*types.Pointer); ok &&
+				types.Identical(ptr.Elem(), s.Recv()) {
+				values.facts[n] = paramFact{nonNil: true}
+			} else {
+				observe(n, arg)
+			}
+		}
 	}
 
-	target.meet(facts)
+	c.propagateArguments(st, &values)
+
+	if target.examples != nil {
+		target.examples.record(call, values.facts)
+	}
+
+	target.facts = mergeArguments(target.facts, values.facts)
 }
 
-func (c *callerFacts) receiverFact(
-	st *state,
-	recv *types.Var,
-	call *ast.CallExpr,
-) paramFact {
-	arg, s := c.q.directReceiver(call)
-	if s == nil {
-		return paramFact{}
-	}
-
-	// A pointer receiver can be nil. An implicit & on a value cannot.
-	if ptr, ok := recv.Type().(*types.Pointer); ok && types.Identical(ptr.Elem(), s.Recv()) {
-		return paramFact{nonNil: true}
-	}
-
-	return c.argumentFact(st, recv, arg)
-}
-
-func (c *callerFacts) argumentFact(
-	st *state,
-	param *types.Var,
-	arg ast.Expr,
-) paramFact {
-	if !c.q.preservesValue(param.Type(), arg) {
-		return paramFact{}
+func (c *callerFacts) argumentFact(st *state, typ types.Type, arg ast.Expr) (paramFact, *term) {
+	if !c.q.preservesValue(typ, arg) {
+		return paramFact{}, nil
 	}
 
 	fact := exprFact(c.q, arg)
 	if st == nil {
-		return fact
+		return fact, nil
+	}
+	// Only stable values survive sibling argument effects. A call
+	// may change a captured variable without mentioning it.
+	x := c.q.stableValue(arg)
+	if x == nil {
+		return fact, nil
 	}
 
-	// Only unaliased local values survive sibling argument effects.
-	// In particular, a call can change a captured or global variable
-	// without mentioning it at the call site.
-	if c.q.stableValue(arg) == nil {
-		return fact
+	return c.stateFact(*st, arg, fact), x
+}
+
+// Keep the receiver after the ordinary parameters so a proven
+// relation can name a receiver on either side of the comparison.
+func callParameter(sig *types.Signature, i int) *types.Var {
+	if i == sig.Params().Len() {
+		return sig.Recv()
 	}
 
-	return c.stateFact(*st, arg, fact)
+	return sig.Params().At(i)
 }
 
 // exprFact is what the syntax of expr alone proves about its value.
@@ -611,13 +687,13 @@ func (c *callerFacts) seed(target *callerTarget) (callerSeed, bool) {
 		c.complete(target)
 	}
 
-	return c.seedState(target)
+	return c.seedState(target, target.facts)
 }
 
-func (c *callerFacts) seedState(target *callerTarget) (callerSeed, bool) {
+func (c *callerFacts) seedState(target *callerTarget, facts []paramFact) (callerSeed, bool) {
 	st := newState()
 	name := target.name
-	texts := make([]string, 0, len(target.facts))
+	texts := make([]string, 0, len(facts))
 
 	add := func(sym symbol, value Scalar, equal bool, pos token.Pos) bool {
 		op := "!="
@@ -638,21 +714,20 @@ func (c *callerFacts) seedState(target *callerTarget) (callerSeed, bool) {
 		return ok
 	}
 
-	for index, fact := range target.facts {
-		param := target.sig.Recv()
-		if index < target.sig.Params().Len() {
-			param = target.sig.Params().At(index)
-		}
+	for index, fact := range facts {
+		param := callParameter(target.sig, index)
 
 		if !fact.seed(param, add) {
 			return callerSeed{}, false
 		}
 
 		for _, bound := range fact.bounds {
-			if cmp, text, ok := c.bindBound(target.sig, index, bound); ok {
+			if cmp, text, ok := c.bindBound(target.sig, param, bound); ok {
 				st.order = st.order.with(assumption{comparison: cmp})
 
-				texts = append(texts, strconv.Quote(text))
+				if quoted := strconv.Quote(text); !slices.Contains(texts, quoted) {
+					texts = append(texts, quoted)
+				}
 			}
 		}
 	}
@@ -697,5 +772,56 @@ func (f paramFact) seed(param *types.Var, add func(symbol, Scalar, bool, token.P
 		return add(sym, nilScalar, false, param.Pos())
 	default:
 		return true
+	}
+}
+
+func (c *callerFacts) decisionsFor(body *ast.BlockStmt, start state) decisions {
+	probe := newPathWalker(c.q, c.calls, discardFinding)
+	probe.cond.decisions = make(decisions)
+	probe.execBlock(body.List, []state{start})
+
+	return probe.cond.decisions
+}
+
+// Compare the same condition under two input sets. Losing a fact when
+// joining test calls is insufficient: a test must force the opposite value.
+func (c *callerFacts) compareTestCalls(t *callerTarget, walker *pathWalker) {
+	seed, ok := c.seedState(t, t.examples.production)
+	if !ok {
+		return
+	}
+
+	production := c.decisionsFor(t.body, seed.state)
+	maps.DeleteFunc(production, func(_ ast.Expr, outcome triState) bool {
+		return outcome == triUnknown
+	})
+
+	seen := map[string]bool{seed.state.hash(): true}
+	for _, example := range t.examples.order {
+		if len(production) == 0 || len(seen) > int(c.calls.budget) {
+			return
+		}
+
+		other, known := c.seedState(t, example.facts)
+		if !known {
+			continue
+		}
+
+		key := other.state.hash()
+		if seen[key] {
+			continue
+		}
+
+		seen[key] = true
+
+		for expr, outcome := range c.decisionsFor(t.body, other.state) {
+			want := production[expr]
+			if want == triUnknown || outcome == triUnknown || want == outcome {
+				continue
+			}
+
+			walker.reportTestGuard(expr, t.name, example.name, want, outcome)
+			delete(production, expr)
+		}
 	}
 }

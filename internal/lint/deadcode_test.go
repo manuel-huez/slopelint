@@ -186,7 +186,7 @@ func TestTestOnlyEntry(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"One test assignment is in TestCost. If cost always takes its first return",
+		"Test assignments in TestCost. If cost always takes its first return",
 		"2 functions or methods spanning 5 lines. Test code references price in TestCost",
 	} {
 		if !strings.Contains(joined, want) {

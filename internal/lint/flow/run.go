@@ -21,11 +21,12 @@ const (
 
 // Package holds the parsed and type-checked inputs for path analysis.
 type Package struct {
-	Files     []*ast.File
-	FSet      *token.FileSet
-	TypesPkg  *types.Package
-	TypesInfo *types.Info
-	prepared  *pureValues
+	CompareTestCalls bool
+	Files            []*ast.File
+	FSet             *token.FileSet
+	TypesPkg         *types.Package
+	TypesInfo        *types.Info
+	prepared         *pureValues
 }
 
 // Export is one package function's inferred and explicit summary.
@@ -243,6 +244,10 @@ func checkBodies(pkg *Package, calls *callFacts, imported Callbacks, report repo
 
 	return callers.walk(q.pure.bodies, imported, func(body *ast.BlockStmt, target *callerTarget) {
 		seed, ok := callers.seed(target)
+		if target != nil && target.examples != nil {
+			callers.compareTestCalls(target, walker)
+		}
+
 		if !ok {
 			walker.execBlock(body.List, []state{newState()})
 			return

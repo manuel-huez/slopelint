@@ -5,101 +5,99 @@ import (
 	"go/token"
 )
 
-func (c conditionEval) truthCase(st state, tag ast.Expr, list []ast.Expr) (triState, *evidence) {
-	if len(list) == 0 {
-		return triTrue, nil
-	}
-
-	allFalse := true
-
-	var firstFalse *evidence
-
-	for _, expr := range list {
-		var (
-			tri triState
-			ev  *evidence
-		)
-
-		if tag == nil {
-			tri, ev = c.truth(st, expr)
-		} else {
-			tri, ev = c.truthCompare(st, tag, expr, true)
-		}
-
-		if tri == triTrue {
-			return triTrue, ev
-		}
-
-		if tri == triFalse && firstFalse == nil && ev != nil {
-			copyEv := *ev
-			firstFalse = &copyEv
-		}
-
-		if tri != triFalse {
-			allFalse = false
-		}
-	}
-
-	if allFalse {
-		return triFalse, firstFalse
-	}
-
-	return triUnknown, nil
+type caseMatch struct {
+	states  []state
+	why     *evidence
+	skipped bool
+	effects bool
 }
 
-func (c conditionEval) refineStatesCase(
-	states []state,
-	tag ast.Expr,
-	list []ast.Expr,
-	wantMatch bool,
-) []state {
-	if len(list) == 0 {
-		if wantMatch {
-			return c.budget.normalize(states)
+// Evaluate tests in order before analyzing the case bodies. The default
+// clause receives the last unmatched states regardless of its position.
+func (c conditionEval) matchCases(stmt *ast.SwitchStmt, remaining []state) ([]caseMatch, []state) {
+	matches := make([]caseMatch, len(stmt.Body.List))
+	tagChanged := false
+
+	if stmt.Tag != nil {
+		writes := c.q.writesOf(stmt.Tag)
+		tagChanged = writes.hasWrites()
+		remaining = writes.apply(remaining)
+	}
+
+	fallback := -1
+
+	for i, raw := range stmt.Body.List {
+		clause := raw.(*ast.CaseClause)
+		if len(clause.List) == 0 {
+			fallback = i
+			continue
 		}
 
-		return nil
+		match := &matches[i]
+
+		match.skipped = len(remaining) == 0
+		for _, item := range clause.List {
+			if len(remaining) == 0 {
+				break
+			}
+
+			writes := c.q.writesOf(item)
+			match.effects = match.effects || writes.hasWrites()
+			tagChanged = tagChanged || match.effects
+
+			// The tag was saved on entry. Comparing its source expression
+			// again after a write could bind a different value.
+			if stmt.Tag != nil && tagChanged {
+				remaining = writes.apply(remaining)
+				match.states = c.budget.normalize(append(match.states, remaining...))
+
+				continue
+			}
+
+			remaining = match.partition(c, remaining, c.q.caseTest(stmt.Tag, item))
+		}
 	}
 
-	out := make([]state, 0)
-	for _, st := range states {
-		out = append(out, c.refineStateCase(st, tag, list, wantMatch)...)
+	if fallback >= 0 {
+		matches[fallback].states = remaining
+		remaining = nil
 	}
 
-	return c.budget.normalize(out)
+	return matches, remaining
 }
 
-func (c conditionEval) refineStateCase(
-	st state,
-	tag ast.Expr,
-	list []ast.Expr,
-	wantMatch bool,
-) []state {
+func (m *caseMatch) partition(c conditionEval, remaining []state, test ast.Expr) []state {
+	paths := c.partition(remaining, test, nil)
+	if len(paths.yes) == 0 && !m.effects {
+		// A check can always fail and still block or panic while
+		// evaluating its first operand.
+		truth, why := c.truthAcross(remaining, test)
+
+		m.effects = truth != triFalse
+		if m.why == nil {
+			m.why = why
+		}
+	}
+
+	m.states = c.budget.normalize(append(m.states, paths.yes...))
+
+	return paths.no
+}
+
+// Reuse the same comparison when the production and test walks visit a
+// tagged case. Each source item belongs to exactly one switch.
+func (q *exprQuery) caseTest(tag, item ast.Expr) ast.Expr {
 	if tag == nil {
-		return c.refineStateListAsOr(st, list, wantMatch)
-	}
-	// switch x { case a, b: } behaves like x == a || x == b.
-	branches := make([]ast.Expr, 0, len(list))
-	for _, item := range list {
-		branches = append(branches, &ast.BinaryExpr{X: tag, Op: token.EQL, Y: item})
+		return item
 	}
 
-	return c.refineStateListAsOr(st, branches, wantMatch)
-}
-
-func (c conditionEval) refineStateListAsOr(st state, exprs []ast.Expr, wantTrue bool) []state {
-	var matched []state
-
-	remaining := []state{st}
-	for _, expr := range exprs {
-		paths := c.partition(remaining, expr, nil)
-		matched = c.budget.normalize(append(matched, paths.yes...))
-		remaining = paths.no
+	if q.caseTests == nil {
+		q.caseTests = make(map[ast.Expr]*ast.BinaryExpr)
 	}
 
-	if wantTrue {
-		return matched
+	if q.caseTests[item] == nil {
+		q.caseTests[item] = &ast.BinaryExpr{X: tag, Op: token.EQL, Y: item}
 	}
 
-	return remaining
+	return q.caseTests[item]
 }

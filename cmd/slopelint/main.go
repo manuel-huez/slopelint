@@ -132,14 +132,9 @@ func runStandalone(ctx context.Context, args []string, stdout, stderr io.Writer)
 	closedWorld := flags.Bool(
 		"closed-world",
 		false,
-		"treat the module's main packages as the complete set of production entrypoints; needs ./... from the module root",
+		"check dead code and test inputs using the module's main packages as all production entrypoints (run ./... from the module root)",
 	)
 
-	testInputs := flags.Bool(
-		"test-inputs",
-		false,
-		"include review notes for fields supplied only by tests (implies -closed-world)",
-	)
 	printVersion := flags.Bool("version", false, "print the slopelint version and exit")
 
 	if err := flags.Parse(args); err != nil {
@@ -156,9 +151,7 @@ func runStandalone(ctx context.Context, args []string, stdout, stderr io.Writer)
 	}
 
 	patterns := flags.Args()
-
-	wholeModule, message := standaloneScope(patterns, *closedWorld, *testInputs)
-	if message != "" {
+	if message := standaloneUsageError(patterns, *closedWorld); message != "" {
 		if _, err := fmt.Fprintln(stderr, message); err != nil {
 			return exitFailure
 		}
@@ -170,7 +163,7 @@ func runStandalone(ctx context.Context, args []string, stdout, stderr io.Writer)
 	options := lint.Options{
 		MaxStates:    *maxStates,
 		CacheEnabled: cacheActive,
-		ClosedWorld:  wholeModule,
+		ClosedWorld:  *closedWorld,
 	}
 
 	similarityOptions, err := similarityOptionsFromEnv(cacheActive)
@@ -183,8 +176,6 @@ func runStandalone(ctx context.Context, args []string, stdout, stderr io.Writer)
 		return reportStandaloneError(stderr, err)
 	}
 
-	issues, failed := standaloneFindings(issues, *testInputs)
-
 	if *jsonOutput {
 		err = writeJSONIssues(stdout, issues)
 	} else {
@@ -195,7 +186,7 @@ func runStandalone(ctx context.Context, args []string, stdout, stderr io.Writer)
 		return reportStandaloneError(stderr, err)
 	}
 
-	if failed {
+	if slices.ContainsFunc(issues, func(issue lint.Issue) bool { return !issue.Advisory() }) {
 		_, _ = fmt.Fprintln(stderr, lint.IgnoreHint)
 
 		return exitIssues
@@ -204,50 +195,23 @@ func runStandalone(ctx context.Context, args []string, stdout, stderr io.Writer)
 	return 0
 }
 
-// The same closed-world scan and cache entry serve both views. A test
-// input is a review note and never changes the exit code.
-func standaloneFindings(issues []lint.Issue, testInputs bool) ([]lint.Issue, bool) {
-	visible := issues[:0]
-	failed := false
-
-	for _, issue := range issues {
-		note := issue.Kind == "test_only_input"
-		if !note || testInputs {
-			visible = append(visible, issue)
-		}
-
-		failed = failed || !note
-	}
-
-	return visible, failed
-}
-
-// A partial scan cannot establish that no other package supplies an input
-// or reaches a declaration. Both whole-module views use the same analysis.
-func standaloneScope(patterns []string, closedWorld, testInputs bool) (bool, string) {
+// standaloneUsageError returns why the arguments cannot run, or "". Closed-
+// world dead code treats the scan as the whole program, so a partial scan
+// would report code that unscanned packages use.
+func standaloneUsageError(patterns []string, closedWorld bool) string {
 	if len(patterns) == 0 {
-		return false, "usage: slopelint [flags] [package patterns]"
+		return "usage: slopelint [flags] [package patterns]"
 	}
 
-	var option string
-
-	switch {
-	case testInputs:
-		option = "-test-inputs"
-	case closedWorld:
-		option = "-closed-world"
-	default:
-		return false, ""
+	if !closedWorld {
+		return ""
 	}
 
 	if _, err := os.Stat("go.mod"); err != nil || !slices.Equal(patterns, []string{"./..."}) {
-		return false, fmt.Sprintf(
-			"slopelint: %[1]s needs the whole module: run `slopelint %[1]s ./...` from the module root",
-			option,
-		)
+		return "slopelint: -closed-world needs the whole module: run `slopelint -closed-world ./...` from the module root"
 	}
 
-	return true, ""
+	return ""
 }
 
 // similarityOptionsFromEnv returns nil when SLOPELINT_SIMILARITY or CI markers
@@ -315,7 +279,11 @@ func writeStandaloneIssues(stderr io.Writer, issues []lint.Issue) error {
 		fmt.Fprintf(&out, "%s (%d)\n", kind, len(group))
 
 		if fix != "" {
-			fmt.Fprintf(&out, "  Fix: %s\n", fix)
+			if !group[0].Advisory() {
+				fix = "Fix: " + fix
+			}
+
+			fmt.Fprintf(&out, "  %s\n", fix)
 		}
 
 		for _, issue := range group {
@@ -364,6 +332,7 @@ type standaloneJSONIssue struct {
 	Position string `json:"position"`
 	Kind     string `json:"kind"`
 	Message  string `json:"message"`
+	Advisory bool   `json:"advisory,omitempty"`
 }
 
 type standaloneJSONRule struct {
@@ -387,6 +356,7 @@ func writeJSONIssues(out io.Writer, issues []lint.Issue) error {
 			Position: lint.FormatIssuePosition(issue),
 			Kind:     issue.Kind,
 			Message:  issue.Message,
+			Advisory: issue.Advisory(),
 		})
 
 		finds, fix := lint.RuleGuide(issue.Kind)

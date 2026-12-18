@@ -236,7 +236,7 @@ type fieldScan struct {
 	readAll      map[string]struct{}
 	writeAll     map[string]struct{}
 	overwritten  map[string]struct{}
-	constructed  map[string]struct{}
+	constructed  map[string]construction
 	reflectSeen  map[types.Type]reflectedMarshalAddressability
 	comparedSeen map[types.Type]struct{}
 }
@@ -248,7 +248,7 @@ func scanFields(pkgs []*Package, mode deadCodeMode) *fieldScan {
 		readAll:      make(map[string]struct{}),
 		writeAll:     make(map[string]struct{}),
 		overwritten:  make(map[string]struct{}),
-		constructed:  make(map[string]struct{}),
+		constructed:  make(map[string]construction),
 		reflectSeen:  make(map[types.Type]reflectedMarshalAddressability),
 		comparedSeen: make(map[types.Type]struct{}),
 	}
@@ -589,8 +589,8 @@ func (scan *fieldScan) addCompositeLit(site fieldSite, lit *ast.CompositeLit) {
 		return
 	}
 
-	if !site.test && len(lit.Elts) > 0 {
-		scan.constructed[deadCodeObjectKey(named.Obj())] = struct{}{}
+	if len(lit.Elts) > 0 {
+		scan.recordConstruction(deadCodeObjectKey(named.Obj()), site)
 	}
 
 	forEachCompositeLitStructField(

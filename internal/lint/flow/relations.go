@@ -1,7 +1,6 @@
 package flow
 
 import (
-	"go/ast"
 	"go/token"
 	"go/types"
 	"slices"
@@ -77,11 +76,12 @@ func (a assumptions) fieldFacts(base *term) []fieldFact {
 	return out
 }
 
-// A bound relates two arguments, or direct fields of their value copies.
-// No package-specific object or path state crosses the call boundary.
+// A bound compares an argument or one of its fields to another input
+// or a literal. No type objects or path state cross the call boundary.
 type argumentRef struct {
-	index int
-	field string
+	index    int
+	field    string
+	constant Scalar
 }
 
 type argumentBound struct {
@@ -91,34 +91,75 @@ type argumentBound struct {
 	clock, exactTie bool
 }
 
-func commonBounds(left, right []argumentBound) []argumentBound {
-	var out []argumentBound
+func (f paramFact) orderedBounds() []argumentBound {
+	if f.value != nil && (f.value.Kind == ScalarInt || f.value.Kind == ScalarString) {
+		return []argumentBound{{other: argumentRef{constant: *f.value}, set: same}}
+	}
 
+	return f.bounds
+}
+
+func (f *paramFact) commonBounds(left, right []argumentBound) {
 	for _, a := range left {
 		for _, b := range right {
-			if a.field != b.field || a.other != b.other || a.clock != b.clock {
+			if a.field != b.field || a.clock != b.clock {
 				continue
 			}
 
-			if a.set|b.set != anyOrder {
-				a.set |= b.set
-				a.exactTie = a.exactTie && b.exactTie
-				out = append(out, a)
+			if a.other != b.other {
+				f.commonLimits(a, b)
+				continue
 			}
 
-			break
+			merged := a
+			merged.set |= b.set
+
+			merged.exactTie = a.exactTie && b.exactTie
+			if merged.set != anyOrder {
+				f.addBound(merged)
+			}
 		}
 	}
-
-	return out
 }
 
-type argumentValues map[*term]argumentRef
+// Different callers can still agree on a range. For example, 4 and 20
+// give [4,20]. If one comparison is strict at the outer limit, it stays
+// strict because the other limit is farther inside the interval.
+func (f *paramFact) commonLimits(a, b argumentBound) {
+	switch scalarOrder(a.other.constant, b.other.constant) {
+	case less:
+	case more:
+		a, b = b, a
+	case same, anyOrder:
+		return
+	}
 
-func (args argumentValues) ref(x *term) (argumentRef, bool) {
-	ref, found := args[x]
+	possible := a.set | b.set
+	if possible&less == 0 {
+		a.set |= more
+		f.addBound(a)
+	}
+
+	if possible&more == 0 {
+		b.set |= less
+		f.addBound(b)
+	}
+}
+
+type argumentValues struct {
+	facts   []paramFact
+	refs    map[*term]argumentRef
+	choices []*term
+}
+
+func (args *argumentValues) ref(x *term) (argumentRef, bool) {
+	if x.scalar.Kind == ScalarInt || x.scalar.Kind == ScalarString {
+		return argumentRef{constant: x.scalar}, true
+	}
+
+	ref, found := args.refs[x]
 	if !found && x.op == token.PERIOD {
-		ref, found = args[x.x]
+		ref, found = args.refs[x.x]
 		found = found && ref.field == ""
 		ref.field = x.field
 	}
@@ -126,85 +167,72 @@ func (args argumentValues) ref(x *term) (argumentRef, bool) {
 	return ref, found
 }
 
-func (c *callerFacts) relateArguments(
-	st state,
-	args []ast.Expr,
-	sig *types.Signature,
-	facts []paramFact,
-) {
-	if len(args) > defaultMaxStates {
+func (args *argumentValues) collect(p *pureValues, i int, typ types.Type, x *term) {
+	fact := &args.facts[i]
+
+	if x.scalar.Kind != ScalarInvalid {
+		v := x.scalar
+		fact.value = &v
+
 		return
 	}
 
-	values := make(argumentValues)
-
-	var choices []*term
-
-	for i, arg := range args {
-		typ := sig.Params().At(i).Type()
-		if !c.q.preservesValue(typ, arg) {
-			continue
-		}
-
-		x := c.q.stableValue(arg)
-		if x == nil {
-			continue
-		}
-
-		if x.scalar.Kind != ScalarInvalid {
-			v := x.scalar
-			facts[i].value = &v
-
-			continue
-		}
-
-		values[x] = argumentRef{index: i}
-
-		if x.op == token.IF {
-			choices = append(choices, x)
-			continue
-		}
-
-		if x.op == token.LBRACE {
-			choices = values.returnedFields(i, x, &facts[i], choices)
-		}
+	if args.refs == nil {
+		args.refs = make(map[*term]argumentRef)
 	}
 
-	if len(values) == 0 {
+	args.refs[x] = argumentRef{index: i}
+
+	if x.op == token.IF {
+		args.choices = append(args.choices, x)
+	}
+
+	if x.op == token.LBRACE {
+		// In a keyed struct literal, every omitted field is zero.
+		// Only copy direct fields of a bounded, by-value struct.
+		fields, ok := typ.Underlying().(*types.Struct)
+		if !ok || fields.NumFields() > defaultMaxStates {
+			return
+		}
+
+		for field := range fields.Fields() {
+			if field.Name() == "_" {
+				continue
+			}
+
+			val := p.field(x, field.Name(), field.Type())
+			switch {
+			case val == nil:
+			case val.scalar.Kind != ScalarInvalid:
+				fact.fields = append(
+					fact.fields,
+					fieldFact{field: field.Name(), value: val.scalar, equal: true},
+				)
+			case val.op == token.IF:
+				args.refs[val] = argumentRef{index: i, field: field.Name()}
+				args.choices = append(args.choices, val)
+			}
+		}
+	}
+}
+
+// A comparison can name any argument, including a later one. Resolve
+// the references only after collecting the entire call.
+func (c *callerFacts) propagateArguments(st *state, args *argumentValues) {
+	if st == nil || len(args.refs) == 0 {
 		return
 	}
 
-	for _, f := range st.order {
-		values.transfer(f.comparison, facts)
+	for _, fact := range st.order {
+		args.transfer(fact.comparison)
 	}
 
-	for _, x := range choices {
-		c.transferChoice(st, x, values, facts)
+	for _, x := range args.choices {
+		c.transferChoice(*st, x, args)
 	}
 }
 
-func (args argumentValues) returnedFields(
-	i int,
-	x *term,
-	fact *paramFact,
-	choices []*term,
-) []*term {
-	for field := x; field.x != nil; field = field.y {
-		if val := field.x.scalar; val.Kind != ScalarInvalid {
-			fact.fields = append(
-				fact.fields,
-				fieldFact{field: field.field, value: val, equal: true},
-			)
-		} else if field.x.op == token.IF {
-			args[field.x] = argumentRef{index: i, field: field.field}
-			choices = append(choices, field.x)
-		}
-	}
-
-	return choices
-}
-
-func (args argumentValues) transfer(cmp comparison, facts []paramFact) {
+func (args *argumentValues) transfer(cmp comparison) {
 	x, y := cmp.x, cmp.y
 	if y == nil {
 		return
@@ -215,11 +243,16 @@ func (args argumentValues) transfer(cmp comparison, facts []paramFact) {
 		x, y, clock = x.x, y.x, true
 	}
 
+	if x.scalar.Kind != ScalarInvalid {
+		x, y = y, x
+		cmp.set = cmp.set.reverse()
+	}
+
 	left, ok := args.ref(x)
 
 	right, found := args.ref(y)
-	if ok && found && left != right {
-		facts[left.index].addBound(
+	if ok && found && left.constant.Kind == ScalarInvalid && left != right {
+		args.facts[left.index].addBound(
 			argumentBound{
 				field:    left.field,
 				other:    right,
@@ -241,8 +274,8 @@ func (f *paramFact) addBound(bound argumentBound) {
 // Keep the union of possible comparisons on the replacement paths and
 // equality on the copy path. For clocks, a tie proves identity only if
 // every replacement was strictly earlier or strictly later.
-func (p *callerFacts) transferChoice(st state, x *term, args argumentValues, facts []paramFact) {
-	left := args[x]
+func (p *callerFacts) transferChoice(st state, x *term, args *argumentValues) {
+	left := args.refs[x]
 
 	var taken, skipped []state
 
@@ -254,7 +287,7 @@ func (p *callerFacts) transferChoice(st state, x *term, args argumentValues, fac
 		}
 
 		if taken == nil && skipped == nil {
-			taken, skipped = p.budget.split([]state{st}, x.x, assumption{})
+			taken, skipped = p.calls.budget.split([]state{st}, x.x, assumption{})
 		}
 
 		other, paths := yes, taken
@@ -264,7 +297,7 @@ func (p *callerFacts) transferChoice(st state, x *term, args argumentValues, fac
 
 		set, clock := p.replacementOrder(paths, other, keep)
 		if set|same != anyOrder {
-			facts[left.index].addBound(
+			args.facts[left.index].addBound(
 				argumentBound{
 					field:    left.field,
 					other:    right,
@@ -307,12 +340,12 @@ func comparisonUnion(states []state, x, y *term) order {
 
 func (p *pureValues) bindBound(
 	sig *types.Signature,
-	index int,
+	param *types.Var,
 	b argumentBound,
 ) (comparison, string, bool) {
-	x, left := p.parameterValue(sig.Params().At(index), b.field)
+	x, left := p.parameterValue(param, b.field)
 
-	y, right := p.parameterValue(sig.Params().At(b.other.index), b.other.field)
+	y, right := p.boundValue(sig, b.other)
 	if x == nil || y == nil {
 		return comparison{}, "", false
 	}
@@ -333,6 +366,14 @@ func (p *pureValues) bindBound(
 	}
 
 	return comparison{}, "", false
+}
+
+func (p *pureValues) boundValue(sig *types.Signature, ref argumentRef) (*term, string) {
+	if ref.constant.Kind != ScalarInvalid {
+		return p.literal(ref.constant), ref.constant.String()
+	}
+
+	return p.parameterValue(callParameter(sig, ref.index), ref.field)
 }
 
 func (p *pureValues) parameterValue(v *types.Var, field string) (*term, string) {

@@ -127,7 +127,7 @@ func standaloneAnalysisCacheKey(
 		Package:      importPath,
 		TestOnly:     testOnly,
 		MaxStates:    maxStates,
-		SkipDeadCode: opts.skipDeadCode,
+		SkipDeadCode: opts.repoDeadCode,
 		GoRuntime:    runtime.Version() + "/" + runtime.GOOS + "/" + runtime.GOARCH,
 		Files:        cacheFiles,
 		Imports:      imports,

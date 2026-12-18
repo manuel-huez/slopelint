@@ -195,17 +195,25 @@ func constantOrder(x, y *term) order {
 		return same
 	}
 
-	if y == nil || x.scalar.Kind == ScalarInvalid || x.scalar.Kind != y.scalar.Kind {
+	if y == nil {
 		return anyOrder
 	}
 
-	if x.scalar.Kind == ScalarString {
-		return fromCompare(strings.Compare(x.scalar.Text, y.scalar.Text))
+	return scalarOrder(x.scalar, y.scalar)
+}
+
+func scalarOrder(x, y Scalar) order {
+	if x.Kind != y.Kind {
+		return anyOrder
 	}
 
-	left, ok := scalarIntValue(x.scalar)
+	if x.Kind == ScalarString {
+		return fromCompare(strings.Compare(x.Text, y.Text))
+	}
 
-	right, okRight := scalarIntValue(y.scalar)
+	left, ok := scalarIntValue(x)
+
+	right, okRight := scalarIntValue(y)
 	if !ok || !okRight {
 		return anyOrder
 	}

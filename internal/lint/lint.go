@@ -37,7 +37,7 @@ type Options struct {
 	shared          *sharedCache
 	CacheHitHook    func(string)
 	ClosedWorld     bool
-	skipDeadCode    bool
+	repoDeadCode    bool
 	deferRepoChecks bool
 }
 
@@ -52,7 +52,7 @@ type linter struct {
 	sink            *issueSink
 	exports         []flowcheck.Export
 	external        func(*types.Func) (flowcheck.CallSummary, bool)
-	skipDeadCode    bool
+	repoDeadCode    bool
 	deferRepoChecks bool
 }
 
@@ -64,15 +64,16 @@ func newLinter(pkg *LoadedPackage, opts Options) *linter {
 	return &linter{
 		pkg: pkg,
 		flow: flowcheck.Package{
-			Files:     pkg.Files,
-			FSet:      pkg.FSet,
-			TypesPkg:  pkg.TypesPkg,
-			TypesInfo: pkg.TypesInfo,
+			Files:            pkg.Files,
+			CompareTestCalls: opts.repoDeadCode && !pkg.testOnly,
+			FSet:             pkg.FSet,
+			TypesPkg:         pkg.TypesPkg,
+			TypesInfo:        pkg.TypesInfo,
 		},
 		index:           newPackageIndex(pkg),
 		maxStates:       opts.MaxStates,
 		sink:            newIssueSink(pkg.FSet),
-		skipDeadCode:    opts.skipDeadCode,
+		repoDeadCode:    opts.repoDeadCode,
 		deferRepoChecks: opts.deferRepoChecks,
 	}
 }
@@ -218,7 +219,7 @@ func (l *linter) scanPackageChecks() {
 
 	l.addSmellFindings(smellcheck.RunPackage(pkg))
 
-	if !l.skipDeadCode {
+	if !l.repoDeadCode {
 		for _, finding := range deadcodecheck.Private(l.deadCodePackage()) {
 			l.sink.report(finding.Pos, finding.Kind, finding.Message)
 		}
@@ -297,6 +298,15 @@ type Issue struct {
 	Message  string
 	fset     *token.FileSet
 	position token.Position
+}
+
+// Advisory reports evidence for review that does not make the scan fail.
+func (issue Issue) Advisory() bool {
+	return advisoryRule(issue.Kind)
+}
+
+func advisoryRule(kind string) bool {
+	return kind == "test_only_input" || kind == "test_only_guard" || kind == "unassigned_input"
 }
 
 func sortIssues(issues []Issue) {
@@ -442,11 +452,7 @@ func classifyTestOnlyPackages(
 	var productionRoots []string
 
 	for path, base := range bases {
-		relativePath, withinModule := strings.CutPrefix(path, base.Module.Path+"/")
-
-		internalLibrary := withinModule && base.Name != "main" &&
-			strings.Contains("/"+relativePath+"/", "/internal/")
-		if !internalLibrary || !testReachable[path] {
+		if base.isProductionRoot(testReachable[path]) {
 			productionRoots = append(productionRoots, path)
 		}
 	}
@@ -455,8 +461,23 @@ func classifyTestOnlyPackages(
 
 	for _, target := range targets {
 		path := target.targetImportPath()
-		target.testOnly = testReachable[path] && !productionReachable[path]
+		target.testOnly = bases[path] != nil && !productionReachable[path]
 	}
+}
+
+func (base *packageMeta) isProductionRoot(usedInTests bool) bool {
+	// Test-only files can declare package main without an executable.
+	if len(base.GoFiles)+len(base.CgoFiles) == 0 {
+		return false
+	}
+
+	if !usedInTests || base.Name == mainPkgName {
+		return true
+	}
+
+	relative, withinModule := strings.CutPrefix(base.ImportPath, base.Module.Path+"/")
+
+	return !withinModule || !strings.Contains("/"+relative+"/", "/internal/")
 }
 
 func moduleRootPackages(

@@ -87,6 +87,57 @@ func TestLintRepositoryAppliesIgnores(t *testing.T) {
 	}
 }
 
+// A closed-world note must not make a plain scan fail. Adding a real
+// caller removes the note and only the closed-world scan sees a stale ignore.
+func TestTestInputsFollowProductionCallers(t *testing.T) {
+	t.Parallel()
+	dir := newTestModule(t)
+	opts := Options{CacheEnabled: true, cacheDir: t.TempDir()}
+	writeFile(t, filepath.Join(dir, "main.go"), `package main
+func choose(n int) int {
+	//slopelint:ignore test_only_guard -- zero exercises injection in this fixture
+	if n > 0 {return n}
+	return 1
+}
+func main() {println(choose(2),choose(4))}
+`)
+	writeFile(t, filepath.Join(dir, "main_test.go"), `package main
+import "example.com/sample/internal/testhelper"
+func fixture() {println(choose(0));testhelper.Run()}
+`)
+	writeFile(t, filepath.Join(dir, "internal/testhelper/run.go"), `package testhelper
+func Run(){check(1)}
+func check(n int){if n>0 {println(n)}}
+`)
+	writeFile(t, filepath.Join(dir, "internal/testhelper/extra_test.go"), `package testhelper
+func other(){check(0)}
+`)
+
+	scan := func(closed, stale bool) {
+		t.Helper()
+
+		opts.ClosedWorld = closed
+
+		issues, err := LintRepository(t.Context(), []string{allPackagesPattern}, dir, opts, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if hasIssueKind(issues, "test_only_guard") ||
+			hasIssueKind(issues, staleIgnoreKind) != stale {
+			t.Fatalf("closed-world=%v, want stale=%v:\n%s", closed, stale, joinMessages(issues))
+		}
+	}
+	scan(false, false)
+	scan(true, false)
+	scan(true, false)
+	writeFile(t, filepath.Join(dir, "zero.go"), `package main
+func init() { println(choose(0)) }
+`)
+	scan(true, true)
+	scan(false, false)
+}
+
 func TestLintRepositoryIgnoresBehaviorClones(t *testing.T) {
 	t.Parallel()
 

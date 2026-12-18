@@ -540,7 +540,6 @@ func TestSkipsExternalCallPerChunk(t *testing.T) {
 	t.Parallel()
 
 	tmp := newTestModule(t)
-	writeFile(t, filepath.Join(tmp, "go.mod"), "module example.com/sample\n\ngo 1.23\n")
 	writeFile(t, filepath.Join(tmp, "sample.go"), `package sample
 
 import (

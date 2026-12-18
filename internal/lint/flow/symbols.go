@@ -19,6 +19,7 @@ type exprQuery struct {
 	indirectWrites map[string]struct{}
 	pure           *pureValues
 	effects        map[ast.Expr]*writeScan
+	caseTests      map[ast.Expr]*ast.BinaryExpr
 }
 
 func (q *exprQuery) isBoolExpr(expr ast.Expr) bool {
@@ -37,7 +38,9 @@ func (q *exprQuery) symbolOf(expr ast.Expr) (symbol, bool) {
 		return symbolForObject(obj), true
 	case *ast.SelectorExpr:
 		sel := q.info.Selections[expr]
-		if sel == nil || sel.Kind() != types.FieldVal {
+		// A promoted field also has an explicit spelling through its
+		// embedded owner. Do not track the two as independent locations.
+		if sel == nil || sel.Kind() != types.FieldVal || len(sel.Index()) != 1 {
 			return symbol{}, false
 		}
 

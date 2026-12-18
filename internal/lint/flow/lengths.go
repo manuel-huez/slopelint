@@ -61,23 +61,6 @@ func reverseOrderedOp(op token.Token) token.Token {
 	}
 }
 
-func compareInts(left, right int64, op token.Token) bool {
-	// token.Token includes many non-ordered operators irrelevant here.
-	//exhaustive:ignore
-	switch op {
-	case token.GTR:
-		return left > right
-	case token.GEQ:
-		return left >= right
-	case token.LSS:
-		return left < right
-	case token.LEQ:
-		return left <= right
-	default:
-		return false
-	}
-}
-
 func lenCompareFromNonNegative(limit int64, op token.Token) (bool, bool) {
 	// token.Token includes many non-ordered operators irrelevant here.
 	//exhaustive:ignore
@@ -128,14 +111,6 @@ func lenCompareFromNonZero(limit int64, op token.Token) (bool, bool) {
 	return false, false
 }
 
-func orderedLenLimit(sym symbol, value Scalar) (int64, bool) {
-	if !isLenSymbol(sym) || value.Kind != ScalarInt {
-		return 0, false
-	}
-
-	return scalarIntValue(value)
-}
-
 func lenTruthFromLowerBound(limit int64, op token.Token) (triState, bool) {
 	always, ok := lenCompareFromNonNegative(limit, op)
 	if !ok {
@@ -147,21 +122,6 @@ func lenTruthFromLowerBound(limit int64, op token.Token) (triState, bool) {
 	}
 
 	return triFalse, true
-}
-
-func truthFromExactLenFact(f fact, limit int64, op token.Token) (triState, *evidence, bool) {
-	if f.exact == nil || f.exact.value.Kind != ScalarInt {
-		return triUnknown, nil, false
-	}
-
-	current, ok := scalarIntValue(f.exact.value)
-	if !ok {
-		return triUnknown, nil, false
-	}
-
-	truth, why := triWhy(compareInts(current, limit, op), f.exact.why)
-
-	return truth, why, true
 }
 
 func truthFromNonZeroLenFact(f fact, limit int64, op token.Token) (triState, *evidence) {

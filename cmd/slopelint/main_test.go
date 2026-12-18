@@ -62,11 +62,6 @@ func TestRunStandaloneRejectsUsageErrors(t *testing.T) {
 	}{
 		{name: "no patterns", want: "usage: slopelint"},
 		{
-			name: "partial test input scan",
-			args: []string{"-test-inputs", "./internal/..."},
-			want: "slopelint -test-inputs ./...",
-		},
-		{
 			name: "partial closed world",
 			args: []string{closedWorldFlag, "./internal/..."},
 			want: "-closed-world needs the whole module",
@@ -155,13 +150,24 @@ func TestRunStandaloneTestInputs(t *testing.T) {
 		"go.mod": "module example.com/sample\n\ngo 1.22\n",
 		"main.go": `package main
 type config struct { manual, live, fixture, disabled bool }
-type option struct { live, viaTest bool }
+type option struct { live, viaTest, unset bool }
+
+func choose(v bool, audit *bool, extra, rank int) int {
+	switch rank {
+	case 0: return 5
+	}
+	if v && extra > 0 { return 7 }
+	if audit == nil { return 9 }
+	if v { return 1 }
+	return 0
+}
 
 func main() {
 	v := config{live: true}
+	println(choose(v.live, &v.live, 0, 1), choose(v.manual, new(bool), 0, 2))
 	o := option{live: true}
 	var printable any = &o
-	println(printable, v.manual, v.live, v.fixture, v.disabled, o.viaTest, o.live)
+	println(printable, v.manual, v.live, v.fixture, v.disabled, o.viaTest, o.live, o.unset)
 }
 `,
 		"main_test.go": `package main
@@ -174,7 +180,8 @@ func TestManual(t *testing.T) {
 	t.Parallel()
 	v := config{manual: true, live: true}
 	o := option{viaTest: true}
-	if v.manual != testCase.fixture { t.Fatalf("%v %v", &v, o.viaTest) }
+	if choose(v.live, nil, 0, 1) != 9 || choose(v.live, &v.live, 2, 1) != 7 ||
+	    choose(v.live, nil, 2, 0) != 5 || v.manual != testCase.fixture { t.Fatalf("%v %v", &v, o.viaTest) }
 }
 `,
 	} {
@@ -183,32 +190,53 @@ func TestManual(t *testing.T) {
 		}
 	}
 
-	for _, flag := range []string{closedWorldFlag, "-test-inputs"} {
-		var output strings.Builder
+	var output, stderr strings.Builder
 
-		code := runStandalone(t.Context(), []string{flag, allPackages}, io.Discard, &output)
-		if code != 0 {
-			t.Fatalf("%s changed the exit code to %d: %s", flag, code, output.String())
+	args := []string{closedWorldFlag, jsonFlag, allPackages}
+	if code := runStandalone(t.Context(), args, &output, &stderr); code != 0 {
+		t.Fatalf(
+			"advisories changed the exit code to %d: %s %s",
+			code,
+			stderr.String(),
+			output.String(),
+		)
+	}
+
+	var result struct {
+		Issues []standaloneJSONIssue `json:"issues"`
+	}
+	if err := json.Unmarshal([]byte(output.String()), &result); err != nil {
+		t.Fatal(err)
+	}
+
+	got := map[string][]string{}
+
+	for _, issue := range result.Issues {
+		if !issue.Advisory {
+			t.Errorf("missing advisory marker: %+v", issue)
 		}
 
-		if flag == closedWorldFlag {
-			if output.Len() != 0 {
-				t.Fatalf("unexpected default output: %s", output.String())
-			}
+		got[issue.Kind] = append(got[issue.Kind], issue.Message)
+	}
 
-			continue
+	want := map[string][]string{
+		"test_only_guard": {
+			`"rank == 0" is false for production calls and true for a call in TestManual`,
+			`"extra > 0" is false`,
+			`"audit == nil" is false`,
+		},
+		"test_only_input":  {"config.manual", "config.fixture", "option.viaTest"},
+		"unassigned_input": {"option.unset"},
+	}
+	for kind, checks := range want {
+		messages := strings.Join(got[kind], "\n")
+		if len(got[kind]) != len(checks) {
+			t.Errorf("%s count = %d, want %d: %s", kind, len(got[kind]), len(checks), messages)
 		}
 
-		got := output.String()
-		if strings.Count(got, "One test assignment") != 3 {
-			t.Fatalf("unexpected test inputs: %s", got)
-		}
-
-		for _, want := range []string{
-			"config.manual", "TestManual", "config.fixture", "option.viaTest", "Indirect writes are possible",
-		} {
-			if !strings.Contains(got, want) {
-				t.Fatalf("missing %q in %s", want, got)
+		for _, expected := range checks {
+			if !strings.Contains(messages, expected) {
+				t.Errorf("missing %s %q in %s", kind, expected, messages)
 			}
 		}
 	}

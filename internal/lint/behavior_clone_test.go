@@ -927,8 +927,7 @@ func setFirst(s []int, v int) {
 				return "func() {\n println(3*5 + 7*9)\n println(11*13 - 17*19)\n }()\n " + body
 			}
 
-			tmp := t.TempDir()
-			writeFile(t, filepath.Join(tmp, "go.mod"), "module example.com/sample\n\ngo 1.23\n")
+			tmp := newTestModule(t)
 			writeFile(t, filepath.Join(tmp, "sample.go"), "package sample\n\n"+decls+
 				"\nfunc a("+tc.params+") {\n println(\"a\")\n "+pad(tc.same)+"\n}\n"+
 				"\nfunc b("+tc.params+") {\n defer println()\n "+pad(tc.same)+"\n}\n"+

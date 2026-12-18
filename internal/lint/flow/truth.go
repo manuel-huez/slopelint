@@ -7,11 +7,12 @@ import (
 )
 
 type conditionEval struct {
-	results *types.Tuple
-	callers *callerFacts
-	q       *exprQuery
-	calls   *callFacts
-	budget  stateBudget
+	decisions decisions
+	results   *types.Tuple
+	callers   *callerFacts
+	q         *exprQuery
+	calls     *callFacts
+	budget    stateBudget
 }
 
 func (c conditionEval) truthAcross(states []state, expr ast.Expr) (triState, *evidence) {
@@ -248,22 +249,20 @@ func truthSymbolOrdered(
 	value Scalar,
 	op token.Token,
 ) (triState, *evidence) {
-	limit, ok := orderedLenLimit(sym, value)
-	if !ok {
+	f := st.facts[sym.key]
+	if f.exact != nil {
+		if result := scalarOrder(f.exact.value, value); result != anyOrder {
+			return triWhy(result&comparisons[op] != 0, f.exact.why)
+		}
+	}
+
+	limit, ok := scalarIntValue(value)
+	if !ok || !isLenSymbol(sym) {
 		return triUnknown, nil
 	}
 
 	if tri, ok := lenTruthFromLowerBound(limit, op); ok {
 		return tri, nil
-	}
-
-	f, ok := st.facts[sym.key]
-	if !ok {
-		return triUnknown, nil
-	}
-
-	if tri, ev, ok := truthFromExactLenFact(f, limit, op); ok {
-		return tri, ev
 	}
 
 	return truthFromNonZeroLenFact(f, limit, op)

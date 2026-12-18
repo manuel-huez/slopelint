@@ -117,6 +117,8 @@ func (w *writeScan) scan(node ast.Node) {
 		case *ast.IncDecStmt:
 			w.lhs(n.X)
 		case *ast.RangeStmt:
+			w.iterator(n.X)
+
 			if n.Key != nil {
 				w.lhs(n.Key)
 			}
@@ -218,4 +220,50 @@ func isMutatingBuiltinCall(info *types.Info, call *ast.CallExpr) bool {
 	default:
 		return false
 	}
+}
+
+// A range over a function calls it before the first yield and can
+// resume it after each iteration, including after a break.
+func (w *writeScan) iterator(expr ast.Expr) {
+	switch w.q.info.TypeOf(expr).Underlying().(type) {
+	case *types.Signature, *types.Interface: // Includes a type parameter constrained to functions.
+		w.indirect = true
+		w.funcLit(expr)
+	}
+}
+
+// A yield that stops iteration still returns to the iterator, which
+// can change the caller's variables before the caller resumes.
+func (w *writeScan) afterYield(result *flowResult) {
+	if !w.hasWrites() {
+		return
+	}
+
+	result.next = w.apply(result.next)
+	for label, states := range result.labeledBreaks {
+		result.labeledBreaks[label] = w.apply(states)
+	}
+
+	for label, states := range result.labeledContinues {
+		result.labeledContinues[label] = w.apply(states)
+	}
+
+	for i := range result.returns {
+		w.invalidate(&result.returns[i].state)
+		result.returns[i].kinds = nil
+	}
+}
+
+// A range iteration and a selected receive assign unknown values.
+func (q *exprQuery) writesTo(lhs ...ast.Expr) *writeScan {
+	writes := newWriteScan(q)
+
+	for _, dst := range lhs {
+		if dst != nil {
+			writes.scan(dst)
+			writes.lhs(dst)
+		}
+	}
+
+	return writes
 }

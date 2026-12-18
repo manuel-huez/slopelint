@@ -39,7 +39,7 @@ func newTestModule(t *testing.T) string {
 	t.Helper()
 
 	dir := t.TempDir()
-	writeTestGoMod(t, dir, "example.com/sample")
+	writeFile(t, filepath.Join(dir, "go.mod"), "module example.com/sample\n\ngo 1.23\n")
 
 	return dir
 }
@@ -238,6 +238,10 @@ func lintLoadedPackages(pkgs []*LoadedPackage, opts Options) []Issue {
 			continue
 		}
 
+		if pkg.Name == mainPkgName && !pkg.testOnly {
+			opts.repoDeadCode = opts.ClosedWorld
+		}
+
 		imports := make([]string, 0, len(pkg.TypesPkg.Imports()))
 		for _, imported := range pkg.TypesPkg.Imports() {
 			imports = append(imports, imported.Path())
@@ -247,7 +251,6 @@ func lintLoadedPackages(pkgs []*LoadedPackage, opts Options) []Issue {
 		inputs = append(inputs, repoPackageInput{
 			testOnly:   pkg.testOnly,
 			importPath: pkg.ImportPath,
-			name:       pkg.Name,
 			dir:        pkg.Dir,
 			imports:    imports,
 			files:      files,

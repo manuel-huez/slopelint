@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"go/types"
 	"slices"
+	"strings"
 )
 
 func (graph *deadCodeGraph) findings(
@@ -305,7 +306,7 @@ func (graph *deadCodeGraph) fieldFindings(
 			continue
 		}
 
-		if finding.Kind == testInputKind {
+		if finding.Kind == testInputKind || finding.Kind == "unassigned_input" {
 			if references == nil {
 				references = graph.liveReferences(live)
 			}
@@ -338,7 +339,7 @@ func (scan *fieldScan) fieldFinding(
 			), true
 		}
 
-		return scan.testInputFinding(decl, sites, mode)
+		return scan.inputFinding(decl, sites, mode, set)
 	case use&fieldRead == 0 && use&fieldAssign != 0 && !readAll:
 		return decl.fieldIssue("dead_code", "is set but never read by production code"), true
 	case readAll || writeAll || overwritten:
@@ -382,13 +383,35 @@ func testSource(pkg *Package, fn *ast.FuncDecl) string {
 	return "a package-level test fixture in " + pkg.ImportPath
 }
 
+type construction struct {
+	production string
+	test       string
+}
+
+func (scan *fieldScan) recordConstruction(key string, site fieldSite) {
+	inputs := scan.constructed[key]
+	if site.test {
+		if inputs.test == "" {
+			inputs.test = testSource(site.pkg, site.fn)
+		}
+	} else if inputs.production == "" {
+		inputs.production = "a package-level initializer"
+		if site.fn != nil {
+			inputs.production = site.fn.Name.Name
+		}
+	}
+
+	scan.constructed[key] = inputs
+}
+
 // A direct test assignment is evidence to review, never a deletion proof.
 // When whole-value writes are possible, compare against explicit production
 // literals only. Skip tagged fields and types built solely by decoders.
-func (scan *fieldScan) testInputFinding(
+func (scan *fieldScan) inputFinding(
 	decl deadCodeDecl,
 	sites []fieldSite,
 	mode deadCodeMode,
+	set bool,
 ) (Finding, bool) {
 	if mode != deadCodeRepo {
 		return Finding{}, false
@@ -398,25 +421,50 @@ func (scan *fieldScan) testInputFinding(
 
 	if _, indirect := scan.writeAll[decl.owner]; indirect {
 		field, _ := decl.node.(*ast.Field)
-		if _, built := scan.constructed[decl.owner]; !built || field == nil || field.Tag != nil {
+
+		examples := scan.constructed[decl.owner]
+		if examples.production == "" || field == nil || field.Tag != nil {
 			return Finding{}, false
+		}
+
+		if !set && examples.test != "" {
+			return decl.fieldIssue("unassigned_input", fmt.Sprintf(
+				"has no direct nonzero assignment, including tests. %s and %s both construct this type. Indirect writes are possible",
+				examples.production,
+				examples.test,
+			)), true
 		}
 
 		message = "has no direct nonzero production assignment. Indirect writes are possible. "
 	}
 
-	for _, site := range sites {
-		if !site.test || site.use&fieldInput == 0 {
-			continue
-		}
-
-		return decl.fieldIssue(
-			testInputKind,
-			message+"One test assignment is in "+testSource(site.pkg, site.fn),
-		), true
+	writers := testWriters(sites)
+	if writers == "" {
+		return Finding{}, false
 	}
 
-	return Finding{}, false
+	return decl.fieldIssue(testInputKind, message+"Test assignments in "+writers), true
+}
+
+func testWriters(sites []fieldSite) string {
+	const examples = 3
+
+	var names []string
+
+	for _, site := range sites {
+		if site.test && site.use&fieldInput != 0 {
+			names = append(names, testSource(site.pkg, site.fn))
+		}
+	}
+
+	slices.Sort(names)
+
+	names = slices.Compact(names)
+	if len(names) <= examples {
+		return strings.Join(names, ", ")
+	}
+
+	return fmt.Sprintf("%s and %d more", strings.Join(names[:examples], ", "), len(names)-examples)
 }
 
 // This is a conditional review estimate. Count the largest group starting

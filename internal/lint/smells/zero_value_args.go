@@ -66,6 +66,7 @@ func (l zeroValueArgCheck) check() {
 
 func (l zeroValueArgCheck) candidateFuncs() map[string]zeroValueArgFunc {
 	out := make(map[string]zeroValueArgFunc)
+	uses := l.productionPackageFuncUseCounts()
 
 	for _, fn := range l.pkg.ProductionFuncs {
 		if fn.Recv != nil || fn.Doc != nil {
@@ -73,7 +74,7 @@ func (l zeroValueArgCheck) candidateFuncs() map[string]zeroValueArgFunc {
 		}
 
 		obj, ok := privateFuncObject(l.pkg.TypesInfo, fn)
-		if !ok {
+		if !ok || uses[FuncObjectKey(obj)] == 0 {
 			continue
 		}
 
@@ -129,7 +130,8 @@ func (l zeroValueArgCheck) callStates(
 		states[key] = paramStates
 	}
 
-	for _, file := range l.pkg.ProductionFiles {
+	// A test can pass a different value or use the function indirectly.
+	for _, file := range l.pkg.Files {
 		ast.Inspect(file, func(n ast.Node) bool {
 			switch node := n.(type) {
 			case *ast.Ident:

@@ -109,6 +109,10 @@ func analyzeRepository(
 		})
 	}
 
+	opts.repoDeadCode = opts.ClosedWorld &&
+		slices.ContainsFunc(scan.targets, func(pkg *packageMeta) bool {
+			return pkg.Name == mainPkgName && !pkg.testOnly
+		})
 	packageIssues, err := lintPackageTargets(scan.targets, scan.byImportPath, opts)
 	scriptIssues, scriptErr := lintScriptFiles(scan.scripts, scan.scriptRoot, opts)
 	wideDirIssues, wideDirErr := checkWideDirectories(scan, dir)
@@ -136,7 +140,7 @@ func analyzeRepository(
 		ignores.filter(packageIssues),
 		ignores.invalid,
 		ignores.stale(func(rule string) bool {
-			return rule != similarityIssueKind
+			return rule != similarityIssueKind && (opts.repoDeadCode || !advisoryRule(rule))
 		}),
 	)
 	sortIssues(issues)
@@ -227,7 +231,6 @@ func similarityPackagesForTargets(
 type repoPackageInput struct {
 	testOnly   bool
 	importPath string
-	name       string
 	dir        string
 	imports    []string
 	files      []analysisCacheSourceFile
@@ -276,7 +279,6 @@ func repoPackageInputsForTargets(
 		inputs[index] = repoPackageInput{
 			testOnly:   target.testOnly,
 			importPath: target.targetImportPath(),
-			name:       target.Name,
 			dir:        target.Dir,
 			imports:    append([]string(nil), target.Imports...),
 			files:      files,
@@ -356,10 +358,7 @@ func lintRepoPackageInputs(
 		return inputs[i].importPath < inputs[j].importPath
 	})
 
-	repoDeadCode := opts.ClosedWorld && hasMainPackageInputs(inputs)
-	repoOpts := opts
-	repoOpts.skipDeadCode = repoDeadCode
-	repoOpts.deferRepoChecks = true
+	opts.deferRepoChecks = true
 
 	summaries := make(map[string]flowcheck.CallSummary)
 	results := make(map[string]repoPackageLintResult, len(inputs))
@@ -369,9 +368,8 @@ func lintRepoPackageInputs(
 		current, err := lintRepoPackageLevel(
 			level,
 			summaries,
-			repoOpts,
+			opts,
 			typeDigests,
-			repoDeadCode,
 			loadContext,
 		)
 		if err != nil {
@@ -396,7 +394,7 @@ func lintRepoPackageInputs(
 		result := results[input.importPath]
 		issues = append(issues, result.issues...)
 
-		if repoDeadCode {
+		if opts.repoDeadCode {
 			deadPkgs = append(deadPkgs, result.deadCode)
 		}
 	}
@@ -406,7 +404,7 @@ func lintRepoPackageInputs(
 		levels,
 		results,
 		summaries,
-		repoOpts,
+		opts,
 		loadContext,
 	)
 	if err != nil {
@@ -415,7 +413,7 @@ func lintRepoPackageInputs(
 
 	issues = append(issues, behaviorIssues...)
 
-	if repoDeadCode {
+	if opts.repoDeadCode {
 		issues = append(issues, repoDeadCodeIssues(deadPkgs)...)
 	}
 
@@ -628,7 +626,6 @@ func lintRepoPackageLevel(
 	summaries map[string]flowcheck.CallSummary,
 	opts Options,
 	typeDigests map[string]string,
-	repoDeadCode bool,
 	loadContext *packageLoadContext,
 ) ([]repoPackageLintResult, error) {
 	results := make([]repoPackageLintResult, len(inputs))
@@ -639,7 +636,6 @@ func lintRepoPackageLevel(
 			summaries,
 			opts,
 			typeDigests,
-			repoDeadCode,
 			loadContext,
 		)
 		results[index] = result
@@ -655,7 +651,6 @@ func lintRepoPackage(
 	summaries map[string]flowcheck.CallSummary,
 	opts Options,
 	typeDigests map[string]string,
-	repoDeadCode bool,
 	loadContext *packageLoadContext,
 ) (repoPackageLintResult, error) {
 	var cacheKey string
@@ -682,7 +677,6 @@ func lintRepoPackage(
 		input,
 		summaries,
 		opts,
-		repoDeadCode,
 		loadContext,
 	); ok {
 		cached.cacheKey = cacheKey
@@ -738,7 +732,7 @@ func lintRepoPackage(
 		}
 	}
 
-	if repoDeadCode {
+	if opts.repoDeadCode {
 		result.deadCode = l.deadCodePackage()
 	}
 
@@ -776,7 +770,6 @@ func cachedRepoPackageLintResult(
 	input repoPackageInput,
 	summaries map[string]flowcheck.CallSummary,
 	opts Options,
-	repoDeadCode bool,
 	loadContext *packageLoadContext,
 ) (repoPackageLintResult, bool) {
 	if cache == nil {
@@ -804,7 +797,7 @@ func cachedRepoPackageLintResult(
 		issues:     issues,
 		exports:    exports,
 	}
-	if repoDeadCode {
+	if opts.repoDeadCode {
 		pkg, err := loadedRepoPackage(input, loadContext)
 		if err != nil {
 			return repoPackageLintResult{}, false
@@ -845,16 +838,6 @@ type repoPackageLintResult struct {
 	exports  []analysisCacheExport
 	deadCode *deadcodecheck.Package
 	linter   *linter
-}
-
-func hasMainPackageInputs(inputs []repoPackageInput) bool {
-	for _, input := range inputs {
-		if input.name == mainPkgName {
-			return true
-		}
-	}
-
-	return false
 }
 
 func repoPackageDependencyLevels(inputs []repoPackageInput) [][]repoPackageInput {

@@ -57,7 +57,7 @@ func (c conditionEval) partition(
 	left := c.partition(states, e.X, check)
 	right := c.partition(left.reachingRight(e.Op), e.Y, check)
 
-	if check != nil {
+	if check != nil && c.decisions == nil {
 		right.simplified = check(states, e, left, right)
 	}
 
@@ -99,6 +99,12 @@ func (c conditionEval) partitionAtom(states []state, expr ast.Expr) conditionPat
 	if test := c.q.stableValue(expr); test != nil {
 		paths.yes, _ = c.budget.split(paths.yes, test, assumption{expr: expr, want: true})
 		_, paths.no = c.budget.split(paths.no, test, assumption{expr: expr})
+	}
+
+	// Observe each operand only on paths that reach it, before the
+	// junction joins in paths where the operand was skipped.
+	if c.decisions != nil {
+		c.decisions.observe(expr, paths)
 	}
 
 	return paths
@@ -377,4 +383,23 @@ func clonedAliasClosure(st state, sym symbol) (state, []string) {
 	out := st.clone()
 
 	return out, aliasClosure(out, sym.key)
+}
+
+type decisions map[ast.Expr]triState
+
+// A loop or switch may reach the same condition more than once.
+func (d decisions) observe(expr ast.Expr, paths conditionPaths) {
+	current := triUnknown
+	if paths.decided() {
+		current = triFalse
+		if len(paths.yes) != 0 {
+			current = triTrue
+		}
+	}
+
+	if prior, ok := d[expr]; ok && prior != current {
+		current = triUnknown
+	}
+
+	d[expr] = current
 }

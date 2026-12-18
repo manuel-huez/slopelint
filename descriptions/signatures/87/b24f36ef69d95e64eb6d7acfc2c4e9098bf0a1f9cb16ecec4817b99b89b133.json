@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a function matches a linked function entry.","flow_signature":"Check linked entries by full name for receiverless functions or receiver-based qualified forms.","boundary_signature":"Returns false immediately when the linked-entry map is empty."}

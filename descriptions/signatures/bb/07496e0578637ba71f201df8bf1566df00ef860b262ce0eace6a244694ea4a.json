@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a result is protected from the checked operation.","flow_signature":"Select a tuple result or single type, then check for a generic type or Error method.","boundary_signature":"Nil types, invalid indexes, and indexes at or beyond tuple length are protected."}

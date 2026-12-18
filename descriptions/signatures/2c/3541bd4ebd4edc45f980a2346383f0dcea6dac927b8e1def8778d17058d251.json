@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Applies unknown destination writes from left-hand expressions to the current flow states.","flow_signature":"Each nonnil destination is scanned as an expression and assignment target before writes update states.","boundary_signature":"Nil destinations are skipped."}

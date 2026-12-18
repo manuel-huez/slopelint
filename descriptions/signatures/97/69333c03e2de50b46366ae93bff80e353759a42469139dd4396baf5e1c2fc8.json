@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds repository package inputs from target metadata and source files.","flow_signature":"For each target, obtains repository paths and source files, then stores paths, imports, metadata, and errors.","boundary_signature":"A repository-path error returns nil inputs and that error."}

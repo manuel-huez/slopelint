@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Compares compatible scalar values and returns their ordering.","flow_signature":"Rejects different kinds, compares strings directly, or compares converted integer values.","boundary_signature":"Returns unknown ordering for mismatched kinds or values that cannot convert to integers."}

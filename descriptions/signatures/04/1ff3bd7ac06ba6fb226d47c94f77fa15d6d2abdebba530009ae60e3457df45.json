@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Formats sorted unique test writer names with a limit of three examples.","flow_signature":"Test sites using field input produce source names, which are sorted, compacted, and joined.","boundary_signature":"More than three names are shortened to three names followed by the remaining count."}

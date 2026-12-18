@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects condition decisions produced while executing a block from a starting state.","flow_signature":"Creates a probe walker with discarded findings and an empty decision map, executes the block, then returns decisions.","boundary_signature":""}

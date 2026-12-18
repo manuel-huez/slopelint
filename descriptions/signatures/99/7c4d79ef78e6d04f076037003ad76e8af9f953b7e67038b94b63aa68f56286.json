@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a single equality bound for an integer or string value, otherwise existing bounds.","flow_signature":"Integer and string scalar values become constant bounds using the same comparison set.","boundary_signature":"Other values return the fact's existing bounds unchanged."}

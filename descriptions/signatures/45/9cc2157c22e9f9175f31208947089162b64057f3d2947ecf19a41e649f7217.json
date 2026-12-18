@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds condition-true states to a case match and returns condition-false states.","flow_signature":"Remaining states are partitioned by the test; true states are normalized into the match.","boundary_signature":"When no true path exists, the first available explanation is stored."}

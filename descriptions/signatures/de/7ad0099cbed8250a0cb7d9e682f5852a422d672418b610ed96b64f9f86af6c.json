@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records the first production and test construction source for a key.","flow_signature":"Updates test or production source only when its stored source is empty, then saves the record.","boundary_signature":"Production source defaults to a package-level initializer when no function exists."}

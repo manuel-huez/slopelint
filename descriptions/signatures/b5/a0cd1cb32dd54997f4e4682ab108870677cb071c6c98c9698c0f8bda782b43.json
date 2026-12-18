@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines parameter facts by retaining only guarantees shared by both inputs.","flow_signature":"Common nilness, emptiness, equal values, fields, and bounds form the resulting fact.","boundary_signature":"Conflicting or missing values are discarded before common bounds are considered."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Writes issue details and rule guidance as one JSON value.","flow_signature":"Maps each issue to position, kind, message, and advisory, adds rule guidance, then encodes the result.","boundary_signature":"Returns the encoder error when writing fails."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds ordering limits shared by two bounds when their constants have a definite order.","flow_signature":"Bound constants are ordered, then possible comparison directions determine limits added to the fact.","boundary_signature":"Equal or indeterminate constant order adds no limits."}

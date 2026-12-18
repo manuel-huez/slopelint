@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records argument facts from a call and merges them into the target's accumulated facts.","flow_signature":"Call arguments and receiver produce parameter facts, which propagate to examples and target facts.","boundary_signature":"An omitted variadic argument is recorded as a nil scalar."}

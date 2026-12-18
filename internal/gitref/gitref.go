@@ -231,7 +231,7 @@ func (store *Store) Push(ctx context.Context) error {
 
 		lease := "--force-with-lease=" + store.ref + ":" + store.fetchedCommit
 
-		_, err := store.network(ctx, "push", "--quiet", "--no-verify", lease,
+		err := store.network(ctx, "push", "--quiet", "--no-verify", lease,
 			store.remote, store.ref+":"+store.ref)
 		if err != nil {
 			return err
@@ -247,7 +247,7 @@ func (store *Store) Push(ctx context.Context) error {
 			return nil
 		}
 
-		_, err = store.network(
+		err = store.network(
 			ctx,
 			"push",
 			"--quiet",
@@ -395,7 +395,7 @@ func (store *Store) shareRemote(ctx context.Context) string {
 }
 
 func (store *Store) fetch(ctx context.Context) error {
-	_, err := store.network(
+	err := store.network(
 		ctx,
 		"fetch", "--quiet", "--no-tags", "--no-write-fetch-head", store.remote,
 		"+"+store.ref+":"+store.fetchedRef,
@@ -584,7 +584,7 @@ func (store *Store) git(ctx context.Context, stdin io.Reader, args ...string) (s
 }
 
 // network runs a fetch or push that must never wait for a password.
-func (store *Store) network(ctx context.Context, args ...string) (string, error) {
+func (store *Store) network(ctx context.Context, args ...string) error {
 	ctx, cancel := context.WithTimeout(ctx, networkTimeout)
 	defer cancel()
 
@@ -604,7 +604,9 @@ func (store *Store) network(ctx context.Context, args ...string) (string, error)
 		env = append(env, "GIT_SSH_COMMAND="+sshCommand+" -o BatchMode=yes")
 	}
 
-	return store.run(ctx, env, nil, args...)
+	_, err := store.run(ctx, env, nil, args...)
+
+	return err
 }
 
 func (store *Store) run(

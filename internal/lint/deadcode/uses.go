@@ -225,12 +225,11 @@ type fieldSite struct {
 	test bool
 }
 
-// fieldScan records what production and test code do with each struct field,
-// and which struct types code can read or change as a whole, outside
-// selectors: reflection on interface values, unsafe pointers, generic code,
-// comparisons, map keys, and conversions between struct types. Only the
-// whole changes of tests count.
-type fieldScan struct {
+// Inspect production and test references in one walk. Whole-value use
+// covers reflection, generic code, conversions and comparisons that may
+// access a field without naming it.
+type usageScan struct {
+	results      *resultScan
 	sites        map[string][]fieldSite
 	testRefs     map[string]string
 	readAll      map[string]struct{}
@@ -241,8 +240,12 @@ type fieldScan struct {
 	comparedSeen map[types.Type]struct{}
 }
 
-func scanFields(pkgs []*Package, mode deadCodeMode) *fieldScan {
-	scan := &fieldScan{
+func (graph *deadCodeGraph) scanUses(
+	pkgs []*Package,
+	mode deadCodeMode,
+	live map[string]struct{},
+) *usageScan {
+	scan := &usageScan{
 		sites:        make(map[string][]fieldSite),
 		testRefs:     make(map[string]string),
 		readAll:      make(map[string]struct{}),
@@ -251,6 +254,10 @@ func scanFields(pkgs []*Package, mode deadCodeMode) *fieldScan {
 		constructed:  make(map[string]construction),
 		reflectSeen:  make(map[types.Type]reflectedMarshalAddressability),
 		comparedSeen: make(map[types.Type]struct{}),
+	}
+
+	if mode == deadCodeRepo {
+		scan.results = graph.resultCandidates(live)
 	}
 
 	pkgs = slices.DeleteFunc(slices.Clone(pkgs), func(pkg *Package) bool { return pkg == nil })
@@ -281,7 +288,7 @@ func scanFields(pkgs []*Package, mode deadCodeMode) *fieldScan {
 	return scan
 }
 
-func (scan *fieldScan) visitDecl(site fieldSite, decl ast.Decl) {
+func (scan *usageScan) visitDecl(site fieldSite, decl ast.Decl) {
 	site.fn, _ = decl.(*ast.FuncDecl)
 
 	ast.PreorderStack(decl, nil, func(n ast.Node, stack []ast.Node) bool {
@@ -290,14 +297,12 @@ func (scan *fieldScan) visitDecl(site fieldSite, decl ast.Decl) {
 	})
 }
 
-func (scan *fieldScan) visit(site fieldSite, n ast.Node, stack []ast.Node) {
+func (scan *usageScan) visit(site fieldSite, n ast.Node, stack []ast.Node) {
 	info := site.pkg.TypesInfo
 
 	switch n := n.(type) {
 	case *ast.Ident:
-		if site.test {
-			scan.recordTestUse(deadCodeObjectKey(info.Uses[n]), site)
-		}
+		scan.recordIdent(site, n, stack)
 	case *ast.SelectorExpr:
 		selection := info.Selections[n]
 		if selection != nil && selection.Kind() == types.FieldVal {
@@ -310,7 +315,7 @@ func (scan *fieldScan) visit(site fieldSite, n ast.Node, stack []ast.Node) {
 	scan.addWholeUses(site, n, stack)
 }
 
-func (scan *fieldScan) addSelector(
+func (scan *usageScan) addSelector(
 	site fieldSite,
 	sel *ast.SelectorExpr,
 	stack []ast.Node,
@@ -579,7 +584,7 @@ func zeroConstant(value constant.Value) bool {
 	return false
 }
 
-func (scan *fieldScan) addCompositeLit(site fieldSite, lit *ast.CompositeLit) {
+func (scan *usageScan) addCompositeLit(site fieldSite, lit *ast.CompositeLit) {
 	typ := site.pkg.TypesInfo.TypeOf(lit)
 
 	named := namedDeadCodeType(typ)
@@ -614,7 +619,7 @@ func (scan *fieldScan) addCompositeLit(site fieldSite, lit *ast.CompositeLit) {
 
 // addWholeUses marks the struct types whose fields n lets code read or
 // change without naming them.
-func (scan *fieldScan) addWholeUses(site fieldSite, n ast.Node, stack []ast.Node) {
+func (scan *usageScan) addWholeUses(site fieldSite, n ast.Node, stack []ast.Node) {
 	info := site.pkg.TypesInfo
 
 	switch n := n.(type) {
@@ -638,7 +643,7 @@ func (scan *fieldScan) addWholeUses(site fieldSite, n ast.Node, stack []ast.Node
 	}
 }
 
-func (scan *fieldScan) addComparisons(info *types.Info, n ast.Node) {
+func (scan *usageScan) addComparisons(info *types.Info, n ast.Node) {
 	switch n := n.(type) {
 	case *ast.BinaryExpr:
 		if n.Op == token.EQL || n.Op == token.NEQ {
@@ -654,7 +659,7 @@ func (scan *fieldScan) addComparisons(info *types.Info, n ast.Node) {
 	}
 }
 
-func (scan *fieldScan) addAssign(site fieldSite, assign *ast.AssignStmt) {
+func (scan *usageScan) addAssign(site fieldSite, assign *ast.AssignStmt) {
 	info := site.pkg.TypesInfo
 	targets := make([]types.Type, len(assign.Lhs))
 
@@ -672,7 +677,7 @@ func (scan *fieldScan) addAssign(site fieldSite, assign *ast.AssignStmt) {
 	}
 }
 
-func (scan *fieldScan) addImplicitConversions(info *types.Info, n ast.Node, stack []ast.Node) {
+func (scan *usageScan) addImplicitConversions(info *types.Info, n ast.Node, stack []ast.Node) {
 	switch n := n.(type) {
 	case *ast.ValueSpec:
 		if n.Type != nil {
@@ -690,7 +695,7 @@ func (scan *fieldScan) addImplicitConversions(info *types.Info, n ast.Node, stac
 	}
 }
 
-func (scan *fieldScan) addElementConversions(info *types.Info, lit *ast.CompositeLit) {
+func (scan *usageScan) addElementConversions(info *types.Info, lit *ast.CompositeLit) {
 	typ := dereferenceDeadCodeType(info.TypeOf(lit))
 	if typ == nil {
 		return
@@ -775,7 +780,7 @@ func exprTypes(info *types.Info, exprs []ast.Expr) []types.Type {
 	return values
 }
 
-func (scan *fieldScan) convertAll(targets []types.Type, sources []types.Type) {
+func (scan *usageScan) convertAll(targets []types.Type, sources []types.Type) {
 	if len(targets) != len(sources) {
 		return
 	}
@@ -787,14 +792,14 @@ func (scan *fieldScan) convertAll(targets []types.Type, sources []types.Type) {
 
 // addDefinedType marks the source type of a defined type such as type W P:
 // a conversion from P to W copies every field.
-func (scan *fieldScan) addDefinedType(info *types.Info, spec *ast.TypeSpec) {
+func (scan *usageScan) addDefinedType(info *types.Info, spec *ast.TypeSpec) {
 	source := namedDeadCodeType(info.TypeOf(spec.Type))
 	if source != nil && !spec.Assign.IsValid() {
 		scan.reflected(source, reflectedMarshalAddressable)
 	}
 }
 
-func (scan *fieldScan) addCallConversions(info *types.Info, call *ast.CallExpr) {
+func (scan *usageScan) addCallConversions(info *types.Info, call *ast.CallExpr) {
 	if value := info.Types[call.Fun]; value.IsType() {
 		if len(call.Args) == 1 {
 			scan.convert(value.Type, info.TypeOf(call.Args[0]))
@@ -824,7 +829,7 @@ func (scan *fieldScan) addCallConversions(info *types.Info, call *ast.CallExpr) 
 // code read or change as a whole: reflection can reach the value of an
 // interface or unsafe pointer, and a conversion between struct types copies
 // every field.
-func (scan *fieldScan) convert(target types.Type, source types.Type) {
+func (scan *usageScan) convert(target types.Type, source types.Type) {
 	switch {
 	case target == nil || source == nil || types.Identical(target, source):
 	case isUnsafePointer(target) || types.IsInterface(target) && !types.IsInterface(source):
@@ -844,7 +849,7 @@ func isUnsafePointer(typ types.Type) bool {
 // addTypeArgs marks the type arguments of generic code outside the standard
 // library, which can reflect on its values. Standard library generics only
 // compare values whose type parameter is comparable.
-func (scan *fieldScan) addTypeArgs(pkg *Package, generic types.Object, args *types.TypeList) {
+func (scan *usageScan) addTypeArgs(pkg *Package, generic types.Object, args *types.TypeList) {
 	params := genericObjectTypeParams(generic)
 	if params == nil || args == nil || generic.Pkg() == nil {
 		return
@@ -882,7 +887,7 @@ func comparableParam(param *types.TypeParam) bool {
 // reflected marks the struct types reflection can reach from a value of typ.
 // Reflection can change only what it reaches through a pointer, slice, map or
 // channel.
-func (scan *fieldScan) reflected(typ types.Type, addressable reflectedMarshalAddressability) {
+func (scan *usageScan) reflected(typ types.Type, addressable reflectedMarshalAddressability) {
 	if typ == nil {
 		return
 	}
@@ -918,7 +923,7 @@ func (scan *fieldScan) reflected(typ types.Type, addressable reflectedMarshalAdd
 }
 
 // compared marks the struct types whose fields comparing a value of typ reads.
-func (scan *fieldScan) compared(typ types.Type) {
+func (scan *usageScan) compared(typ types.Type) {
 	if typ == nil {
 		return
 	}
@@ -944,7 +949,7 @@ func (scan *fieldScan) compared(typ types.Type) {
 
 // exposeAPI marks the struct types other packages can reach through the
 // exported names of pkg: they can print or compare their values.
-func (scan *fieldScan) exposeAPI(pkg *types.Package) {
+func (scan *usageScan) exposeAPI(pkg *types.Package) {
 	seen := make(map[types.Type]struct{})
 
 	for _, name := range pkg.Scope().Names() {
@@ -954,7 +959,7 @@ func (scan *fieldScan) exposeAPI(pkg *types.Package) {
 	}
 }
 
-func (scan *fieldScan) exposed(typ types.Type, seen map[types.Type]struct{}) {
+func (scan *usageScan) exposed(typ types.Type, seen map[types.Type]struct{}) {
 	if _, ok := seen[typ]; typ == nil || ok {
 		return
 	}
@@ -984,7 +989,7 @@ func (scan *fieldScan) exposed(typ types.Type, seen map[types.Type]struct{}) {
 	}
 }
 
-func (scan *fieldScan) exposedMethods(methods iter.Seq[*types.Func], seen map[types.Type]struct{}) {
+func (scan *usageScan) exposedMethods(methods iter.Seq[*types.Func], seen map[types.Type]struct{}) {
 	for method := range methods {
 		if method.Exported() {
 			scan.exposed(method.Type(), seen)

@@ -139,13 +139,25 @@ func analyzeRepository(
 		issues,
 		ignores.filter(packageIssues),
 		ignores.invalid,
-		ignores.stale(func(rule string) bool {
-			return rule != similarityIssueKind && (opts.repoDeadCode || !advisoryRule(rule))
-		}),
+		ignores.stale(opts.checksRepoRule),
 	)
 	sortIssues(issues)
 
 	return issues, nil
+}
+
+// Similarity checks its own ignores. A rule excluded by the current
+// scan cannot establish that an ignore for it is stale.
+func (opts Options) checksRepoRule(rule string) bool {
+	if rule == similarityIssueKind {
+		return false
+	}
+
+	if rule == "unused_result" || advisoryRule(rule) {
+		return opts.repoDeadCode
+	}
+
+	return true
 }
 
 // repoScan is what the patterns match: Go packages, and the TypeScript and

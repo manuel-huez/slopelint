@@ -87,8 +87,8 @@ func TestLintRepositoryAppliesIgnores(t *testing.T) {
 	}
 }
 
-// A closed-world note must not make a plain scan fail. Adding a real
-// caller removes the note and only the closed-world scan sees a stale ignore.
+// An ignore for a closed-world rule must not make a plain scan fail.
+// Only the closed-world scan sees it go stale after a caller changes.
 func TestTestInputsFollowProductionCallers(t *testing.T) {
 	t.Parallel()
 	dir := newTestModule(t)
@@ -99,7 +99,9 @@ func choose(n int) int {
 	if n > 0 {return n}
 	return 1
 }
-func main() {println(choose(2),choose(4))}
+//slopelint:ignore unused_result -- the callback signature is fixed by the host
+func start() int {println("started"); return 0}
+func main() {start();println(choose(2),choose(4))}
 `)
 	writeFile(t, filepath.Join(dir, "main_test.go"), `package main
 import "example.com/sample/internal/testhelper"
@@ -123,7 +125,7 @@ func other(){check(0)}
 			t.Fatal(err)
 		}
 
-		if hasIssueKind(issues, "test_only_guard") ||
+		if hasIssueKind(issues, "test_only_guard") || hasIssueKind(issues, "unused_result") ||
 			hasIssueKind(issues, staleIgnoreKind) != stale {
 			t.Fatalf("closed-world=%v, want stale=%v:\n%s", closed, stale, joinMessages(issues))
 		}

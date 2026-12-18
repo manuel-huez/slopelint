@@ -5,6 +5,7 @@ import (
 	"go/token"
 	"go/types"
 	"slices"
+	"strings"
 
 	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 )
@@ -12,8 +13,79 @@ import (
 // declIndex adds each production declaration as a dead-code candidate or,
 // when it must stay live, as a root use.
 type declIndex struct {
-	graph *deadCodeGraph
-	uses  *useCollector
+	graph  *deadCodeGraph
+	uses   *useCollector
+	linked map[string]bool
+}
+
+// A linkname can appear apart from the declaration and on only one
+// side. Neither symbol's callers are fully represented in the Go AST.
+func linkedNames(pkgs []*Package) map[string]bool {
+	names := make(map[string]bool)
+
+	for _, pkg := range pkgs {
+		if pkg == nil {
+			continue
+		}
+
+		for _, file := range pkg.Files {
+			for _, group := range file.Comments {
+				for _, comment := range group.List {
+					if strings.HasPrefix(comment.Text, "//go:linkname") {
+						addLinkedNames(names, pkg.ImportPath, comment.Text)
+					}
+				}
+			}
+		}
+	}
+
+	return names
+}
+
+func addLinkedNames(names map[string]bool, pkgPath, comment string) {
+	words := strings.Fields(comment)
+	if len(words) < 2 || words[0] != "//go:linkname" {
+		return
+	}
+
+	local, remote := words[1], words[2:]
+
+	names[pkgPath+"."+local] = true
+	if len(remote) == 1 {
+		names[remote[0]] = true
+	}
+}
+
+// The linker puts the package before the receiver, unlike Func.FullName.
+func (index declIndex) linkedFunc(fn *types.Func) bool {
+	if len(index.linked) == 0 {
+		return false
+	}
+
+	recv := deadCodeFuncReceiver(fn)
+	if recv == nil {
+		return index.linked[fn.FullName()]
+	}
+
+	prefix := fn.Pkg().Path() + "."
+	name := recv.Obj().Name()
+	suffix := "." + fn.Name()
+	// A value method can have a wrapper for the pointer method set.
+	return index.linked[prefix+name+suffix] || index.linked[prefix+"(*"+name+")"+suffix]
+}
+
+func exportedToHost(fn *ast.FuncDecl) bool {
+	if fn.Doc == nil {
+		return false
+	}
+
+	for _, c := range fn.Doc.List {
+		if strings.HasPrefix(c.Text, "//export ") || strings.HasPrefix(c.Text, "//go:wasmexport ") {
+			return true
+		}
+	}
+
+	return false
 }
 
 func (index declIndex) addPackageDecls(l *packageLinter, mode deadCodeMode) {
@@ -52,7 +124,7 @@ func (index declIndex) addFuncDecl(
 ) {
 	obj, _ := l.pkg.TypesInfo.Defs[fn.Name].(*types.Func)
 
-	if l.keepFuncLive(fn, obj, mode) {
+	if l.keepFuncLive(fn, obj, mode) || index.linkedFunc(obj) || exportedToHost(fn) {
 		index.addRootUses(l, fn)
 
 		if mode == deadCodePrivate && obj != nil {

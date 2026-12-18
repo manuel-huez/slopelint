@@ -286,7 +286,7 @@ func compareDeadCodeDecl(left, right deadCodeDecl) int {
 // closed-world mode, other packages can read the types the exported API
 // reaches as a whole.
 func (graph *deadCodeGraph) fieldFindings(
-	scan *fieldScan,
+	scan *usageScan,
 	live map[string]struct{},
 	mode deadCodeMode,
 ) []Finding {
@@ -320,7 +320,7 @@ func (graph *deadCodeGraph) fieldFindings(
 	return findings
 }
 
-func (scan *fieldScan) fieldFinding(
+func (scan *usageScan) fieldFinding(
 	decl deadCodeDecl,
 	sites []fieldSite,
 	mode deadCodeMode,
@@ -359,7 +359,7 @@ func (scan *fieldScan) fieldFinding(
 
 const testInputKind = "test_only_input"
 
-func (scan *fieldScan) recordField(key string, site fieldSite) {
+func (scan *usageScan) recordField(key string, site fieldSite) {
 	scan.sites[key] = append(scan.sites[key], site)
 	if site.test {
 		// A field needs its owner as well as the identifier.
@@ -369,7 +369,7 @@ func (scan *fieldScan) recordField(key string, site fieldSite) {
 
 // A test reference is useful evidence when reviewing a deletion. It
 // does not make the declaration reachable from production.
-func (scan *fieldScan) recordTestUse(key string, site fieldSite) {
+func (scan *usageScan) recordTestUse(key string, site fieldSite) {
 	if key != "" && scan.testRefs[key] == "" {
 		scan.testRefs[key] = testSource(site.pkg, site.fn)
 	}
@@ -388,7 +388,7 @@ type construction struct {
 	test       string
 }
 
-func (scan *fieldScan) recordConstruction(key string, site fieldSite) {
+func (scan *usageScan) recordConstruction(key string, site fieldSite) {
 	inputs := scan.constructed[key]
 	if site.test {
 		if inputs.test == "" {
@@ -407,7 +407,7 @@ func (scan *fieldScan) recordConstruction(key string, site fieldSite) {
 // A direct test assignment is evidence to review, never a deletion proof.
 // When whole-value writes are possible, compare against explicit production
 // literals only. Skip tagged fields and types built solely by decoders.
-func (scan *fieldScan) inputFinding(
+func (scan *usageScan) inputFinding(
 	decl deadCodeDecl,
 	sites []fieldSite,
 	mode deadCodeMode,
@@ -694,4 +694,41 @@ func identUses(info *types.Info, expr ast.Expr, obj types.Object) bool {
 	ident, ok := ast.Unparen(expr).(*ast.Ident)
 
 	return ok && info.Uses[ident] == obj
+}
+
+func (graph *deadCodeGraph) resultFindings(scan *resultScan) []Finding {
+	if scan == nil {
+		return nil
+	}
+
+	scan.propagate(graph)
+
+	var findings []Finding
+
+	for key, slots := range scan.slots {
+		for index, use := range slots {
+			if use.observed || use.discard == "" {
+				continue
+			}
+
+			decl := graph.candidates[key]
+			kind := "unused_result"
+			message := fmt.Sprintf("result %d of %q", index+1, decl.name)
+
+			if use.test != "" {
+				kind = "test_only_result"
+				message += " is used by " + use.test + " but no production caller reads it"
+			} else {
+				message += " is never read by production or test callers"
+			}
+
+			message += ". Discarded in " + use.discard
+			findings = append(
+				findings,
+				Finding{Kind: kind, Pos: decl.pos, FSet: decl.pkg.FSet, Message: message},
+			)
+		}
+	}
+
+	return findings
 }

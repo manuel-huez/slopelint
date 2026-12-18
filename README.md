@@ -132,6 +132,8 @@ than the typed Go rules.
 | `behavior_clone` | Functions or blocks with the same behavior, even with other names or independent statements in another order | ✅ | – | – |
 | `parametric_clone` | Functions or blocks that differ only in one or two constants, fields, callees, or types | ✅ | – | – |
 | `dead_code`, `local_field` | Unreachable declarations, fields never set or never read in production, fields one function could keep as a local | ✅ | – | – |
+| `unused_result` | A Go return value discarded by all callers, including tests and callers that forward results | ✅ | – | – |
+| `test_only_result` | A return value read in test code and discarded by production callers | ✅ | – | – |
 | `test_only_guard` | A condition with opposite outcomes for production callers and a direct test call | ✅ | – | – |
 | `test_only_input` | A field read in production that ONLY tests appear to set directly to a nonzero value | ✅ | – | – |
 | `unassigned_input` | An untagged field read in production with no direct nonzero value in production or tests, where indirect writes are possible | ✅ | – | – |
@@ -204,9 +206,18 @@ includes the group size and a direct test reference if found. Line counts
 cover function and method declarations. Shared helpers count toward neither
 group.
 
-In modules with a `main` package, that run also checks for three kinds of
-review notes. They never fail the run.
+In modules with a production `main` package, `unused_result` follows
+individual return values across packages. If `wrap` returns `read()` and
+all calls to `wrap` discard the second value, Slopelint can flag that value
+in both signatures. Keep required operations and error handling. The check
+skips errors, indirect calls, exported methods and methods that could
+implement an interface. It stops following a value at a named return or
+a local variable.
 
+The same scan includes these review notes. They never fail the run.
+
+- `test_only_result` names a test or fixture that takes a value discarded
+  by production callers.
 - `test_only_guard` compares a private function's production calls with
   individual calls in Go test files. For example, production always passes
   a callback and one test passes `nil`. The note names the test or fixture

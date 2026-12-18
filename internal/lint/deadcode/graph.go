@@ -5,6 +5,7 @@ import (
 	"go/token"
 	"go/types"
 	"maps"
+	"slices"
 )
 
 type deadCodeMode uint8
@@ -116,7 +117,7 @@ func findDeadCode(pkgs []*Package, mode deadCodeMode) []Finding {
 		},
 	}
 
-	index := declIndex{graph: graph, uses: uses}
+	index := declIndex{graph: graph, uses: uses, linked: linkedNames(pkgs)}
 
 	for _, pkg := range pkgs {
 		if pkg != nil {
@@ -125,9 +126,12 @@ func findDeadCode(pkgs []*Package, mode deadCodeMode) []Finding {
 	}
 
 	live := graph.liveObjects(uses)
-	scan := scanFields(pkgs, mode)
 
-	return append(graph.findings(live, scan.testRefs), graph.fieldFindings(scan, live, mode)...)
+	scan := graph.scanUses(pkgs, mode, live)
+	findings := graph.findings(live, scan.testRefs)
+	findings = append(findings, graph.fieldFindings(scan, live, mode)...)
+
+	return append(findings, graph.resultFindings(scan.results)...)
 }
 
 func (graph *deadCodeGraph) addCandidate(key string, decl deadCodeDecl) {
@@ -264,4 +268,284 @@ func (graph *deadCodeGraph) functionGroup(
 	}
 
 	return group
+}
+
+// Each position in a tuple has its own consumers. A direct return
+// forwards demand from the caller's result to the corresponding callee
+// result. All other uses, including an escaped function, are observations.
+type resultUse struct {
+	observed bool
+	test     string
+	discard  string
+	forwards []*resultUse
+}
+
+type resultScan struct {
+	slots   map[string][]resultUse
+	methods map[string]bool
+}
+
+func (graph *deadCodeGraph) resultCandidates(live map[string]struct{}) *resultScan {
+	scan := &resultScan{slots: make(map[string][]resultUse), methods: make(map[string]bool)}
+
+	for key := range live {
+		fn, ok := graph.candidates[key].obj.(*types.Func)
+		if !ok {
+			continue
+		}
+
+		sig := fn.Signature()
+
+		results := sig.Results()
+		if results.Len() == 0 || (sig.Recv() != nil && fn.Exported()) {
+			continue
+		}
+
+		scan.slots[key] = make([]resultUse, results.Len())
+	}
+
+	return scan
+}
+
+func (scan *usageScan) recordIdent(site fieldSite, id *ast.Ident, stack []ast.Node) {
+	info := site.pkg.TypesInfo
+
+	obj := info.Uses[id]
+	if site.test {
+		scan.recordTestUse(deadCodeObjectKey(obj), site)
+	}
+
+	results := scan.results
+	if results == nil {
+		return
+	}
+
+	if fn, ok := info.Defs[id].(*types.Func); ok && interfaceMethod(fn) {
+		results.methods[fn.Id()] = true
+	}
+
+	fn, ok := obj.(*types.Func)
+	if !ok || interfaceMethod(fn) {
+		return
+	}
+
+	slots := results.slots[deadCodeObjectKey(fn)]
+	if len(slots) == 0 {
+		return
+	}
+
+	value, parents := directCallResult(id, stack)
+
+	forward := results.forwarded(site, parents)
+	for i := range slots {
+		slots[i].record(site, value, parents, i, forward)
+	}
+}
+
+func interfaceMethod(fn *types.Func) bool {
+	recv := fn.Signature().Recv()
+	return recv != nil && types.IsInterface(recv.Type())
+}
+
+// A function passed to another call can be used in ways we cannot see.
+// Return the nearest direct call with any parentheses around its result.
+func directCallResult(id *ast.Ident, stack []ast.Node) (ast.Expr, []ast.Node) {
+	for i := len(stack) - 1; i > 0; i-- {
+		call, ok := stack[i].(*ast.CallExpr)
+		if !ok {
+			continue
+		}
+
+		if genericCalleeIdent(ast.Unparen(call.Fun)) != id {
+			break
+		}
+
+		var value ast.Expr = call
+
+		for i > 1 {
+			paren, ok := stack[i-1].(*ast.ParenExpr)
+			if !ok {
+				break
+			}
+
+			value = paren
+			i--
+		}
+
+		return value, stack[:i]
+	}
+
+	return nil, nil
+}
+
+func (scan *resultScan) forwarded(site fieldSite, parents []ast.Node) []resultUse {
+	if len(parents) == 0 || site.fn == nil || site.test {
+		return nil
+	}
+
+	if _, ok := parents[len(parents)-1].(*ast.ReturnStmt); !ok {
+		return nil
+	}
+
+	for _, n := range parents {
+		if _, ok := n.(*ast.FuncLit); ok {
+			return nil
+		}
+	}
+
+	// A deferred call may read a named return before the caller can.
+	if len(site.fn.Type.Results.List[0].Names) > 0 {
+		return nil
+	}
+
+	return scan.slots[deadCodeObjectKey(site.pkg.TypesInfo.Defs[site.fn.Name])]
+}
+
+func (use *resultUse) record(
+	site fieldSite,
+	value ast.Expr,
+	parents []ast.Node,
+	index int,
+	forward []resultUse,
+) {
+	if use.observed {
+		return
+	}
+	// A generic result may implement error only at this instantiation.
+	if value == nil || protectedResult(site.pkg.TypesInfo.TypeOf(value), index) {
+		use.observed = true
+		return
+	}
+
+	parent := parents[len(parents)-1]
+	if ret, ok := parent.(*ast.ReturnStmt); ok {
+		if dst, found := resultOffset(ret.Results, value, index, len(forward)); found {
+			forward[dst].forwards = append(forward[dst].forwards, use)
+			return
+		}
+	}
+
+	if discardsResult(parent, value, index) {
+		if !site.test && use.discard == "" {
+			use.discard = "a package initializer"
+			if site.fn != nil {
+				use.discard = site.fn.Name.Name
+			}
+		}
+
+		return
+	}
+
+	if !site.test {
+		use.observed = true
+	} else if use.test == "" {
+		use.test = testSource(site.pkg, site.fn)
+	}
+}
+
+func protectedResult(typ types.Type, index int) bool {
+	if tuple, ok := typ.(*types.Tuple); ok {
+		if index >= tuple.Len() {
+			return true
+		}
+
+		typ = tuple.At(index).Type()
+	} else if typ == nil || index != 0 {
+		return true
+	}
+
+	if _, generic := types.Unalias(typ).(*types.TypeParam); generic {
+		return true
+	}
+	// Error() T can become Error() string in a caller of a generic helper.
+	obj, _, _ := types.LookupFieldOrMethod(typ, false, nil, "Error")
+	_, method := obj.(*types.Func)
+
+	return method
+}
+
+func resultOffset(values []ast.Expr, value ast.Expr, index, count int) (int, bool) {
+	start := slices.Index(values, value)
+	return start + index, start >= 0 && start+index < count
+}
+
+func discardsResult(parent ast.Node, value ast.Expr, index int) bool {
+	switch n := parent.(type) {
+	case *ast.ExprStmt, *ast.GoStmt, *ast.DeferStmt:
+		return true
+	case *ast.AssignStmt:
+		i, ok := resultOffset(n.Rhs, value, index, len(n.Lhs))
+		if !ok {
+			return false
+		}
+
+		dst, ok := ast.Unparen(n.Lhs[i]).(*ast.Ident)
+
+		return ok && dst.Name == "_"
+	case *ast.ValueSpec:
+		i, ok := resultOffset(n.Values, value, index, len(n.Names))
+		return ok && n.Type == nil && n.Names[i].Name == "_"
+	}
+
+	return false
+}
+
+// A result can have multiple consumers and be forwarded around a cycle.
+// Each fact is added at most once to any position. A real production
+// observation or an uncertain signature always vetoes a finding.
+func (scan *resultScan) propagate(graph *deadCodeGraph) {
+	var pending []*resultUse
+
+	for _, key := range slices.Sorted(maps.Keys(scan.slots)) {
+		fn := graph.candidates[key].obj.(*types.Func)
+		sig := fn.Signature()
+
+		fixed := sig.Recv() != nil && scan.methods[fn.Id()]
+		for i := range scan.slots[key] {
+			use := &scan.slots[key][i]
+			if fixed {
+				use.observed = true
+			}
+
+			if len(use.forwards) > 0 {
+				pending = append(pending, use)
+			}
+		}
+	}
+
+	for len(pending) > 0 {
+		use := pending[0]
+		pending = pending[1:]
+
+		for _, next := range use.forwards {
+			if next.inherit(use) {
+				pending = append(pending, next)
+			}
+		}
+	}
+}
+
+func (use *resultUse) inherit(parent *resultUse) bool {
+	if use.observed {
+		return false
+	}
+
+	if parent.observed {
+		use.observed = true
+		return true
+	}
+
+	changed := false
+
+	if use.discard == "" && parent.discard != "" {
+		use.discard = parent.discard
+		changed = true
+	}
+
+	if use.test == "" && parent.test != "" {
+		use.test = parent.test
+		changed = true
+	}
+
+	return changed
 }

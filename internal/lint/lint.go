@@ -185,6 +185,7 @@ func (l *linter) deadCodePackage() *deadcodecheck.Package {
 	}
 
 	return &deadcodecheck.Package{
+		Files:           l.index.files,
 		ImportPath:      l.pkg.ImportPath,
 		Name:            l.pkg.Name,
 		FSet:            l.pkg.FSet,
@@ -306,7 +307,12 @@ func (issue Issue) Advisory() bool {
 }
 
 func advisoryRule(kind string) bool {
-	return kind == "test_only_input" || kind == "test_only_guard" || kind == "unassigned_input"
+	switch kind {
+	case "test_only_input", "test_only_guard", "unassigned_input", "test_only_result":
+		return true
+	}
+
+	return false
 }
 
 func sortIssues(issues []Issue) {

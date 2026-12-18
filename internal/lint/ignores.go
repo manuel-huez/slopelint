@@ -555,6 +555,14 @@ var ruleGuides = map[string]ruleGuide{
 		"Tests that run serially or call t.Parallel() twice",
 		"Do what the finding says. A serial test needs `//slopelint:serial <reason>` that names the shared state.",
 	},
+	"unused_result": {
+		"Go results discarded by all callers, including through direct returns",
+		"Remove the unused result and adjust callers. Preserve required effects, error handling and deferred work.",
+	},
+	"test_only_result": {
+		"Review only. A test reads a result that production callers discard",
+		"Check why the test needs the result and whether the production API should expose it.",
+	},
 	"unassigned_input": {
 		"Review only. Production reads a field with no direct nonzero assignment in production or tests",
 		"Look for indirect writes or a missing input before removing the field.",

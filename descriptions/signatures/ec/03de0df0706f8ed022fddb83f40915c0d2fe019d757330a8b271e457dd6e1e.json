@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Write grouped issue details to a writer and return its write error.","flow_signature":"Issue records group by kind; sorted groups add guide text, counts, fixes, and positions before output.","boundary_signature":"Empty input writes an empty string; only the final writer error is returned."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Runs package lint jobs and returns their results or an error.","flow_signature":"Allocates results, lints each input by index through package jobs, stores each result, then returns job error.","boundary_signature":""}

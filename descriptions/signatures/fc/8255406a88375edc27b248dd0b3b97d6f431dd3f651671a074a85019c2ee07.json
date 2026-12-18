@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports parameters with fixed inputs or boolean modes as findings.","flow_signature":"Parameter observations select a finding kind and message, then return accumulated findings.","boundary_signature":"Parameters without a matching condition produce no finding."}

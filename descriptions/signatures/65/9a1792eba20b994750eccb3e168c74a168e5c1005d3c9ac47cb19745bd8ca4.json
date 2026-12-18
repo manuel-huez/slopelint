@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a graph key depends on a build target.","flow_signature":"Cached results are reused; outgoing references are checked recursively for unsafe or constant dependencies.","boundary_signature":"The key is cached false before traversal, including when no dependency is found."}

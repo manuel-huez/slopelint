@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies supported constants as zero, boolean, or bounded integer shapes.","flow_signature":"Nil and empty strings become zero; booleans and in-range integers receive specific shapes.","boundary_signature":"Integers outside signed 32-bit range and other kinds receive an empty shape."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the parameter behind fields when its fixed input is aggregate.","flow_signature":"Field values are followed to a parameter, which is returned only for an aggregate fixed input.","boundary_signature":"Other values or parameters without aggregate fixed input return nil."}

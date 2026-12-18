@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns an exact string form for boolean, integer, or string constants.","flow_signature":"A nonnil constant is checked for boolean, integer, or string kind, then its exact form is returned.","boundary_signature":"Nil constants and all other constant kinds return empty."}

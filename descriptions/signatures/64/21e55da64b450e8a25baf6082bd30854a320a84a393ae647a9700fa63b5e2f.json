@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates constant analysis state from a resolver and argument observations.","flow_signature":"The supplied resolver and inputs are stored alongside empty result, join, and exit maps.","boundary_signature":""}

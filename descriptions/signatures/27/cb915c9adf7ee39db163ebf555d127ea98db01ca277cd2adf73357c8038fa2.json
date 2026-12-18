@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolves supported SSA values to their scalar literal representation.","flow_signature":"Constants, conversions, joins, calls, extracts, and fixed parameters provide literal values.","boundary_signature":"Unsupported values and aggregate fixed parameters return an empty string."}

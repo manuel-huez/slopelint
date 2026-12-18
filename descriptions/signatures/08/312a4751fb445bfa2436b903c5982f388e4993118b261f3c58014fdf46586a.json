@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the literal value rejected by an equality or inequality check when supported.","flow_signature":"Nil and scalar constant kinds select the rejected value or an empty string.","boundary_signature":"Unknown, floating-point, and complex constants return an empty string."}

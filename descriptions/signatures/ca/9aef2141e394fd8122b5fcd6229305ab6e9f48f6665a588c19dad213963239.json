@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Formats the recorded decision consequence with its source location.","flow_signature":"Normal exits supply a decision for a parameter; its position and value form a formatted description.","boundary_signature":"Missing paths or parameter decisions return an empty string."}

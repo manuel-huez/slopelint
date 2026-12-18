@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Propagates observed signature uses through forwarded result slots.","flow_signature":"Function signatures mark fixed slots and forget some inputs; queued forwarded slots inherit uses until propagation stops.","boundary_signature":"Fixed signatures mark every result slot observed."}

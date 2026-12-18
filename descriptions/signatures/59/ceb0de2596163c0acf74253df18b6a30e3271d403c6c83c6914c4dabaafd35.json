@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records literal or forwarded argument evidence for tracked parameters.","flow_signature":"Call shape and arguments update tracked inputs or forwarded sources when recognized.","boundary_signature":"Invalid signatures or too few arguments forget all tracked parameters."}

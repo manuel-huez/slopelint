@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Runs package checks and returns their collected findings.","flow_signature":"A package initializes one rule environment; checks run in sequence and findings are returned after all checks.","boundary_signature":""}

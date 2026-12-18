@@ -559,6 +559,10 @@ var ruleGuides = map[string]ruleGuide{
 		"Go results discarded by all callers, including through intermediate calculations",
 		"Remove the unused result and adjust callers. Preserve required effects, error handling and deferred work.",
 	},
+	"constant_result": {
+		"A Go result that always has the same value on normal return",
+		"Remove that result and simplify its callers. Keep the call, its effects and any other results.",
+	},
 	"unasserted_result": {
 		"A return value discarded by production only feeds diagnostics or discarded computations in tests",
 		"Remove the unused value or check the behavior it represents in a test. Preserve the call's effects.",

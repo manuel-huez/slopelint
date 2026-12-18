@@ -31,8 +31,8 @@ type Package struct {
 	TypesInfo       *types.Info
 	ProductionDecls []ast.Decl
 	ProductionFuncs []*ast.FuncDecl
-	// GeneratedDecls holds production decls from generated files. They are
-	// never reported, and what they use stays live.
+	// GeneratedDecls includes tests. Generated callers can require a
+	// signature even when no hand-written callers use it.
 	GeneratedDecls map[ast.Decl]struct{}
 	// TestDecls holds the decls of test files. A field they set is not
 	// reported as never set.

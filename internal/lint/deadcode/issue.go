@@ -384,10 +384,7 @@ func (scan *usageScan) recordConstruction(key string, site fieldSite) {
 		return
 	}
 
-	scan.constructed[key] = "a package initializer"
-	if site.fn != nil {
-		scan.constructed[key] = site.fn.Name.Name
-	}
+	scan.constructed[key] = site.callerName()
 }
 
 // A direct test assignment is evidence to review, never a deletion proof.
@@ -504,12 +501,32 @@ func (graph *deadCodeGraph) inputImpact(
 }
 
 func (graph *deadCodeGraph) sourceFunction(obj *types.Func) *ssa.Function {
-	fn, ok := graph.candidates[deadCodeObjectKey(obj)].obj.(*types.Func)
-	if !ok {
+	key := deadCodeObjectKey(obj)
+
+	fn, ok := graph.candidates[key].obj.(*types.Func)
+	if !ok || graph.usesBuildTarget(key) {
 		return nil
 	}
 
 	return graph.calls.program.FuncValue(fn)
+}
+
+// SSA folds runtime target constants into ordinary literals. Keep those
+// values out of proofs even when reached through a named constant.
+func (graph *deadCodeGraph) usesBuildTarget(key string) bool {
+	if dependent, seen := graph.targetDependent[key]; seen {
+		return dependent
+	}
+
+	graph.targetDependent[key] = false
+	for ref := range graph.edges[key] {
+		if strings.Contains(ref, "|const|") && graph.usesBuildTarget(ref) {
+			graph.targetDependent[key] = true
+			return true
+		}
+	}
+
+	return false
 }
 
 func (graph *deadCodeGraph) inputEvidence(root deadCodeDecl, sites []fieldSite) string {
@@ -753,32 +770,34 @@ func (graph *deadCodeGraph) resultFindings(scan *resultScan) []Finding {
 
 	var findings []Finding
 
-	for key, slots := range scan.slots {
-		for index, use := range slots {
-			if use.observed || use.discard == "" {
+	constants := observe.Constants{Resolve: graph.sourceFunction}
+
+	for key, sig := range scan.functions {
+		if sig.fixed {
+			continue
+		}
+
+		decl := graph.candidates[key]
+		fn := graph.sourceFunction(decl.obj.(*types.Func))
+
+		for index, use := range sig.slots {
+			kind, detail := use.diagnostic()
+			if use.observed && sig.caller != "" {
+				if value := constants.Fixed(fn, index); value != "" {
+					kind = "constant_result"
+					detail = fmt.Sprintf(
+						" is always %s on normal return. Preserve the work and simplify callers including %s",
+						value,
+						sig.caller,
+					)
+				}
+			}
+
+			if kind == "" {
 				continue
 			}
 
-			decl := graph.candidates[key]
-			kind := "unused_result"
-			message := fmt.Sprintf("result %d of %q", index+1, decl.name)
-
-			switch {
-			case use.test.name != "" && !use.test.unknown && use.test.check == "":
-				kind = "unasserted_result"
-				message += " is discarded in production. Test uses, including " + use.test.name + ", end in discarded values or diagnostic arguments"
-			case use.test.name != "":
-				kind = "test_only_result"
-
-				message += " is used by " + use.test.name + " but no production caller reads it"
-				if use.test.check != "" {
-					message += ". " + use.test.check
-				}
-			default:
-				message += " is never read by production or test callers"
-			}
-
-			message += ". Discarded in " + use.discard
+			message := fmt.Sprintf("result %d of %q", index+1, decl.name) + detail
 			findings = append(
 				findings,
 				Finding{Kind: kind, Pos: decl.pos, FSet: decl.pkg.FSet, Message: message},
@@ -787,4 +806,28 @@ func (graph *deadCodeGraph) resultFindings(scan *resultScan) []Finding {
 	}
 
 	return findings
+}
+
+func (use resultUse) diagnostic() (string, string) {
+	if use.observed || use.discard == "" {
+		return "", ""
+	}
+
+	kind := "unused_result"
+	message := " is never read by production or test callers"
+
+	switch {
+	case use.test.name != "" && !use.test.unknown && use.test.check == "":
+		kind = "unasserted_result"
+		message = " is discarded in production. Test uses, including " + use.test.name + ", end in discarded values or diagnostic arguments"
+	case use.test.name != "":
+		kind = "test_only_result"
+
+		message = " is used by " + use.test.name + " but no production caller reads it"
+		if use.test.check != "" {
+			message += ". " + use.test.check
+		}
+	}
+
+	return kind, message + ". Discarded in " + use.discard
 }

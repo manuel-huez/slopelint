@@ -171,7 +171,7 @@ func (l *linter) deadCodePackage() *deadcodecheck.Package {
 	generated := make(map[ast.Decl]struct{})
 	decls := slices.Clone(l.index.productionDecls)
 
-	for _, file := range l.index.productionFiles {
+	for _, file := range l.index.files {
 		if ast.IsGenerated(file) {
 			for _, decl := range file.Decls {
 				generated[decl] = struct{}{}

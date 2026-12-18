@@ -136,6 +136,7 @@ than the typed Go rules.
 | `parametric_clone` | Functions or blocks that differ only in one or two constants, fields, callees, or types | ✅ | – | – |
 | `dead_code`, `local_field` | Unreachable declarations, fields never set or never read in production, fields one function could keep as a local | ✅ | – | – |
 | `unused_result` | A Go return value discarded by all callers, including tests and callers that forward results | ✅ | – | – |
+| `constant_result` | A Go result that always has the same value on normal return | ✅ | – | – |
 | `unasserted_result` | A result discarded by production whose test uses end in diagnostics or discarded calculations | ✅ | – | – |
 | `test_only_result` | A return value read in test code and discarded by production callers | ✅ | – | – |
 | `test_only_guard` | A condition with opposite outcomes for production callers and a direct test call | ✅ | – | – |
@@ -218,6 +219,14 @@ skips errors, indirect calls, exported methods and methods that could
 implement an interface. It can follow locals, field reads, slice lengths
 and arithmetic. It stops at a control decision, a possible panic or a use
 it cannot trace.
+
+`constant_result` blocks when all normal returns give a caller the same
+nil, boolean, integer or string. It follows values through direct calls,
+including multiple return values and branches. If a reader always returns
+a nil error and its caller can ONLY return that error or nil, Slopelint
+reports both signatures in one scan. Remove the error results and their
+checks. Keep the reads and any other effects. A possible panic does NOT
+make the call safe to remove. Unknown values and cycles prevent a proof.
 
 `unasserted_result` blocks when production discards a result and every
 test use ends in a discarded calculation or a diagnostic argument.

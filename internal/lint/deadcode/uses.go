@@ -222,7 +222,16 @@ type fieldSite struct {
 	scope     ast.Node
 	inClosure bool
 	// Tests can set fields or observe values after a function returns.
-	test bool
+	test           bool
+	fixedSignature bool
+}
+
+func (site fieldSite) callerName() string {
+	if site.fn != nil {
+		return site.fn.Name.Name
+	}
+
+	return "a package initializer"
 }
 
 func (scan *usageScan) visit(site fieldSite, n ast.Node, stack []ast.Node) {

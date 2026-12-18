@@ -30,12 +30,13 @@ type deadCodeDecl struct {
 }
 
 type deadCodeGraph struct {
-	calls      callIndex
-	candidates map[string]deadCodeDecl
-	rootUses   []deadCodeRootUse
-	rootKeys   map[string]struct{}
-	roots      map[string]struct{}
-	edges      map[string]map[string]struct{}
+	calls           callIndex
+	targetDependent map[string]bool
+	candidates      map[string]deadCodeDecl
+	rootUses        []deadCodeRootUse
+	rootKeys        map[string]struct{}
+	roots           map[string]struct{}
+	edges           map[string]map[string]struct{}
 }
 
 type deadCodeRootUse struct {
@@ -74,7 +75,12 @@ func findDeadCode(pkgs []*Package, program *ssa.Program) []Finding {
 	}
 
 	graph := &deadCodeGraph{
-		calls:      callIndex{program: program},
+		calls: callIndex{program: program},
+		targetDependent: map[string]bool{
+			"runtime|const|GOOS":    true,
+			"runtime|const|GOARCH":  true,
+			"strconv|const|IntSize": true,
+		},
 		candidates: make(map[string]deadCodeDecl),
 		rootUses:   make([]deadCodeRootUse, 0),
 		rootKeys:   make(map[string]struct{}),
@@ -345,28 +351,26 @@ func (graph *deadCodeGraph) scanUses(
 
 func (scan *usageScan) visitDecl(site fieldSite, decl ast.Decl) {
 	site.fn, _ = decl.(*ast.FuncDecl)
+	_, generated := site.pkg.GeneratedDecls[decl]
 
 	// A constant call such as unsafe.Sizeof can require the signature
 	// of a function in its argument without evaluating any field values.
 	var unevaluatedEnd token.Pos
 
 	ast.PreorderStack(decl, nil, func(n ast.Node, stack []ast.Node) bool {
+		if call, ok := n.(*ast.CallExpr); ok && call.Pos() >= unevaluatedEnd &&
+			site.pkg.TypesInfo.Types[call].Value != nil {
+			unevaluatedEnd = call.End()
+		}
+
 		if id, ok := n.(*ast.Ident); ok {
+			site.fixedSignature = generated || (!site.test && id.Pos() < unevaluatedEnd)
 			scan.recordIdent(site, id, stack)
 		}
 
-		if site.test {
-			if n.Pos() < unevaluatedEnd {
-				return true
-			}
-
-			if call, ok := n.(*ast.CallExpr); ok && site.pkg.TypesInfo.Types[call].Value != nil {
-				unevaluatedEnd = call.End()
-				return true
-			}
+		if !site.test || n.Pos() >= unevaluatedEnd {
+			scan.visit(site, n, stack)
 		}
-
-		scan.visit(site, n, stack)
 
 		return true
 	})
@@ -382,16 +386,22 @@ type resultUse struct {
 }
 
 type resultScan struct {
-	calls   *callIndex
-	slots   map[string][]resultUse
-	methods map[string]bool
+	calls     *callIndex
+	functions map[string]*resultSignature
+	methods   map[string]bool
+}
+
+type resultSignature struct {
+	slots  []resultUse
+	fixed  bool
+	caller string
 }
 
 func (graph *deadCodeGraph) resultCandidates(live map[string]struct{}) *resultScan {
 	scan := &resultScan{
-		calls:   &graph.calls,
-		slots:   make(map[string][]resultUse),
-		methods: make(map[string]bool),
+		calls:     &graph.calls,
+		functions: make(map[string]*resultSignature),
+		methods:   make(map[string]bool),
 	}
 
 	for key := range live {
@@ -407,7 +417,7 @@ func (graph *deadCodeGraph) resultCandidates(live map[string]struct{}) *resultSc
 			continue
 		}
 
-		scan.slots[key] = make([]resultUse, results.Len())
+		scan.functions[key] = &resultSignature{slots: make([]resultUse, results.Len())}
 	}
 
 	return scan
@@ -435,18 +445,33 @@ func (scan *usageScan) recordIdent(site fieldSite, id *ast.Ident, stack []ast.No
 		return
 	}
 
-	slots := results.slots[deadCodeObjectKey(fn)]
-	if len(slots) == 0 {
+	sig := results.functions[deadCodeObjectKey(fn)]
+	if sig == nil || sig.fixed {
 		return
 	}
 
 	value, parents := directCallResult(id, stack)
 
+	sig.recordCaller(site, value)
+
+	if sig.fixed {
+		return
+	}
+
 	forward := results.forwarded(site, parents)
 
 	call := resultCall{scan: results, site: site, value: value, parents: parents}
-	for i := range slots {
-		call.record(&slots[i], i, forward)
+	for i := range sig.slots {
+		call.record(&sig.slots[i], i, forward)
+	}
+}
+
+// Every reference must allow the signature to change. Function values
+// and generated code may impose a fixed signature.
+func (sig *resultSignature) recordCaller(site fieldSite, value ast.Expr) {
+	sig.fixed = value == nil || site.fixedSignature
+	if !site.test && sig.caller == "" {
+		sig.caller = site.callerName()
 	}
 }
 
@@ -506,7 +531,15 @@ func (scan *resultScan) forwarded(site fieldSite, parents []ast.Node) []resultUs
 		return nil
 	}
 
-	return scan.slots[deadCodeObjectKey(site.pkg.TypesInfo.Defs[site.fn.Name])]
+	return scan.outputs(site.pkg.TypesInfo.Defs[site.fn.Name])
+}
+
+func (scan *resultScan) outputs(obj types.Object) []resultUse {
+	if sig := scan.functions[deadCodeObjectKey(obj)]; sig != nil {
+		return sig.slots
+	}
+
+	return nil
 }
 
 type resultCall struct {
@@ -526,7 +559,7 @@ func (call resultCall) record(
 	}
 	// A generic result may implement error only at this instantiation.
 	value, site := call.value, call.site
-	if value == nil || protectedResult(site.pkg.TypesInfo.TypeOf(value), index) {
+	if protectedResult(site.pkg.TypesInfo.TypeOf(value), index) {
 		use.observed = true
 		return
 	}
@@ -541,10 +574,7 @@ func (call resultCall) record(
 
 	if discardsResult(parent, value, index) {
 		if !site.test && use.discard == "" {
-			use.discard = "a package initializer"
-			if site.fn != nil {
-				use.discard = site.fn.Name.Name
-			}
+			use.discard = site.callerName()
 		}
 
 		return
@@ -655,7 +685,7 @@ func (call resultCall) forward(use *resultUse, slot int) bool {
 		return true
 	}
 
-	outputs := call.scan.slots[deadCodeObjectKey(obj)]
+	outputs := call.scan.outputs(obj)
 	if len(outputs) == 0 {
 		return false
 	}
@@ -748,14 +778,14 @@ func blankTarget(parent ast.Node, value ast.Expr, index int) bool {
 func (scan *resultScan) propagate(graph *deadCodeGraph) {
 	var pending []*resultUse
 
-	for _, key := range slices.Sorted(maps.Keys(scan.slots)) {
+	for _, key := range slices.Sorted(maps.Keys(scan.functions)) {
 		fn := graph.candidates[key].obj.(*types.Func)
-		sig := fn.Signature()
+		sig := scan.functions[key]
 
-		fixed := sig.Recv() != nil && scan.methods[fn.Id()]
-		for i := range scan.slots[key] {
-			use := &scan.slots[key][i]
-			if fixed {
+		sig.fixed = sig.fixed || (fn.Signature().Recv() != nil && scan.methods[fn.Id()])
+		for i := range sig.slots {
+			use := &sig.slots[i]
+			if sig.fixed {
 				use.observed = true
 			}
 

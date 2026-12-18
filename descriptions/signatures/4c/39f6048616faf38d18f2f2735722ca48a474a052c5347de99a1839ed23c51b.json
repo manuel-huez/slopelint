@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Describes whether capping preserves a selector choice and any modeled changed choice.","flow_signature":"A nonempty selector yields a cap message; an alternative appends score and option details.","boundary_signature":"An empty selector returns an empty string."}

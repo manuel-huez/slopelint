@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether a function projects argument shapes into a supported result.","flow_signature":"Result type and argument shapes decide projection eligibility for bool, struct, slice, or int outputs.","boundary_signature":"No results, unsupported types, and unmatched shapes return false."}

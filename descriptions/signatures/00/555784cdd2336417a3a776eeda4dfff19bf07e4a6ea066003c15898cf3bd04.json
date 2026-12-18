@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a field has a qualifying input assignment finding.","flow_signature":"Field use, write history, and mode select a finding or an empty result with false.","boundary_signature":"Test-only use without input evidence suppresses the finding."}

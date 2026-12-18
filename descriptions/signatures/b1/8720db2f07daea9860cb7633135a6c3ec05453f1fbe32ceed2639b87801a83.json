@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Evaluates a call and returns its resulting shape.","flow_signature":"Builtins use builtin handling; other calls resolve a callee, apply edits or projections, then forget unknown results.","boundary_signature":"Edited target calls escape their arguments and return the edited score."}

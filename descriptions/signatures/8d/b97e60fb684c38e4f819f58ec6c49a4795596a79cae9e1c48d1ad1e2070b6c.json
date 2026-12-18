@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Computes the stable set of live candidate objects.","flow_signature":"Root and candidate uses build edges, then reachability repeats until the live set stops changing.","boundary_signature":"An unchanged live set returns immediately."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines available zero, capacity, choice, and input scope evidence.","flow_signature":"Probe evidence chooses among zero and capacity text, appending scope when either applies.","boundary_signature":"No zero or capacity evidence returns an empty string."}

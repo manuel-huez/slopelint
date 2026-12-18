@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Evaluate a call under an edit and return its shape with query state.","flow_signature":"Clone query state, apply the edit during call evaluation, then return shape and updated state.","boundary_signature":"Negative remaining steps return an empty shape with the updated query."}

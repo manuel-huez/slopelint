@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the length shape for recognized list forms, or an unknown shape otherwise.","flow_signature":"Bounded lists become intervals; lists and zero shapes become integers from their stored length.","boundary_signature":"All other shape kinds produce an unknown shape."}

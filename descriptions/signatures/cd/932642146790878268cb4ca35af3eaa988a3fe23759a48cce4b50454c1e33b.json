@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Caps a bounded shape at one while preserving its known range.","flow_signature":"Bounds determine whether to return unknown, integer one, the original shape, or an interval ending at one.","boundary_signature":"Unknown bounds produce an empty shape."}

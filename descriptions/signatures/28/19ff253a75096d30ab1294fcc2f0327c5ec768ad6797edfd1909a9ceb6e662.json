@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Computes a slice shape from a source and its selected low and high bounds.","flow_signature":"An allocation may supply array length and fields; explicit bounds then determine the slice shape.","boundary_signature":"Unknown slice shapes invalidate the source and mark an active trial invalid."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Provides proof details for a selector and a two-option alternative.","flow_signature":"Selection choices establish a proof, then swapped options are checked for a two-score difference.","boundary_signature":"A nonmatching initial choice returns an empty proof."}

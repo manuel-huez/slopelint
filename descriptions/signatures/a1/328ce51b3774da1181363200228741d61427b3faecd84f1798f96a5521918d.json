@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a message about test writes and the largest affected function group.","flow_signature":"Field sites and reference counts select the largest eligible group, then produce evidence or message text.","boundary_signature":"Groups with one or fewer functions add no reachability detail."}

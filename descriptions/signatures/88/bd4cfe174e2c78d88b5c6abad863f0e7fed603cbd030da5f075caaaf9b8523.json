@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Marks blocks that can reach a chosen exit block.","flow_signature":"The exit seeds a reverse traversal through predecessors, recording each block once.","boundary_signature":""}

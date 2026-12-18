@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Mark target return instructions whose values may exceed one element.","flow_signature":"For returns in the target, valid bounds with upper value above one are recorded.","boundary_signature":"Nil tracking, returns outside the target, invalid bounds, or upper bounds at most one are ignored."}

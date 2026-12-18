@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classify a field as input, unread after assignment, or local to one function.","flow_signature":"Field use sites and owner access flags select an issue finding or no finding.","boundary_signature":"Owner-wide reads, writes, or overwrites suppress later classifications."}

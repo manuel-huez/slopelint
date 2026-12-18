@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decide whether an SSA instruction uses memory treated as safe.","flow_signature":"Instruction kind selects local allocation, store, dereference, index, field, or slice checks.","boundary_signature":"Unknown instruction kinds return false; slices with a maximum bound return false."}

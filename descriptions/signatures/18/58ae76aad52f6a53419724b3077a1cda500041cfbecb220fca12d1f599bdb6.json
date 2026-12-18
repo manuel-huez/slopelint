@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Scores an edited call and marks that the target was touched.","flow_signature":"A trial uses normal scoring; otherwise cap-at-one runs the target and caps its shape, while other edits return zero.","boundary_signature":"A trial takes precedence over the configured edit mode."}

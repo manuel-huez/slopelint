@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds candidate objects reachable from the supplied roots.","flow_signature":"Candidate roots seed a worklist that follows candidate edges until no objects remain.","boundary_signature":"Roots and edges outside the candidate set are ignored."}

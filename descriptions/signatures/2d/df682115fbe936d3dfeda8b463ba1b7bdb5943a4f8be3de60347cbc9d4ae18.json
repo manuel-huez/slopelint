@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combine two shape length ranges into one list shape spanning both.","flow_signature":"Read both length bounds; valid bounds yield an exact list or a bounded list.","boundary_signature":"If either length has no bounds, the result is an empty shape."}

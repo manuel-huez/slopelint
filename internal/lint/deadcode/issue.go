@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/manuel-huez/slopelint/internal/lint/observe"
+	"github.com/manuel-huez/slopelint/internal/lint/outline"
 	"golang.org/x/tools/go/ssa"
 )
 
@@ -520,7 +521,8 @@ func (graph *deadCodeGraph) usesBuildTarget(key string) bool {
 
 	graph.targetDependent[key] = false
 	for ref := range graph.edges[key] {
-		if strings.Contains(ref, "|const|") && graph.usesBuildTarget(ref) {
+		if strings.HasPrefix(ref, "unsafe|") ||
+			(strings.Contains(ref, "|const|") && graph.usesBuildTarget(ref)) {
 			graph.targetDependent[key] = true
 			return true
 		}
@@ -761,16 +763,12 @@ func identUses(info *types.Info, expr ast.Expr, obj types.Object) bool {
 	return ok && info.Uses[ident] == obj
 }
 
-func (graph *deadCodeGraph) resultFindings(scan *resultScan) []Finding {
-	if scan == nil {
-		return nil
-	}
-
+func (graph *deadCodeGraph) signatureFindings(scan *signatureScan) []Finding {
 	scan.propagate(graph)
 
 	var findings []Finding
 
-	constants := observe.Constants{Resolve: graph.sourceFunction}
+	constants := observe.NewConstants(graph.sourceFunction, scan.inputs)
 
 	for key, sig := range scan.functions {
 		if sig.fixed {
@@ -778,7 +776,13 @@ func (graph *deadCodeGraph) resultFindings(scan *resultScan) []Finding {
 		}
 
 		decl := graph.candidates[key]
-		fn := graph.sourceFunction(decl.obj.(*types.Func))
+
+		var fn *ssa.Function
+		if scan.calls.program != nil {
+			fn = graph.sourceFunction(decl.obj.(*types.Func))
+		}
+
+		findings = append(findings, scan.inputFindings(decl, sig, constants, fn)...)
 
 		for index, use := range sig.slots {
 			kind, detail := use.diagnostic()
@@ -806,6 +810,77 @@ func (graph *deadCodeGraph) resultFindings(scan *resultScan) []Finding {
 	}
 
 	return findings
+}
+
+func (scan *signatureScan) inputFindings(
+	decl deadCodeDecl,
+	sig *signatureUse,
+	constants *observe.Constants,
+	fn *ssa.Function,
+) []Finding {
+	var findings []Finding
+
+	for param := range sig.params.Variables() {
+		value, known := scan.inputs.Fixed(param)
+		mode := scan.booleanMode(param)
+
+		finding := Finding{Kind: "api_overkill", Pos: param.Pos(), FSet: decl.pkg.FSet}
+		switch {
+		case known && scan.calls.program != nil:
+			finding.Message = fmt.Sprintf(
+				`parameter %q of %q always receives %s across production and test calls. Simplify the signature and its callers including %s`,
+				param.Name(),
+				decl.name,
+				value.Text(),
+				sig.caller,
+			) + constants.Consequence(fn, param, decl.pkg.FSet)
+		case known && value.ZeroOption() && decl.owner == "" && decl.node.(*ast.FuncDecl).Doc == nil:
+			finding.Message = fmt.Sprintf(
+				`private function %q parameter %q is always called with zero value %q`,
+				decl.name, param.Name(), value.Text(),
+			)
+		case !decl.exported && mode != "":
+			finding.Kind = "bool_mode_param"
+			finding.Message = fmt.Sprintf(
+				`private function %q has bool mode parameter %q called with boolean literals`,
+				decl.name,
+				mode,
+			)
+		default:
+			continue
+		}
+
+		findings = append(findings, finding)
+	}
+
+	return findings
+}
+
+func (scan *signatureScan) booleanMode(param *types.Var) string {
+	if scan.modes[param] == 0 {
+		return ""
+	}
+
+	name := param.Name()
+	if name == "" {
+		return fmt.Sprintf("#%d", scan.modes[param])
+	}
+
+	words := outline.Words(name)
+	if len(words) == 0 {
+		return name
+	}
+
+	switch words[0] {
+	case "always", "include", "want":
+		return ""
+	}
+
+	if words[len(words)-1] == "only" {
+		return ""
+	}
+
+	return name
 }
 
 func (use resultUse) diagnostic() (string, string) {

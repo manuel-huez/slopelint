@@ -147,7 +147,7 @@ func findDeadCode(pkgs []*Package, program *ssa.Program) []Finding {
 	findings := graph.findings(live, scan.testRefs)
 	findings = append(findings, graph.fieldFindings(scan, live, mode)...)
 
-	return append(findings, graph.resultFindings(scan.results)...)
+	return append(findings, graph.signatureFindings(scan.signatures)...)
 }
 
 func (graph *deadCodeGraph) addCandidate(key string, decl deadCodeDecl) {
@@ -290,7 +290,7 @@ func (graph *deadCodeGraph) functionGroup(
 // covers reflection, generic code, conversions and comparisons that may
 // access a field without naming it.
 type usageScan struct {
-	results      *resultScan
+	signatures   *signatureScan
 	sites        map[string][]fieldSite
 	testRefs     map[string]string
 	readAll      map[string]struct{}
@@ -317,9 +317,7 @@ func (graph *deadCodeGraph) scanUses(
 		comparedSeen: make(map[types.Type]struct{}),
 	}
 
-	if mode == deadCodeRepo {
-		scan.results = graph.resultCandidates(live)
-	}
+	scan.signatures = graph.signatureCandidates(mode, live)
 
 	pkgs = slices.DeleteFunc(slices.Clone(pkgs), func(pkg *Package) bool { return pkg == nil })
 
@@ -385,39 +383,73 @@ type resultUse struct {
 	forwards []*resultUse
 }
 
-type resultScan struct {
+type signatureScan struct {
+	modes     map[*types.Var]int
+	inputs    observe.Arguments
+	target    func(types.Object) bool
 	calls     *callIndex
-	functions map[string]*resultSignature
+	functions map[string]*signatureUse
 	methods   map[string]bool
 }
 
-type resultSignature struct {
+type signatureUse struct {
+	params *types.Tuple
 	slots  []resultUse
 	fixed  bool
 	caller string
 }
 
-func (graph *deadCodeGraph) resultCandidates(live map[string]struct{}) *resultScan {
-	scan := &resultScan{
+// Only use a named constant if we indexed its initializer. Local and
+// test-only constants can hide platform-dependent inputs.
+func (graph *deadCodeGraph) targetConstant(obj types.Object) bool {
+	if obj == nil || obj.Pkg() == nil {
+		return false
+	}
+
+	if _, ok := obj.(*types.Const); !ok {
+		return obj.Pkg() == types.Unsafe
+	}
+
+	key := deadCodeObjectKey(obj)
+
+	return graph.candidates[key].obj == nil || graph.usesBuildTarget(key)
+}
+
+func (graph *deadCodeGraph) signatureCandidates(
+	mode deadCodeMode,
+	live map[string]struct{},
+) *signatureScan {
+	scan := &signatureScan{
+		modes:     make(map[*types.Var]int),
 		calls:     &graph.calls,
-		functions: make(map[string]*resultSignature),
+		inputs:    make(observe.Arguments),
+		target:    graph.targetConstant,
+		functions: make(map[string]*signatureUse),
 		methods:   make(map[string]bool),
 	}
 
-	for key := range live {
-		fn, ok := graph.candidates[key].obj.(*types.Func)
+	for key, decl := range graph.candidates {
+		fn, ok := decl.obj.(*types.Func)
 		if !ok {
 			continue
 		}
 
 		sig := fn.Signature()
 
-		results := sig.Results()
-		if results.Len() == 0 || (sig.Recv() != nil && fn.Exported()) {
-			continue
+		var outputs int
+
+		if mode == deadCodeRepo {
+			if _, ok := live[key]; !ok || (sig.Recv() != nil && fn.Exported()) {
+				continue
+			}
+
+			outputs = sig.Results().Len()
 		}
 
-		scan.functions[key] = &resultSignature{slots: make([]resultUse, results.Len())}
+		params := scan.inputs.Track(sig)
+		if params.Len() > 0 || outputs > 0 {
+			scan.functions[key] = &signatureUse{params: params, slots: make([]resultUse, outputs)}
+		}
 	}
 
 	return scan
@@ -431,13 +463,9 @@ func (scan *usageScan) recordIdent(site fieldSite, id *ast.Ident, stack []ast.No
 		scan.recordTestUse(deadCodeObjectKey(obj), site)
 	}
 
-	results := scan.results
-	if results == nil {
-		return
-	}
-
+	signatures := scan.signatures
 	if fn, ok := info.Defs[id].(*types.Func); ok && interfaceMethod(fn) {
-		results.methods[fn.Id()] = true
+		signatures.methods[fn.Id()] = true
 	}
 
 	fn, ok := obj.(*types.Func)
@@ -445,33 +473,70 @@ func (scan *usageScan) recordIdent(site fieldSite, id *ast.Ident, stack []ast.No
 		return
 	}
 
-	sig := results.functions[deadCodeObjectKey(fn)]
+	sig := signatures.functions[deadCodeObjectKey(fn)]
 	if sig == nil || sig.fixed {
 		return
 	}
 
 	value, parents := directCallResult(id, stack)
+	call := resultCall{scan: signatures, site: site, value: value, parents: parents}
+	call.recordSignature(sig)
+}
 
-	sig.recordCaller(site, value)
-
-	if sig.fixed {
+// Every reference must allow the signature to change. Function values
+// and generated code may impose a fixed signature.
+func (call resultCall) recordSignature(sig *signatureUse) {
+	site := call.site
+	if call.value == nil || site.fixedSignature {
+		sig.fixed = true
 		return
 	}
 
-	forward := results.forwarded(site, parents)
+	if !site.test && sig.caller == "" {
+		sig.caller = site.callerName()
+	}
 
-	call := resultCall{scan: results, site: site, value: value, parents: parents}
+	if sig.params.Len() > 0 {
+		call.recordInputs(sig.params)
+	}
+
+	if len(sig.slots) == 0 {
+		return
+	}
+
+	forward := call.scan.forwarded(site, call.parents)
 	for i := range sig.slots {
 		call.record(&sig.slots[i], i, forward)
 	}
 }
 
-// Every reference must allow the signature to change. Function values
-// and generated code may impose a fixed signature.
-func (sig *resultSignature) recordCaller(site fieldSite, value ast.Expr) {
-	sig.fixed = value == nil || site.fixedSignature
-	if !site.test && sig.caller == "" {
-		sig.caller = site.callerName()
+// A literal boolean can select one of several modes, or simply be
+// fixed everywhere. Record both facts during the same reference walk.
+func (call resultCall) recordInputs(params *types.Tuple) {
+	var lookup func() *ssa.Call
+	if call.scan.calls.program != nil {
+		lookup = func() *ssa.Call { c, _ := call.scan.calls.lookup(call.site, call.value); return c }
+	}
+
+	expr := ast.Unparen(call.value).(*ast.CallExpr)
+	info := call.site.pkg.TypesInfo
+	call.scan.inputs.Record(params, info, expr, lookup, call.scan.target)
+
+	if call.site.test {
+		return
+	}
+
+	for i, arg := range expr.Args[:min(len(expr.Args), params.Len())] {
+		id, ok := ast.Unparen(arg).(*ast.Ident)
+		if !ok || (id.Name != "true" && id.Name != "false") ||
+			info.Uses[id] != types.Universe.Lookup(id.Name) {
+			continue
+		}
+
+		param := params.At(i)
+		if param.Type().Underlying() == types.Typ[types.Bool] {
+			call.scan.modes[param] = i + 1
+		}
 	}
 }
 
@@ -511,7 +576,7 @@ func directCallResult(id *ast.Ident, stack []ast.Node) (ast.Expr, []ast.Node) {
 	return nil, nil
 }
 
-func (scan *resultScan) forwarded(site fieldSite, parents []ast.Node) []resultUse {
+func (scan *signatureScan) forwarded(site fieldSite, parents []ast.Node) []resultUse {
 	if len(parents) == 0 || site.fn == nil || site.test {
 		return nil
 	}
@@ -534,7 +599,7 @@ func (scan *resultScan) forwarded(site fieldSite, parents []ast.Node) []resultUs
 	return scan.outputs(site.pkg.TypesInfo.Defs[site.fn.Name])
 }
 
-func (scan *resultScan) outputs(obj types.Object) []resultUse {
+func (scan *signatureScan) outputs(obj types.Object) []resultUse {
 	if sig := scan.functions[deadCodeObjectKey(obj)]; sig != nil {
 		return sig.slots
 	}
@@ -543,7 +608,7 @@ func (scan *resultScan) outputs(obj types.Object) []resultUse {
 }
 
 type resultCall struct {
-	scan    *resultScan
+	scan    *signatureScan
 	site    fieldSite
 	value   ast.Expr
 	parents []ast.Node
@@ -775,7 +840,7 @@ func blankTarget(parent ast.Node, value ast.Expr, index int) bool {
 // A result can have multiple consumers and be forwarded around a cycle.
 // Each fact is added at most once to any position. A real production
 // observation or an uncertain signature always vetoes a finding.
-func (scan *resultScan) propagate(graph *deadCodeGraph) {
+func (scan *signatureScan) propagate(graph *deadCodeGraph) {
 	var pending []*resultUse
 
 	for _, key := range slices.Sorted(maps.Keys(scan.functions)) {
@@ -783,6 +848,10 @@ func (scan *resultScan) propagate(graph *deadCodeGraph) {
 		sig := scan.functions[key]
 
 		sig.fixed = sig.fixed || (fn.Signature().Recv() != nil && scan.methods[fn.Id()])
+		if sig.fixed || sig.caller == "" {
+			scan.inputs.Forget(sig.params)
+		}
+
 		for i := range sig.slots {
 			use := &sig.slots[i]
 			if sig.fixed {

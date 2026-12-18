@@ -300,12 +300,20 @@ func (index declIndex) addGenDecl(
 	decl *ast.GenDecl,
 	mode deadCodeMode,
 ) {
+	var initializer *ast.ValueSpec
+
 	for _, spec := range decl.Specs {
 		switch spec := spec.(type) {
 		case *ast.TypeSpec:
 			index.addTypeSpec(l, spec, mode)
 		case *ast.ValueSpec:
-			index.addValueSpec(l, decl.Tok, spec, mode)
+			// A const with no expression repeats the previous initializer.
+			// It has its own name and position but the same dependencies.
+			if decl.Tok != token.CONST || len(spec.Values) != 0 || initializer == nil {
+				initializer = spec
+			}
+
+			index.addValueSpec(l, decl.Tok, spec.Names, initializer, mode)
 		}
 	}
 }
@@ -392,13 +400,14 @@ func (l *packageLinter) deadCodeStructFieldObject(
 func (index declIndex) addValueSpec(
 	l *packageLinter,
 	tok token.Token,
+	names []*ast.Ident,
 	spec *ast.ValueSpec,
 	mode deadCodeMode,
 ) {
 	sideEffect := tok == token.VAR && slices.ContainsFunc(spec.Values, astutil.HasCall)
 	rootSpec := false
 
-	for _, name := range spec.Names {
+	for _, name := range names {
 		if sideEffect || !reportableDeadCodeNameForMode(name.Name, mode) {
 			rootSpec = true
 			continue

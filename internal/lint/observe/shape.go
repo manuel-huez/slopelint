@@ -98,7 +98,7 @@ func (v shape) length() shape {
 }
 
 func constantShape(c *ssa.Const) shape {
-	if c.Value == nil {
+	if c.Value == nil || (c.Value.Kind() == constant.String && constant.StringVal(c.Value) == "") {
 		return shape{kind: zero}
 	}
 

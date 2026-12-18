@@ -220,9 +220,17 @@ implement an interface. It can follow locals, field reads, slice lengths
 and arithmetic. It stops at a control decision, a possible panic or a use
 it cannot trace.
 
+`api_overkill` checks private parameters that always receive a zero
+value. With `-closed-world`, it also finds parameters that receive the
+same constant in every production and test call, including through
+forwarding functions. It skips generic signatures, variadic tails and
+indirect calls. A different or unknown input stops the proof. A fixed
+argument does NOT mean the function or the value itself can go.
+
 `constant_result` blocks when all normal returns give a caller the same
-nil, boolean, integer or string. It follows values through direct calls,
-including multiple return values and branches. If a reader always returns
+nil, boolean, integer or string. It can use fixed arguments to rule out
+branches. For example, if every caller passes 64, a check for `limit <= 0`
+cannot return an error. If a reader always returns
 a nil error and its caller can ONLY return that error or nil, Slopelint
 reports both signatures in one scan. Remove the error results and their
 checks. Keep the reads and any other effects. A possible panic does NOT

@@ -2,6 +2,7 @@ package lint
 
 import (
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -345,6 +346,133 @@ var granted = Grant(&n)
 `,
 	)
 	check(start)
+}
+
+func TestClosedWorldFollowsArgumentsIntoCallerErrors(t *testing.T) {
+	t.Parallel()
+
+	dir := newTestModule(t)
+	writeFile(t, filepath.Join(dir, "lib", "read.go"), `package lib
+import "errors"
+func Read(limit int) (int,error) {
+    if limit <= 0 {return 0,errors.New("bad limit")}
+    println(limit)
+    return limit+1,nil
+}
+type text[K any] struct{value string}
+func (s text[K]) empty() bool{return s.value==""}
+type Option struct{text[int]}
+func Apply(opt Option) error {
+    if !opt.empty() {return errors.New("unsupported")}
+    return nil
+}
+`)
+	writeFile(t, filepath.Join(dir, "main.go"), `package main
+import ("errors";"example.com/sample/lib";"runtime";"unsafe")
+func run(size int) error {
+    n,err:=lib.Read(size)
+    if err!=nil {return errors.New("read failed")}
+    println(n)
+    return nil
+}
+func throughCallback(n int) {println(n)}
+func registered(n int){throughCallback(n)}
+func changed(n int){println(n)}
+func replace(n int){n=counter; changed(n)}
+func flush(final bool){if final{println("done")}}
+var counter int
+func localOS(os string){println(os)}
+func hostOS(os string){println(os)}
+func width(n uintptr){println(n)}
+const (host = runtime.GOOS; inherited)
+func system(os string){println(os)}
+func instantiate[T any](prefix int, v T){println(prefix,v)}
+func logValues(prefix string, values ...int){println(prefix,len(values))}
+type file struct{}
+func (file) log(prefix string,values ...int){println(prefix,len(values))}
+func main(){
+    const platform=runtime.GOOS
+    println(run(64),lib.Apply(lib.Option{}))
+    f:=registered
+    registered(64)
+    f(0)
+    replace(64)
+    flush(true)
+    localOS(platform)
+    hostOS(inherited)
+    width(unsafe.Sizeof(counter))
+    system("`+runtime.GOOS+`")
+    instantiate(3,"a")
+    instantiate(4,5)
+    logValues("",42)
+    logValues("",1,2)
+    file.log(file{},"x",3)
+}`)
+	test := filepath.Join(dir, "main_test.go")
+
+	const scenario = `package main
+import ("runtime";"testing")
+const target = runtime.GOOS
+func TestRead(t *testing.T){
+    system(target)
+    if run(64)!=nil {t.Fatal("valid limit failed")}
+}
+`
+	writeFile(t, test, scenario)
+	opts := Options{ClosedWorld: true, CacheEnabled: true, cacheDir: t.TempDir()}
+	check := func(want ...string) {
+		t.Helper()
+
+		issues, err := LintRepository(t.Context(), []string{allPackagesPattern}, dir, opts, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var messages []string
+
+		for _, issue := range issues {
+			if issue.Kind == "api_overkill" || issue.Kind == "constant_result" ||
+				issue.Kind == "bool_mode_param" {
+				messages = append(messages, issue.Message)
+			}
+		}
+
+		if len(messages) != len(want) {
+			t.Fatalf("expected %d fixed arguments or results, got %q", len(want), messages)
+		}
+
+		for _, fragment := range want {
+			if !strings.Contains(strings.Join(messages, "\n"), fragment) {
+				t.Errorf("missing %q in %q", fragment, messages)
+			}
+		}
+	}
+
+	const (
+		option  = `parameter "opt" of "Apply" always receives Option{}`
+		apply   = `result 1 of "Apply" is always nil`
+		prefix  = `parameter "prefix" of "logValues" always receives ""`
+		changed = `parameter "n" of "replace" always receives 64`
+		mode    = `parameter "final" of "flush" always receives true`
+	)
+	check(
+		option,
+		apply,
+		prefix,
+		changed,
+		mode,
+		`parameter "size" of "run" always receives 64`,
+		`parameter "limit" of "Read" always receives 64`,
+		`result 2 of "Read" is always nil`,
+		`result 1 of "run" is always nil`,
+	)
+
+	// A test changes the input domain in the caller's package. Both
+	// signatures and both error findings must change on cache replay.
+	writeFile(t, test, scenario+`func TestRejectEmptyLimit(t *testing.T){
+    if run(0)==nil {t.Fatal("accepted empty limit")}
+}`)
+	check(option, apply, prefix, changed, mode)
 }
 
 func TestClosedWorldDistinguishesAssertionsFromDiagnostics(t *testing.T) {

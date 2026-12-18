@@ -338,7 +338,7 @@ var ruleGuides = map[string]ruleGuide{
 		"Use the concrete type unless code really swaps implementations.",
 	},
 	"api_overkill": {
-		"Private APIs more flexible than their callers need",
+		"APIs more flexible than their callers need",
 		"Pass config or values directly, and remove parameters every caller sets the same way.",
 	},
 	"append_ceremony": {

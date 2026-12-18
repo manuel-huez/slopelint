@@ -7,7 +7,6 @@ import (
 )
 
 const (
-	boolTrueText      = "true"
 	boolFalseText     = "false"
 	nilText           = "nil"
 	panicText         = "panic"
@@ -74,8 +73,6 @@ func RunPackage(pkg *Package) []Finding {
 	resultWrapperCheck{env}.check()
 	testSupportCheck{env}.checkGlobalFuncStubs()
 	testSupportCheck{env}.checkFatalPanics()
-	apiCheck{env}.checkBoolModeParams()
-	zeroValueArgCheck{env}.check()
 	apiCheck{env}.checkOptionalResultTriples()
 	errorCheck{env}.checkPanics()
 	errorCheck{env}.checkSentinelBreaks()

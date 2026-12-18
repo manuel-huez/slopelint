@@ -3,16 +3,13 @@ package smells
 import (
 	"fmt"
 	"go/ast"
-	"go/token"
 	"go/types"
-	"strconv"
 
 	"github.com/manuel-huez/slopelint/internal/lint/astutil"
-	"github.com/manuel-huez/slopelint/internal/lint/outline"
 )
 
 // apiCheck reports overbuilt function signatures: predicate names without
-// bool results, bool mode parameters, (value, ok, error) results, and unused
+// bool results, (value, ok, error) results, and unused
 // private parameters.
 type apiCheck struct {
 	ruleEnv
@@ -59,141 +56,6 @@ func isPredicateSignature(sig *types.Signature) bool {
 	}
 
 	return results.Len() == 1 || isErrorType(results.At(1).Type())
-}
-
-type boolModeParam struct {
-	name  string
-	index int
-	pos   token.Pos
-}
-
-func (l apiCheck) checkBoolModeParams() {
-	paramsByFunc := l.privateBoolModeParams()
-	if len(paramsByFunc) == 0 {
-		return
-	}
-
-	reported := make(map[string]struct{})
-
-	for _, decl := range l.pkg.ProductionDecls {
-		ast.Inspect(decl, func(n ast.Node) bool {
-			call, ok := n.(*ast.CallExpr)
-			if !ok {
-				return true
-			}
-
-			fn, key, ok := calledFunc(l.pkg.TypesInfo, call)
-			if !ok {
-				return true
-			}
-
-			for _, param := range paramsByFunc[key] {
-				if param.index >= len(call.Args) {
-					continue
-				}
-
-				arg, isIdent := ast.Unparen(call.Args[param.index]).(*ast.Ident)
-				if !isIdent || arg.Name != boolTrueText && arg.Name != boolFalseText {
-					continue
-				}
-
-				if astutil.AddNew(reported, key+":"+strconv.Itoa(param.index)) {
-					l.reportBoolModeParam(fn.Name(), param)
-				}
-			}
-
-			return true
-		})
-	}
-}
-
-func (l apiCheck) privateBoolModeParams() map[string][]boolModeParam {
-	out := make(map[string][]boolModeParam)
-
-	for _, fn := range l.pkg.ProductionFuncs {
-		obj, ok := privateFuncObject(l.pkg.TypesInfo, fn)
-		if !ok {
-			continue
-		}
-
-		if params := boolModeParams(l.pkg.TypesInfo, fn.Type.Params); len(params) != 0 {
-			out[FuncObjectKey(obj)] = params
-		}
-	}
-
-	return out
-}
-
-func boolModeParams(info *types.Info, fields *ast.FieldList) []boolModeParam {
-	out := make([]boolModeParam, 0)
-	index := 0
-
-	for _, field := range fields.List {
-		if _, variadic := field.Type.(*ast.Ellipsis); variadic {
-			index += max(len(field.Names), 1)
-			continue
-		}
-
-		count := max(len(field.Names), 1)
-		isBool := isBoolType(info.TypeOf(field.Type))
-
-		for idx := range count {
-			name := ""
-			pos := field.Type.Pos()
-
-			if idx < len(field.Names) {
-				name = field.Names[idx].Name
-				pos = field.Names[idx].Pos()
-			}
-
-			if isBool && boolModeParamNameEligible(name) {
-				out = append(out, boolModeParam{
-					name:  name,
-					index: index,
-					pos:   pos,
-				})
-			}
-
-			index++
-		}
-	}
-
-	return out
-}
-
-func (l apiCheck) reportBoolModeParam(fnName string, param boolModeParam) {
-	name := param.name
-	if name == "" {
-		name = fmt.Sprintf("#%d", param.index+1)
-	}
-
-	l.report(
-		param.pos,
-		"bool_mode_param",
-		fmt.Sprintf(
-			`private function %q has bool mode parameter %q called with boolean literals`,
-			fnName,
-			name,
-		),
-	)
-}
-
-func boolModeParamNameEligible(name string) bool {
-	if name == "" {
-		return true
-	}
-
-	words := outline.Words(name)
-	if len(words) == 0 {
-		return true
-	}
-
-	switch words[0] {
-	case "always", "include", "want":
-		return false
-	}
-
-	return words[len(words)-1] != "only"
 }
 
 const (

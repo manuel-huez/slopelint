@@ -262,7 +262,7 @@ func comparedChecks(
 func rejectedValue(c *ssa.Const, rejectEqual bool) string {
 	if c.IsNil() {
 		if rejectEqual {
-			return "nil"
+			return nilLiteral
 		}
 
 		return ""

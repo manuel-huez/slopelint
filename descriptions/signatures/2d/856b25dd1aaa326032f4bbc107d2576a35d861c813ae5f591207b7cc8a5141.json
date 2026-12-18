@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Compares numeric abstract values using a supported comparison operator.","flow_signature":"Numeric operands and one of six comparison operators produce a boolean from constant comparison.","boundary_signature":"Nonnumeric operands or unsupported operators return unknown."}

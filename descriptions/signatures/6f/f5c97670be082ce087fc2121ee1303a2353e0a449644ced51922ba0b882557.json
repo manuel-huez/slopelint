@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a deferred call may recover based on its visible function body.","flow_signature":"A static callee's blocks are scanned for a builtin recovery call; finding one returns true.","boundary_signature":"Missing or bodyless callees are treated as possibly recovering."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines abstract values while reducing the query's remaining analysis steps.","flow_signature":"Container inputs join fields; otherwise bounds form an interval or lengths are joined.","boundary_signature":"A negative step count returns unknown; equal numeric bounds return one integer."}

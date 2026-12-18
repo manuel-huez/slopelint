@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines two known size bounds into an exact or bounded list shape.","flow_signature":"Both size bounds must exist; equal unbounded kinds yield an exact list, otherwise the maximum gives a bound.","boundary_signature":"Missing either size bound returns an empty shape."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a shape with one field set at the requested index.","flow_signature":"Zero becomes a record and unknown becomes partial; cloned fields then receive the supplied field.","boundary_signature":"Existing fields are copied before update; absent fields start as an empty map."}

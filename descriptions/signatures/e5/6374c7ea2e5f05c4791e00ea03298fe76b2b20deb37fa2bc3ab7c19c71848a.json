@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Invalidates trial analysis for an active call and escapes its arguments.","flow_signature":"Checks for an unstopped trial, marks it invalid when present, then escapes call arguments.","boundary_signature":"Stopped or absent trials are not marked invalid."}

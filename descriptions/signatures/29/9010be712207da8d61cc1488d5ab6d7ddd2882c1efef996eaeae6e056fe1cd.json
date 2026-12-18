@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns call results for a baseline query and the current query.","flow_signature":"Copies query state for a baseline call, clears selected current state, then evaluates both calls in order.","boundary_signature":"The baseline copy has no target and cloned changed, view, and cell maps."}

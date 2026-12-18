@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the size bound for a selected output field path.","flow_signature":"Selects a result slot when multiple results exist, follows indices, then returns the size bound.","boundary_signature":"Uses the first result directly when the function has at most one result."}

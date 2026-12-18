@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the combined list length when both input lengths are numeric and fit.","flow_signature":"Numeric destination and source lengths are summed into a list shape after overflow checking.","boundary_signature":"Unknown lengths or sums above MaxInt32 return unknown."}

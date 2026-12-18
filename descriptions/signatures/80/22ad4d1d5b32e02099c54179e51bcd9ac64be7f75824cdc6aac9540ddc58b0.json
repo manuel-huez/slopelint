@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether every reference to an address is a dereference load.","flow_signature":"References are checked in sequence; any non-dereference or non-load use returns false.","boundary_signature":"An address with no references returns true."}

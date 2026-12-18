@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Tracks an allocation when its uses qualify and initializes its stored shape.","flow_signature":"Reads or computes the tracking decision, saves it, then assigns zero to tracked allocations.","boundary_signature":"Untracked allocations receive no stored value."}

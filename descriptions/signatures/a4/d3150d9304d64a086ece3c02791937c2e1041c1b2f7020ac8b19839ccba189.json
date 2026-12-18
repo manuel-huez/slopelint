@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Converts returned values into one shape, preserving indexed fields for multiple results.","flow_signature":"A single result uses its value shape; multiple results populate a partial shape by result index.","boundary_signature":"No results produce an empty partial shape with no fields."}

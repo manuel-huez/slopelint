@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Stores a joined field value when enough step budget remains.","flow_signature":"Loads the parent shape, subtracts its field count from the budget, then stores an updated shape if nonnegative.","boundary_signature":"A negative remaining budget leaves the stored shape unchanged."}

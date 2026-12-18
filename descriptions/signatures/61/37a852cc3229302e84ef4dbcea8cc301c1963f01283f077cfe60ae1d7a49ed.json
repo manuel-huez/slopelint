@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines field shapes into a record or partial shape with joined elements.","flow_signature":"Fields from both inputs are joined by index, and partial kind propagates when either input is partial.","boundary_signature":"Output fields are stored in a map, whose iteration order is unspecified."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the program function value for a candidate source function when its object has the expected type.","flow_signature":"A candidate object is type checked, then its function value is retrieved from the program.","boundary_signature":"A candidate object with a different type returns nil."}

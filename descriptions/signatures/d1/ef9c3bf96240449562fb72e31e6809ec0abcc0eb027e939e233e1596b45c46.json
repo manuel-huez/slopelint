@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds type and value use information from one syntax node.","flow_signature":"Node kind selects call, assignment, type, or instance handling; remaining nodes add comparison and conversion uses.","boundary_signature":"Testing log calls in test code return before call conversions are added."}

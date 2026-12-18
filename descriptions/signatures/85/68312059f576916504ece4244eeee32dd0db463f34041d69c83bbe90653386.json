@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Marks a defined named type for addressable reflection analysis.","flow_signature":"The type expression is resolved to a named type and reflected only when the declaration is not an alias.","boundary_signature":"Unnamed types and alias declarations produce no reflection traversal."}

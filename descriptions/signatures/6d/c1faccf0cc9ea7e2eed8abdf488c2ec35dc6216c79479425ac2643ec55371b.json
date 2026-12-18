@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Marks types whose fields or nested elements are read by comparison.","flow_signature":"Nil and previously seen types stop; named, array, and struct types mark or recurse through contained types.","boundary_signature":"Pointers and other unhandled type forms add no read-all marks."}

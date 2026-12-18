@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Tracks conversions between composite literal elements and their destination types.","flow_signature":"Literal type selects struct fields, map key and value pairs, or element conversions.","boundary_signature":"Unknown literal types cause an immediate return without recording conversions."}

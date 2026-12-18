@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a function declaration has an export directive in its documentation.","flow_signature":"Documentation comments are checked for either supported export prefix, returning true on a match.","boundary_signature":"Missing documentation returns false."}

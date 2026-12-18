@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Tracks conversions between paired target and source types.","flow_signature":"Equal-length type lists are paired by index and each pair is passed to conversion tracking.","boundary_signature":"Different list lengths return without recording conversions."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Exposes types reachable from exported package-scope objects to the usage scan.","flow_signature":"Package scope names are checked, and each exported object's type is passed to exposure tracking.","boundary_signature":"A shared seen set is used across all exported object types."}

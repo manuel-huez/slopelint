@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects linked names declared by linkname comments across nonnil packages.","flow_signature":"Package files and comments are scanned, and matching comment prefixes pass text to the name collector.","boundary_signature":"Nil packages are skipped; map order is unspecified."}

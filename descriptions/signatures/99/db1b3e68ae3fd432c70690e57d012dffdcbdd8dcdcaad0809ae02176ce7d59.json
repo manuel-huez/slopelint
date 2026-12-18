@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Propagates observed, discarded, and test usage through forwarded result slots.","flow_signature":"Sorted result slots seed a queue, then inherited changes enqueue downstream forwarded uses.","boundary_signature":"Receiver methods marked in the method set are treated as observed."}

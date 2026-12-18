@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports discarded result slots that production callers do not read.","flow_signature":"A result scan propagates use data, then creates findings for each unobserved, nonempty discard.","boundary_signature":"A nil scan returns nil; map iteration leaves finding order unspecified."}

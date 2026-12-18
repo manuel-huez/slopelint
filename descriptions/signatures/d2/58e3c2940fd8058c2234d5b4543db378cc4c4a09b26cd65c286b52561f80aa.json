@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Traverses the types of exported methods and exposes their reachable types.","flow_signature":"Methods are iterated, and each exported method type is passed to the exposure traversal.","boundary_signature":"Unexported methods are skipped."}

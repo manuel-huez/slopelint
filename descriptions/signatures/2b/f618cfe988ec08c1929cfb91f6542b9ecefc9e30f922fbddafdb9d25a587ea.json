@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a selector use for a field when its key is present.","flow_signature":"A nonempty key sets selector context and scope from the AST stack, then records the field use.","boundary_signature":"An empty key returns without recording any field use."}

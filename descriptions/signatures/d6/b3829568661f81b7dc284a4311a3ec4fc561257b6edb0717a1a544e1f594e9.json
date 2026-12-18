@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Calculates a result index within a list of expressions and its bounds status.","flow_signature":"The expression position is found, the result index is added, then checked against the count.","boundary_signature":"A missing expression returns its index offset but marks the position invalid."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Visits every syntax node in a declaration using its function context.","flow_signature":"The declaration sets function context, then preorder traversal visits each node with its AST stack.","boundary_signature":"A non-function declaration sets the function context to nil."}

@@ -645,7 +645,7 @@ func TestResolve(t *testing.T){
     if len(got.Rows)!=2{t.Fatal(got)}
 }`
 	opts := Options{ClosedWorld: true, CacheEnabled: true, cacheDir: t.TempDir()}
-	check := func(source string, bound, capSame bool) {
+	check := func(source string, bound, capSame bool) string {
 		t.Helper()
 		writeFile(t, filepath.Join(dir, "lib", "resolve_test.go"), source)
 
@@ -663,13 +663,25 @@ func TestResolve(t *testing.T){
 			strings.Contains(messages, "Capping the result at 1 keeps the same option") != capSame {
 			t.Fatalf("want bound=%v same choice=%v, got:\n%s", bound, capSame, messages)
 		}
+
+		return messages
 	}
 	check(fixture, true, true)
 	// Two misses versus one. Capping the score makes this a tie and
 	// selects the first option, which has too few rows.
 	different := strings.Replace(fixture, "{-1}", "{-1,-2}", 1)
-	check(strings.Replace(different, "{1,2}", "{-1,2}", 1), true, false)
+	different = strings.Replace(different, "{1,2}", "{-1,2}", 1)
+
+	_, later, _ := strings.Cut(different, "func TestResolve")
+
+	msg := check(fixture+"\nfunc TestTies"+later, true, false)
+	if !strings.Contains(msg, "Capping cost at 1 limits that length to 1") {
+		t.Fatalf("missed the stronger assertion in the second test:\n%s", msg)
+	}
+
 	check(strings.Replace(fixture, "Rows:[]int{1}", "Rows:[]int{1,2}", 1), false, false)
+	// The unedited program would already fail this assertion.
+	check(strings.Replace(fixture, "Rows:[]int{2,3}", "Rows:[]int{2,3,4}", 1), false, false)
 
 	for _, change := range []string{
 		"alias:=options; alias[0]=options[1]",
@@ -694,9 +706,57 @@ func view(opts []Plan) []Plan{if flag{return opts}; return opts[:]}
 `)
 	check(fixture, false, false)
 
+	// Unknown item outcomes permit a 2 then 1 witness in the opposite
+	// order. Only the return used here is bounded for a single item.
+	opaque := strings.Replace(
+		chooser,
+		"return id<0",
+		"return cache[id]",
+		1,
+	) + "\nvar cache map[int]bool\n"
+	penalty := strings.Replace(opaque, "misses:=0", "if len(opt.Rows)>10{return 9}; misses:=0", 1)
+	writeFile(t, production, penalty)
+
+	_, later, _ = strings.Cut(fixture, "func TestResolve")
+	first := strings.Replace(fixture, "Reads:[]int{1,2}", "Reads:[]int{1}", 1)
+
+	msg = check(first+"\nfunc TestLarger"+later, true, true)
+	if !strings.Contains(msg, "modeled scores 2 then 1") ||
+		!strings.Contains(msg, "at most 1 for one item") {
+		t.Fatalf("missing return-specific bound or reversed choices:\n%s", msg)
+	}
+
+	penalty = strings.Replace(
+		opaque,
+		"return misses",
+		"if len(opt.Rows)>10{misses=9};return misses",
+		1,
+	)
+	writeFile(t, production, penalty)
+
+	if msg = check(fixture, true, true); strings.Contains(msg, "at most 1 for one item") {
+		t.Fatalf("one item can still incur a penalty at the same return:\n%s", msg)
+	}
+
+	resolver, _, _ := strings.Cut(chooser, "func choose")
+	// The cap would make the slice panic before returning the same item.
+	writeFile(t, production, resolver+`
+func choose(opts []Plan) Plan {
+    b:=opts[1]
+    n:=cost(opts[0])
+    if n==0 {return opts[0]}
+    _=opts[n-2:]
+    return b
+}
+func cost(o Plan)int {
+    if len(o.Reads)==0{return 0}
+    return 2
+}
+`)
+	check(fixture, true, false)
+
 	// The first score affects the second through global state. Replaying
 	// both with fixed scores could hide a different winner.
-	resolver, _, _ := strings.Cut(chooser, "func choose")
 	writeFile(t, production, resolver+`
 var bias int
 func choose(opts []Plan) Plan {
@@ -713,6 +773,28 @@ func cost(o Plan)int {
 }
 `)
 	check(fixture, true, false)
+	// The effect of a recursive call can escape through a resultless
+	// helper, even when both outer scores are at most one.
+	recursive, _, _ := strings.Cut(chooser, "func cost")
+	cycle := recursive + `
+var bias int
+var nested bool
+func record(o Plan){nested=true;bias=cost(o);nested=false}
+func cost(o Plan)int {
+    if len(o.Reads)==0{return 0}
+    if nested{return 2}
+    if len(o.Reads)==1{record(o);return 1}
+    if bias==2{return 0}
+    return 1
+}
+`
+	writeFile(t, production, cycle)
+	check(fixture, false, false)
+
+	cycle = strings.Replace(cycle, "which:=choose", "reenter=cost;which:=choose", 1)
+	cycle = strings.Replace(cycle, "bias=cost", "bias=reenter", 1)
+	writeFile(t, production, cycle+"\nvar reenter func(Plan) int\n")
+	check(fixture, false, false)
 	writeFile(t, production, strings.Replace(chooser, "return misses", "return 0", 1))
 	check(fixture, false, false)
 	writeFile(t, production, chooser)

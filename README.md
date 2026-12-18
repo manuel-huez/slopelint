@@ -269,12 +269,20 @@ For an integer result guarded by that input, Slopelint can compare two
 changes against a Go test that builds a small collection before its first
 branch. Both changes keep the work inside the function.
 
-- If returning zero limits a list to one item and the test requires two,
-  the changed result cannot pass that check when reached.
+- If returning zero or capping the result at one puts a length outside
+  the range a check accepts, the changed result cannot pass that check
+  when reached. Slopelint skips checks that already contradict the
+  original result.
 - If a helper chooses one item from a list, Slopelint can also check whether
   capping the result at one keeps the same choice. It compares the ordered
   calls, their arguments and the selected item for each possible score
   sequence in the model. This applies ONLY to that call with those inputs.
+  An assertion that rules out the cap in another test takes priority.
+- When two options can tie under the cap, the warning can give a score
+  sequence for a reversed copy of the list. Use it to design a test.
+  The scores may depend on external data. The example does NOT establish
+  that a real run can produce them. A bound on one return applies ONLY
+  to that return, even if another path has a different cost.
 
 The comparison follows local copies, direct calls, bounded loops and
 slice lengths. It drops facts on possible writes through aliases and stops

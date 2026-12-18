@@ -184,6 +184,10 @@ func (f *frame) slice(x *ssa.Slice) shape {
 
 	result := sliceShape(source, low, high)
 	if result.kind == unknown {
+		if t := f.query.trial; t != nil {
+			t.invalid = true
+		}
+
 		f.invalidate(source)
 	}
 
@@ -222,5 +226,42 @@ func (f *frame) forgetOperands(ins ssa.Instruction) {
 		if ptr != nil {
 			f.invalidate(f.get(*ptr))
 		}
+	}
+}
+
+// A changed index, pointer or slice bound can panic before a choice is
+// returned. Only permit local stores and provably safe reads in a replay.
+func (f *frame) safeMemory(ins ssa.Instruction) bool {
+	switch x := ins.(type) {
+	case *ssa.Alloc:
+		return !x.Heap && trackedCell(x)
+	case *ssa.Store:
+		// The allocating instruction already checked for escape.
+		_, local := x.Addr.(*ssa.Alloc)
+		return local
+	case *ssa.UnOp:
+		return x.Op == token.NOT || (x.Op == token.MUL && localAddress(x.X))
+	case *ssa.IndexAddr:
+		return f.get(x.X).containsIndex(f.get(x.Index))
+	case *ssa.FieldAddr:
+		return localAddress(x.X)
+	case *ssa.Slice:
+		// The length is known in a replay, the capacity need not be.
+		// Bounds are checked as the slice is computed.
+		_, slice := x.X.Type().Underlying().(*types.Slice)
+		return slice && x.Max == nil
+	default:
+		return false
+	}
+}
+
+// Field and index addresses have already passed their own checks. An
+// arbitrary pointer might be nil on just one of the two paths.
+func localAddress(v ssa.Value) bool {
+	switch v.(type) {
+	case *ssa.Alloc, *ssa.FieldAddr, *ssa.IndexAddr:
+		return true
+	default:
+		return false
 	}
 }

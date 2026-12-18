@@ -90,6 +90,10 @@ func (v shape) with(index int, field shape) shape {
 }
 
 func (v shape) length() shape {
+	if v.kind == boundedList {
+		return shape{kind: interval, n: v.n, upper: v.upper}
+	}
+
 	if v.kind == list || v.kind == zero {
 		return integer(v.n)
 	}
@@ -182,12 +186,24 @@ func (v shape) bounds() (int, int, bool) {
 	return v.n, v.n, v.numeric()
 }
 
-func (v shape) containsIndex(index shape) bool {
-	return v.kind == list && index.numeric() && index.n >= 0 && index.n < v.n
+// Capping a range with a positive lower bound produces exactly one.
+// In particular, keep the possibility of zero if the scorer can return it.
+func (v shape) capAtOne() shape {
+	lo, hi, ok := v.bounds()
+	switch {
+	case !ok:
+		return shape{}
+	case lo >= 1:
+		return integer(1)
+	case hi <= 1:
+		return v
+	default:
+		return shape{kind: interval, n: lo, upper: 1}
+	}
 }
 
-func (v shape) sizeBound() (int, bool) {
-	return v.n, v.kind == list || v.kind == boundedList || v.kind == zero
+func (v shape) containsIndex(index shape) bool {
+	return v.kind == list && index.numeric() && index.n >= 0 && index.n < v.n
 }
 
 // Join alternative return paths. A length bound is enough to disprove an
@@ -223,18 +239,19 @@ func (f *frame) join(a, b shape) shape {
 }
 
 func joinLengths(a, b shape) shape {
-	x, ax := a.sizeBound()
+	x, y, ok := a.length().bounds()
 
-	y, by := b.sizeBound()
-	if !ax || !by {
+	u, v, other := b.length().bounds()
+	if !ok || !other {
 		return shape{}
 	}
 
-	if x == y && a.kind != boundedList && b.kind != boundedList {
-		return shape{kind: list, n: x}
+	lo, hi := min(x, u), max(y, v)
+	if lo == hi {
+		return shape{kind: list, n: lo}
 	}
 
-	return shape{kind: boundedList, n: max(x, y)}
+	return shape{kind: boundedList, n: lo, upper: hi}
 }
 
 func (f *frame) joinFields(a, b shape) shape {

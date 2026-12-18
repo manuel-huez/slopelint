@@ -144,6 +144,7 @@ func findDeadCode(pkgs []*Package, program *ssa.Program) []Finding {
 	live := graph.liveObjects(uses)
 
 	scan := graph.scanUses(pkgs, mode, live)
+	scan.signatures.propagate(graph)
 	findings := graph.findings(live, scan.testRefs)
 	findings = append(findings, graph.fieldFindings(scan, live, mode)...)
 
@@ -187,7 +188,7 @@ func (graph *deadCodeGraph) liveObjects(uses *useCollector) map[string]struct{} 
 			}
 		}
 
-		next := graph.reachableObjects()
+		next := graph.reachableObjects(graph.roots)
 		if maps.Equal(live, next) {
 			return next
 		}
@@ -197,11 +198,11 @@ func (graph *deadCodeGraph) liveObjects(uses *useCollector) map[string]struct{} 
 	}
 }
 
-func (graph *deadCodeGraph) reachableObjects() map[string]struct{} {
+func (graph *deadCodeGraph) reachableObjects(roots map[string]struct{}) map[string]struct{} {
 	live := make(map[string]struct{})
-	work := make([]string, 0, len(graph.roots))
+	work := make([]string, 0, len(roots))
 
-	for obj := range graph.roots {
+	for obj := range roots {
 		if _, ok := graph.candidates[obj]; !ok {
 			continue
 		}

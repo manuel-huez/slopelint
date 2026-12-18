@@ -13,17 +13,20 @@ import (
 // returns. Missing bodies and exhausted budgets yield an unknown value.
 // No inspected function is called.
 type query struct {
-	target    *ssa.Function
-	resolve   func(*types.Func) *ssa.Function
-	limit     int
-	steps     int
-	cells     map[*ssa.Alloc]bool
-	views     map[*ssa.Alloc]bool
-	changed   map[*ssa.Alloc]bool
-	active    map[*ssa.Function]bool
-	touched   bool
-	selection *selection
-	trial     *trial
+	target       *ssa.Function
+	resolve      func(*types.Func) *ssa.Function
+	limit        int
+	steps        int
+	cells        map[*ssa.Alloc]bool
+	views        map[*ssa.Alloc]bool
+	changed      map[*ssa.Alloc]bool
+	active       map[*ssa.Function]bool
+	touched      bool
+	edit         scoreEdit
+	largeReturns map[*ssa.Return]bool
+	toReturn     map[*ssa.BasicBlock]bool
+	selection    *selection
+	trial        *trial
 }
 
 type frame struct {
@@ -64,6 +67,10 @@ func (f frame) paths() shape {
 		pending = pending[:len(pending)-1]
 		block := next.block
 
+		if next.query.excluded(block) {
+			continue
+		}
+
 		if !next.execute() {
 			return shape{}
 		}
@@ -71,6 +78,8 @@ func (f frame) paths() shape {
 		switch last := block.Instrs[len(block.Instrs)-1].(type) {
 		case *ssa.Return:
 			value := next.returned(last.Results)
+			next.query.noteScore(last, value)
+
 			if returns == 0 {
 				result = value
 			} else {

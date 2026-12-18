@@ -315,7 +315,7 @@ func (graph *deadCodeGraph) fieldFindings(
 				references = graph.liveReferences(live)
 			}
 
-			finding.Message += graph.inputImpact(sites, references, scan.testRefs)
+			finding.Message += graph.inputImpact(sites, references, scan)
 		}
 
 		findings = append(findings, finding)
@@ -336,7 +336,7 @@ func (scan *usageScan) fieldFinding(
 
 	switch {
 	case use&(fieldRead|fieldSet) == fieldRead:
-		return scan.inputFinding(decl, sites, mode, tests)
+		return scan.inputFinding(decl, mode, tests)
 	case use&fieldRead == 0 && use&fieldAssign != 0 && !readAll:
 		return decl.fieldIssue("dead_code", "is set but never read by production code"), true
 	case readAll || writeAll || overwritten:
@@ -393,7 +393,6 @@ func (scan *usageScan) recordConstruction(key string, site fieldSite) {
 // literals only. Skip tagged fields and types built solely by decoders.
 func (scan *usageScan) inputFinding(
 	decl deadCodeDecl,
-	sites []fieldSite,
 	mode deadCodeMode,
 	tests fieldUse,
 ) (Finding, bool) {
@@ -411,7 +410,7 @@ func (scan *usageScan) inputFinding(
 		return Finding{}, false
 	}
 
-	message := "has no apparent nonzero production assignment. "
+	message := "has no apparent nonzero production assignment"
 
 	if indirect {
 		field, _ := decl.node.(*ast.Field)
@@ -428,15 +427,14 @@ func (scan *usageScan) inputFinding(
 			)), true
 		}
 
-		message = "has no direct nonzero production assignment. Indirect writes are possible. "
+		message = "has no direct nonzero production assignment. Indirect writes are possible"
 	}
 
-	writers := testWriters(sites)
-	if writers == "" {
+	if tests&fieldInput == 0 {
 		return Finding{}, false
 	}
 
-	return decl.fieldIssue(testInputKind, message+"Test assignments in "+writers), true
+	return decl.fieldIssue(testInputKind, message), true
 }
 
 func testWriters(sites []fieldSite) string {
@@ -466,9 +464,12 @@ func testWriters(sites []fieldSite) string {
 func (graph *deadCodeGraph) inputImpact(
 	sites []fieldSite,
 	refs map[string]int,
-	tests map[string]string,
+	scan *usageScan,
 ) string {
-	var largest deadCodeGroup
+	var (
+		largest deadCodeGroup
+		guard   fieldSite
+	)
 
 	for _, site := range sites {
 		if site.test || site.sel == nil || site.fn == nil || !site.returnsForZero() {
@@ -480,22 +481,33 @@ func (graph *deadCodeGraph) inputImpact(
 			continue
 		}
 
-		group := graph.functionGroup(key, refs, tests)
+		group := graph.functionGroup(key, refs, scan.testRefs)
 		if group.lines > largest.lines {
 			largest = group
+			guard = site
 		}
 	}
 
-	if largest.functions == 0 {
-		return ""
+	message := ""
+
+	if writers := testWriters(sites); writers != "" {
+		if evidence := graph.inputEvidence(
+			largest.root,
+			guard,
+			sites,
+			scan.signatures,
+		); evidence != "" {
+			return evidence
+		}
+
+		message = ". Test assignments in " + writers
 	}
 
-	evidence := graph.inputEvidence(largest.root, sites)
-	if evidence != "" || largest.functions == 1 {
-		return evidence
+	if largest.functions <= 1 {
+		return message
 	}
 
-	return fmt.Sprintf(
+	return message + fmt.Sprintf(
 		". If %s always takes its first return, review it and the helpers only it reaches",
 		largest.root.name,
 	) + largest.details()
@@ -531,9 +543,25 @@ func (graph *deadCodeGraph) usesBuildTarget(key string) bool {
 	return false
 }
 
-func (graph *deadCodeGraph) inputEvidence(root deadCodeDecl, sites []fieldSite) string {
+func (graph *deadCodeGraph) inputEvidence(
+	root deadCodeDecl,
+	guard fieldSite,
+	sites []fieldSite,
+	signatures *signatureScan,
+) string {
 	obj, ok := root.obj.(*types.Func)
 	if !ok {
+		return ""
+	}
+
+	// A changed recursive result can affect a later score via an opaque
+	// helper, even if the outer calls appear identical.
+	key := deadCodeObjectKey(obj)
+	if sig := signatures.functions[key]; sig == nil || sig.fixed {
+		return ""
+	}
+
+	if _, recursive := graph.reachableObjects(graph.edges[key])[key]; recursive {
 		return ""
 	}
 
@@ -559,12 +587,14 @@ func (graph *deadCodeGraph) inputEvidence(root deadCodeDecl, sites []fieldSite) 
 			continue
 		}
 
-		if check := probe.ForTest(graph.calls.program.FuncValue(test), site.pkg.FSet); check != "" {
-			return ". " + check
-		}
+		probe.CheckTest(graph.calls.program.FuncValue(test), site.pkg.FSet)
 	}
 
-	return ""
+	return probe.Evidence(
+		selectorBase(guard),
+		guard.pkg.TypesInfo.Selections[guard.sel],
+		root.pkg.FSet,
+	)
 }
 
 func (site fieldSite) returnsForZero() bool {
@@ -764,8 +794,6 @@ func identUses(info *types.Info, expr ast.Expr, obj types.Object) bool {
 }
 
 func (graph *deadCodeGraph) signatureFindings(scan *signatureScan) []Finding {
-	scan.propagate(graph)
-
 	var findings []Finding
 
 	constants := observe.NewConstants(graph.sourceFunction, scan.inputs)

@@ -14,14 +14,8 @@ func (f *frame) call(call *ssa.Call) shape {
 	fn, args := f.callee(call)
 
 	q := f.query
-	if fn != nil && fn == q.target {
-		value := integer(0)
-		if q.trial != nil {
-			value = q.score(call, args)
-		}
-
-		q.touched = true
-
+	if q.edit != unchanged && fn == q.target {
+		value := q.editedScore(call, args)
 		f.escape(call.Call.Args)
 
 		return value
@@ -43,6 +37,21 @@ func (f *frame) call(call *ssa.Call) shape {
 	}
 
 	return value
+}
+
+// Zero needs no facts about the original value. The cap needs its bounds.
+// In a paired replay the second run uses the first run's scores.
+func (q *query) editedScore(call *ssa.Call, args []shape) shape {
+	q.touched = true
+	if q.trial != nil {
+		return q.score(call, args)
+	}
+
+	if q.edit == capAtOne {
+		return q.run(q.target, args).capAtOne()
+	}
+
+	return integer(0)
 }
 
 func (f *frame) callee(call *ssa.Call) (*ssa.Function, []shape) {
@@ -91,6 +100,10 @@ func projects(fn *ssa.Function, args []shape) bool {
 	}
 
 	out := results.At(0).Type().Underlying()
+	if out == types.Typ[types.Bool] {
+		return len(fn.Blocks) == 1 && len(args) == 1 && args[0].numeric()
+	}
+
 	switch out.(type) {
 	case *types.Struct, *types.Slice:
 	default:

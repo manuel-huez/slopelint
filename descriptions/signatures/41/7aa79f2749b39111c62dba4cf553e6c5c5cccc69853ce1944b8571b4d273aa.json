@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolve a statically called function result through its result slot.","flow_signature":"A static callee is found or resolved, its result count is checked, and its slot value is returned.","boundary_signature":"Dynamic calls, unresolved callees, or an out-of-range slot return empty."}

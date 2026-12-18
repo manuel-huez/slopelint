@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Propagates stored comparisons and conditional choices into argument bounds.","flow_signature":"Returns without references; otherwise transfers each state comparison, then processes each collected choice.","boundary_signature":""}

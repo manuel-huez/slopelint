@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Produces a term and text for a constant reference or signature parameter value.","flow_signature":"Constants use their literal term and string form; other references resolve through the parameter and field.","boundary_signature":""}

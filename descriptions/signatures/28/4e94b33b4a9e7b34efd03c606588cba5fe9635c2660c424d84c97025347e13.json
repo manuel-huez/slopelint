@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Refines states according to supported binary comparison operators.","flow_signature":"Equality, inequality, and ordered operators select refinement; other operators preserve the input state.","boundary_signature":"Unsupported operators return a one-state slice containing the original state."}

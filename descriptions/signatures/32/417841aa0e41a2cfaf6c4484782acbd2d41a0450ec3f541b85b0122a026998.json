@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Partitions states into true and false paths for an expression.","flow_signature":"Each state applies expression writes, then truth classification or refinement adds it to outcome paths.","boundary_signature":"Stable values receive budget splits after both paths are normalized."}

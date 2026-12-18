@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a type is the named Time type from package time.","flow_signature":"The type is unaliased, then its named type, package path, and name are checked.","boundary_signature":"Unnamed types or types without package metadata return false."}

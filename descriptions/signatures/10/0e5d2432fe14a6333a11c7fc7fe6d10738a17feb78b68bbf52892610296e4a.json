@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Partitions states into outcomes that satisfy or fail a condition.","flow_signature":"State list and condition split by negation, conjunction, disjunction, or known truth into two lists.","boundary_signature":"Unknown conditions add separate comparison assumptions to both outcome states."}

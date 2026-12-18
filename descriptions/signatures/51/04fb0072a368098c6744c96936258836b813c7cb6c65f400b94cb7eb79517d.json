@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Scan syntax for addressed roots, assignments, increments, range writes, and calls.","flow_signature":"Inspect nodes, stop inside function literals, and send each relevant write or call to its handler.","boundary_signature":"Function literal bodies are not traversed."}

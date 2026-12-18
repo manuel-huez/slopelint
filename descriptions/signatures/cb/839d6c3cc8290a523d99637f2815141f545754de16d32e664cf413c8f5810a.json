@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a term for a supported integer type conversion.","flow_signature":"Requires one integer source with the same underlying type as the result, then builds the source.","boundary_signature":"Returns nil for multiple arguments or incompatible underlying types."}

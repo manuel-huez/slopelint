@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects writes from loop body statements and the optional post statement.","flow_signature":"A new write scan visits each body statement, then scans the post statement when present.","boundary_signature":"A nil post statement adds no scan."}

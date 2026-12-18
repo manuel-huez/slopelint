@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Invalidates facts, aliases, and bindings rooted in selected names.","flow_signature":"Each stored key and binding root is checked, then matching roots have their prefixes invalidated.","boundary_signature":"An empty root set leaves the state unchanged."}

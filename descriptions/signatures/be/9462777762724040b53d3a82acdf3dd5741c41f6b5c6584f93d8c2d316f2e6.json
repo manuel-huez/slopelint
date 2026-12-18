@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Scans each function literal body once for writes.","flow_signature":"Skips seen literals; otherwise marks the literal and scans each statement in its body.","boundary_signature":"Repeated literals are not scanned again."}

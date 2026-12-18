@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds and caches a stable term for an expression within a size budget.","flow_signature":"Pure-value cache is checked, then an expression is built and oversized terms are replaced with nil.","boundary_signature":"Returns nil when pure values are unavailable or the term exceeds the budget."}

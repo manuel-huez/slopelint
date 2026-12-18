@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Evaluates whether a scalar expression is true, false, or unknown.","flow_signature":"Unparenthesized scalar booleans, symbols, negations, and binary expressions use their respective truth evaluators.","boundary_signature":"Unsupported expression forms produce unknown truth with no evidence."}

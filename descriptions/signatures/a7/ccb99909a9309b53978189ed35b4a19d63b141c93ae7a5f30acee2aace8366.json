@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Partitions a condition and reports its known truth when paths are decided.","flow_signature":"Uses basic partitioning when analysis is unavailable; otherwise checks junctions and prior writes.","boundary_signature":"Pure analysis absence or prior coverage skips junction checks and reporting."}

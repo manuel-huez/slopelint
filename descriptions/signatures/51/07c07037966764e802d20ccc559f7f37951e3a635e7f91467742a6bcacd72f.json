@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects roots that may be written indirectly across package files.","flow_signature":"Addressed expressions and uncalled function literals contribute roots, which are returned as a set.","boundary_signature":"Function literals called directly are excluded from literal write collection."}

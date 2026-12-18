@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Invalidates state facts affected by expression side effects.","flow_signature":"A cloned state is scanned; calls and addressed roots invalidate facts, while short circuit expressions stop descent.","boundary_signature":"Function literal bodies are not inspected."}

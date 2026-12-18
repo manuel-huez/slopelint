@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Validates that summary path segments are nonempty and length appears only last.","flow_signature":"Scans each segment, rejects empty entries, and permits the special length segment only at the final index.","boundary_signature":"An empty path is valid."}

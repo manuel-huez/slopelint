@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Invalidate captured roots and written prefixes or their descendants in one state.","flow_signature":"Invalidate captured roots, then apply each recorded prefix mode to the state.","boundary_signature":"Full-prefix mode invalidates the prefix; other modes invalidate its descendants."}

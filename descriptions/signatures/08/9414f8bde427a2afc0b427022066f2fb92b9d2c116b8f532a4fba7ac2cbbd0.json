@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Partitions states by an expression and reports true and false paths.","flow_signature":"Input states follow negation and short-circuit logic; atomic expressions partition directly, then paths are combined.","boundary_signature":"Returns empty paths for empty input states."}

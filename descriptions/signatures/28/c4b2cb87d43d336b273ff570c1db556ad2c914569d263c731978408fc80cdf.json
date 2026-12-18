@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Refines a state list for whether any expression in a sequence matches.","flow_signature":"Expressions partition remaining states; matching paths accumulate, and the requested truth selects matches or remainder.","boundary_signature":""}

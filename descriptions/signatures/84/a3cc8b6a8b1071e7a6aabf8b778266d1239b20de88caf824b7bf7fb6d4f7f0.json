@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports local findings and analyzes supported caller seed bodies.","flow_signature":"Deduplicates revisited bodies, then walks each supported seed and appends its reason to eligible reports.","boundary_signature":"Bodies with unsupported jumps are skipped."}

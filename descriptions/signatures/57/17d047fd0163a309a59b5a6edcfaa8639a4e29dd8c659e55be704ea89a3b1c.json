@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds parameter facts to a symbol and reports whether all additions succeed.","flow_signature":"Seeds field facts first, then a value, nonempty length constraint, pointer-like nonnil constraint, or no constraint.","boundary_signature":"Stops immediately when an added field fact fails."}

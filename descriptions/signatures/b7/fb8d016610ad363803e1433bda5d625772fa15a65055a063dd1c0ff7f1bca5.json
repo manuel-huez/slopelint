@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Analyzes supported function bodies and returns their reported findings.","flow_signature":"Files yield declarations and literals; supported bodies trigger callbacks and path walking, then findings return.","boundary_signature":"Bodies with unsupported jumps are skipped entirely."}

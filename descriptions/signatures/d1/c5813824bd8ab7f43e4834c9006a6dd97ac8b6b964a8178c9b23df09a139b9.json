@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies reachable states for a Boolean expression as true or false returns.","flow_signature":"Boolean input is partitioned from one state, and each resulting path receives its return kind.","boundary_signature":"Non-Boolean expressions return nil and false."}

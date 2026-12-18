@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Updates state values from assignment expressions and call results.","flow_signature":"No right-hand values initialize zero values; one value may bind call results and assign a single symbol.","boundary_signature":"Multiple right-hand values leave the state unchanged."}

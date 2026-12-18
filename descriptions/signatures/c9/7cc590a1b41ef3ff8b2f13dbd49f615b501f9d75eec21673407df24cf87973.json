@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds pure-value tracking data by recording nodes across the supplied files.","flow_signature":"Initializes maps, visits every preorder syntax node, and records each node before returning the tracker.","boundary_signature":""}

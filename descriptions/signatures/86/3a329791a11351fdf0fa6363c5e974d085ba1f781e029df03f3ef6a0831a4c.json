@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a type is an integer or string basic type.","flow_signature":"Underlying type is checked for a basic type whose info includes integer or string.","boundary_signature":"Returns false for a nil type or a non-basic underlying type."}

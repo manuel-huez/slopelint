@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine a test's true, false, or unknown result with any supporting assumption.","flow_signature":"Resolve Boolean literals and negation, decide comparisons, then combine conjunctions or disjunctions.","boundary_signature":"Unresolved junction results return unknown without an assumption."}

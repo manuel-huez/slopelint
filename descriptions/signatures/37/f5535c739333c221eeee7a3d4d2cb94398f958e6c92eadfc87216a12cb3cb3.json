@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Keeps the shared leading assumptions with matching comparisons.","flow_signature":"Compares assumptions by position until a mismatch, then returns the common prefix.","boundary_signature":"An immediate mismatch or empty input returns an empty prefix."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Writes assumption identifiers and relations into a string builder.","flow_signature":"Each assumption adds a delimiter, left identifier, encoded set, and optional right identifier.","boundary_signature":"The right identifier and its separator are omitted when absent."}

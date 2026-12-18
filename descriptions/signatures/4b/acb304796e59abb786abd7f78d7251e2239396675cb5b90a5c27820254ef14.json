@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds a return statement in an else block or statement tail.","flow_signature":"A single-statement else block replaces the tail; the first tail statement is checked as a return.","boundary_signature":"Absent, multi-statement, or non-return paths produce nil."}

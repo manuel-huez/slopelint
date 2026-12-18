@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether assumptions establish an ordering between two terms.","flow_signature":"Starting from the first term, successor assumptions are explored until a strict or weak bound is found.","boundary_signature":"Returns less-or-same when no strict bound is established."}

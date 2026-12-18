@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a negated term while removing an existing outer negation.","flow_signature":"Nil input returns nil; a NOT term yields its inner term, otherwise an interned NOT term is returned.","boundary_signature":"Nil input produces nil."}

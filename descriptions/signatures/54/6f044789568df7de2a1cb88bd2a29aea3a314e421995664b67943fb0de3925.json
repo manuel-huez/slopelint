@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a time-related expression term for supported calls.","flow_signature":"Free functions use Unix-time handling; recognized receiver calls build UTC, local, zero, or comparison terms.","boundary_signature":"Unsupported receiver types, missing receivers, and unknown methods return nil."}

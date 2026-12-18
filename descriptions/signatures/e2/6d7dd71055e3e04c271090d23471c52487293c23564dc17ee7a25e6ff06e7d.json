@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Marks the variable reached through an assignable expression as written.","flow_signature":"Selectors and indexes trace to their base; an identifier variable is marked, while unsupported forms stop traversal.","boundary_signature":"A non-variable identifier is not marked."}

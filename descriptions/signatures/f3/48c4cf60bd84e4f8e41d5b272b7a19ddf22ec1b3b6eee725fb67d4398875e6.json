@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extracts known scalar facts about fields of a given base term.","flow_signature":"Assumptions with equality-compatible relations are checked for a matching field base and scalar value.","boundary_signature":"Facts without a valid scalar value are omitted."}

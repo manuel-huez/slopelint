@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records argument facts and combines them into a target summary.","flow_signature":"For fixed parameters, records preserved argument values and optionally refines them from effect-free caller state.","boundary_signature":"A missing final variadic argument is recorded as nil."}

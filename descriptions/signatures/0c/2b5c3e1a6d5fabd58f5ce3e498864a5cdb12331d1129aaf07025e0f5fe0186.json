@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a value term for supported calls, or reports no term.","flow_signature":"Call syntax selects conversion, length, time, or single-result local handling before producing a term.","boundary_signature":"Variadic calls and unsupported or unresolved functions produce nil."}

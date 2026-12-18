@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Build a supported binary expression term or return no term.","flow_signature":"Accept comparisons and Boolean junctions, build both operands, then intern a valid term.","boundary_signature":"Comparisons with non-nil scalar operands require ordered basic operand types."}

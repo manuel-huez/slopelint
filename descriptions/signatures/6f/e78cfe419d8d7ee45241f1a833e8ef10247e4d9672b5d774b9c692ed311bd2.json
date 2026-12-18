@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a call summary from function paths and return conditions.","flow_signature":"Function paths yield return states, then unconditional and per-result condition summaries are normalized.","boundary_signature":"Returns an empty summary for unsupported control flow or when no returns exist."}

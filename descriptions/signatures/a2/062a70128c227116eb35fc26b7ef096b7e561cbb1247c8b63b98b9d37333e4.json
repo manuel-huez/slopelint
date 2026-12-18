@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records full writes to symbols or roots found in a left-hand expression.","flow_signature":"Marks indirect writes when targeted indirectly, then adds a direct symbol or all discovered roots as full writes.","boundary_signature":"A direct symbol write ends root scanning."}

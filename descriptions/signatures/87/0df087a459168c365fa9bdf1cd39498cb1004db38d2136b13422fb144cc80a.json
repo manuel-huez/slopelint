@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a path walker with query, analysis helpers, budget, reporting, and coverage state.","flow_signature":"Uses shared query, call facts, and budget to initialize condition evaluation, invalidation, and empty coverage.","boundary_signature":""}

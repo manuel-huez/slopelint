@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Analyzes switch paths and returns the reachable control flow result.","flow_signature":"Initial states pass through initialization, case refinement, and fallthrough handling before flow paths combine.","boundary_signature":"Empty initialized states return an empty flow result immediately."}

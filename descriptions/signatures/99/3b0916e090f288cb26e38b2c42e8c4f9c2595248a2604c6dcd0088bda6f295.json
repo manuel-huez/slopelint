@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a term for supported time comparisons between terms.","flow_signature":"A wall-bearing operand enables comparison; method choice sets less-than or equality before interning.","boundary_signature":"Missing right terms or two non-wall terms return nil."}

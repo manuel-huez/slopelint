@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds roots of a function literal's scanned writes to an output set.","flow_signature":"The body is scanned, each write key is split at its first separator, and its root is added.","boundary_signature":""}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines parameter facts shared across two inputs.","flow_signature":"Non-nil and non-empty flags require both inputs; equal known values and shared fields are retained.","boundary_signature":"A value survives only when both inputs have equal non-nil values."}

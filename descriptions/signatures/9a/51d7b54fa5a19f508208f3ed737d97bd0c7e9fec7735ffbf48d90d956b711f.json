@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether an expression preserves a requested type.","flow_signature":"The expression type matches when it is untyped nil or identical to the requested type.","boundary_signature":"Other type differences return false."}

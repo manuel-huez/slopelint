@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a call has arguments in a supported form for a function.","flow_signature":"Rejects nil, ellipsis, insufficient fixed arguments, and method expressions; a single argument must not be a tuple.","boundary_signature":"Tuple-valued single arguments return false."}

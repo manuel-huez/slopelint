@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Represent a choice expression as a Boolean junction or conditional term.","flow_signature":"Use Boolean branch values to form a junction; otherwise pair both values under a conditional term.","boundary_signature":"A non-Boolean choice carries a wall flag only when both branches do."}

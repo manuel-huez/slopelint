@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a term for supported expressions within a remaining work limit.","flow_signature":"Expression input is unwrapped, checked for scalar values, then dispatched by syntax kind.","boundary_signature":"Exhausted work budget or unsupported syntax returns nil."}

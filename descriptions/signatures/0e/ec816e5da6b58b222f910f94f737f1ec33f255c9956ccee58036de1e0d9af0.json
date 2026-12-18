@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Processes statements and returns the resulting control-flow states.","flow_signature":"Starting states pass through statements in order; each step updates outcomes, then budgets normalize them.","boundary_signature":"Stops processing when no next states remain."}

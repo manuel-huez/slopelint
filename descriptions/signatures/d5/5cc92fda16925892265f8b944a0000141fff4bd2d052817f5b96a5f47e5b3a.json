@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Refines a state using a call condition when call analysis supports it.","flow_signature":"Passes the state, call, and desired truth to call refinement, then returns its states.","boundary_signature":"When refinement declines, returns a single state containing the original state."}

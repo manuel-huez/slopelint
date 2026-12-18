@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a method selection takes a receiver address implicitly.","flow_signature":"A method value with a pointer receiver and nonpointer selected receiver returns true.","boundary_signature":"Returns false for nil selections, non-method values, or pointer selected receivers."}

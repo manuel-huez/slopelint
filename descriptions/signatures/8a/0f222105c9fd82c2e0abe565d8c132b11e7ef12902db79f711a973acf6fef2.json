@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Build a length term for a slice or string expression.","flow_signature":"Check the underlying argument type, build its term, then intern a call to the built-in length function.","boundary_signature":"Unsupported types and arguments without terms return no term."}

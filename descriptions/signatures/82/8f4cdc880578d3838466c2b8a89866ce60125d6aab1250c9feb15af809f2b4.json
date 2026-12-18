@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Refines one state according to a supported expression and requested truth value.","flow_signature":"Calls, binary expressions, and Boolean symbols use specialized refinement; other expressions preserve the state.","boundary_signature":"Unsupported syntax returns a one-element state slice."}

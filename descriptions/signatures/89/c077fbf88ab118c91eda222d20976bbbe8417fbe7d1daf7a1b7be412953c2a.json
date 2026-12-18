@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds exact zero facts for named symbols with supported scalar types.","flow_signature":"Resolves each name and zero value, then records the exact relation when setting succeeds.","boundary_signature":"Unknown symbols and unsupported scalar types are skipped."}

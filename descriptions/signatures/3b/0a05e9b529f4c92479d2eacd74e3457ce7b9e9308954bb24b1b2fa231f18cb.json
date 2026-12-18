@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Build a receiver term for a directly selected method call when supported.","flow_signature":"Unwrap the call selector, validate its method selection, then build the selected receiver expression.","boundary_signature":"Indirect, promoted, or non-method selections return no term."}

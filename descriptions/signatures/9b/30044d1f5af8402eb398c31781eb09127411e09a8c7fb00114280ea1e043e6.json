@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines known ordering truth and returns available expression evidence.","flow_signature":"A stable value queries state ordering; known supporting expressions become positioned, rendered evidence.","boundary_signature":"Unstable values return unknown truth without evidence."}

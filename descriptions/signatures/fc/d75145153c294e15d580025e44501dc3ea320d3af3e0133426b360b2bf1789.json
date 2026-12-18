@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decides whether a comparison is true, false, or unknown from assumptions.","flow_signature":"Possible outcomes are compared with the test set; no overlap means false, and full containment means true.","boundary_signature":"Unknown decisions return no supporting assumption."}

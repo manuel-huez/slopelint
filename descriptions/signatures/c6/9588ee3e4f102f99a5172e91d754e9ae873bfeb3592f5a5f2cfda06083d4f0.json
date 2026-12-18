@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Replace each state's facts with a fresh state while preserving path order.","flow_signature":"Create one fresh state per input state and copy its order field into the result.","boundary_signature":"An empty input produces an empty output slice."}

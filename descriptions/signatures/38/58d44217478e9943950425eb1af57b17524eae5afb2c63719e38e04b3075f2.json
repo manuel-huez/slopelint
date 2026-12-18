@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Scans call arguments for function literals and pointer-like values.","flow_signature":"Each argument resolves literals first; otherwise pointer-like typed arguments contribute their descendants.","boundary_signature":"Arguments without recognized literals or pointer-like types add nothing."}

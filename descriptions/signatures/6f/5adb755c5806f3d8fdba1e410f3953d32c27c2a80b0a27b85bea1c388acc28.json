@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns an interned term for a key, creating it when absent.","flow_signature":"Existing keys reuse their term; new terms receive an identifier and bounded child-size contribution.","boundary_signature":"Each child adds at most the expression budget to term size."}

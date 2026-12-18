@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extracts a symbol and scalar pair when both expressions are supported.","flow_signature":"A value symbol and scalar are resolved; non-nil scalars for interface symbols are rejected.","boundary_signature":"Nil scalars remain allowed for interface symbols."}

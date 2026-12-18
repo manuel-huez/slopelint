@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds facts from a state to the observed properties of an argument.","flow_signature":"A symbol's exact, nonnil, nonempty, and struct field facts update the supplied parameter facts.","boundary_signature":"Returns supplied facts unchanged when the argument has no symbol."}

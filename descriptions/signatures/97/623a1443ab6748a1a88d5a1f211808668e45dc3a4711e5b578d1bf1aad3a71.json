@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the expression whose address is taken by a node.","flow_signature":"Address operators return their operand; selector nodes return their base when receiver addressing applies.","boundary_signature":"Other nodes return nil."}

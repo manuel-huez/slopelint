@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Applies variable declarations to states and returns the updated states.","flow_signature":"Variable declaration values are assigned to their names in specification order.","boundary_signature":"Non-variable or non-general declarations leave states unchanged."}

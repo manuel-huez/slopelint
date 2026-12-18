@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Produces a deterministic string representation of state contents.","flow_signature":"Facts, sorted alias edges, sorted bindings, and order are appended to a string builder.","boundary_signature":"Empty facts are represented by literal braces."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether an assignment target may be indirect.","flow_signature":"Unparenthesized identifiers are direct; selectors use selection metadata and their base target.","boundary_signature":"Selectors without selection metadata return false."}

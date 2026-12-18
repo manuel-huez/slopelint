@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record matching call sites for every supplied state along an expression's paths.","flow_signature":"Inspect calls in the expression and record each matched target once for every state.","boundary_signature":"A nil receiver returns immediately without inspecting the expression."}

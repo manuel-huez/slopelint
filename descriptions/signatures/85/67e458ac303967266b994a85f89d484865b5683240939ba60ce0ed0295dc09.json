@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps valid call inputs to parameters and an eligible receiver.","flow_signature":"Checks argument count and types, builds each term, then returns the parameter mapping.","boundary_signature":"Returns nil for excess arguments, pointer-like receivers, or any unbuildable argument."}

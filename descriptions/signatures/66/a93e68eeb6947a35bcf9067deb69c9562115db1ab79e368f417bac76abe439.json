@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines facts, aliases, bindings, and ordering shared across states.","flow_signature":"Clones the first state, joins common facts, intersects aliases and bindings, then intersects ordering.","boundary_signature":"Facts absent from any state are removed from the result."}

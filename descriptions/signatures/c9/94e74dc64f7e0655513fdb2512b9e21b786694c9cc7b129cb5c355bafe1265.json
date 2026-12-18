@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Removes facts, aliases, and bindings under a matching prefix.","flow_signature":"Fact keys are filtered by same-or-child relation, then alias and binding entries under the prefix are removed.","boundary_signature":""}

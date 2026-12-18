@@ -8,6 +8,9 @@ import (
 	"go/types"
 	"slices"
 	"strings"
+
+	"github.com/manuel-huez/slopelint/internal/lint/observe"
+	"golang.org/x/tools/go/ssa"
 )
 
 func (graph *deadCodeGraph) findings(
@@ -485,14 +488,64 @@ func (graph *deadCodeGraph) inputImpact(
 		}
 	}
 
-	if largest.functions <= 1 {
+	if largest.functions == 0 {
 		return ""
+	}
+
+	evidence := graph.inputEvidence(largest.root, sites)
+	if evidence != "" || largest.functions == 1 {
+		return evidence
 	}
 
 	return fmt.Sprintf(
 		". If %s always takes its first return, review it and the helpers only it reaches",
 		largest.root.name,
 	) + largest.details()
+}
+
+func (graph *deadCodeGraph) sourceFunction(obj *types.Func) *ssa.Function {
+	fn, ok := graph.candidates[deadCodeObjectKey(obj)].obj.(*types.Func)
+	if !ok {
+		return nil
+	}
+
+	return graph.calls.program.FuncValue(fn)
+}
+
+func (graph *deadCodeGraph) inputEvidence(root deadCodeDecl, sites []fieldSite) string {
+	obj, ok := root.obj.(*types.Func)
+	if !ok {
+		return ""
+	}
+
+	probe := observe.Probe{
+		Target:  graph.sourceFunction(obj),
+		Resolve: graph.sourceFunction,
+		Limit:   root.pkg.MaxStates,
+	}
+
+	seen := make(map[*ast.FuncDecl]bool)
+	for _, site := range sites {
+		if !site.test || site.fn == nil || seen[site.fn] || site.use&fieldInput == 0 {
+			continue
+		}
+
+		seen[site.fn] = true
+		if len(seen) > probe.Limit {
+			break
+		}
+
+		test, ok := site.pkg.TypesInfo.Defs[site.fn.Name].(*types.Func)
+		if !ok {
+			continue
+		}
+
+		if check := probe.ForTest(graph.calls.program.FuncValue(test), site.pkg.FSet); check != "" {
+			return ". " + check
+		}
+	}
+
+	return ""
 }
 
 func (site fieldSite) returnsForZero() bool {

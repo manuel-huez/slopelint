@@ -248,9 +248,23 @@ These three warnings identify differences between production and test code.
   an early return, the warning can estimate the lines in that function and the
   helpers that depend on it.
 
-Slopelint reads source files. A test call does NOT establish that an assertion
-depends on the branch or that a user needs it. Check the named tests before
-removing a path. Run again after an edit to find newly unused helpers.
+For an integer result guarded by that input, Slopelint can compare two
+changes against a Go test that builds a small collection before its first
+branch. Both changes keep the work inside the function.
+
+- If returning zero limits a list to one item and the test requires two,
+  the changed result cannot pass that check when reached.
+- If a helper chooses one item from a list, Slopelint can also check whether
+  capping the result at one keeps the same choice. It compares the ordered
+  calls, their arguments and the selected item for each possible score
+  sequence in the model. This applies ONLY to that call with those inputs.
+
+The comparison follows local copies, direct calls, bounded loops and
+slice lengths. It drops facts on possible writes through aliases and stops
+when it cannot bound the result. `-max-states` limits paths and score
+sequences. Slopelint runs NO application or test code. It does NOT prove
+the test passes, reaches that check or covers every supported input.
+Run again after an edit to find newly unused helpers.
 
 ### Go guard checks
 

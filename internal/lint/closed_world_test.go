@@ -343,3 +343,135 @@ func TestTrace(t *testing.T){if lib.Trace()!=1{t.Error("wrong value")}}`)
 		t.Fatalf("test change failed to replace diagnostic-only evidence:\n%s", next)
 	}
 }
+
+func TestClosedWorldComparesChoicesWithLengthChecks(t *testing.T) {
+	t.Parallel()
+
+	dir := newTestModule(t)
+	writeTestMain(t, dir, `println(len(lib.Resolve([]lib.Plan{{Rows:[]int{1}}}).Rows))`)
+	writeFile(t, filepath.Join(dir, "filter", "rows.go"), `package filter
+func Keep(rows []int) []int{
+    var kept []int
+    for _,v:=range rows {
+        if v>0 {kept=append(kept,v)}
+    }
+    return kept
+}`)
+	production := filepath.Join(dir, "lib", "lib.go")
+	chooser := `package lib
+import "example.com/sample/filter"
+type Plan struct{ Reads,Rows []int }
+type Output struct{ Rows []int }
+func Resolve(options []Plan) Output {
+    which:=choose(options)
+    return Output{Rows:filter.Keep(which.Rows)}
+}
+func choose(options []Plan) Plan {
+    selected:=options[0]
+    best:=weight(selected)
+    for _,opt:=range options[1:] {
+        if best==0{break}
+        if n:=weight(opt);n<best{selected=opt;best=n}
+    }
+    return selected
+}
+func weight(opt Plan) int{return cost(opt)}
+func cost(opt Plan)int {
+    if len(opt.Reads)==0{return 0}
+    misses:=0
+    for _,id:=range opt.Reads {
+        if missing(id){misses++}
+    }
+    return misses
+}
+func missing(id int)bool{return id<0}
+`
+	writeFile(t, production, chooser)
+
+	fixture := `package lib_test
+import("testing"; "example.com/sample/lib")
+func TestResolve(t *testing.T){
+    options:=[]lib.Plan{
+        {Reads:[]int{-1},Rows:[]int{1}},
+        {Reads:[]int{1,2},Rows:[]int{2,3}},
+    }
+    got:=lib.Resolve(options)
+    if len(got.Rows)!=2{t.Fatal(got)}
+}`
+	opts := Options{ClosedWorld: true, CacheEnabled: true, cacheDir: t.TempDir()}
+	check := func(source string, bound, capSame bool) {
+		t.Helper()
+		writeFile(t, filepath.Join(dir, "lib", "resolve_test.go"), source)
+
+		issues, err := LintRepository(t.Context(), nil, dir, opts, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		messages := joinMessages(issues)
+		if !hasIssueKind(issues, "test_only_input") ||
+			strings.Contains(
+				messages,
+				"requires len(Resolve.Rows) = 2. Forcing cost to return 0 after its work limits that length to 1",
+			) != bound ||
+			strings.Contains(messages, "Capping the result at 1 keeps the same option") != capSame {
+			t.Fatalf("want bound=%v same choice=%v, got:\n%s", bound, capSame, messages)
+		}
+	}
+	check(fixture, true, true)
+	// Two misses versus one. Capping the score makes this a tie and
+	// selects the first option, which has too few rows.
+	different := strings.Replace(fixture, "{-1}", "{-1,-2}", 1)
+	check(strings.Replace(different, "{1,2}", "{-1,2}", 1), true, false)
+	check(strings.Replace(fixture, "Rows:[]int{1}", "Rows:[]int{1,2}", 1), false, false)
+
+	for _, change := range []string{
+		"alias:=options; alias[0]=options[1]",
+		"mutate:=func(){options[0]=options[1]};mutate()",
+		"mutate:=func(p *lib.Plan){p.Rows=[]int{2,3}};mutate(&options[0])",
+	} {
+		check(strings.Replace(fixture, "got:=", change+";got:=", 1), false, false)
+	}
+
+	array := strings.Replace(fixture, "options:=[]", "raw:=[2]", 1)
+	check(strings.Replace(array, "got:=", "options:=raw[:];raw[0]=raw[1];got:=", 1), false, false)
+
+	alias := strings.Replace(
+		chooser,
+		"which:=choose",
+		"view(options)[0]=options[1];which:=choose",
+		1,
+	)
+	writeFile(t, production, alias+`
+var flag bool
+func view(opts []Plan) []Plan{if flag{return opts}; return opts[:]}
+`)
+	check(fixture, false, false)
+
+	// The first score affects the second through global state. Replaying
+	// both with fixed scores could hide a different winner.
+	resolver, _, _ := strings.Cut(chooser, "func choose")
+	writeFile(t, production, resolver+`
+var bias int
+func choose(opts []Plan) Plan {
+    n:=cost(opts[0])
+    bias=n
+    if n>0 && cost(opts[1])==1{return opts[1]}
+    return opts[0]
+}
+func cost(o Plan)int {
+    if len(o.Reads)==0{return 0}
+    if len(o.Reads)==1{return 2}
+    if bias==2{return 1}
+    return 0
+}
+`)
+	check(fixture, true, false)
+	writeFile(t, production, strings.Replace(chooser, "return misses", "return 0", 1))
+	check(fixture, false, false)
+	writeFile(t, production, chooser)
+
+	opts.MaxStates = 1
+
+	check(fixture, false, false)
+}

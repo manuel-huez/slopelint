@@ -7,6 +7,7 @@ import (
 	"go/types"
 	"iter"
 	"path/filepath"
+	"slices"
 
 	"golang.org/x/tools/go/ssa"
 )
@@ -51,10 +52,19 @@ func (uses Uses) TestResult(
 // Follow field reads and len, never assume that reaching one condition means
 // the whole test ran or that another condition in the same if was evaluated.
 type resultCheck struct {
-	pos    token.Pos
-	field  string
-	length bool
-	reject string
+	indices  []int
+	required constant.Value
+	pos      token.Pos
+	field    string
+	length   bool
+	reject   string
+}
+
+func (check resultCheck) descend(st *types.Struct, field int) resultCheck {
+	check.field += "." + st.Field(field).Name()
+	check.indices = append(slices.Clip(check.indices), field)
+
+	return check
 }
 
 func resultChecks(value ssa.Value) iter.Seq[resultCheck] {
@@ -83,7 +93,7 @@ func (check resultCheck) follow(
 		return storedChecks(x, check, yield)
 	case *ssa.Field:
 		if typ := fieldType(v.Type()); typ != nil {
-			check.field += "." + typ.Field(x.Field).Name()
+			check = check.descend(typ, x.Field)
 			return walkChecks(x, check, yield)
 		}
 	case *ssa.Call:
@@ -165,14 +175,12 @@ func localChecks(
 	for _, ref := range *addr.Referrers() {
 		switch x := ref.(type) {
 		case *ssa.FieldAddr:
-			next := check
-
 			typ := fieldType(addr.Type())
 			if typ == nil {
 				continue
 			}
 
-			next.field += "." + typ.Field(x.Field).Name()
+			next := check.descend(typ, x.Field)
 
 			if !localChecks(x, store, next, yield) {
 				return false
@@ -234,7 +242,15 @@ func comparedChecks(
 
 		check.pos = pos
 
-		check.reject = rejectedValue(c, (cmp.Op == token.EQL) == fails)
+		rejectEqual := (cmp.Op == token.EQL) == fails
+
+		check.reject = rejectedValue(c, rejectEqual)
+
+		check.required = nil
+		if !rejectEqual {
+			check.required = c.Value
+		}
+
 		if check.reject != "" && !yield(check) {
 			return false
 		}

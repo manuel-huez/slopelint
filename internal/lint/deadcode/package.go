@@ -22,6 +22,7 @@ type Finding struct {
 
 // Package contains the package data needed by dead-code reachability.
 type Package struct {
+	MaxStates       int
 	Files           []*ast.File
 	ImportPath      string
 	Name            string

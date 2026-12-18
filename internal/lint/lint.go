@@ -192,6 +192,7 @@ func (l *linter) deadCodePackage() *deadcodecheck.Package {
 	}
 
 	return &deadcodecheck.Package{
+		MaxStates:       l.maxStates,
 		Files:           l.index.files,
 		ImportPath:      l.pkg.ImportPath,
 		Name:            l.pkg.Name,

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether one SSA instruction precedes another in control flow or block order.","flow_signature":"Different blocks use dominance; instructions in one block use their order in the block list.","boundary_signature":"Missing instructions in the shared block return false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Merge test-demand details and report whether the destination changed.","flow_signature":"Copy prior state, fill missing name or check from the other demand, then combine unknown flags.","boundary_signature":"Unknown remains true if either demand has it."}

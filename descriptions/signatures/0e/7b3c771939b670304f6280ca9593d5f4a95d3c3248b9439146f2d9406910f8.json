@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds valid-position calls from a function and its nested functions to an index.","flow_signature":"Nil functions stop; instruction calls with valid positions enter the map, then anonymous functions recurse.","boundary_signature":"Calls without valid positions are omitted."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Yields a check for a branch’s failure edge and reports whether yielding succeeds.","flow_signature":"A valid failure edge sets the position and rejected boolean before invoking the callback.","boundary_signature":"An invalid failure position returns true without calling the callback."}

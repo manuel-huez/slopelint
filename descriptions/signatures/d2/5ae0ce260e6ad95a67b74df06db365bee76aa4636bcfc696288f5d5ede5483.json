@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Follows a result value through supported instructions to find checks.","flow_signature":"An instruction reference selects store, field, length, comparison, or boolean handling and may continue walking checks.","boundary_signature":"Unsupported references stop this path while returning true."}

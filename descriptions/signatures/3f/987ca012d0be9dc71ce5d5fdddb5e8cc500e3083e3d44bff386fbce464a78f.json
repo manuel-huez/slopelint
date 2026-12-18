@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates result-use slots for eligible live functions and returns the scan.","flow_signature":"Live function objects are filtered by result count and exported receiver status, then receive one slot per result.","boundary_signature":"Functions with no results and exported methods are skipped."}

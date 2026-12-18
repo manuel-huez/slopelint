@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Converts repository dead-code findings into issues and returns the issue list.","flow_signature":"Packages derive from linters, findings come from repository analysis, and each finding becomes an issue with its position and message.","boundary_signature":""}

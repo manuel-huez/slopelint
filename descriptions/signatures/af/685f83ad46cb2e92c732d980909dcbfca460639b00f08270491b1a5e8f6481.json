@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the underlying struct type, dereferencing one pointer type first.","flow_signature":"A pointer input becomes its element type; an underlying struct is returned, otherwise the result is nil.","boundary_signature":""}

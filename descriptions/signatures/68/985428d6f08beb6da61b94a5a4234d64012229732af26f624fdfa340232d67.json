@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether an interface value is stored only as a plain diagnostic argument.","flow_signature":"Basic values must be stored at array indices whose allocated array passes diagnostic-use checks.","boundary_signature":"Non-basic values or any unsupported referrer returns false."}

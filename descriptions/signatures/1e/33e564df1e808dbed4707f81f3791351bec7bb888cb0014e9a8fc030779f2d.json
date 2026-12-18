@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Build and return an SSA program for the supplied packages and their imports.","flow_signature":"Create package entries and missing imported package entries, then build the program.","boundary_signature":"No packages returns nil."}

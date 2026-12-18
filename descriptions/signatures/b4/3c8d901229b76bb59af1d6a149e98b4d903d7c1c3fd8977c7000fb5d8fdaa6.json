@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the function object for a statically resolved call, when available.","flow_signature":"Static callee resolution yields an object type assertion; a function object returns, otherwise nil.","boundary_signature":"A call without a static callee returns nil."}

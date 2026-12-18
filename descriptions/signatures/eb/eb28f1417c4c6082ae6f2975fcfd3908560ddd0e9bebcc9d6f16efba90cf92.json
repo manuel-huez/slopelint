@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Find the SSA call for an AST call and return its declaration's use map.","flow_signature":"Unparenthesized call expression and function declaration select an indexed call and associated uses.","boundary_signature":"Non-call expressions or missing declarations return nil call and nil uses."}

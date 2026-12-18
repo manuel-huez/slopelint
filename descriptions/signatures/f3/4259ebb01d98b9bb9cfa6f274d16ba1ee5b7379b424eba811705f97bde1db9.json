@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Inherit observed, discard, and test state from a parent result use.","flow_signature":"Observed state blocks inheritance; otherwise parent observation, first discard, and merged tests update the result.","boundary_signature":"An already observed result returns false without changes."}

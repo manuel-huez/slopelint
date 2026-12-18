@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether a value is a basic interface argument or a nil constant.","flow_signature":"Interface values qualify when their unaliased payload type is basic; otherwise check for a nil constant.","boundary_signature":"Other values return false."}

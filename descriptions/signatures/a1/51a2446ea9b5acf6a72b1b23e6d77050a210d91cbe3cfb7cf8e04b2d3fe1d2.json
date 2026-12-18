@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether an allocated array is used only for diagnostic arguments.","flow_signature":"Array referrers must be index stores of plain arguments or slices passed to diagnostic formatters.","boundary_signature":"Any other use or nonmatching store or call returns false."}

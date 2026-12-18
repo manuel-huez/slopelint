@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Walks references of a value and returns whether all callbacks continue.","flow_signature":"Each value reference is passed to the check handler; the first false callback result stops traversal.","boundary_signature":"No references, or all callbacks returning true, yields true."}

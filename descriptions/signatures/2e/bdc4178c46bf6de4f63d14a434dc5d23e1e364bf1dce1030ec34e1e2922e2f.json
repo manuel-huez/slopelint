@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines diagnostic status and distinct result indexes into the receiving consumer set.","flow_signature":"The other set's diagnostic flag is ORed in, then result indexes absent from the receiver are appended.","boundary_signature":"Existing result indexes are not appended again."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds an argument reference for a term or its direct field.","flow_signature":"Looks up the term first, then for a field term checks its base and requires a fieldless base reference.","boundary_signature":"A field lookup succeeds only when the base reference has no field."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records field uses found in a composite literal.","flow_signature":"Resolve the literal type, mark non-test constructions, then record each recognized field with its assigned-value use.","boundary_signature":"Returns without recording when the type is not both named and struct."}

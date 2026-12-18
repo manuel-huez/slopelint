@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Runs flow and structure checks for a package, then scans package checks.","flow_signature":"Builds structure data, runs flow analysis with configured callbacks, reports function findings, and scans package-level checks.","boundary_signature":""}

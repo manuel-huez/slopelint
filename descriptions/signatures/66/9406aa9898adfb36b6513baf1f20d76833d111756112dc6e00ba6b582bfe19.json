@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a selector field site with its use, scope, and surrounding context.","flow_signature":"Nonempty key enables selector classification, optional statement-list scope discovery, context addition, and recording.","boundary_signature":"An empty key returns without changing the scan."}

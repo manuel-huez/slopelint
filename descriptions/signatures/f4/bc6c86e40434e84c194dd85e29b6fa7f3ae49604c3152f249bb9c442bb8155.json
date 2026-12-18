@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Writes assumption identifiers and relation markers into a string builder.","flow_signature":"Each assumption adds its identifiers and flags, with optional tie and second-term markers.","boundary_signature":""}

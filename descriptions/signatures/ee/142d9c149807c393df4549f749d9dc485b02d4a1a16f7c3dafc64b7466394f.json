@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a linter configured with package data and analysis options.","flow_signature":"Replaces nonpositive state limits with the default, then initializes package flow, indexes, issue sink, and flags.","boundary_signature":"A maximum state value at or below zero selects the default."}

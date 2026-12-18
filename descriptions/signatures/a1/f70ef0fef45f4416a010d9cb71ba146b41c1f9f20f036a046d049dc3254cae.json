@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines possible comparison orders across states for two terms.","flow_signature":"Each state contributes possible orders until all orders are present, then the accumulated set returns.","boundary_signature":""}

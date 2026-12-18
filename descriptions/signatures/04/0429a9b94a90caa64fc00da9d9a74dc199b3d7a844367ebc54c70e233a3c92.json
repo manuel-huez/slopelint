@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a direct receiver term for a call.","flow_signature":"The call receiver and selection are obtained, then the receiver expression is built.","boundary_signature":"Returns nil when selection is absent or indirect."}

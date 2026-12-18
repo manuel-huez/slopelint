@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records test uses and scans field-related syntax in a node.","flow_signature":"Identifiers, selectors, and literals receive specialized handling before whole-node scanning.","boundary_signature":"Selector handling requires a field selection."}

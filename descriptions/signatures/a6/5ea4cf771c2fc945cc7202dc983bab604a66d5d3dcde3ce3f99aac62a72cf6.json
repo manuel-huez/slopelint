@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the named variable for the first result, or nil when unavailable.","flow_signature":"A declaration with a first result name resolves that name through definition information and returns its variable.","boundary_signature":"Missing result fields, result entries, or names return nil."}

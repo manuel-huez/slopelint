@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Format extra details about group size and referenced test code.","flow_signature":"Multiple functions add counts and line span; a nonempty test reference adds its text afterward.","boundary_signature":"Single-function groups omit the size detail; empty test references add no test detail."}

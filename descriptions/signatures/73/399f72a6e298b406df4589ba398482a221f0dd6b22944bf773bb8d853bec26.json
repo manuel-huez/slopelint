@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds sorted source identities for analysis files or returns an error.","flow_signature":"Each file resolves its token file, reads content, hashes it, and appends a base-name identity before sorting.","boundary_signature":"A missing token file or read error returns nil files with an error."}

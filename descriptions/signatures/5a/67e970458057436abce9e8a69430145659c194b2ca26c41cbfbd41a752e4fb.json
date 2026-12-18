@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Pair two terms as clock readings while preserving terms marked as wall values.","flow_signature":"If neither term is marked wall, interned clock-reading terms are returned in both argument orders.","boundary_signature":"Either wall-marked term causes the original pair to be returned."}

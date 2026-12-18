@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns parameter facts common to both inputs.","flow_signature":"Intersects nil, emptiness, equal values, shared fields, and bounds into a new fact.","boundary_signature":"A value survives only when both inputs hold the same non-nil value."}

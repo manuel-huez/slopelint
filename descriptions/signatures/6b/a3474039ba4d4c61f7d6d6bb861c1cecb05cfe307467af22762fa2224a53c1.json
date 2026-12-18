@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a function is unexported, non-entry, and accepts parameters or a receiver.","flow_signature":"Function signature and export status determine the result after excluding init and main names.","boundary_signature":"Functions with no parameters and no receiver return false."}

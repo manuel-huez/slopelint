@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds function summaries and returns one export per summarizable function.","flow_signature":"Package and options drive analysis, optional body checks, then produce exported summaries.","boundary_signature":"Nonpositive state limits use a default; nil callbacks use fallback handlers."}

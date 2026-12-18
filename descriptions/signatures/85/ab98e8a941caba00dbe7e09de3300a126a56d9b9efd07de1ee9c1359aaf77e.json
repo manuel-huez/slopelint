@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a field term for a supported field selection.","flow_signature":"Term and selection must exist and meet field, indirection, and index conditions before lookup.","boundary_signature":"Returns nil for indirect fields or selections with other than one index."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check package function bodies and return callbacks for discovered caller targets.","flow_signature":"Caller targets seed each body when possible; unseeded bodies execute from a new state before callback walking.","boundary_signature":"A failed seed uses an unseeded state for body execution."}

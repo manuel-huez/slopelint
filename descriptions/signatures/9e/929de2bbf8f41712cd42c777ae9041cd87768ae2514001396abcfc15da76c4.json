@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Produces a cache key for package analysis or returns a build identity error.","flow_signature":"Package inputs and options form a sorted fingerprint with runtime and source identities, then produce a key.","boundary_signature":"A build identity error returns an empty key immediately."}

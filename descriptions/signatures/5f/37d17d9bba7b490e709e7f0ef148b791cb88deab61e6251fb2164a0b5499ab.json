@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Visits supported function bodies in files and skips unsupported jump bodies.","flow_signature":"Inspects each file, handles declarations and literals, and calls the visitor only when jumps are supported.","boundary_signature":"Declarations without bodies are skipped."}

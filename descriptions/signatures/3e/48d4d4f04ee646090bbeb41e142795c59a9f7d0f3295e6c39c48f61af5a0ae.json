@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates pure value tracking state and records indirect writes.","flow_signature":"Initializes value maps and caches, collects writes from files, assigns them to the query, then returns the tracker.","boundary_signature":"No special empty-input behavior is established by the code."}

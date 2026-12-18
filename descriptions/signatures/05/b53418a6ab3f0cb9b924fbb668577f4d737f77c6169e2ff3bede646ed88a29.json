@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a dead-code finding describing an unused or unreachable declaration.","flow_signature":"Declaration visibility selects the message, then position, kind, details, and file set form the finding.","boundary_signature":""}

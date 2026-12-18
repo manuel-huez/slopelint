@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds listed worktree paths to a file map while respecting exclusions.","flow_signature":"Splits NUL-delimited paths, skips empty or excluded entries, walks directory entries, and adds files.","boundary_signature":"Stops at the first exclusion, walk, or file-add error and returns it."}

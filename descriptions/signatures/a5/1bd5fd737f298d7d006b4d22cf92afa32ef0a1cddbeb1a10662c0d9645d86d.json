@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Groups unreachable declaration components by their source components.","flow_signature":"Component members and edges assign owners, combine shared ownership, then return root groups.","boundary_signature":"Declarations in shared groups are not included."}

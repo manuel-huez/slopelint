@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies a child expression's field use within an assignment.","flow_signature":"Left-side position and assignment token determine read, set, or assigned-value classification.","boundary_signature":"Unequal right and left counts mark assignment and set."}

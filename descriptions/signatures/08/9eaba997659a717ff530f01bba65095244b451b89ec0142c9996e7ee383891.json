@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a signature has one supported result type.","flow_signature":"Require one result, then accept boolean, ordered basic, or struct underlying types.","boundary_signature":"Returns false for signatures with any result count other than one."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines matching argument bounds shared by two bound lists.","flow_signature":"Match field, counterpart, and clock values; merge order sets and tie flags, then append non-universal results.","boundary_signature":"Omits a match when its merged order set equals anyOrder."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report whether a type copies its length from a slice or string value.","flow_signature":"Underlying slice types and basic string types return true; other underlying types return false.","boundary_signature":""}

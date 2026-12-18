@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects scalar field facts and conditional field choices from a term.","flow_signature":"Field chain values add equality facts or argument references, then return accumulated choices.","boundary_signature":""}

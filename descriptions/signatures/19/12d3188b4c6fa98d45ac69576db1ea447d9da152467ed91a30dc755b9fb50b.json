@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates caller facts as a seed state with explanatory evidence.","flow_signature":"Applies exact values, exclusions, and bindable bounds; returns the state when any evidence exists.","boundary_signature":"Returns false when a fact cannot seed the state or no evidence is added."}

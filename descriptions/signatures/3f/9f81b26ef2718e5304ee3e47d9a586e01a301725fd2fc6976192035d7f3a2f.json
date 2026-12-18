@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Sorts cache source records by digest and then by name.","flow_signature":"Slice ordering compares SHA256 values first and uses names when digests match.","boundary_signature":"Sorting mutates the supplied slice; equal digests are ordered by name."}

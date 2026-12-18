@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts incoming live references from roots and live graph edges.","flow_signature":"Scans live keys, counts root membership, then counts distinct-key edges whose targets are live.","boundary_signature":"Self-edges do not increment the target's reference count."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a term representing the length of a supported argument.","flow_signature":"A length-copyable argument with a buildable term becomes a builtin length term.","boundary_signature":"Unsupported argument types or failed term construction return nil."}

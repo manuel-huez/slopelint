@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds relevant whole-node uses to a field scan.","flow_signature":"Node kind selects call, assignment, type, identifier, or general conversion processing.","boundary_signature":"Testing log calls in test files are skipped."}

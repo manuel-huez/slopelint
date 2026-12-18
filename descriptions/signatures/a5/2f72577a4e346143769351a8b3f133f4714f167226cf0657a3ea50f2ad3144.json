@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Create a caller seed from a target and its callback provider facts.","flow_signature":"A provider completes and supplies facts when present; otherwise the target completes before seed state retrieval.","boundary_signature":"A nil target returns an empty seed and false."}

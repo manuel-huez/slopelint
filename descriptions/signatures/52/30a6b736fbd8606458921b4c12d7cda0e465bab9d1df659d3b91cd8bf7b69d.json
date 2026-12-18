@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Analyzes a package with added flow sources and returns its smell results.","flow_signature":"Resets the issue sink and external and export state, adds flow sources, then analyzes the package.","boundary_signature":""}

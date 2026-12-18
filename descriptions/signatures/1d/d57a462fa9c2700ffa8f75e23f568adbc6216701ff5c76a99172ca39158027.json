@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a cached or bounded stable term for an expression.","flow_signature":"Requires a purity cache, reuses cached terms, otherwise builds and size-checks a term before caching the result.","boundary_signature":"Missing purity data or a term exceeding the expression budget returns nil."}

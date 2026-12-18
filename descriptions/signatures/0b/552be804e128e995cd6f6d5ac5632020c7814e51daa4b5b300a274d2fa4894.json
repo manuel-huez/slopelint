@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a call summary describing contracts shared across function return paths.","flow_signature":"Rejects unsupported bodies or missing bindings, executes remaining bodies, then summarizes return states.","boundary_signature":"Returns an empty summary when no return states are available."}

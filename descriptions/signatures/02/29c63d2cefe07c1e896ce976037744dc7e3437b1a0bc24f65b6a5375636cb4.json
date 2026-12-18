@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds every named interface method to the supplied name set.","flow_signature":"Iterates interface method fields and inserts each declared name with a true value.","boundary_signature":"Methods without names add no entries."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Formats evidence as text about callers or reachable paths.","flow_signature":"Caller evidence produces a guarantee message; otherwise a valid position adds its line, and absent position omits it.","boundary_signature":"The line number appears only when the evidence position is valid."}

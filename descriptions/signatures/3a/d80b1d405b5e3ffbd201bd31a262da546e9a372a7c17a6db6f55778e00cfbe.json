@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Completes a caller target by recording unobserved calls, then clears its calls.","flow_signature":"Each target call absent from observed facts is recorded with nil data; the call list is then set to nil.","boundary_signature":"Calls already present in observed facts are not recorded."}

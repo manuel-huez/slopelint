@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return a SHA-256 digest of walked source paths and contents, or an error.","flow_signature":"Selected source files are read; slash-normalized relative paths and contents are hashed in walk order.","boundary_signature":"Read, relative-path, or walk errors return an empty digest."}

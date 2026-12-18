@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records assignments, definitions, and writes from selected syntax nodes.","flow_signature":"Assignments and value specs update tracked values; increment and assigned-range statements mark writes.","boundary_signature":"Value definitions are recorded only when name and value counts match."}

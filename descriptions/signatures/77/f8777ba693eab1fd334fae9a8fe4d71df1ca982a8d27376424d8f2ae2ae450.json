@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns sorted findings for candidate declarations that are not live.","flow_signature":"Candidates absent from the live set form components, groups are sorted, then issues are emitted.","boundary_signature":"Returns nil when every candidate is live."}

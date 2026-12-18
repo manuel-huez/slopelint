@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps source parameters and receiver to terms for a matching call.","flow_signature":"Call arguments must match count and types, then each term is built and mapped.","boundary_signature":"Returns nil for excess arguments, pointer-like receivers, or unbuildable terms."}

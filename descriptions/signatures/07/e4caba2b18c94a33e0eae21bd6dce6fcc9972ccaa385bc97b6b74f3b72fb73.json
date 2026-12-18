@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a term for an allowed single-argument conversion or returns nil.","flow_signature":"Source and destination underlying types must match and qualify, then the argument term is built.","boundary_signature":"Wrong argument count or unsupported type relationship returns nil."}

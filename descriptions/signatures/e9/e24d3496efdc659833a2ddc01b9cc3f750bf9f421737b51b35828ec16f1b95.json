@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records eligible direct calls for targets used by production code.","flow_signature":"Package syntax is scanned, matching calls are collected, then production targets are added.","boundary_signature":"A target is removed when a use has mismatched arguments."}

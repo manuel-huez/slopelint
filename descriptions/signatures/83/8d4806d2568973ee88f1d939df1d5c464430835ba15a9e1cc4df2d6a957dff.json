@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds findings for live candidate fields and adds test input impact where needed.","flow_signature":"Filter live field candidates, derive findings, lazily compute references, then append each finding.","boundary_signature":"Returns an empty slice when no candidate produces a finding."}

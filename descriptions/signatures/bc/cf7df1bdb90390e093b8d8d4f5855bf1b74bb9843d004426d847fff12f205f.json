@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Prepares expression data and records function bodies for a package.","flow_signature":"Package files initialize query state, body traversal records bodies and invokes the optional callback.","boundary_signature":""}

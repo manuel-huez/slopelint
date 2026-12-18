@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies calls known to produce non-nil values.","flow_signature":"Accepts built-in allocation calls, then checks resolved package functions against two specific standard-library constructors.","boundary_signature":"Unresolved functions and functions without a package return false."}

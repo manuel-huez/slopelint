@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine a receiver parameter fact from a direct method call and its argument.","flow_signature":"A direct receiver is checked for matching pointer type; a match is non-nil, otherwise the argument fact is returned.","boundary_signature":"No direct receiver information returns an empty fact."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies an assigned expression as assignment, set, or input.","flow_signature":"Zero values assign only; other values use target type and constant status to classify.","boundary_signature":"A nil target type yields assignment and set without input."}

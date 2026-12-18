@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns sorted, deduplicated field facts copied from matching state entries.","flow_signature":"Selects direct fields for the symbol, adds exact and excluded values, sorts by field and value key, then compacts.","boundary_signature":"Keys with nested separators are ignored."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a term for supported struct literals or returns nil.","flow_signature":"Struct literals within the remaining limit require keyed fields with preserved values, then build a term.","boundary_signature":"Empty time literals use the zero-time term; unsupported elements return nil."}

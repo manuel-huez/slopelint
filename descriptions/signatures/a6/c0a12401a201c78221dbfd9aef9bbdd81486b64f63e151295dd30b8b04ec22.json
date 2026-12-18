@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a cached package lint result when replay and required loading succeed.","flow_signature":"Cache entry replay yields issues and exports, then optional dead code analysis completes the result.","boundary_signature":"Missing cache, failed replay, or package load failure returns false."}

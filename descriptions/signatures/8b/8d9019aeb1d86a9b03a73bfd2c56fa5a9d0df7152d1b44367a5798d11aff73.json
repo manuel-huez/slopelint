@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Filters visible test-only notes and reports whether any non-note issue exists.","flow_signature":"Issues are retained unless hidden test notes, while each non-note sets the failure result.","boundary_signature":"Test-input setting changes note visibility but does not change failure status."}

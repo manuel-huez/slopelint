@@ -2,6 +2,7 @@ package observe
 
 import (
 	"go/ast"
+	"go/constant"
 	"go/token"
 	"go/types"
 	"go/version"
@@ -115,8 +116,8 @@ func (in *Invocation) Table(
 			continue
 		}
 
-		table, ok := ast.Unparen(loop.X).(*ast.CompositeLit)
-		if !ok || len(table.Elts) > limit {
+		table := literalRows(info, loop.X, limit)
+		if table == nil {
 			continue
 		}
 
@@ -132,6 +133,20 @@ func (in *Invocation) Table(
 
 		return
 	}
+}
+
+func literalRows(info *types.Info, expr ast.Expr, limit int) *ast.CompositeLit {
+	table, ok := ast.Unparen(expr).(*ast.CompositeLit)
+	if !ok || len(table.Elts) > limit {
+		return nil
+	}
+	// A fixed-size array can visit omitted zero rows.
+	if a, ok := info.TypeOf(table).Underlying().(*types.Array); ok &&
+		a.Len() != int64(len(table.Elts)) {
+		return nil
+	}
+
+	return table
 }
 
 // Do not attribute a filtered row to a conditional call. Closures
@@ -251,7 +266,10 @@ func (in *Invocation) projectRows(
 	columns map[int]*types.Selection,
 	target func(types.Object) bool,
 ) [][]Input {
-	sig := info.TypeOf(call.Fun).Underlying().(*types.Signature)
+	sig, ok := info.TypeOf(call.Fun).Underlying().(*types.Signature)
+	if !ok || sig.Variadic() || sig.Params().Len() != len(call.Args) {
+		return nil
+	}
 
 	rows := make([][]Input, 0, len(table.Elts))
 	for _, elt := range table.Elts {
@@ -273,8 +291,8 @@ func (in *Invocation) projectRows(
 
 			if field := rowValue(lit, col); field != nil {
 				values[i] = literalInput(info, ast.Unparen(field), param, target)
-			} else if types.AssignableTo(types.Typ[types.UntypedNil], param) {
-				values[i] = Input{literal: nilLiteral}
+			} else {
+				values[i] = zeroInput(param)
 			}
 		}
 
@@ -296,4 +314,26 @@ func rowValue(row *ast.CompositeLit, col *types.Selection) ast.Expr {
 	}
 
 	return nil
+}
+
+func zeroInput(typ types.Type) Input {
+	if types.AssignableTo(types.Typ[types.UntypedNil], typ) {
+		return Input{literal: nilLiteral}
+	}
+
+	b, ok := typ.Underlying().(*types.Basic)
+	if !ok {
+		return Input{}
+	}
+
+	switch {
+	case b.Info()&types.IsBoolean != 0:
+		return scalarInput(constant.MakeBool(false))
+	case b.Info()&types.IsString != 0:
+		return scalarInput(constant.MakeString(""))
+	case b.Info()&types.IsInteger != 0:
+		return scalarInput(constant.MakeInt64(0))
+	}
+
+	return Input{}
 }

@@ -281,6 +281,8 @@ func (graph *deadCodeGraph) scanUses(
 	pkgs = slices.DeleteFunc(slices.Clone(pkgs), func(pkg *Package) bool { return pkg == nil })
 
 	for _, pkg := range pkgs {
+		graph.tests.index(pkg, scan.signatures)
+
 		for _, decl := range pkg.ProductionDecls {
 			scan.visitDecl(fieldSite{pkg: pkg}, decl, nil)
 		}
@@ -290,8 +292,6 @@ func (graph *deadCodeGraph) scanUses(
 	scan.readAll = make(map[string]struct{})
 
 	for _, pkg := range pkgs {
-		graph.tests.addExamples(pkg)
-
 		for _, decl := range pkg.TestDecls {
 			scan.visitDecl(fieldSite{pkg: pkg, test: true}, decl, graph.tests)
 		}
@@ -367,13 +367,15 @@ type signatureScan struct {
 }
 
 type signatureUse struct {
-	clients []observe.Invocation
-	calls   []observe.CallSite
-	tests   []fieldSite
-	params  *types.Tuple
-	slots   []resultUse
-	fixed   bool
-	caller  string
+	helper     *fieldSite
+	incomplete bool
+	clients    []observe.Invocation
+	calls      []observe.CallSite
+	tests      []fieldSite
+	params     *types.Tuple
+	slots      []resultUse
+	fixed      bool
+	caller     string
 }
 
 // Only use a named constant if we indexed its initializer. Local and
@@ -502,8 +504,13 @@ func (call resultCall) recordSignature(sig *signatureUse) {
 		sig.caller = site.callerName()
 	}
 
+	var rows [][]observe.Input
 	if sig.params.Len() > 0 {
-		call.recordInputs(sig)
+		rows = call.recordInputs(sig)
+	}
+
+	if call.scan.calls.program != nil && !site.unevaluated {
+		call.recordSite(sig, rows)
 	}
 
 	if len(sig.slots) == 0 {
@@ -512,11 +519,6 @@ func (call resultCall) recordSignature(sig *signatureUse) {
 
 	if site.test {
 		call.recordTest(sig)
-	} else if siteCall, _ := call.scan.calls.lookup(site, call.value); siteCall != nil {
-		sig.calls = append(
-			sig.calls,
-			observe.CallSite{Call: siteCall, Files: site.pkg.FSet, Info: site.pkg.TypesInfo},
-		)
 	}
 
 	forward := call.scan.forwarded(site, call.parents)
@@ -547,7 +549,7 @@ func (call resultCall) recordTest(sig *signatureUse) {
 
 // A literal boolean can select one of several modes, or simply be
 // fixed everywhere. Record both facts during the same reference walk.
-func (call resultCall) recordInputs(sig *signatureUse) {
+func (call resultCall) recordInputs(sig *signatureUse) [][]observe.Input {
 	params := sig.params
 
 	var lookup func() *ssa.Call
@@ -565,8 +567,8 @@ func (call resultCall) recordInputs(sig *signatureUse) {
 
 	call.scan.inputs.Record(params, info, expr, lookup, call.scan.target, sample)
 
+	client := observe.Invocation{Args: sample}
 	if sample != nil {
-		client := observe.Invocation{Args: sample}
 		if call.site.test {
 			client.Test = testSource(call.site.pkg, call.site.fn)
 			client.Table(info, expr, call.parents, call.scan.target, call.site.pkg.MaxStates)
@@ -578,6 +580,8 @@ func (call resultCall) recordInputs(sig *signatureUse) {
 	if !call.site.test {
 		call.scan.booleanModes(info, params, expr)
 	}
+
+	return client.Rows
 }
 
 func (scan *signatureScan) booleanModes(info *types.Info, params *types.Tuple, expr *ast.CallExpr) {
@@ -899,10 +903,14 @@ func (scan *signatureScan) propagate(graph *deadCodeGraph) {
 	var pending []*resultUse
 
 	for _, key := range slices.Sorted(maps.Keys(scan.functions)) {
-		fn := graph.candidates[key].obj.(*types.Func)
 		sig := scan.functions[key]
+		if sig.helper != nil {
+			continue
+		}
 
-		sig.fixed = sig.fixed || (fn.Signature().Recv() != nil && scan.methods[fn.Id()])
+		fn := graph.candidates[key].obj.(*types.Func)
+
+		sig.fixed = sig.fixed || scan.dynamicMethod(fn)
 		if sig.fixed || sig.caller == "" {
 			scan.inputs.Forget(sig.params)
 		}

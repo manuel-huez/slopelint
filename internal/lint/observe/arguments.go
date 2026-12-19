@@ -187,7 +187,11 @@ func literalInput(
 		}
 	}
 
-	return Input{literal: scalarLiteral(tv.Value), Value: tv.Value}
+	return scalarInput(tv.Value)
+}
+
+func scalarInput(value constant.Value) Input {
+	return Input{literal: scalarLiteral(value), Value: value}
 }
 
 func forwardedParam(call *ssa.Call, index, count int) *types.Var {

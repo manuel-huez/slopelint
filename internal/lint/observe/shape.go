@@ -120,13 +120,17 @@ func constantShape(c *ssa.Const) shape {
 	return shape{}
 }
 
+func comparisonOp(op token.Token) bool {
+	comparisons := []token.Token{token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ}
+	return slices.Contains(comparisons, op)
+}
+
 func compare(op token.Token, x, y shape) shape {
 	if !x.numeric() || !y.numeric() {
 		return shape{}
 	}
 
-	comparisons := []token.Token{token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ}
-	if !slices.Contains(comparisons, op) {
+	if !comparisonOp(op) {
 		return shape{}
 	}
 

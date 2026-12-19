@@ -153,7 +153,7 @@ func (opts Options) checksRepoRule(rule string) bool {
 	}
 
 	if rule == "unused_result" || rule == "unasserted_result" || rule == "constant_result" ||
-		rule == "unassigned_input" || rule == "untested_path" ||
+		rule == "unassigned_input" || rule == "untested_path" || rule == "untested_branch" ||
 		RuleSeverity(rule) == SeverityWarning {
 		return opts.repoDeadCode
 	}

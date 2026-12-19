@@ -19,30 +19,12 @@ func (s ifaceScan) callInterfaceMethodUses(
 		s.addInterfaceMethodsForValue(out, call.Args[0], target)
 	}
 
-	if sig := callSignature(s.info, call); sig != nil {
-		for key := range s.callArgInterfaceMethodUses(call, sig) {
-			out[key] = struct{}{}
-		}
-
-		for key := range s.knownOptionalInterfaceMethodUses(call, sig) {
-			out[key] = struct{}{}
-		}
-	}
-
-	return out
-}
-
-func (s ifaceScan) callArgInterfaceMethodUses(
-	call *ast.CallExpr,
-	sig *types.Signature,
-) map[string]struct{} {
-	out := make(map[string]struct{})
-	params := sig.Params()
-
-	if params == nil || params.Len() == 0 {
+	sig := callSignature(s.info, call)
+	if sig == nil || sig.Params().Len() == 0 {
 		return out
 	}
 
+	fn := calledFunc(s.info, call)
 	for index, arg := range call.Args {
 		target, ok := callParamTargetType(sig, index)
 		if !ok {
@@ -50,64 +32,52 @@ func (s ifaceScan) callArgInterfaceMethodUses(
 		}
 
 		s.addInterfaceMethodsForValue(out, arg, target)
+
+		if optional := optionalIOInterface(fn, target); optional != nil {
+			s.addInterfaceMethodsForValue(out, arg, optional)
+		}
 	}
 
 	return out
 }
 
-func (s ifaceScan) knownOptionalInterfaceMethodUses(
-	call *ast.CallExpr,
-	sig *types.Signature,
-) map[string]struct{} {
-	fn := calledFunc(s.info, call)
-	if fn == nil ||
-		fn.Pkg() == nil ||
-		fn.Pkg().Path() != "github.com/ulikunitz/xz/lzma" ||
-		fn.Name() != "NewReader" {
+// These APIs can call a second interface on the same concrete argument.
+// Resolve that interface from the argument's own io package instance.
+func optionalIOInterface(fn *types.Func, target types.Type) types.Type {
+	if fn == nil || fn.Pkg() == nil {
 		return nil
 	}
 
-	out := make(map[string]struct{})
-
-	for index, arg := range call.Args {
-		target, ok := callParamTargetType(sig, index)
-		if !ok || !namedTypeMatches(target, "io", "Reader") {
-			continue
+	switch fn.Pkg().Path() {
+	case "github.com/ulikunitz/xz/lzma":
+		if fn.Name() == "NewReader" && namedTypeMatches(target, "io", "Reader") {
+			return siblingInterface(target, "ByteReader")
+		}
+	case "io":
+		if fn.Name() != "Copy" && fn.Name() != "CopyBuffer" {
+			return nil
 		}
 
-		byteReader := siblingNamedInterface(target, "io", "Reader", "ByteReader")
-		if byteReader == nil {
-			continue
+		switch {
+		case namedTypeMatches(target, "io", "Reader"):
+			return siblingInterface(target, "WriterTo")
+		case namedTypeMatches(target, "io", "Writer"):
+			return siblingInterface(target, "ReaderFrom")
 		}
-
-		s.addInterfaceMethodsForValue(out, arg, byteReader)
 	}
 
-	return out
+	return nil
 }
 
-func siblingNamedInterface(
-	typ types.Type,
-	pkgPath string,
-	sourceName string,
-	targetName string,
-) types.Type {
-	named, ok := namedType(typ)
-	if !ok || !namedTypeMatches(named, pkgPath, sourceName) {
+func siblingInterface(target types.Type, name string) types.Type {
+	named, _ := namedType(target)
+
+	obj, _ := named.Obj().Pkg().Scope().Lookup(name).(*types.TypeName)
+	if obj == nil || !types.IsInterface(obj.Type()) {
 		return nil
 	}
 
-	obj, _ := named.Obj().Pkg().Scope().Lookup(targetName).(*types.TypeName)
-	if obj == nil {
-		return nil
-	}
-
-	target := obj.Type()
-	if _, ok := types.Unalias(target).Underlying().(*types.Interface); !ok {
-		return nil
-	}
-
-	return target
+	return obj.Type()
 }
 
 func namedTypeMatches(typ types.Type, pkgPath string, name string) bool {

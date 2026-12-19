@@ -1,0 +1,262 @@
+package observe
+
+import (
+	"fmt"
+	"go/ast"
+	"go/token"
+	"go/types"
+
+	"golang.org/x/tools/go/ssa"
+)
+
+// A zero outcome is an unreached instruction. An unknown condition has
+// both bits set. Never infer a missing case from a boolean read inside
+// the case expression: only the switch comparison selects that case.
+type outcomes struct {
+	conditions map[token.Pos]outcome
+	cases      map[token.Pos]outcome
+}
+
+func (facts outcomes) known(e ast.Expr) (bool, bool) {
+	v := facts.conditions[conditionPos(e)]
+	return v == takesTrue, v == takesTrue || v == takesFalse
+}
+
+func (facts outcomes) permitsOther(e ast.Expr, tested bool) bool {
+	reached := false
+	v, ok := forced(e, func(x ast.Expr) (bool, bool) {
+		reached = reached || facts.conditions[conditionPos(x)] != 0
+		return facts.known(x)
+	})
+
+	return reached && (!ok || v != tested)
+}
+
+func (p *paths) outcomes(info *types.Info) outcomes {
+	facts := outcomes{make(map[token.Pos]outcome), make(map[token.Pos]outcome)}
+	bools := make(map[*ssa.Parameter]outcome)
+
+	for branch, choice := range p.choices {
+		switch v := branch.Cond.(type) {
+		case *ssa.BinOp:
+			if v.Pos().IsValid() {
+				facts.conditions[v.Pos()] |= choice
+				if v.Op == token.EQL {
+					facts.cases[v.Pos()] |= choice
+				}
+			}
+		case *ssa.Call:
+			facts.conditions[v.Pos()] |= choice
+		case *ssa.Parameter:
+			bools[v] |= choice
+		}
+	}
+
+	for param, choice := range bools {
+		for _, pos := range (decision{source: param}).positions(info) {
+			facts.conditions[pos] = choice
+		}
+	}
+
+	if len(bools) > 0 {
+		p.bindReturns(info, facts)
+	}
+
+	return facts
+}
+
+// The SSA branch has no source position of its own. For repeated reads
+// of one boolean, its direct return successor can identify a particular
+// guard unambiguously, even when other reads have the opposite result.
+func (p *paths) guardedReturns() map[token.Pos]*ssa.If {
+	returns := make(map[token.Pos]*ssa.If)
+
+	for branch := range p.choices {
+		if _, ok := branch.Cond.(*ssa.Parameter); !ok {
+			continue
+		}
+
+		for _, s := range branch.Block().Succs {
+			if len(s.Preds) != 1 {
+				continue
+			}
+
+			if exit, ok := s.Instrs[len(s.Instrs)-1].(*ssa.Return); ok {
+				returns[exit.Pos()] = branch
+			}
+		}
+	}
+
+	return returns
+}
+
+func (p *paths) bindReturns(info *types.Info, facts outcomes) {
+	returns := p.guardedReturns()
+	for node := range ast.Preorder(p.Function.Syntax()) {
+		stmt, ok := node.(*ast.IfStmt)
+		if !ok || len(stmt.Body.List) == 0 {
+			continue
+		}
+
+		exit, ok := stmt.Body.List[0].(*ast.ReturnStmt)
+		if !ok {
+			continue
+		}
+
+		branch := returns[exit.Pos()]
+
+		id := directBoolean(stmt.Cond)
+		if branch != nil && id != nil && info.Uses[id] == branch.Cond.(*ssa.Parameter).Object() {
+			facts.conditions[id.Pos()] = p.choices[branch]
+		}
+	}
+}
+
+func directBoolean(e ast.Expr) *ast.Ident {
+	e = ast.Unparen(e)
+	for {
+		op, ok := e.(*ast.UnaryExpr)
+		if !ok || op.Op != token.NOT {
+			break
+		}
+
+		e = ast.Unparen(op.X)
+	}
+
+	id, _ := e.(*ast.Ident)
+
+	return id
+}
+
+func (p *paths) hasDecision() bool {
+	for _, choice := range p.choices {
+		if choice != either {
+			return true
+		}
+	}
+
+	return false
+}
+
+func (r *routine) gaps() []Gap {
+	if len(r.tests.choices) == 0 || len(r.production.choices) == 0 {
+		return nil
+	}
+
+	if !r.tests.hasDecision() {
+		return nil
+	}
+
+	tested := r.tests.outcomes(r.Info)
+	prod := r.production.outcomes(r.Info)
+	body := r.Function.Syntax()
+
+	var out []Gap
+
+	exclusions(body, r.Files, tested.known, func(cond ast.Expr, v bool, skip Exclusion) {
+		if skip.Lines == 0 {
+			return
+		}
+
+		if !prod.permitsOther(cond, v) {
+			return
+		}
+
+		detail := fmt.Sprintf(
+			"the condition in %q is always %t when reached from the analyzed Go tests",
+			r.Function.Name(),
+			v,
+		)
+		out = append(out, r.gap(cond.Pos(), detail, skip))
+	})
+
+	for node := range ast.Preorder(body) {
+		if sw, ok := node.(*ast.SwitchStmt); ok {
+			out = append(out, r.switchGaps(sw, tested, prod)...)
+		}
+	}
+
+	return out
+}
+
+func (r *routine) gap(pos token.Pos, detail string, skip Exclusion) Gap {
+	return Gap{
+		Files: r.Files,
+		Pos:   pos,
+		Kind:  "untested_branch",
+		Message: detail + skip.Message(
+			" in those tests",
+		) + ". Add a test that requires this path or remove it if unsupported",
+	}
+}
+
+// SSA gives each comparison in a tagged switch the position of its
+// case expression. A fallthrough can enter the body without a comparison.
+func (r *routine) switchGaps(sw *ast.SwitchStmt, tested, prod outcomes) []Gap {
+	if sw.Tag == nil {
+		return nil
+	}
+
+	var (
+		out           []Gap
+		previousFalls bool
+		last          token.Pos
+	)
+
+	for _, s := range sw.Body.List {
+		if list := s.(*ast.CaseClause).List; len(list) > 0 {
+			last = list[len(list)-1].Pos()
+		}
+	}
+
+	for _, s := range sw.Body.List {
+		c := s.(*ast.CaseClause)
+		if !previousFalls && len(c.Body) > 0 && missingCase(c, last, tested, prod) {
+			out = append(out, r.caseGap(c))
+		}
+
+		previousFalls = fallsThrough(c)
+	}
+
+	return out
+}
+
+func missingCase(c *ast.CaseClause, last token.Pos, tested, prod outcomes) bool {
+	if len(c.List) == 0 {
+		// The default needs a false edge from the last comparison.
+		return prod.cases[last]&takesFalse != 0 && tested.cases[last]&takesFalse == 0
+	}
+
+	selected := false
+
+	for _, expr := range c.List {
+		pos := expr.Pos()
+		t, p := tested.cases[pos], prod.cases[pos]
+		// An unrecognized comparison is not evidence that the label
+		// was missed. A single label can select the entire clause.
+		if t|p == 0 || t&takesTrue != 0 {
+			return false
+		}
+
+		selected = selected || p&takesTrue != 0
+	}
+
+	return selected
+}
+
+func (r *routine) caseGap(c *ast.CaseClause) Gap {
+	detail := fmt.Sprintf("the analyzed Go tests cannot select this case in %q", r.Function.Name())
+	return r.gap(c.Pos(), detail, unreachableRange(r.Files, "case body", c.Body))
+}
+
+func fallsThrough(c *ast.CaseClause) bool {
+	for _, stmt := range c.Body {
+		for node := range ast.Preorder(stmt) {
+			if b, ok := node.(*ast.BranchStmt); ok && b.Tok == token.FALLTHROUGH {
+				return true
+			}
+		}
+	}
+
+	return false
+}

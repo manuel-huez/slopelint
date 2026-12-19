@@ -36,15 +36,19 @@ func (c *Constants) InputConsequence(
 
 // A bare boolean has no comparison position in SSA. Recover the exact
 // declaration and keep it only if all uses are reads in conditions.
-func (d decision) booleanUse(info *types.Info, facts map[token.Pos]bool) token.Pos {
+func (d decision) positions(info *types.Info) []token.Pos {
+	if d.pos.IsValid() {
+		return []token.Pos{d.pos}
+	}
+
 	fn := d.source.Parent()
 	if fn.Syntax() == nil {
-		return token.NoPos
+		return nil
 	}
 
 	obj := d.binding(info)
 	if obj == nil {
-		return token.NoPos
+		return nil
 	}
 
 	var positions []token.Pos
@@ -69,15 +73,11 @@ func (d decision) booleanUse(info *types.Info, facts map[token.Pos]bool) token.P
 		return false
 	})
 
-	if !valid || len(positions) == 0 {
-		return token.NoPos
+	if !valid {
+		return nil
 	}
 
-	for _, pos := range positions {
-		facts[pos] = d.value
-	}
-
-	return positions[0]
+	return positions
 }
 
 func booleanRead(parent ast.Node) bool {
@@ -127,9 +127,13 @@ func (d decision) binding(info *types.Info) types.Object {
 // CallSite keeps the caller's own file set. Repository packages need not
 // share token positions, even when they share one SSA program.
 type CallSite struct {
-	Call  *ssa.Call
-	Files *token.FileSet
-	Info  *types.Info
+	Test       bool // The call is defined in a test or test support file.
+	TestPath   bool // The enclosing function is reachable from tests.
+	Production bool // The enclosing function is live in production.
+	Rows       [][]Input
+	Call       *ssa.Call
+	Files      *token.FileSet
+	Info       *types.Info
 }
 
 // ResultConsequence uses the same branch decisions as the proof of the
@@ -138,6 +142,10 @@ func (c *Constants) ResultConsequence(fn *ssa.Function, slot int, calls []CallSi
 	var partial string
 
 	for _, site := range calls {
+		if site.Test {
+			continue
+		}
+
 		call := site.Call
 
 		obj := staticFunc(call)
@@ -185,18 +193,14 @@ func (c *Constants) consequence(
 			continue
 		}
 
-		if !d.pos.IsValid() {
-			d.pos = d.booleanUse(info, facts)
-			if !d.pos.IsValid() {
-				continue
+		for _, pos := range d.positions(info) {
+			if !first.pos.IsValid() || pos < first.pos {
+				first = d
+				first.pos = pos
 			}
-		}
 
-		if !first.pos.IsValid() || d.pos < first.pos {
-			first = d
+			facts[pos] = d.value
 		}
-
-		facts[d.pos] = d.value
 	}
 
 	if !first.pos.IsValid() {
@@ -252,37 +256,44 @@ func (e Exclusion) Message(scope string) string {
 // Keep the condition's effects. A constant operand need not determine
 // the whole expression.
 func ExcludedBy(root ast.Node, files *token.FileSet, known func(ast.Expr) (bool, bool)) Exclusion {
-	if root == nil {
-		return Exclusion{}
-	}
-
 	var largest Exclusion
+
+	exclusions(root, files, known, func(_ ast.Expr, _ bool, skipped Exclusion) {
+		if skipped.Lines > largest.Lines {
+			largest = skipped
+		}
+	})
+
+	return largest
+}
+
+func exclusions(
+	root ast.Node,
+	files *token.FileSet,
+	known func(ast.Expr) (bool, bool),
+	yield func(ast.Expr, bool, Exclusion),
+) {
+	if root == nil {
+		return
+	}
 
 	tails := make(returnTails)
 
 	ast.PreorderStack(root, nil, func(node ast.Node, path []ast.Node) bool {
-		var skipped Exclusion
-
 		switch stmt := node.(type) {
 		case *ast.IfStmt:
 			if value, ok := forced(stmt.Cond, known); ok {
 				what, stmts := tails.excludedArm(stmt, path, value)
-				skipped = unreachableRange(files, what, stmts)
+				yield(stmt.Cond, value, unreachableRange(files, what, stmts))
 			}
 		case *ast.ForStmt:
 			if value, ok := forced(stmt.Cond, known); ok && !value {
-				skipped = unreachableRange(files, "loop body", stmt.Body.List)
+				yield(stmt.Cond, value, unreachableRange(files, "loop body", stmt.Body.List))
 			}
-		}
-
-		if skipped.Lines > largest.Lines {
-			largest = skipped
 		}
 
 		return true
 	})
-
-	return largest
 }
 
 // The syntax walk visits guards in source order. The first forced return

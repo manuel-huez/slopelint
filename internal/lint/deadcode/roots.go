@@ -6,9 +6,11 @@ import (
 	"go/doc"
 	"go/types"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/manuel-huez/slopelint/internal/lint/astutil"
+	"github.com/manuel-huez/slopelint/internal/lint/observe"
 )
 
 // addConstraintMethodRoots keeps the methods that let a package type satisfy
@@ -157,12 +159,32 @@ func (site fieldSite) testEntry() bool {
 		astutil.TestName(name, "Fuzz"))
 }
 
-// go test builds all examples, but runs only those with an output comment.
-func (tests *testGraph) addExamples(pkg *Package) {
+// Include test helpers before scanning package references. A helper can
+// be declared after its clients or reside in a separate support package.
+func (tests *testGraph) index(pkg *Package, scan *signatureScan) {
 	if tests == nil || len(pkg.TestDecls) == 0 {
 		return
 	}
 
+	for _, decl := range pkg.TestDecls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Body == nil || fn.Name.Name == initFuncName || fn.Recv != nil {
+			continue
+		}
+
+		site := fieldSite{pkg: pkg, fn: fn, test: true}
+
+		key := deadCodeObjectKey(pkg.TypesInfo.Defs[fn.Name])
+		if key != "" && !site.testEntry() {
+			scan.functions[key] = &signatureUse{helper: &site}
+		}
+	}
+
+	tests.addExamples(pkg)
+}
+
+// go test builds all examples, but runs only those with an output comment.
+func (tests *testGraph) addExamples(pkg *Package) {
 	for _, file := range pkg.Files {
 		if !strings.HasSuffix(pkg.FSet.PositionFor(file.Pos(), false).Filename, "_test.go") {
 			continue
@@ -178,7 +200,8 @@ func (tests *testGraph) addExamples(pkg *Package) {
 }
 
 func (scan *signatureScan) dynamicMethod(fn *types.Func) bool {
-	return scan.methods[fn.Id()] || scan.reflected && fn.Exported()
+	return fn.Signature().Recv() != nil &&
+		(scan.methods[fn.Id()] || scan.reflected && fn.Exported())
 }
 
 // A test can dispatch through an interface or reflection without
@@ -189,8 +212,10 @@ func (graph *deadCodeGraph) testPaths(scan *usageScan) map[string]struct{} {
 	edges := maps.Clone(graph.edges)
 	maps.Copy(edges, tests.edges)
 
+	// External packages can discover optional methods on test doubles
+	// even when neither the caller nor its declared interface names them.
 	for key, fn := range tests.methods {
-		if fn != nil && scan.signatures.dynamicMethod(fn) {
+		if fn != nil && (fn.Exported() || scan.signatures.dynamicMethod(fn)) {
 			tests.roots[key] = struct{}{}
 		}
 	}
@@ -199,8 +224,7 @@ func (graph *deadCodeGraph) testPaths(scan *usageScan) map[string]struct{} {
 
 	for key, decl := range graph.candidates {
 		fn, ok := decl.obj.(*types.Func)
-		if !ok || fn.Signature().Recv() == nil ||
-			!scan.signatures.dynamicMethod(fn) {
+		if !ok || !scan.signatures.dynamicMethod(fn) {
 			continue
 		}
 
@@ -250,7 +274,107 @@ func (graph *deadCodeGraph) testFindings(live map[string]struct{}, scan *usageSc
 		})
 	}
 
+	return append(out, graph.branchFindings(scan.signatures, live, reached)...)
+}
+
+// The same call records support result analysis and test paths. An
+// unmatched call (including go, defer and synthetic wrappers) keeps a
+// signature usable but rules out treating its input list as exhaustive.
+func (call resultCall) recordSite(sig *signatureUse, rows [][]observe.Input) {
+	site := call.site
+
+	value, _ := call.scan.calls.lookup(site, call.value)
+	if value == nil || value.Call.StaticCallee() == nil {
+		sig.incomplete = true
+		return
+	}
+
+	if site.test && sig.clients == nil {
+		expr := ast.Unparen(call.value).(*ast.CallExpr)
+		sample := observe.Invocation{Args: make([]observe.Input, len(expr.Args))}
+		sample.Table(site.pkg.TypesInfo, expr, call.parents, call.scan.target, site.pkg.MaxStates)
+		rows = sample.Rows
+	}
+
+	sig.calls = append(sig.calls, observe.CallSite{
+		Call: value, Files: site.pkg.FSet, Info: site.pkg.TypesInfo,
+		Test: site.test, Rows: rows,
+	})
+}
+
+func (graph *deadCodeGraph) branchFindings(
+	scan *signatureScan,
+	live, reached map[string]struct{},
+) []Finding {
+	var routines []observe.Routine
+
+	for _, key := range slices.Sorted(maps.Keys(scan.functions)) {
+		sig := scan.functions[key]
+		if sig.fixed || sig.incomplete || len(sig.calls) == 0 {
+			continue
+		}
+
+		if _, root := graph.tests.roots[key]; root {
+			continue
+		}
+
+		r := graph.routine(key, sig)
+		if r.Function == nil || r.TargetDependent {
+			continue
+		}
+
+		for i := range r.Calls {
+			graph.classifyCaller(&r.Calls[i], live, reached)
+		}
+
+		routines = append(routines, r)
+	}
+
+	var out []Finding
+	for _, gap := range observe.TestBranches(routines) {
+		out = append(
+			out,
+			Finding{Kind: gap.Kind, Pos: gap.Pos, FSet: gap.Files, Message: gap.Message},
+		)
+	}
+
 	return out
+}
+
+func (graph *deadCodeGraph) routine(key string, sig *signatureUse) observe.Routine {
+	r := observe.Routine{Calls: sig.calls}
+	if site := sig.helper; site != nil {
+		fn, _ := site.pkg.TypesInfo.Defs[site.fn.Name].(*types.Func)
+		r.Body = observe.Body{Function: graph.calls.program.FuncValue(fn), Info: site.pkg.TypesInfo}
+		r.TestOnly = true
+		r.Files, r.Limit = site.pkg.FSet, site.pkg.MaxStates
+	} else {
+		decl := graph.candidates[key]
+		r.Body = graph.sourceBody(decl.obj.(*types.Func))
+		r.Files, r.Limit = decl.pkg.FSet, decl.pkg.MaxStates
+	}
+
+	return r
+}
+
+// A test can reach even a production-dead caller. Conversely, an
+// untested production wrapper still constrains all of its callees.
+func (graph *deadCodeGraph) classifyCaller(
+	site *observe.CallSite,
+	live, reached map[string]struct{},
+) {
+	fn := site.Call.Parent()
+	for fn.Parent() != nil {
+		fn = fn.Parent()
+	}
+
+	key := deadCodeObjectKey(fn.Object())
+	_, tested := reached[key]
+	_, candidate := graph.edges[key]
+	_, helper := graph.tests.edges[key]
+	_, active := live[key]
+	site.TestPath = tested || !candidate && !helper
+	site.Production = !site.Test && (active || !candidate)
 }
 
 // Only fmt's package variable summaries depend on the previously live

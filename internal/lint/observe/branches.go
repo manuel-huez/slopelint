@@ -37,6 +37,29 @@ func (c *Constants) normalExits(fn *ssa.Function) *exits {
 	// A recursive call must not depend on a partial set of returns.
 	c.exits[fn] = nil
 	out := &exits{}
+
+	walkBlocks(fn, func(last ssa.Instruction) (bool, bool) {
+		switch x := last.(type) {
+		case *ssa.Return:
+			out.returns = append(out.returns, x)
+		case *ssa.If:
+			d := c.decide(x.Cond)
+			if d.known {
+				out.remember(d)
+				return d.value, true
+			}
+		}
+
+		return false, false
+	})
+	c.exits[fn] = out
+
+	return out
+}
+
+// A block needs one visit when all facts depend on the incoming function
+// arguments, not on the route through the function. Unknown keeps both arms.
+func walkBlocks(fn *ssa.Function, decide func(ssa.Instruction) (bool, bool)) []bool {
 	seen := make([]bool, len(fn.Blocks))
 
 	pending := []*ssa.BasicBlock{fn.Blocks[0]}
@@ -55,27 +78,18 @@ func (c *Constants) normalExits(fn *ssa.Function) *exits {
 		seen[block.Index] = true
 
 		next := block.Succs
-		switch last := block.Instrs[len(block.Instrs)-1].(type) {
-		case *ssa.Return:
-			out.returns = append(out.returns, last)
-		case *ssa.If:
-			if d := c.decide(last.Cond); d.known {
-				out.remember(d)
-
-				if d.value {
-					next = next[:1]
-				} else {
-					next = next[1:]
-				}
+		if take, known := decide(block.Instrs[len(block.Instrs)-1]); known {
+			if take {
+				next = next[:1]
+			} else {
+				next = next[1:]
 			}
 		}
 
 		pending = append(pending, next...)
 	}
 
-	c.exits[fn] = out
-
-	return out
+	return seen
 }
 
 func (out *exits) remember(d decision) {

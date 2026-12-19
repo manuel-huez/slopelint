@@ -855,7 +855,7 @@ func (graph *deadCodeGraph) signatureFindings(scan *signatureScan) []Finding {
 	constants := observe.NewConstants(graph.sourceBody, scan.inputs)
 
 	for key, sig := range scan.functions {
-		if sig.fixed {
+		if sig.fixed || sig.helper != nil {
 			continue
 		}
 

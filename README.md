@@ -136,6 +136,7 @@ than the typed Go rules.
 | `parametric_clone` | Functions or blocks that differ only in one or two constants, fields, callees, or types | ✅ | – | – |
 | `dead_code`, `local_field` | Unreachable declarations, fields never set or never read in production, fields one function could keep as a local | ✅ | – | – |
 | `untested_path` | A production path with no in-process route from Go tests | ✅ | – | – |
+| `untested_branch` | A production branch that the inputs from Go tests rule out | ✅ | – | – |
 | `unused_result` | A Go return value discarded by all callers, including tests and callers that forward results | ✅ | – | – |
 | `constant_result` | A Go result that always has the same value on normal return | ✅ | – | – |
 | `unasserted_result` | A result discarded by production whose test uses end in diagnostics or discarded calculations | ✅ | – | – |
@@ -218,6 +219,17 @@ examples, fuzz targets and initializers through helpers and callbacks.
 It groups dependent helpers under the first finding. A separate process
 can still run the code. Add a test that checks the outcome or remove the
 path if it is unsupported.
+
+`untested_branch` compares the arguments that reach a function from
+production and from Go tests. It follows direct calls through packages,
+including test helpers and literal test tables. It keeps arguments from
+each case together. For example, if tests pass only positive sizes, an
+empty-input fallback can block even when the tests call its function.
+Add a test that checks the missing behavior or remove it if unsupported.
+
+The check uses source for the current build. It never runs tests. An
+unknown condition keeps both paths open. If a function exceeds the
+`-max-states` limit, Slopelint uses unknown inputs for that function.
 
 In modules with a production `main` package, `unused_result` follows
 individual return values across packages. If `wrap` returns `read()` and

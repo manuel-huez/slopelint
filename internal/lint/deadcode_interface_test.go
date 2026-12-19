@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestRepoDeadCodeKeepsKnownOptionalByteReaderMethod(t *testing.T) {
+func TestRepoDeadCodeKeepsOptionalIOMethods(t *testing.T) {
 	t.Parallel()
 
 	tmp := t.TempDir()
@@ -42,9 +42,15 @@ type headerReader struct{}
 
 func (*headerReader) Read([]byte) (int, error) { return 0, io.EOF }
 func (*headerReader) ReadByte() (byte, error) { return 0, io.EOF }
+func (*headerReader) WriteTo(io.Writer) (int64, error) { return 0, nil }
+type destination struct{}
+func (*destination) Write(p []byte) (int,error){return len(p),nil}
+func (*destination) ReadFrom(io.Reader)(int64,error){return 0,nil}
 func (*headerReader) unusedPrivate() {}
 
 func Live() error {
+	_, _ = io.Copy(io.Discard,&headerReader{})
+	_, _ = io.CopyBuffer(&destination{},io.LimitReader(&headerReader{},3),nil)
 	return lzma.ReaderConfig{}.NewReader(&headerReader{})
 }
 `)
@@ -55,10 +61,12 @@ func Live() error {
 	for _, unexpected := range []string{
 		`method "Read"`,
 		`method "ReadByte"`,
+		`method "WriteTo"`,
+		`method "ReadFrom"`,
 	} {
 		if strings.Contains(joined, unexpected) {
 			t.Fatalf(
-				"optional byte reader method reported dead for %q, got:\n%s",
+				"optional IO method reported dead for %q, got:\n%s",
 				unexpected,
 				joined,
 			)

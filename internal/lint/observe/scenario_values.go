@@ -1,0 +1,243 @@
+package observe
+
+import (
+	"go/constant"
+	"go/token"
+	"go/types"
+	"math"
+	"slices"
+
+	"golang.org/x/tools/go/ssa"
+)
+
+// Preserve facts about copied values only. A slice's length is copied by
+// value. A map's size, array contents behind a pointer and field writes
+// through aliases are not stable across calls.
+type fact struct {
+	Input
+	length int64 // length + 1, or zero if unknown
+}
+
+func exactFact(v constant.Value) fact {
+	return fact{Input: scalarInput(v)}
+}
+
+func truth(b bool) fact { return exactFact(constant.MakeBool(b)) }
+
+func (v fact) known() bool { return v.literal != "" || v.NonNil || v.length != 0 }
+func (v fact) same(other fact) bool {
+	return v.literal == other.literal && v.NonNil == other.NonNil && v.length == other.length
+}
+
+func (v fact) boolean() (bool, bool) {
+	if v.Value == nil || v.Value.Kind() != constant.Bool {
+		return false, false
+	}
+
+	return constant.BoolVal(v.Value), true
+}
+
+func (v fact) size() fact {
+	switch {
+	case v.IsNil():
+		return exactFact(constant.MakeInt64(0))
+	case v.length > 0:
+		return exactFact(constant.MakeInt64(v.length - 1))
+	case v.Value != nil && v.Value.Kind() == constant.String:
+		return exactFact(constant.MakeInt64(int64(len(constant.StringVal(v.Value)))))
+	}
+
+	return fact{}
+}
+
+func (v fact) integer() (int64, bool) {
+	if v.Value == nil || v.Value.Kind() != constant.Int {
+		return 0, false
+	}
+
+	return constant.Int64Val(v.Value)
+}
+
+type arguments []fact
+
+func (a arguments) same(other arguments) bool {
+	return slices.EqualFunc(a, other, fact.same)
+}
+
+// Each invocation reuses its bindings across reachable blocks.
+// Only instructions whose inputs are immutable can have a nonempty fact.
+// An unknown Phi edge (including a loop backedge) vetoes an exact join.
+type bindings map[ssa.Value]fact
+
+func (p bindings) get(v ssa.Value) fact {
+	if v == nil {
+		return fact{}
+	}
+
+	if value, ok := p[v]; ok {
+		return value
+	}
+
+	p[v] = fact{}
+	value := p.compute(v)
+	p[v] = value
+
+	return value
+}
+
+func (p bindings) compute(v ssa.Value) fact {
+	switch x := v.(type) {
+	case *ssa.Const:
+		if x.IsNil() {
+			return fact{literal: nilLiteral}
+		}
+
+		if scalarLiteral(x.Value) != "" {
+			return exactFact(x.Value)
+		}
+	case *ssa.ChangeType:
+		return p.get(x.X)
+	case *ssa.BinOp:
+		return evaluateBinary(x, p.get(x.X), p.get(x.Y))
+	case *ssa.UnOp:
+		if b, ok := p.get(x.X).boolean(); ok && x.Op == token.NOT {
+			return truth(!b)
+		}
+	case *ssa.Call:
+		return p.get(lengthOperand(x)).size()
+	case *ssa.Phi:
+		return p.join(x)
+	default:
+		return p.reference(v)
+	}
+
+	return fact{}
+}
+
+func (p bindings) join(phi *ssa.Phi) fact {
+	first := p.get(phi.Edges[0])
+	if !first.known() {
+		return fact{}
+	}
+
+	for _, edge := range phi.Edges[1:] {
+		if !first.same(p.get(edge)) {
+			return fact{}
+		}
+	}
+
+	return first
+}
+
+func (p bindings) reference(v ssa.Value) fact {
+	value := fact{NonNil: true}
+
+	switch x := v.(type) {
+	case *ssa.MakeInterface,
+		*ssa.Alloc,
+		*ssa.Function,
+		*ssa.MakeClosure,
+		*ssa.MakeChan,
+		*ssa.MakeMap,
+		*ssa.Global:
+	case *ssa.MakeSlice:
+		if n, ok := p.get(x.Len).integer(); ok && n >= 0 && n < math.MaxInt64 {
+			value.length = n + 1
+		}
+	case *ssa.Slice:
+		return p.slice(x)
+	default:
+		return fact{}
+	}
+
+	return value
+}
+
+func (p bindings) slice(x *ssa.Slice) fact {
+	v := p.get(x.X)
+	hi := v.size()
+
+	if ptr, ok := x.X.Type().Underlying().(*types.Pointer); ok {
+		if a, ok := ptr.Elem().Underlying().(*types.Array); ok {
+			hi = exactFact(constant.MakeInt64(a.Len()))
+			v.NonNil = true
+		}
+	}
+
+	out := fact{NonNil: v.NonNil}
+	if v.IsNil() {
+		return v
+	}
+
+	if x.High != nil {
+		hi = p.get(x.High)
+	}
+
+	low := int64(0)
+
+	if x.Low != nil {
+		n, ok := p.get(x.Low).integer()
+		if !ok || n < 0 {
+			return out
+		}
+
+		low = n
+	}
+
+	if n, ok := hi.integer(); ok && n >= low && n < math.MaxInt64 {
+		out.length = n - low + 1
+		out.NonNil = out.NonNil || n > 0
+	}
+
+	return out
+}
+
+func evaluateBinary(x *ssa.BinOp, a, b fact) fact {
+	op := x.Op
+	if a.IsNil() || b.IsNil() {
+		return nilComparison(op, a, b)
+	}
+
+	if a.Value == nil || b.Value == nil || a.Value.Kind() != b.Value.Kind() {
+		return fact{}
+	}
+
+	if comparisonOp(op) {
+		return truth(constant.Compare(a.Value, op, b.Value))
+	}
+
+	return intArithmetic(x, a, b)
+}
+
+func nilComparison(op token.Token, a, b fact) fact {
+	if op != token.EQL && op != token.NEQ {
+		return fact{}
+	}
+
+	if a.IsNil() && b.IsNil() {
+		return truth(op == token.EQL)
+	}
+
+	if a.NonNil || b.NonNil {
+		return truth(op == token.NEQ)
+	}
+
+	return fact{}
+}
+
+// Restrict arithmetic to int results that fit on every supported Go
+// target. Never substitute unbounded constant math for wrapping Go math.
+func intArithmetic(x *ssa.BinOp, a, b fact) fact {
+	if x.Type().Underlying() != types.Typ[types.Int] {
+		return fact{}
+	}
+
+	if x.Op == token.ADD || x.Op == token.SUB || x.Op == token.MUL {
+		v := constant.BinaryOp(a.Value, x.Op, b.Value)
+		if n, ok := constant.Int64Val(v); ok && math.MinInt32 <= n && n <= math.MaxInt32 {
+			return exactFact(v)
+		}
+	}
+
+	return fact{}
+}

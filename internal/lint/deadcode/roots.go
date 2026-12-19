@@ -396,7 +396,7 @@ func (graph *deadCodeGraph) testPaths(
 	report *observe.Report,
 ) (map[string]struct{}, observe.Scenarios) {
 	edges := graph.testEdges(scan)
-	routines := graph.routines(scan.signatures, live)
+	routines := graph.routines(scan.signatures, live, report)
 
 	graph.tests.inactive = make(map[ast.Node]bool)
 	for pass := 0; ; pass++ {
@@ -425,6 +425,7 @@ func (graph *deadCodeGraph) testPaths(
 func (graph *deadCodeGraph) routines(
 	scan *signatureScan,
 	live map[string]struct{},
+	report *observe.Report,
 ) []observe.Routine {
 	var routines []observe.Routine
 
@@ -441,6 +442,12 @@ func (graph *deadCodeGraph) routines(
 
 	for _, key := range keys {
 		r := graph.routine(key, scan.functions[key])
+		// Count loaded tests even when platform-specific code prevents
+		// a portable comparison. Do this once, before callback refinement.
+		if report != nil && r.NamedTest() {
+			report.Tests++
+		}
+
 		if r.Function == nil || r.TargetDependent {
 			continue
 		}

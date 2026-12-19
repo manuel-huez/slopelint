@@ -713,10 +713,15 @@ func TestClosedWorldDuplicateTestCases(t *testing.T) {
 		t,
 		dir,
 		`for _,n:=range []int{1,2}{println(lib.Score(n),lib.Next(n),lib.Double(n))}
-for _,s:=range []string{"a","v:a","v:b"}{println(lib.Token(s))}`,
+for _,s:=range []string{"a","v:a","v:b"}{println(lib.Token(s));a,b,err:=lib.Parse(s);println(a,b,err,lib.Bad())}`,
 	)
 	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
-import "strings"
+import ("errors";"strings")
+func Bad()error{return errors.New("bad")}
+func Parse(s string)(int,int,error){
+ if s==""{return 0,0,errors.New("missing token")}
+ return len(s),len(s)+1,nil
+}
 func Token(s string) string {if !strings.HasPrefix(s,"v:"){return ""};return s}
 type Word [1+int(^uint(0)>>63)]byte
 var counter int
@@ -762,8 +767,12 @@ func TestEager(t *testing.T){
  if !ok||len(b)==0{t.Error("empty")}
 }
 func TestLibrary(t *testing.T){for _,s:=range []string{"a","a"}{if len(s)==0||!strings.Contains(s,"a"){t.Error("empty")}}}
+func TestMissing(t *testing.T){
+ for _,s:=range []string{"",""}{if _,_,err:=lib.Parse(s);err==nil{t.Errorf("want error, got %v",err)}}
+}
+func TestLeft(t *testing.T){if n,_,err:=lib.Parse("v:a");err!=nil||n<1{t.Fatal(err)}}
+func TestRight(t *testing.T){if _,n,err:=lib.Parse("v:a");err!=nil||n<1{t.Fatal(err)}}
 func TestOrder(t *testing.T){for i,n:=range []int{5,5}{if lib.Double(n)<i{t.Fatal("low")}}}
-func TestReplay(t *testing.T){for _,n:=range []int{2,2}{if lib.Next(n)<4{t.Fatal("low")}}}
 func TestUseName(t *testing.T){t.Run("a",func(t *testing.T){check(t,len(t.Name()),9)});t.Run("b",func(t *testing.T){check(t,len(t.Name()),9)})}
 func TestSkip(t *testing.T){t.Skip("platform");check(t,1,2)}
 func TestFiltered(t *testing.T){for _,n:=range []int{1,1}{if n==1{check(t,n,2)}}}
@@ -772,7 +781,12 @@ func TestFiltered(t *testing.T){for _,n:=range []int{1,1}{if n==1{check(t,n,2)}}
 	writeFile(
 		t,
 		filepath.Join(dir, "lib", "width_"+runtime.GOARCH+"_test.go"),
-		"package lib_test\nconst buildNumber=2\ntype PlatformBits uint64\n",
+		`package lib_test
+import ("testing";"example.com/sample/lib")
+const buildNumber=2
+type PlatformBits uint64
+func TestTargetOnly(t *testing.T){if lib.Double(1)!=2{t.Fatal("target")}}
+`,
 	)
 	writeFile(
 		t,
@@ -802,25 +816,40 @@ func TestFiltered(t *testing.T){for _,n:=range []int{1,1}{if n==1{check(t,n,2)}}
 		}
 
 		if want > 0 {
-			for _, name := range []string{"TestCopy", "TestExact", "TestRows row 1", "TestRows row 2"} {
+			for _, name := range []string{"TestCopy", "TestExact", "TestRows row 1", "TestRows row 2", "TestMissing row 2"} {
 				if !strings.Contains(strings.Join(messages, " "), name) {
 					t.Fatalf("missing %s in %v", name, messages)
 				}
 			}
 		}
 	}
-	check(tests, 4)
+	check(tests, 5)
+
 	changed := strings.Replace(tests, "check(t,1,2)", "check(t,0,0)", 1)
 	changed = strings.Replace(changed, "[]int{8,8}", "[]int{8}", 1)
 	changed = strings.Replace(changed, `"v:a","v:a"`, `"v:a","v:aa"`, 1)
+	changed = strings.Replace(changed, `[]string{"",""}`, `[]string{""}`, 1)
 	check(strings.Replace(changed, `"second",3,6`, `"second",5,10`, 1), 0)
+
+	opts.BranchReport = new(observe.Report)
+
 	check(`package lib_test
 import("testing";"example.com/sample/lib")
+func TestReplay(t *testing.T){for _,n:=range []int{2,2}{if lib.Next(n)<4{t.Fatal("low")}}}
+func TestSameError(t *testing.T){a,b:=lib.Bad(),lib.Bad();if a==a{t.Fatal(b)}}
+func TestDifferentErrors(t *testing.T){a,b:=lib.Bad(),lib.Bad();if a==b{t.Fatal(b)}}
 func len(s string)int{return lib.Next(1)}
 func TestShadow(t *testing.T){
  for _,s:=range []string{"v:a","v:a"}{if len(lib.Token(s))<1{t.Error("short")}}
 }
 `, 0)
+
+	r := opts.BranchReport
+
+	got := [4]int{r.Tests, r.IndexedTests, r.IndexedCases, r.UnverifiedMatches}
+	if want := [4]int{5, 3, 4, 1}; got != want {
+		t.Fatalf("tests, indexed tests, cases and unverified matches = %v, want %v", got, want)
+	}
 }
 
 func TestClosedWorldFollowsStringRanges(t *testing.T) {

@@ -388,6 +388,20 @@ func writeBranchReport(out io.Writer, report *observe.Report) error {
 		)
 	}
 
+	fmt.Fprintf(
+		&b,
+		"  Indexed %d cases from %d of %d Go tests for duplicate checks\n",
+		report.IndexedCases, report.IndexedTests, report.Tests,
+	)
+
+	if report.UnverifiedMatches > 0 {
+		fmt.Fprintf(
+			&b,
+			"  Skipped %d matching cases with unproven repeatability\n",
+			report.UnverifiedMatches,
+		)
+	}
+
 	if len(report.Removals) > 0 {
 		largest := report.Removals[0]
 		fmt.Fprintf(&b,

@@ -25,31 +25,12 @@ type caseProof struct {
 
 func (s Scenarios) duplicateTests(target func(types.Object) bool) []Gap {
 	index := caseIndex{
-		calls:   repeatableCalls{s.lookup, make(map[*ssa.Function]bool)},
-		target:  target,
-		helpers: make(map[*types.Func]Routine),
-		terms:   make(map[caseTerm]*caseTerm),
+		calls:    repeatableCalls{s.lookup, make(map[*ssa.Function]bool)},
+		verified: make(map[*caseTerm]bool),
+		target:   target,
+		helpers:  make(map[*types.Func]Routine),
+		terms:    make(map[caseTerm]*caseTerm),
 	}
-
-	var entries []Routine
-
-	for _, d := range s.decls {
-		if !d.TestOnly || d.Function == nil || d.TargetDependent {
-			continue
-		}
-
-		if d.TestEntry && astutil.TestName(d.Function.Name(), "Test") {
-			entries = append(entries, d)
-		} else if obj, ok := d.Function.Object().(*types.Func); ok {
-			index.helpers[obj] = d
-		}
-	}
-
-	// Prefer the earlier declaration when names or labels change.
-	slices.SortFunc(
-		entries,
-		func(a, b Routine) int { return int(a.Function.Pos()) - int(b.Function.Pos()) },
-	)
 
 	type match struct {
 		info  *types.Info
@@ -60,13 +41,28 @@ func (s Scenarios) duplicateTests(target func(types.Object) bool) []Gap {
 
 	var out []Gap
 
-	for _, d := range entries {
-		for _, proof := range index.cases(d) {
+	for _, d := range index.testEntries(s.decls) {
+		cases := index.cases(d)
+
+		if s.report != nil && len(cases) > 0 {
+			s.report.IndexedTests++
+			s.report.IndexedCases += len(cases)
+		}
+
+		for _, proof := range cases {
 			key := match{d.Info, proof.shape}
 
 			first, dup := seen[key]
 			if !dup {
 				seen[key] = proof
+				continue
+			}
+
+			if !index.repeatable(proof.shape) {
+				if s.report != nil {
+					s.report.UnverifiedMatches++
+				}
+
 				continue
 			}
 
@@ -87,6 +83,38 @@ func (s Scenarios) duplicateTests(target func(types.Object) bool) []Gap {
 	}
 
 	return out
+}
+
+// NamedTest identifies a Go test with one *testing.T parameter.
+// TestMain with *testing.M and fuzz targets have different contracts.
+func (d Routine) NamedTest() bool {
+	return d.TestEntry && d.Function != nil && astutil.TestName(d.Function.Name(), "Test") &&
+		len(d.Function.Params) == 1 && testParameter(d.Function.Signature) != nil
+}
+
+// Collect helpers before parsing tests. A helper can be declared after its caller.
+func (index *caseIndex) testEntries(decls []Routine) []Routine {
+	var entries []Routine
+
+	for _, d := range decls {
+		if !d.TestOnly || d.Function == nil || d.TargetDependent {
+			continue
+		}
+
+		if d.NamedTest() {
+			entries = append(entries, d)
+		} else if obj, ok := d.Function.Object().(*types.Func); ok {
+			index.helpers[obj] = d
+		}
+	}
+
+	// Prefer the earlier declaration when names or labels change.
+	slices.SortFunc(
+		entries,
+		func(a, b Routine) int { return int(a.Function.Pos()) - int(b.Function.Pos()) },
+	)
+
+	return entries
 }
 
 func testParameter(sig *types.Signature) types.Object {
@@ -133,7 +161,7 @@ func (index *caseIndex) cases(d Routine) []caseProof {
 	budget := instructionBudget
 
 	c, fn := index.parse(d, &budget, d.Limit)
-	if fn == nil || len(d.Function.Params) != 1 {
+	if fn == nil {
 		return nil
 	}
 
@@ -372,13 +400,15 @@ type caseTerm struct {
 	literal     string
 	left, right *caseTerm
 	depends     bool
+	slot        int
 }
 
 type caseIndex struct {
-	calls   repeatableCalls
-	target  func(types.Object) bool
-	helpers map[*types.Func]Routine
-	terms   map[caseTerm]*caseTerm
+	calls    repeatableCalls
+	target   func(types.Object) bool
+	helpers  map[*types.Func]Routine
+	terms    map[caseTerm]*caseTerm
+	verified map[*caseTerm]bool
 }
 
 func (index *caseIndex) intern(term caseTerm) *caseTerm {
@@ -421,6 +451,10 @@ func (c *testCase) expression(expr ast.Expr) *caseTerm {
 	e := ast.Unparen(expr)
 
 	tv := c.info.Types[e]
+	if tv.IsNil() {
+		return c.index.intern(caseTerm{literal: nilLiteral, typ: tv.Type})
+	}
+
 	if tv.Value != nil {
 		return c.scalar(literalInput(c.info, e, tv.Type, c.index.target), tv.Type)
 	}
@@ -437,16 +471,25 @@ func (c *testCase) expression(expr ast.Expr) *caseTerm {
 	case *ast.CallExpr:
 		return c.productionCall(x)
 	case *ast.UnaryExpr:
-		if slices.Contains([]token.Token{token.NOT, token.SUB, token.XOR, token.ADD}, x.Op) {
-			if v := c.expression(x.X); v != nil {
-				return c.index.intern(caseTerm{op: x.Op, left: v, depends: v.depends})
-			}
-		}
+		return c.unary(x)
 	case *ast.BinaryExpr:
 		return c.binary(x)
 	}
 
 	return nil
+}
+
+func (c *testCase) unary(x *ast.UnaryExpr) *caseTerm {
+	if !slices.Contains([]token.Token{token.NOT, token.SUB, token.XOR, token.ADD}, x.Op) {
+		return nil
+	}
+
+	v := c.expression(x.X)
+	if v == nil {
+		return nil
+	}
+
+	return c.index.intern(caseTerm{op: x.Op, left: v, depends: v.depends})
 }
 
 func (c *testCase) binary(x *ast.BinaryExpr) *caseTerm {
@@ -485,7 +528,8 @@ func (c *testCase) productionCall(call *ast.CallExpr) *caseTerm {
 	}
 
 	depends := !query
-	if depends && !c.index.calls.accepts(fn) {
+	if depends && (fn == nil || fn.Signature().Recv() != nil ||
+		fn.Signature().TypeParams().Len() != 0 || c.index.calls.lookup.Stable(fn) == nil) {
 		return nil
 	}
 
@@ -501,10 +545,13 @@ func (c *testCase) productionCall(call *ast.CallExpr) *caseTerm {
 		args = c.index.intern(caseTerm{op: token.COMMA, left: args, right: v})
 	}
 
-	result := c.index.intern(caseTerm{op: token.LPAREN, fn: obj, left: args, depends: depends})
-	c.events = c.index.intern(caseTerm{op: token.SEMICOLON, left: c.events, right: result})
+	// Identify the invocation by its place in the sequence. Two calls
+	// with identical inputs can return distinct errors.
+	c.events = c.index.intern(
+		caseTerm{op: token.LPAREN, fn: obj, left: c.events, right: args, depends: depends},
+	)
 
-	return result
+	return c.events
 }
 
 func (c *testCase) testingCall(stmt ast.Stmt) (*ast.CallExpr, *types.Func) {
@@ -538,25 +585,62 @@ func (c *testCase) testingCall(stmt ast.Stmt) (*ast.CallExpr, *types.Func) {
 
 func (c *testCase) bind(stmt ast.Stmt) bool {
 	a, ok := stmt.(*ast.AssignStmt)
-	if !ok || a.Tok != token.DEFINE || len(a.Lhs) != len(a.Rhs) {
+	if !ok || a.Tok != token.DEFINE {
+		return false
+	}
+
+	values := c.assignmentValues(a)
+	if len(values) != len(a.Lhs) {
 		return false
 	}
 
 	for i, lhs := range a.Lhs {
-		id, ok := lhs.(*ast.Ident)
-		if !ok || c.info.Defs[id] == nil {
+		id, _ := lhs.(*ast.Ident)
+
+		v := c.info.Defs[id]
+		if v == nil && (id == nil || id.Name != "_") {
 			return false
 		}
 
-		value := c.expression(a.Rhs[i])
-		if value == nil {
-			return false
+		if v != nil {
+			c.locals[v] = values[i]
 		}
-
-		c.locals[c.info.Defs[id]] = value
 	}
 
 	return true
+}
+
+// A multiple return is one call. Keep the result positions distinct,
+// even when two slots have the same type or one is discarded.
+func (c *testCase) assignmentValues(a *ast.AssignStmt) []*caseTerm {
+	values := make([]*caseTerm, len(a.Lhs))
+	if len(a.Lhs) == len(a.Rhs) {
+		for i, expr := range a.Rhs {
+			values[i] = c.expression(expr)
+			if values[i] == nil {
+				return nil
+			}
+		}
+
+		return values
+	}
+
+	if len(a.Rhs) != 1 {
+		return nil
+	}
+
+	tuple := c.expression(a.Rhs[0])
+	if tuple == nil || tuple.op != token.LPAREN {
+		return nil
+	}
+
+	for i := range values {
+		values[i] = c.index.intern(
+			caseTerm{op: token.LBRACK, left: tuple, slot: i, depends: tuple.depends},
+		)
+	}
+
+	return values
 }
 
 func (c *testCase) assertion(stmt *ast.IfStmt) bool {
@@ -573,13 +657,11 @@ func (c *testCase) assertion(stmt *ast.IfStmt) bool {
 	if condition == nil || !condition.depends {
 		return false
 	}
-	// A diagnostic may call a user-defined formatter. Disregard only
-	// plain scalar diagnostics that cannot do work on the failure path.
+	// User-defined formatters can run code. A diagnostic may read plain
+	// scalars, nil and errors whose construction we verify on a match.
 	before := c.events
 	for _, arg := range call.Args {
-		if _, ok := types.Unalias(c.info.TypeOf(arg)).(*types.Basic); !ok ||
-			c.expression(arg) == nil ||
-			before != c.events {
+		if !plainDiagnostic(c.info.TypeOf(arg)) || c.expression(arg) == nil || before != c.events {
 			return false
 		}
 	}
@@ -588,6 +670,38 @@ func (c *testCase) assertion(stmt *ast.IfStmt) bool {
 	c.asserted = true
 
 	return true
+}
+
+// Check the call chain only for a matching pair. The two cases have
+// the same interned terms, including any calls made during setup.
+func (index *caseIndex) repeatable(t *caseTerm) bool {
+	if t == nil {
+		return true
+	}
+
+	if ok, seen := index.verified[t]; seen {
+		return ok
+	}
+
+	ok := index.repeatable(t.left) && index.repeatable(t.right)
+	if fn, isFunc := t.fn.(*types.Func); ok && isFunc && t.op == token.LPAREN {
+		if _, query := stringFunction(fn); !query {
+			ok = index.calls.accepts(fn)
+		}
+	}
+
+	index.verified[t] = ok
+
+	return ok
+}
+
+func plainDiagnostic(t types.Type) bool {
+	_, basic := types.Unalias(t).(*types.Basic)
+	return basic || isBuiltinError(t)
+}
+
+func isBuiltinError(t types.Type) bool {
+	return types.Identical(t, types.Universe.Lookup("error").Type())
 }
 
 // For a duplicate test the same call must always observe the same
@@ -644,13 +758,17 @@ func (calls repeatableCalls) body(fn *ssa.Function) bool {
 }
 
 func scalarSignature(sig *types.Signature) bool {
-	if sig.Results().Len() != 1 || sig.Recv() != nil || sig.Variadic() ||
+	if sig.Results().Len() == 0 || sig.Recv() != nil || sig.Variadic() ||
 		sig.TypeParams().Len() != 0 {
 		return false
 	}
 
 	for _, tuple := range []*types.Tuple{sig.Params(), sig.Results()} {
 		for v := range tuple.Variables() {
+			if tuple == sig.Results() && isBuiltinError(v.Type()) {
+				continue
+			}
+
 			b, ok := v.Type().Underlying().(*types.Basic)
 			if !ok || b.Info()&(types.IsBoolean|types.IsInteger|types.IsString) == 0 {
 				return false
@@ -679,7 +797,13 @@ func (calls repeatableCalls) repeatable(ins ssa.Instruction) bool {
 
 		return ok && from.Info()&to.Info()&types.IsInteger != 0
 	case *ssa.Call:
-		return calls.accepts(staticFunc(op))
+		fn := staticFunc(op)
+		// errors.New always creates a distinct error from a string.
+		// An arbitrary formatter can run user code.
+		return ErrorConstructor(fn) && fn.Pkg().Path() == "errors" || calls.accepts(fn)
+	case *ssa.Extract:
+		_, ok := op.Tuple.(*ssa.Call)
+		return ok
 	}
 
 	return false

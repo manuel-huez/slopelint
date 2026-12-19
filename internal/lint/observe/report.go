@@ -14,24 +14,28 @@ import (
 // Report describes the decisions in production functions reached from
 // test inputs. A known result applies only if execution reaches the check.
 type Report struct {
-	Unavailable string        `json:"unavailable,omitempty"`
-	Functions   int           `json:"functions"`
-	Decisions   int           `json:"decisions"`
-	Fixed       int           `json:"fixed"`
-	Both        int           `json:"both"`
-	Unknown     int           `json:"unknown"`
-	Obstacles   []Obstacle    `json:"obstacles,omitempty"`
-	Assertions  int           `json:"assertions"`
-	Evaluated   int           `json:"evaluated"`
-	Candidates  int           `json:"candidates"`
-	Edits       int           `json:"edits"`
-	Equivalent  int           `json:"equivalent"`
-	Unasserted  int           `json:"unasserted"`
-	Rejected    int           `json:"rejected"`
-	Required    int           `json:"required"`
-	Removals    []Removal     `json:"removals,omitempty"`
-	Changes     []Change      `json:"changes,omitempty"`
-	TestOverlap []TestOverlap `json:"testOverlap,omitempty"`
+	Unavailable       string        `json:"unavailable,omitempty"`
+	Functions         int           `json:"functions"`
+	Decisions         int           `json:"decisions"`
+	Fixed             int           `json:"fixed"`
+	Both              int           `json:"both"`
+	Unknown           int           `json:"unknown"`
+	Obstacles         []Obstacle    `json:"obstacles,omitempty"`
+	Assertions        int           `json:"assertions"`
+	Evaluated         int           `json:"evaluated"`
+	Tests             int           `json:"tests"`
+	IndexedTests      int           `json:"indexedTests"`
+	IndexedCases      int           `json:"indexedCases"`
+	UnverifiedMatches int           `json:"unverifiedMatches"`
+	Candidates        int           `json:"candidates"`
+	Edits             int           `json:"edits"`
+	Equivalent        int           `json:"equivalent"`
+	Unasserted        int           `json:"unasserted"`
+	Rejected          int           `json:"rejected"`
+	Required          int           `json:"required"`
+	Removals          []Removal     `json:"removals,omitempty"`
+	Changes           []Change      `json:"changes,omitempty"`
+	TestOverlap       []TestOverlap `json:"testOverlap,omitempty"`
 }
 
 // TestOverlap groups tests with the same nonempty set of changes that

@@ -276,13 +276,23 @@ does NOT produce a lint finding.
 
 `duplicate_test_case` is a blocking check in `-closed-world` mode.
 It compares tests, literal table rows and subtests in the same Go package.
-It follows direct helpers and compares the sequence of calls, typed scalar
-inputs and failure checks, including checks on string length.
-It distinguishes a call in setup from one that `&&` or `||` can skip.
-It disregards local names, case labels and
-plain diagnostic text. If a call reads changing state or a case has
-unsupported setup, Slopelint skips the comparison. Replaying a request
-against a warm cache can check a different outcome.
+It follows direct helpers and compares the sequence of calls, typed
+inputs and failure checks. It distinguishes different results of the
+same call, including an error, and distinguishes setup from a call that
+`&&` or `||` can skip. Local names, case labels and plain diagnostic
+text do not matter.
+
+Slopelint checks repeatability ONLY for matching cases. A call that
+reads changing state rules out a finding. Replaying a request against
+a warm cache can check a different outcome.
+
+With `-explain-branches -json`, compare `branches.indexedTests` with
+`branches.tests`, the number of named `*testing.T` tests in the loaded
+files. This includes platform-specific tests that cannot be compared.
+`indexedCases` counts the cases Slopelint could compare in those tests.
+`unverifiedMatches` counts matching cases where it could NOT establish
+repeatability. Unsupported setup can exclude a whole test. Zero duplicate
+findings alone cannot tell you how much of the suite was checked.
 
 `branches.removals` lists individual production edits, largest first.
 For each proved redundant arm, Slopelint preserves the condition and

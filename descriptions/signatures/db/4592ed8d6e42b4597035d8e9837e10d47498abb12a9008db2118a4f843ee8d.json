@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns input-related evidence for an eligible function and guarded field.","flow_signature":"Function declaration, scan, and field sites feed a bounded probe whose evidence is returned.","boundary_signature":"Non-functions, fixed scans, and recursive functions return empty evidence."}

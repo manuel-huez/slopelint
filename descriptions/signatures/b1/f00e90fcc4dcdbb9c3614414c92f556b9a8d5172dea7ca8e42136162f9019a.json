@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects numeric evidence from calls while updating block-local value shapes.","flow_signature":"Instructions update a frame; subtests enqueue functions, other calls inspect evidence, then arguments escape.","boundary_signature":"Processing stops when the query step count is negative."}

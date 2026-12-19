@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Formats a location-specific description of a numeric check and its proposed edit.","flow_signature":"Uses result position, length mode, operator, threshold, and bound to build the requirement text.","boundary_signature":"Uses a result index only when the function has multiple results."}

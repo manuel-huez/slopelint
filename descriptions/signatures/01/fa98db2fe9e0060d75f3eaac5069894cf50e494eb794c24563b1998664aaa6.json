@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether output bounds violate a numeric requirement and returns a bound.","flow_signature":"Selected result fields, indices, and optional length produce bounds tested against the requirement.","boundary_signature":"Unavailable output bounds return zero and false."}

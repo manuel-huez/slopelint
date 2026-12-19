@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Yields numeric checks for result values with recognized numeric requirements.","flow_signature":"Each call result slot resolves a value, then yields checks whose numeric operator is legal.","boundary_signature":"Missing result values and illegal numeric operators are skipped."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a shape whose upper bound is at most one while preserving valid bounds.","flow_signature":"Bounds select an unknown interval, singleton one, unchanged shape, or interval capped at one.","boundary_signature":"Unknown bounds produce an interval from minimum integer through one."}

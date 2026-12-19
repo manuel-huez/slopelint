@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a function formats diagnostics through a pointer receiver.","flow_signature":"Requires a testing method with a listed diagnostic name, then checks whether its receiver type is a pointer.","boundary_signature":"Returns false for other methods or non-pointer receivers."}

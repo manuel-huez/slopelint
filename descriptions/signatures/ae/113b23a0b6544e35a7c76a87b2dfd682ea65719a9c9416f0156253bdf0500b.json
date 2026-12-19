@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Examines block instructions for subtests and evidence from calls.","flow_signature":"Each instruction updates tracked values unless it is a call; subtests are queued and other calls provide length evidence.","boundary_signature":"Stops scanning the block when the step count is negative."}

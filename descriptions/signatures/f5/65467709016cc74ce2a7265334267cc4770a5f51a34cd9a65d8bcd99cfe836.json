@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extracts case proofs from a routine when its body matches supported test forms.","flow_signature":"The parsed body is filtered, then handled as a table loop, subtests, or checked case.","boundary_signature":"Parse failure, empty body, invalid subtest, or missing checks returns nil."}

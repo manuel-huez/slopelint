@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a supported call and its arguments as a case event.","flow_signature":"A call is classified, arguments become terms, and the result is appended to the event sequence.","boundary_signature":"Unsupported dependent calls or arguments return nil without recording the call."}

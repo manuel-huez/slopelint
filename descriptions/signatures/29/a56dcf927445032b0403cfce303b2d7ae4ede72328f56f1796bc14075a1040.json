@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a case term for a supported unary expression.","flow_signature":"Allowed unary operators resolve their operand and create a term preserving its dependency flag.","boundary_signature":"Unsupported operators or unresolved operands return nil."}

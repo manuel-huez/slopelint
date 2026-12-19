@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies whether an instruction is allowed in a repeatable call sequence.","flow_signature":"Total operations pass; remaining instructions are accepted by type-specific rules.","boundary_signature":"Conversions require integer basic types; unsupported instruction forms return false."}

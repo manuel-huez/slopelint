@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Converts a supported expression into a case term or rejects it.","flow_signature":"Expression budget is reduced, then literals, locals, columns, calls, and operators are resolved.","boundary_signature":"Exceeding the budget or encountering an unsupported expression returns nil."}

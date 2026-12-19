@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds repeated test cases whose calls, inputs, and checks are repeatable.","flow_signature":"Test declarations yield case proofs; matching shapes are tracked, verified, and reported as gaps.","boundary_signature":"Unverified duplicate matches are skipped and counted when a report is present."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines and caches whether a case term is repeatable.","flow_signature":"Child terms are checked recursively, then non-query calls must pass the call policy.","boundary_signature":"A nil term is repeatable; cached terms return their stored result."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a signature has supported scalar parameters and results.","flow_signature":"Signature shape is checked first, then each parameter and result type is classified.","boundary_signature":"Zero results, receivers, variadic parameters, type parameters, or unsupported types fail."}

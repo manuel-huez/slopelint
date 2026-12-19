@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Binds supported short declarations to resolved case terms.","flow_signature":"A short declaration's values are resolved, then terms are stored for defined identifiers.","boundary_signature":"Non-definition assignments, unresolved values, or invalid left-hand sides return false."}

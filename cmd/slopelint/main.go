@@ -380,6 +380,14 @@ func writeBranchReport(out io.Writer, report *observe.Report) error {
 		report.Edits-report.Equivalent-report.Unasserted-report.Rejected-report.Required,
 	)
 
+	if len(report.TestOverlap) > 0 {
+		fmt.Fprintf(
+			&b,
+			"  %d groups of tests reject the same changes if reached. See branches.testOverlap with -json\n",
+			len(report.TestOverlap),
+		)
+	}
+
 	if len(report.Removals) > 0 {
 		largest := report.Removals[0]
 		fmt.Fprintf(&b,

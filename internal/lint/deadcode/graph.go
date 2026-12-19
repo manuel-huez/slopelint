@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	"github.com/manuel-huez/slopelint/internal/lint/observe"
 	"golang.org/x/tools/go/ssa"
 )
@@ -254,6 +255,8 @@ func (scan *usageScan) visitDecl(site fieldSite, decl ast.Decl, tests *testGraph
 			unevaluatedEnd = n.End()
 		}
 
+		scan.signatures.noteTarget(site, n)
+
 		if id, ok := n.(*ast.Ident); ok {
 			site.unevaluated = id.Pos() < unevaluatedEnd
 			site.fixedSignature = generated || (!site.test && site.unevaluated)
@@ -414,7 +417,6 @@ func (scan *usageScan) recordIdent(
 	}
 
 	signatures := scan.signatures
-	signatures.noteTarget(site, obj)
 
 	if fn, ok := info.Defs[id].(*types.Func); ok && interfaceMethod(fn) {
 		signatures.methods[fn.Id()] = true
@@ -451,14 +453,23 @@ func (scan *usageScan) recordIdent(
 
 // Entry points and tests may not have production dependency edges.
 // A local constant's initializer appears in the same body.
-func (scan *signatureScan) noteTarget(site fieldSite, obj types.Object) {
-	if site.fn == nil || scan.calls.program == nil || obj == nil || obj.Pkg() == nil {
+func (scan *signatureScan) noteTarget(site fieldSite, n ast.Node) {
+	if site.fn == nil || scan.calls.program == nil {
 		return
 	}
 
-	if obj.Parent() == obj.Pkg().Scope() && scan.target(obj) {
-		scan.dependent[deadCodeObjectKey(site.pkg.TypesInfo.Defs[site.fn.Name])] = true
+	info := site.pkg.TypesInfo
+	if id, ok := n.(*ast.Ident); ok {
+		obj := info.Uses[id]
+		if obj == nil || obj.Pkg() == nil || obj.Parent() != obj.Pkg().Scope() ||
+			!scan.target(obj) {
+			return
+		}
+	} else if !astutil.TargetOperation(info, n) {
+		return
 	}
+
+	scan.dependent[deadCodeObjectKey(info.Defs[site.fn.Name])] = true
 }
 
 // Every reference must allow the signature to change. Function values

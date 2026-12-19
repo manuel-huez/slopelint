@@ -175,3 +175,69 @@ func TestName(name, prefix string) bool {
 
 	return ok && !unicode.IsLower(first)
 }
+
+// TargetOperation detects constants whose value can change with word
+// size. Unsigned complements use all bits. For folded array lengths the
+// bound may come from a type declaration outside the expression.
+func TargetOperation(info *types.Info, n ast.Node) bool {
+	switch x := n.(type) {
+	case *ast.UnaryExpr:
+		tv := info.Types[x]
+		if x.Op != token.XOR || tv.Value == nil {
+			return false
+		}
+
+		b, ok := tv.Type.Underlying().(*types.Basic)
+
+		return ok && (b.Kind() == types.Uint || b.Kind() == types.Uintptr)
+	case *ast.CallExpr:
+		if info.Types[x].Value == nil || len(x.Args) != 1 {
+			return false
+		}
+
+		switch BuiltinName(info, x) {
+		case "len", "cap":
+			return hiddenArrayBound(info, x.Args[0])
+		}
+	}
+
+	return false
+}
+
+// A literal array includes its bound and any inferred indexes in the
+// expression walk. A value of an imported array type can hide them.
+func hiddenArrayBound(info *types.Info, arg ast.Expr) bool {
+	if _, text := info.TypeOf(arg).Underlying().(*types.Basic); text {
+		return false
+	}
+
+	arg = ast.Unparen(arg)
+	if address, ok := arg.(*ast.UnaryExpr); ok && address.Op == token.AND {
+		arg = ast.Unparen(address.X)
+	}
+
+	lit, ok := arg.(*ast.CompositeLit)
+	if !ok {
+		return true
+	}
+
+	_, explicit := lit.Type.(*ast.ArrayType)
+
+	return !explicit
+}
+
+// TargetDependent checks both direct operations and references to
+// constants already known to depend on the target.
+func TargetDependent(info *types.Info, expr ast.Node, depends func(types.Object) bool) bool {
+	for n := range ast.Preorder(expr) {
+		if TargetOperation(info, n) {
+			return true
+		}
+
+		if id, ok := n.(*ast.Ident); ok && depends != nil && depends(info.Uses[id]) {
+			return true
+		}
+	}
+
+	return false
+}

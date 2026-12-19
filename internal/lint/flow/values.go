@@ -68,16 +68,12 @@ func (pkg *Package) targetValues() map[types.Object]bool {
 	targets := importedTargets(pkg.TypesPkg.Imports())
 
 	pkg.targets = targets
-	if len(targets) == 0 {
-		return targets
-	}
-
 	deps := make(map[types.Object][]types.Object)
 
 	for _, file := range pkg.Files {
 		for n := range ast.Preorder(file) {
 			if decl, ok := n.(*ast.GenDecl); ok && decl.Tok == token.CONST {
-				constantUses(pkg.TypesInfo, decl, deps)
+				constantUses(pkg.TypesInfo, decl, deps, targets)
 			}
 		}
 	}
@@ -122,7 +118,12 @@ func importedTargets(imports []*types.Package) map[types.Object]bool {
 	return out
 }
 
-func constantUses(info *types.Info, decl *ast.GenDecl, deps map[types.Object][]types.Object) {
+func constantUses(
+	info *types.Info,
+	decl *ast.GenDecl,
+	deps map[types.Object][]types.Object,
+	targets map[types.Object]bool,
+) {
 	var values []ast.Expr
 
 	for _, spec := range decl.Specs {
@@ -138,6 +139,10 @@ func constantUses(info *types.Info, decl *ast.GenDecl, deps map[types.Object][]t
 			}
 
 			for n := range ast.Preorder(values[i]) {
+				if astutil.TargetOperation(info, n) {
+					targets[obj] = true
+				}
+
 				if id, ok := n.(*ast.Ident); ok {
 					key := info.Uses[id]
 					deps[key] = append(deps[key], obj)
@@ -148,17 +153,11 @@ func constantUses(info *types.Info, decl *ast.GenDecl, deps map[types.Object][]t
 }
 
 func (q *exprQuery) containsRuntimeTargetConstant(expr ast.Expr) bool {
-	if len(q.targets) == 0 {
-		return false
-	}
-
-	for n := range ast.Preorder(expr) {
-		if id, ok := n.(*ast.Ident); ok && q.targets[q.info.Uses[id]] {
-			return true
-		}
-	}
-
-	return false
+	return astutil.TargetDependent(
+		q.info,
+		expr,
+		func(obj types.Object) bool { return q.targets[obj] },
+	)
 }
 
 func (q *exprQuery) lenSymbolOf(expr ast.Expr) (symbol, bool) {

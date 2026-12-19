@@ -42,6 +42,7 @@ func TestRuntimeTargetConstantsDoNotBecomeRedundantConditions(t *testing.T) {
 import ("runtime"; "unsafe")
 
 const (
+    width = ^uint(0)>>63
     native = runtime.GOOS == "linux"
     same
 )
@@ -53,6 +54,8 @@ func f() {
 	if runtime.GOARCH == "amd64" { println("ok") }
 	const platform = same
 	system(platform)
+ if width==1 {println("64-bit")}
+ if ^uintptr(0)>>63==0 {println("32-bit")}
 	size(unsafe.Sizeof(int(0)))
 }
 `)

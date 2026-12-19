@@ -131,17 +131,19 @@ func (q assertionQuery) inspect(
 }
 
 func (q assertionQuery) checkInputs(check predicate, report *Report, rows []map[ssa.Value]fact) {
-	cases, known := 0, false
+	visited, known := false, false
 	budget := instructionBudget
 
 	visit := func(root *ssa.Function, via []invocation) bool {
-		cases++
+		visited = true
 
 		if q.compare(check, root, via, &budget) {
 			known = true
 		}
 
-		return cases < q.limit && budget > 0
+		// Each caller is evaluated in isolation. No symbolic states
+		// accumulate across tests that share a single assertion helper.
+		return budget > 0
 	}
 	if len(rows) == 0 {
 		q.callers(check.branch.Parent(), nil, &budget, visit)
@@ -154,7 +156,7 @@ func (q assertionQuery) checkInputs(check predicate, report *Report, rows []map[
 		}
 	}
 
-	if cases > 0 {
+	if visited {
 		report.Assertions++
 	}
 

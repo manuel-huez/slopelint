@@ -405,6 +405,7 @@ func (index declIndex) addValueSpec(
 	mode deadCodeMode,
 ) {
 	sideEffect := tok == token.VAR && slices.ContainsFunc(spec.Values, astutil.HasCall)
+	word := tok == token.CONST && astutil.TargetDependent(l.pkg.TypesInfo, spec, nil)
 	rootSpec := false
 
 	for _, name := range names {
@@ -424,7 +425,12 @@ func (index declIndex) addValueSpec(
 			kind = "var"
 		}
 
-		index.graph.addCandidate(deadCodeObjectKey(obj), deadCodeDecl{
+		key := deadCodeObjectKey(obj)
+		if word {
+			index.graph.targetDependent[key] = true
+		}
+
+		index.graph.addCandidate(key, deadCodeDecl{
 			obj:      obj,
 			node:     spec,
 			name:     name.Name,

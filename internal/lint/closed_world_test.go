@@ -239,6 +239,10 @@ func TestClosedWorldFollowsConstantResults(t *testing.T) {
 	const source = `package lib
 import ("runtime";"math/bits")
 const platform = runtime.GOOS
+type machine uint
+const word = int(^machine(0)>>63)
+func NamedWidth()int {println("word");return word}
+func DirectWidth()int {println("direct");return int(^uintptr(0)>>63)}
 func Platform() bool { println("checking");return platform=="darwin" }
 func ForwardPlatform() bool { return Platform() }
 func Width() int { println("word");return bits.UintSize }
@@ -302,7 +306,7 @@ func main(){
 	println(lib.Started, lib.Cached, lib.GeneratedUse())
 	println(lib.ForwardPlatform())
 	println(unsafe.Sizeof(lib.Unevaluated()))
-    println(lib.Width(),lib.DifferentWidth())
+    println(lib.Width(),lib.DifferentWidth(),lib.NamedWidth(),lib.DirectWidth())
     _,err:=lib.Emit()
     if err!=nil{panic(err)}
     _,ok:=lib.Permit(n)
@@ -698,4 +702,79 @@ func TestTrace(t *testing.T){if lib.Trace()>=2{t.Error("wrong value")}}`)
 		!strings.Contains(next, "extra_test.go:3 rejects result 1 of Trace = 2") {
 		t.Fatalf("test change failed to replace diagnostic-only evidence:\n%s", next)
 	}
+}
+
+func TestClosedWorldDuplicateTestCases(t *testing.T) {
+	t.Parallel()
+	dir := newTestModule(t)
+	writeTestMain(
+		t,
+		dir,
+		`for _,n:=range []int{1,2}{println(lib.Score(n),lib.Next(n),lib.Double(n))}`,
+	)
+	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
+type Word [1+int(^uint(0)>>63)]byte
+var counter int
+func Next(n int)int{counter++;return Score(n)+counter}
+func Double(n int)int{return n+n}
+func Score(n int)int{if n>0{return Double(n)};return 0}
+`)
+
+	tests := `package lib_test
+import("testing";"example.com/sample/lib")
+func TestExact(t *testing.T){t.Parallel();if got:=lib.Score(1);got!=2{t.Fatalf("got %d",got)}}
+func check(t *testing.T,n,want int){t.Helper();result:=lib.Score(n);if result!=want{t.Fatalf("bad result %d",result)}}
+func TestCopy(t *testing.T){check(t,1,2)}
+func TestStricter(t *testing.T){check(t,1,2);if lib.Score(1)==0{t.Fatal("zero")}}
+func TestDifferent(t *testing.T){check(t,2,4)}
+func TestThreshold(t *testing.T){if lib.Score(1)<2{t.Fatalf("too small")}}
+func TestPlatform(t *testing.T){check(t,int(^uint(0)>>63),2)}
+func TestLength(t *testing.T){check(t,len(lib.Word{}),4)}
+func TestPlatformRows(t *testing.T){for _,tc:=range []struct{n int}{{1},{int(^uintptr(0)>>63)}}{if lib.Double(tc.n)==0{t.Error("zero")}}}
+func TestRows(t *testing.T){
+ for _,tc:=range []struct{name string;n,want int}{{"first",3,6},{"second",3,6},{"third",4,8}}{
+  t.Run(tc.name,func(t *testing.T){if lib.Double(tc.n)!=tc.want{t.Error("wrong value")}})
+ }
+}
+func TestScalar(t *testing.T){for _,n:=range []int{8,8}{t.Run("scalar",func(t *testing.T){if lib.Double(n)!=16{t.Fatal("value")}})}}
+func TestOrder(t *testing.T){for i,n:=range []int{5,5}{if lib.Double(n)<i{t.Fatal("low")}}}
+func TestReplay(t *testing.T){for _,n:=range []int{2,2}{if lib.Next(n)<4{t.Fatal("low")}}}
+func TestUseName(t *testing.T){t.Run("a",func(t *testing.T){check(t,len(t.Name()),9)});t.Run("b",func(t *testing.T){check(t,len(t.Name()),9)})}
+func TestSkip(t *testing.T){t.Skip("platform");check(t,1,2)}
+func TestFiltered(t *testing.T){for _,n:=range []int{1,1}{if n==1{check(t,n,2)}}}
+`
+	opts := Options{ClosedWorld: true, CacheEnabled: true, cacheDir: t.TempDir()}
+	check := func(src string, want int) {
+		t.Helper()
+		writeFile(t, filepath.Join(dir, "lib", "workflow_test.go"), src)
+
+		issues, err := LintRepository(t.Context(), nil, dir, opts, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var messages []string
+
+		for _, issue := range issues {
+			if issue.Kind == "duplicate_test_case" {
+				messages = append(messages, issue.Message)
+			}
+		}
+
+		if len(messages) != want || RuleSeverity("duplicate_test_case") != SeverityError {
+			t.Fatalf("duplicates %v want %d\n%s", messages, want, joinMessages(issues))
+		}
+
+		if want > 0 {
+			for _, name := range []string{"TestCopy", "TestExact", "TestRows row 1", "TestRows row 2"} {
+				if !strings.Contains(strings.Join(messages, " "), name) {
+					t.Fatalf("missing %s in %v", name, messages)
+				}
+			}
+		}
+	}
+	check(tests, 3)
+	changed := strings.Replace(tests, "check(t,1,2)", "check(t,0,0)", 1)
+	changed = strings.Replace(changed, "[]int{8,8}", "[]int{8}", 1)
+	check(strings.Replace(changed, `"second",3,6`, `"second",5,10`, 1), 0)
 }

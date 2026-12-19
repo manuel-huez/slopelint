@@ -887,4 +887,28 @@ func unused(t *testing.T){if lib.Read(true).Count!=5{t.Fatal("unused")}}
 		report.Required != 1 {
 		t.Fatalf("checks %v, want %v. Report %+v", got, want, report)
 	}
+
+	checkOverlap(t, report.TestOverlap)
+}
+
+func checkOverlap(t *testing.T, overlap []observe.TestOverlap) {
+	t.Helper()
+
+	var groups []string
+
+	for _, group := range overlap {
+		var names []string
+		for _, test := range group.Tests {
+			names = append(names, test[strings.LastIndexByte(test, '.')+1:])
+		}
+
+		groups = append(groups, fmt.Sprintf("%s %d", strings.Join(names, " "), len(group.Changes)))
+	}
+
+	if !slices.Equal(
+		groups,
+		[]string{"TestBothCalls TestInnerRows TestTable 2", "TestReadTwice TestViaHelper 1"},
+	) {
+		t.Fatalf("overlap %+v", overlap)
+	}
 }

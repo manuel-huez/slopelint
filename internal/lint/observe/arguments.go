@@ -6,6 +6,7 @@ import (
 	"go/types"
 	"slices"
 
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	"golang.org/x/tools/go/ssa"
 )
 
@@ -181,10 +182,8 @@ func literalInput(
 		return Input{}
 	}
 
-	for n := range ast.Preorder(arg) {
-		if id, ok := n.(*ast.Ident); ok && target(info.Uses[id]) {
-			return Input{}
-		}
+	if astutil.TargetDependent(info, arg, target) {
+		return Input{}
 	}
 
 	return scalarInput(tv.Value)

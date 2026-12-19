@@ -137,6 +137,7 @@ than the typed Go rules.
 | `parametric_clone` | Functions or blocks that differ only in one or two constants, fields, callees, or types | ✅ | – | – |
 | `dead_code`, `local_field` | Unreachable declarations, fields never set or never read in production, fields one function could keep as a local | ✅ | – | – |
 | `untested_path` | A production path with no in-process route from Go tests | ✅ | – | – |
+| `duplicate_test_case` | Go test cases with the same deterministic calls, inputs and failure checks | ✅ | – | – |
 | `untested_branch` | A production branch that the inputs from Go tests rule out | ✅ | – | – |
 | `unasserted_branch` | A branch where picking one result instead of the other cannot change an analyzed Go test outcome | ✅ | – | – |
 | `redundant_branch` | Both paths give the same result or one choice preserves what production and test callers observe | ✅ | – | – |
@@ -253,6 +254,20 @@ An unlisted edit has NO proof. A skipped check, an unknown return or
 an analysis limit does NOT establish that an edit is safe.
 The report reuses package results, recomputes cross-package facts and
 does NOT affect lint severity or run the tests.
+
+`branches.testOverlap` groups named tests that reject the same nonempty
+set of changes. Each change must turn a passing check into a failure if
+reached. A test counts once per change, even if several rows or helpers
+detect it. The tests can still protect different behavior. Overlap alone
+does NOT produce a lint finding.
+
+`duplicate_test_case` is a blocking check in `-closed-world` mode.
+It compares tests, literal table rows and subtests in the same Go package.
+It follows direct helpers and compares the sequence of calls, typed scalar
+inputs and failure checks. It disregards local names, case labels and
+plain diagnostic text. If a call reads changing state or a case has
+unsupported setup, Slopelint skips the comparison. Replaying a request
+against a warm cache can check a different outcome.
 
 `branches.removals` lists individual production edits, largest first.
 For each proved redundant arm, Slopelint preserves the condition and

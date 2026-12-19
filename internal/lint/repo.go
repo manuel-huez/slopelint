@@ -163,8 +163,15 @@ func (opts Options) checksRepoRule(rule string) bool {
 	}
 
 	switch rule {
-	case "unused_result", "unasserted_result", "constant_result", "unassigned_input",
-		"untested_path", untestedBranchKind, unassertedBranchKind, redundantBranchKind:
+	case "duplicate_test_case",
+		"unused_result",
+		"unasserted_result",
+		"constant_result",
+		"unassigned_input",
+		"untested_path",
+		untestedBranchKind,
+		unassertedBranchKind,
+		redundantBranchKind:
 		return opts.repoDeadCode
 	}
 

@@ -483,20 +483,27 @@ func failureCall(block *ssa.BasicBlock) token.Pos {
 			continue
 		}
 
-		fn := staticFunc(call)
-		if !testingMethod(fn) {
-			return token.NoPos
+		if failureMethod(staticFunc(call)) {
+			return call.Pos()
 		}
 
-		switch fn.Name() {
-		case "Fail", "FailNow", "Fatal", "Fatalf", "Error", "Errorf":
-			return call.Pos()
-		default:
-			return token.NoPos
-		}
+		return token.NoPos
 	}
 
 	return token.NoPos
+}
+
+func failureMethod(fn *types.Func) bool {
+	if !testingMethod(fn) {
+		return false
+	}
+
+	switch fn.Name() {
+	case "Fail", "FailNow", "Fatal", "Fatalf", "Error", "Errorf":
+		return true
+	}
+
+	return false
 }
 
 func staticFunc(call *ssa.Call) *types.Func {

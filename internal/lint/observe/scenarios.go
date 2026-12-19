@@ -120,8 +120,7 @@ func (s Scenarios) Branches(
 	s.requireAllSites(s.ordered)
 
 	counts := make(map[causes]*Obstacle)
-
-	var out []Gap
+	out := s.duplicateTests(target)
 
 	for _, r := range s.ordered {
 		r.shareInputs(fixed)

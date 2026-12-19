@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"go/token"
+	"maps"
 	"slices"
 	"strings"
 
@@ -13,23 +14,36 @@ import (
 // Report describes the decisions in production functions reached from
 // test inputs. A known result applies only if execution reaches the check.
 type Report struct {
-	Unavailable string     `json:"unavailable,omitempty"`
-	Functions   int        `json:"functions"`
-	Decisions   int        `json:"decisions"`
-	Fixed       int        `json:"fixed"`
-	Both        int        `json:"both"`
-	Unknown     int        `json:"unknown"`
-	Obstacles   []Obstacle `json:"obstacles,omitempty"`
-	Assertions  int        `json:"assertions"`
-	Evaluated   int        `json:"evaluated"`
-	Candidates  int        `json:"candidates"`
-	Edits       int        `json:"edits"`
-	Equivalent  int        `json:"equivalent"`
-	Unasserted  int        `json:"unasserted"`
-	Rejected    int        `json:"rejected"`
-	Required    int        `json:"required"`
-	Removals    []Removal  `json:"removals,omitempty"`
-	Changes     []Change   `json:"changes,omitempty"`
+	Unavailable string        `json:"unavailable,omitempty"`
+	Functions   int           `json:"functions"`
+	Decisions   int           `json:"decisions"`
+	Fixed       int           `json:"fixed"`
+	Both        int           `json:"both"`
+	Unknown     int           `json:"unknown"`
+	Obstacles   []Obstacle    `json:"obstacles,omitempty"`
+	Assertions  int           `json:"assertions"`
+	Evaluated   int           `json:"evaluated"`
+	Candidates  int           `json:"candidates"`
+	Edits       int           `json:"edits"`
+	Equivalent  int           `json:"equivalent"`
+	Unasserted  int           `json:"unasserted"`
+	Rejected    int           `json:"rejected"`
+	Required    int           `json:"required"`
+	Removals    []Removal     `json:"removals,omitempty"`
+	Changes     []Change      `json:"changes,omitempty"`
+	TestOverlap []TestOverlap `json:"testOverlap,omitempty"`
+}
+
+// TestOverlap groups tests with the same nonempty set of changes that
+// turn passing predicates into failures. Other behavior can still differ.
+type TestOverlap struct {
+	Tests   []string   `json:"tests"`
+	Changes []Redirect `json:"changes"`
+}
+
+type Redirect struct {
+	Position string `json:"position"`
+	Keep     bool   `json:"keep"`
 }
 
 // Removal measures one edit in isolation. Lines is the union of the
@@ -405,4 +419,50 @@ func (r *Report) collectChanges(edits changes) {
 
 		return 1
 	})
+
+	r.collectOverlap()
+}
+
+func (r *Report) collectOverlap() {
+	// Each row or helper can reject a change more than once. Compare
+	// sorted sets per test without building a quadratic table of pairs.
+	byTest := make(map[string][]int)
+
+	for id, edit := range r.Changes {
+		for _, check := range edit.Checks {
+			ids := byTest[check.Test]
+			if check.Baseline == originalPass && (len(ids) == 0 || ids[len(ids)-1] != id) {
+				byTest[check.Test] = append(ids, id)
+			}
+		}
+	}
+
+	groups := make(map[string]*TestOverlap)
+
+	var ordered []*TestOverlap
+
+	for _, name := range slices.Sorted(maps.Keys(byTest)) {
+		ids := byTest[name]
+		key := fmt.Sprint(ids)
+
+		group := groups[key]
+		if group == nil {
+			group = new(TestOverlap)
+			groups[key] = group
+			ordered = append(ordered, group)
+
+			for _, id := range ids {
+				edit := r.Changes[id]
+				group.Changes = append(group.Changes, Redirect{edit.Position, edit.Keep})
+			}
+		}
+
+		group.Tests = append(group.Tests, name)
+	}
+
+	for _, group := range ordered {
+		if len(group.Tests) > 1 {
+			r.TestOverlap = append(r.TestOverlap, *group)
+		}
+	}
 }

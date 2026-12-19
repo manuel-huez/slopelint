@@ -555,6 +555,10 @@ var ruleGuides = map[string]ruleGuide{
 		"Tests that run serially or call t.Parallel() twice",
 		"Do what the finding says. A serial test needs `//slopelint:serial <reason>` that names the shared state.",
 	},
+	"duplicate_test_case": {
+		"Go test cases with the same deterministic calls, inputs and failure checks",
+		"Keep one case or check a distinct outcome. A different label or diagnostic alone does not change the check.",
+	},
 	untestedBranchKind: {
 		"A branch that the inputs from the analyzed Go tests rule out",
 		"Add a test that requires the missing behavior or remove the unsupported branch. Keep any necessary effects.",

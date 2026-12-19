@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns identifiers used by formatting flows in a syntax node.","flow_signature":"Function bodies and value initializers are scanned; unsupported nodes and bodyless functions return nil.","boundary_signature":"Value initializers use a fresh state and return after scanning their expressions."}

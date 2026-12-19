@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether two tracked type sets have equal contents and status.","flow_signature":"Unknown flags and ordered value and slice type lists are compared using type identity.","boundary_signature":"Lists with the same members in different orders compare unequal."}

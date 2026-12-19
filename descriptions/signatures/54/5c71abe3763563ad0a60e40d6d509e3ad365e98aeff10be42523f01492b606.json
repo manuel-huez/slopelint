@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Sets tracked concrete types for a variable expression when permitted.","flow_signature":"A resolvable expression updates its variable entry only when its current state is known.","boundary_signature":"Unresolvable expressions and variables with unknown state are left unchanged."}

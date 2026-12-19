@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Lists receiver types assignable to an interface type.","flow_signature":"A non-interface or nil type returns nil; otherwise assignable receivers populate the result.","boundary_signature":"An interface with no assignable receivers returns a non-nil empty slice."}

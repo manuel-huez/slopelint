@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Updates tracked variable types after an assignment statement.","flow_signature":"Left and right expressions produce pending writes; slice targets retain their declared slice type.","boundary_signature":"Right-side values are resolved before writes, including repeated targets."}

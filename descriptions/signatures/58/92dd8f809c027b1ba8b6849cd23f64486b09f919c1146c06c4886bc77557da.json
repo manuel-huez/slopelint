@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the tracked value and slice types in one list.","flow_signature":"Values alone or slices alone are returned directly; when both exist, values precede slices.","boundary_signature":"When both lists are empty, the returned slice is the stored slice list."}

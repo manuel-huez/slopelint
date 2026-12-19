@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds parameter uses and slice uses associated with one assigned target.","flow_signature":"Assignment position selects a right side; call results, aliases, then slice aliases provide use lists.","boundary_signature":"A missing right side returns two nil lists."}

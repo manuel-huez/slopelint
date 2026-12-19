@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Provides callbacks that collect expression uses and update concrete type state during flow analysis.","flow_signature":"A package linter and output set configure expression, assignment, range, empty-state, clone, and merge operations.","boundary_signature":""}

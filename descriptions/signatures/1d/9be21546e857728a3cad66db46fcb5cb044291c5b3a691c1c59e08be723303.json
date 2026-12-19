@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the current type summary for a reference, including its package-level global summary when available.","flow_signature":"Written state takes priority; otherwise initial state merges with a matching package-level global summary.","boundary_signature":""}

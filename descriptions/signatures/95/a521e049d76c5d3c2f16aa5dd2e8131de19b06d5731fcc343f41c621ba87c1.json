@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Summarizes package-level variable writes across live production functions.","flow_signature":"Base writes seed the result; each live function adds merged writes to package-level variables.","boundary_signature":"When live summaries are nil, the method returns base writes directly."}

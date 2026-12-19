@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Updates tracked expression and slice values after assignments.","flow_signature":"A cloned state resolves each right-side slot; slice expressions update slice tracking, others update value tracking.","boundary_signature":"Missing right sides or nonzero slots delete both tracked entries."}

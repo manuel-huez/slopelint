@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns distinct receiver types from candidate method declarations.","flow_signature":"Candidate declarations contribute non-nil method receiver types, which are deduplicated before return.","boundary_signature":"No valid receivers produces a nil result."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Merges tracked type states from two control-flow paths.","flow_signature":"Writes from each state merge with matching values from the other state; the first state is returned.","boundary_signature":"If the first state's writes are nil, the second state is returned directly."}

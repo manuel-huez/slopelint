@@ -7,6 +7,8 @@ import (
 	"testing"
 )
 
+const untestedBranchKind = "untested_branch"
+
 func TestClosedWorldRequiresTestPaths(t *testing.T) {
 	t.Parallel()
 	dir := newTestModule(t)
@@ -94,6 +96,160 @@ func TestCost(t *testing.T){
 
 	writeFile(t, filepath.Join(dir, "cmd", "app", "main_test.go"), "package main")
 	check(false)
+}
+
+func TestClosedWorldCommandHandlers(t *testing.T) {
+	t.Parallel()
+	dir := newTestModule(t)
+	writeFile(t, filepath.Join(dir, "go.mod"), `module example.com/sample
+
+go 1.23
+
+require github.com/spf13 v0.0.0
+replace github.com/spf13 => ./deps
+`)
+	writeFile(t, filepath.Join(dir, "deps", "go.mod"), "module github.com/spf13\n\ngo 1.23\n")
+	writeFile(t, filepath.Join(dir, "deps", "pflag", "flags.go"), `package pflag
+type FlagSet struct{}
+func(*FlagSet) StringVar(*string,string,string,string){}
+func(*FlagSet) BoolVar(*bool,string,bool,string){}
+`)
+	writeFile(t, filepath.Join(dir, "deps", "cobra", "command.go"), `package cobra
+import "github.com/spf13/pflag"
+type Command struct {
+ Use string
+ Aliases []string
+ RunE func(*Command, []string) error
+ Run func(*Command, []string)
+}
+func(c *Command) Root()*Command{return c}
+func(c *Command) PersistentFlags()*pflag.FlagSet{return new(pflag.FlagSet)}
+func(c *Command) AddCommand(...*Command){}
+func(c *Command) SetArgs([]string){}
+func(c *Command) Execute()error{return nil}
+func(c *Command) OutOrStdout()any{return nil}
+`)
+	writeTestMain(t, dir, `if err:=lib.Root().Execute();err!=nil{panic(err)}`)
+	source := filepath.Join(dir, "lib", "cli.go")
+
+	const commands = `package lib
+import "github.com/spf13/cobra"
+func Root()*cobra.Command{
+ root:=&cobra.Command{Use:"app"}
+ root.PersistentFlags().StringVar(new(string),"path","","")
+ root.PersistentFlags().BoolVar(new(bool),"verbose",false,"")
+ root.AddCommand(update(),show(),other())
+ return root
+}
+func update()*cobra.Command{
+ return &cobra.Command{Use:"update [name]",Run:func(cmd *cobra.Command,args []string){
+   _ = rebuild(args)
+ }}
+}
+func show()*cobra.Command{
+ return &cobra.Command{Use:"show",RunE:func(cmd *cobra.Command,args []string)error{
+   return display(args)
+ }}
+}
+func other()*cobra.Command{
+ return &cobra.Command{Use:"remove",Aliases:[]string{"rm"},RunE:func(cmd *cobra.Command,args []string)error{
+   return remove(args)
+ }}
+}
+func rebuild(args []string)error{println("update");return render(args)}
+func display(args []string)error{println("show");return render([]string{"shown"})}
+func remove(args []string)error{println(args);return nil}
+func render(args []string)error{if len(args)==0{println("empty")};return nil}
+func Preview(c *cobra.Command){println(c.OutOrStdout())}
+`
+	writeFile(t, source, commands)
+
+	const workflow = `package lib_test
+import("testing"; "example.com/sample/lib"; "runtime")
+const host=runtime.GOOS
+func run(t *testing.T,args ...string){
+ cmd:=lib.Root()
+ cmd.SetArgs(args)
+ if err:=cmd.Execute();err!=nil{t.Fatal(err)}
+}
+func TestRun(t *testing.T){
+ lib.Preview(lib.Root())
+ run(t,"show")
+ cmd:=lib.Root()
+ cmd.SetArgs(append([]string{"show"},t.Name()))
+ if err:=cmd.Execute();err!=nil{t.Fatal(err)}
+}
+`
+
+	path := filepath.Join(dir, "lib", "cli_test.go")
+	opts := Options{ClosedWorld: true, CacheEnabled: true, cacheDir: t.TempDir()}
+	verify := func(tests string, want ...string) {
+		t.Helper()
+		writeFile(t, path, tests)
+
+		issues, err := LintRepository(t.Context(), nil, dir, opts, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var got []string
+
+		for _, issue := range issues {
+			if issue.Kind == "untested_path" || issue.Kind == untestedBranchKind {
+				got = append(got, issue.Kind+" "+strings.Split(issue.Message, `"`)[1])
+			}
+		}
+
+		slices.Sort(got)
+
+		if !slices.Equal(got, want) {
+			t.Fatalf("missing paths %v, want %v:\n%s", got, want, joinMessages(issues))
+		}
+	}
+	check := func(body string, want ...string) {
+		t.Helper()
+		verify(workflow+"func TestOther(t *testing.T){"+body+"}\n", want...)
+	}
+	check(
+		`run(t,"--path","update","show","update")`,
+		"untested_branch render",
+		"untested_path rebuild",
+	)
+	check(`run(t,"--verbose","update")`)
+	check(`run(t,"--unknown","show","update")`)
+	check(`run(t,"upd")`)
+	check(`run(t,"UPDATE")`)
+	check(`run(t,"update")`)
+	check(`run(t,host)`)
+	check(`run(t,t.Name())`)
+	check(
+		`cmd:=lib.Root();cmd.SetArgs([]string{"--path",3:"value","show",1:"arg","update"});_ = cmd.Execute()`,
+	)
+	check(`cmd:=lib.Root();lib.Preview(cmd);cmd.SetArgs([]string{"show"});_ = cmd.Execute()`)
+	check(`cmd:=lib.Root();_ = cmd.Execute()`)
+	check(
+		`args:=[]string{"show"};cmd:=lib.Root();cmd.SetArgs(args);args[0]="update";_ = cmd.Execute()`,
+	)
+	writeFile(t, source, strings.Replace(commands, "return display(args)",
+		`r:=cmd.Root();r.SetArgs([]string{"update"});return r.Execute()`, 1))
+	check("")
+	writeFile(t, source, strings.Replace(commands, "root.AddCommand(update(),show(),other())",
+		`root.AddCommand(update(),show(), Shared)`, 1)+"var Shared=other()\n")
+	check(`r:=lib.Shared.Root();r.SetArgs([]string{"update"});_ = r.Execute()`)
+	writeFile(
+		t,
+		source,
+		strings.Replace(
+			commands,
+			`Use:"app"`,
+			`Use:"app",Run:func(c *cobra.Command,args []string){_=c.Root().Execute()}`,
+			1,
+		),
+	)
+	verify(`package lib_test
+import("testing"; "example.com/sample/lib")
+func TestOutput(t *testing.T){lib.Preview(lib.Root())}
+`, "untested_path display", "untested_path rebuild", "untested_path remove")
 }
 
 func TestClosedWorldChecksTestBranches(t *testing.T) {
@@ -218,7 +374,7 @@ func TestPortable(t *testing.T){if portable(true)!=1{t.Fatal("literal")}}
 		var names, guards []string
 
 		for _, issue := range issues {
-			if issue.Kind == "untested_branch" {
+			if issue.Kind == untestedBranchKind {
 				names = append(names, strings.Split(issue.Message, "\"")[1])
 			}
 
@@ -354,7 +510,7 @@ func TestPublish(t *testing.T){
 
 		for _, issue := range issues {
 			switch issue.Kind {
-			case "untested_branch", "unasserted_branch", "redundant_branch":
+			case untestedBranchKind, "unasserted_branch", "redundant_branch":
 				got = append(got, issue.Kind+" "+strings.Split(issue.Message, "\"")[1])
 			}
 		}

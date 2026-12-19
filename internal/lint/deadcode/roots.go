@@ -11,6 +11,7 @@ import (
 
 	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	"github.com/manuel-huez/slopelint/internal/lint/observe"
+	"golang.org/x/tools/go/ssa"
 )
 
 // addConstraintMethodRoots keeps the methods that let a package type satisfy
@@ -76,10 +77,11 @@ func (graph *deadCodeGraph) addSatisfyingMethodRoots(pkg *types.Package, names [
 // Tests can also enter the command explicitly and reach helpers defined
 // in test files. Keep those edges separate from production liveness.
 type testGraph struct {
-	roots   map[string]struct{}
-	edges   deadCodeEdges
-	uses    *useCollector
-	methods map[string]*types.Func
+	roots    map[string]struct{}
+	edges    deadCodeEdges
+	uses     *useCollector
+	methods  map[string]*types.Func
+	inactive map[ast.Node]bool
 }
 
 func (graph *deadCodeGraph) collectRoots(uses *useCollector) {
@@ -240,7 +242,100 @@ func (graph *deadCodeGraph) testPaths(scan *usageScan) map[string]struct{} {
 		edges[owner] = methods
 	}
 
-	return edges.reachable(tests.roots)
+	reached := edges.reachable(tests.roots)
+	if graph.restrictCallbacks(scan.signatures, reached, edges) {
+		return edges.reachable(tests.roots)
+	}
+
+	return reached
+}
+
+// A forwarded command may occur at many calls to one test helper.
+// Resolve its body and classify the callers once per declaration.
+func (graph *deadCodeGraph) testCalls(
+	scan *signatureScan,
+	reached map[string]struct{},
+) observe.TestCalls {
+	type entry struct {
+		body    *ssa.Function
+		callers []*ssa.Call
+	}
+
+	byKey := make(map[string]entry)
+
+	return func(fn *types.Func) (*ssa.Function, []*ssa.Call) {
+		key := deadCodeObjectKey(fn)
+		if e, ok := byKey[key]; ok {
+			return e.body, e.callers
+		}
+
+		sig := scan.functions[key]
+		if sig == nil || sig.fixed || sig.incomplete {
+			return graph.sourceBody(fn).Function, nil
+		}
+
+		e := entry{body: graph.routine(key, sig).Function}
+		if _, root := graph.tests.roots[key]; !root {
+			for _, c := range sig.calls {
+				graph.classifyCaller(&c, nil, reached)
+
+				if c.TestPath {
+					e.callers = append(e.callers, c.Call)
+				}
+			}
+		}
+
+		byKey[key] = e
+
+		return e.body, e.callers
+	}
+}
+
+// Drop only the uses inside an unselected literal. Registration itself
+// and all other references in its constructor still count. Never change
+// the production graph or infer an exclusion from another exclusion.
+func (graph *deadCodeGraph) restrictCallbacks(
+	scan *signatureScan,
+	reached map[string]struct{},
+	edges deadCodeEdges,
+) bool {
+	index := graph.testCalls(scan, reached)
+	inactive := make(map[ast.Node]bool)
+	owners := make(map[string]bool)
+
+	for key := range reached {
+		fn, ok := graph.candidates[key].obj.(*types.Func)
+		if !ok {
+			continue
+		}
+
+		for _, closure := range index.UnselectedHandlers(fn) {
+			inactive[closure.Syntax()] = true
+			owners[deadCodeObjectKey(closure.Parent().Object())] = true
+		}
+	}
+
+	graph.tests.inactive = inactive
+	for key := range owners {
+		decl := graph.candidates[key]
+		uses := graph.tests.uses
+		l := newPackageLinter(decl.pkg)
+		out := make(map[string]struct{})
+
+		ast.PreorderStack(decl.node, nil, func(n ast.Node, _ []ast.Node) bool {
+			if inactive[n] {
+				return false
+			}
+
+			uses.addUse(l, out, n)
+
+			return true
+		})
+		maps.Copy(out, uses.fmt.fmtStringerFlowUses(l, decl.node))
+		edges[key] = out
+	}
+
+	return len(owners) > 0
 }
 
 func (graph *deadCodeGraph) testFindings(live map[string]struct{}, scan *usageScan) []Finding {
@@ -359,7 +454,10 @@ func (graph *deadCodeGraph) classifyCaller(
 	live, reached map[string]struct{},
 ) {
 	fn := site.Call.Parent()
+
+	inactive := false
 	for fn.Parent() != nil {
+		inactive = inactive || graph.tests.inactive[fn.Syntax()]
 		fn = fn.Parent()
 	}
 
@@ -369,7 +467,7 @@ func (graph *deadCodeGraph) classifyCaller(
 	_, candidate := graph.edges[key]
 	_, helper := graph.tests.edges[key]
 	_, active := live[key]
-	site.TestPath = tested || !candidate && !helper
+	site.TestPath = !inactive && (tested || !candidate && !helper)
 	site.Production = !site.Test && (active || !candidate)
 }
 

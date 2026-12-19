@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resets call index state when the source function changes and indexes its SSA function.","flow_signature":"A changed declaration clears calls, nested nodes, and uses, then resolves and adds the function value.","boundary_signature":"Unchanged declarations keep existing index state."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a scan of eligible functions and their observed inputs and results.","flow_signature":"Function declarations are filtered by mode and liveness, then stored with tracked parameters and result slots.","boundary_signature":"Repository mode skips dead functions and exported methods."}

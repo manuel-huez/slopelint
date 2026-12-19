@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Indexes anonymous and named callbacks owned by a routine.","flow_signature":"Generic owners stop; referenced anonymous functions are added, followed by named callback indexing when names exist.","boundary_signature":"Owners with type parameters receive no callback indexing."}

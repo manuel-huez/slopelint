@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether an SSA value is unused through its references.","flow_signature":"References are retrieved for the value and slot, then traced only when retrieval succeeds.","boundary_signature":"Failed reference lookup returns false."}

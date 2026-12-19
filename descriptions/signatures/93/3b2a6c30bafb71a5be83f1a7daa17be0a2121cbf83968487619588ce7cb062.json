@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Indexes positioned calls in a function and its nested anonymous functions.","flow_signature":"Instruction blocks contribute positioned calls, then each anonymous child is marked nested and indexed recursively.","boundary_signature":"Nil functions return without changes."}

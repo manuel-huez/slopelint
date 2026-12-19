@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Indexes named callbacks and instruction references in a routine.","flow_signature":"Resolved function identifiers share callback entries, then SSA operands link matching functions to instructions.","boundary_signature":"Unresolved identifiers or functions are skipped."}

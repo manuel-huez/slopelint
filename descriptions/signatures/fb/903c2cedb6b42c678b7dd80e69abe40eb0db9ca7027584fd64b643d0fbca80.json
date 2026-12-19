@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds callbacks excluded across their available test samples.","flow_signature":"Declarations with callbacks choose suite inputs or nil, then eligible callbacks passing exclusion are added to results.","boundary_signature":"No callbacks skip the declaration; an empty input set excludes none."}

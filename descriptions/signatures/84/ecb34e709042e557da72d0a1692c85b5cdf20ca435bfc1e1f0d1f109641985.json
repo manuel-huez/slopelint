@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether every reference leaves a callback value unused.","flow_signature":"Each reference is classified by instruction kind, with calls, returns, closures, conversions, and storage checked recursively.","boundary_signature":"Equality and inequality comparisons count as accepted uses."}

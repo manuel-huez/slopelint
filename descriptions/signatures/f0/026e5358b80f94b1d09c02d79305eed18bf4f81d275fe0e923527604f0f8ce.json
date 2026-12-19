@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether callback references are unused for every sample.","flow_signature":"Empty inputs or references fail; otherwise each sample must pass unused-reference tracing.","boundary_signature":"Any sample with a used reference returns false."}

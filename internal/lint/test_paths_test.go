@@ -270,7 +270,7 @@ func Check(start,end int) int {
 }
 `)
 	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
-import ("example.com/sample/bounds";"runtime")
+import ("example.com/sample/bounds";"runtime";"strings")
 func Input(value bool) int { return forwarded(value) }
 func forwarded(flag bool) int { if flag {return 1}; return 0 }
 func System()int{ local:=runtime.GOOS=="linux"; return system(local)+portable(true) }
@@ -303,8 +303,10 @@ func Mode(s string) int {switch s{case "retry":return 2; default:return 1}}
 func More(n int) int {if n==0{return 0};return 1}
 func Mutable(n int) int {if n==0{return 0};return 1}
 var disabled bool
+var tag string
 func Unknown(n int) int {
  if disabled{return -1}
+ if strings.HasPrefix(tag,"old/"){return -3}
  if -n < -1{return -2}
  if n==0{return 0}
  return 1
@@ -452,10 +454,10 @@ func TestPortable(t *testing.T){if portable(true)!=1{t.Fatal("literal")}}
 
 func checkBranchReport(t *testing.T, report *observe.Report, widened bool) {
 	t.Helper()
-	// Widening Unknown's parameter does not cause the global read or
-	// the unsupported negation. Count the read once across both calls.
+	// Each global read counts once across both calls. The prefix
+	// literal cannot be another reason for the unknown result.
 	if !slices.ContainsFunc(report.Obstacles, func(o observe.Obstacle) bool {
-		return o.Reason == "memory read" && o.Decisions == 1 && o.Alone == 1
+		return o.Reason == "memory read" && o.Decisions == 2 && o.Alone == 2
 	}) {
 		t.Fatalf("misclassified memory reads: %+v", report.Obstacles)
 	}
@@ -793,14 +795,15 @@ func TestClosedWorldFindsRejectingChecks(t *testing.T) {
 	writeTestMain(
 		t,
 		dir,
-		`for _,v:=range []bool{false,true}{row:=lib.Read(v);println(row.Count,row.Code,lib.Check(v),lib.Visible(v),lib.Another(v),lib.Nested(v),lib.One(),lib.Loop(nil,[]int{1}))}`,
+		`for _,v:=range []bool{false,true}{row:=lib.Read(v);println(row.Count,row.Code,lib.Check(v),lib.Visible(v),lib.Another(v),lib.Nested(v),lib.One(),lib.Loop(nil,[]int{1}))}
+ for _,s:=range []string{"#a"," #a/-us|x ","#a.v/-us|x","#a/us|x"}{println(lib.Region(s))}`,
 	)
 	writeFile(t, filepath.Join(dir, "core", "core.go"), `package core
 func Score(full bool)int{if full{return 4};return 1}
 func Note(full bool)string{if full{return "abc"};return "bcd"}
 `)
 	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
-import("fmt";"example.com/sample/core")
+import("fmt";"strings";"example.com/sample/core")
 type Row struct{Count int;Code string}
 func Read(b bool)Row{return Row{Count:PlusOne(core.Score(b)),Code:core.Note(b)}}
 func PlusOne(n int)int{return n+1}
@@ -812,6 +815,12 @@ func Flag()bool{_,b:=pair(false);return b}
 func Check(b bool)error{if !b{return fmt.Errorf("invalid")};return nil}
 func Visible(active bool)int{n:=1;if active{n=2};return n}
 func Loop(flags map[int]bool,values []int)int{for _,x:=range values{if flags[x]{println(x)};return 1};return 2}
+func Region(s string)string{
+ name,suffix,ok:=strings.Cut(strings.ToUpper(strings.TrimSpace(s)),"/")
+ if !ok{return "unspecified"}
+ if strings.Contains(name,".")||!strings.HasPrefix(suffix,"-"){return "invalid"}
+ return name[1:]+suffix[:strings.LastIndex(suffix,"|")]
+}
 `)
 	writeFile(t, filepath.Join(dir, "lib", "workflow_test.go"), `package lib_test
 import("testing";"example.com/sample/lib")
@@ -834,6 +843,9 @@ func TestBounded(t *testing.T){
 }
 func TestNested(t *testing.T){n:=lib.Nested(true);if n!=1&&!lib.Flag(){return};if n!=1{t.Fatal("skipped")}}
 func TestSynthetic(t *testing.T){if lib.Loop(nil,[]int{2})!=1{t.Fatal("range")}}
+func TestRegion(t *testing.T){if lib.Region(" #a/-us|x ")!="A-US"{t.Fatal("region")}}
+func TestVersion(t *testing.T){if lib.Region("#a.v/-us|x")!="invalid"{t.Fatal("version")}}
+func TestPrefix(t *testing.T){if lib.Region("#a/us|x")!="invalid"{t.Fatal("prefix")}}
 func TestInnerRows(t *testing.T){runTable(t)}
 func runTable(t *testing.T){
  for _,tc:=range []struct{full bool;want int}{{true,5},{false,2}}{checkRow(t,tc.full,tc.want)}
@@ -861,6 +873,10 @@ func unused(t *testing.T){if lib.Read(true).Count!=5{t.Fatal("unused")}}
 
 	for _, edit := range report.Changes {
 		name := edit.Function[strings.LastIndexByte(edit.Function, '.')+1:]
+		if edit.Operand {
+			name += " operand" + edit.Position[strings.LastIndexByte(edit.Position, ':'):]
+		}
+
 		for _, w := range edit.Checks {
 			test := w.Test[strings.LastIndexByte(w.Test, '.')+1:]
 			if w.Check == "" {
@@ -884,6 +900,13 @@ func unused(t *testing.T){if lib.Read(true).Count!=5{t.Fatal("unused")}}
 
 	want := []string{
 		"Check true TestCheck [0] unknown, opposite outcome passes",
+		"Region operand:33 false TestPrefix [0] passes",
+		"Region operand:33 true TestRegion [0] passes",
+		"Region operand:5 false TestVersion [0] passes",
+		"Region operand:5 true TestRegion [0] passes",
+		"Region true TestPrefix [0] passes",
+		"Region true TestRegion [0] passes",
+		"Region true TestVersion [0] passes",
 		"Score false TestBothCalls [0] passes",
 		"Score false TestInnerRows [0 1 0] passes",
 		"Score false TestReadTwice [0] passes",
@@ -895,7 +918,7 @@ func unused(t *testing.T){if lib.Read(true).Count!=5{t.Fatal("unused")}}
 		"Visible false TestVisible [0] passes",
 		"Visible true TestVisible [0] passes",
 	}
-	if !slices.Equal(got, want) || report.Unasserted != 2 || report.Rejected != 4 ||
+	if !slices.Equal(got, want) || report.Unasserted != 2 || report.Rejected != 9 ||
 		report.Required != 1 {
 		t.Fatalf("checks %v, want %v. Report %+v", got, want, report)
 	}

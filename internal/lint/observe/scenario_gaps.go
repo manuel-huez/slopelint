@@ -55,7 +55,7 @@ func (facts outcomes) record(value ssa.Value, choice outcome) {
 	}
 }
 
-func (p *paths) outcomes(info *types.Info) outcomes {
+func (p *paths) outcomes(uses *booleanUses) outcomes {
 	facts := outcomes{make(map[token.Pos]outcome), make(map[token.Pos]outcome)}
 	bools := make(map[ssa.Value]outcome)
 
@@ -69,13 +69,13 @@ func (p *paths) outcomes(info *types.Info) outcomes {
 	}
 
 	for value, choice := range bools {
-		for _, pos := range (decision{source: value}).positions(info) {
+		for _, pos := range uses.positions(decision{source: value}, p.Info) {
 			facts.conditions[pos] = choice
 		}
 	}
 
 	if len(bools) > 0 {
-		p.bindReturns(info, facts)
+		p.bindReturns(p.Info, facts)
 	}
 
 	return facts
@@ -171,8 +171,10 @@ func (r *routine) gaps() []Gap {
 		return nil
 	}
 
-	tested := r.tests.outcomes(r.Info)
-	prod := r.production.outcomes(r.Info)
+	var uses booleanUses
+
+	tested := r.tests.outcomes(&uses)
+	prod := r.production.outcomes(&uses)
 	body := r.Function.Syntax()
 
 	var out []Gap

@@ -234,12 +234,18 @@ Each unresolved decision counts once per observed cause. The report
 ranks causes by the number of decisions with that cause alone.
 Fixing a cause can expose another one.
 
-With `-json`, see `branches.changes`. For each simple `if`, Slopelint
-can ask what happens if every evaluation keeps the true arm or the false
-arm. It preserves evaluation of the condition. It works back from Go
-test failure checks through direct calls, helpers and literal table rows.
-The report lists the test, the failing call and any helper calls.
-Rows start at 1. Short-circuit checks can have several decisions.
+With `-json`, see `branches.changes`. Slopelint works back from Go failure
+checks through direct calls, helpers and literal table rows. It can follow
+exact strings through slices, concatenation and common `strings` calls.
+Case conversion, case folding and trimming whitespace require ASCII input.
+The report lists the test, the failing call and any helper calls. Rows
+start at 1.
+
+Each change forces one decision to the value in `keep` after evaluation.
+For a simple `if`, this selects one arm. With `operand: true`, it changes
+ONLY the indicated part of a `&&` or `||` condition when reached.
+For example, forcing `!valid` to false in `empty || !valid` keeps the
+empty check. It cannot justify deleting the whole condition.
 
 - `equivalent` preserves the result and effects for all inputs.
 - `test outcomes unchanged` preserves the observed results for the

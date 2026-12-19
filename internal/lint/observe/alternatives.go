@@ -174,6 +174,7 @@ func (s suite) comparisons(d Routine, edits changes) []Gap {
 	var (
 		out    []Gap
 		guards guardIndex
+		uses   booleanUses
 	)
 
 	for _, block := range d.Function.Blocks {
@@ -195,7 +196,7 @@ func (s suite) comparisons(d Routine, edits changes) []Gap {
 			guards = guardPositions(d.Function)
 		}
 
-		a.guard = guards.locate(a, d.Info)
+		a.guard = guards.locate(a, d.Info, &uses)
 		if !a.guard.pos.IsValid() {
 			continue
 		}
@@ -226,6 +227,10 @@ func (s suite) comparisons(d Routine, edits changes) []Gap {
 }
 
 func (s suite) simplification(d Routine, a alternative, edits *choices) Gap {
+	if a.guard.operand {
+		return Gap{}
+	}
+
 	var equal Gap
 
 	for keep := range branchArms {
@@ -253,19 +258,20 @@ func (s suite) simplification(d Routine, a alternative, edits *choices) Gap {
 	return Gap{}
 }
 
-// A short-circuit expression generates multiple SSA decisions. Changing
-// one edge is not permission to remove the entire source condition.
-// Record only single decisions and track which arm takes the true edge.
+// Only a single decision can justify removing an entire arm. For the
+// assertion report we can also change the result of one operand when
+// reached, preserving the short-circuit order of the rest.
 type sourceGuard struct {
 	cond       ast.Expr
 	pos        token.Pos
 	negated    bool
 	switchCase bool
+	operand    bool
 }
 
 type guardIndex map[token.Pos]sourceGuard
 
-func (guards guardIndex) locate(a alternative, info *types.Info) sourceGuard {
+func (guards guardIndex) locate(a alternative, info *types.Info, uses *booleanUses) sourceGuard {
 	cond := a.branch.Cond
 
 	g := guards[cond.Pos()]
@@ -292,8 +298,9 @@ func (guards guardIndex) locate(a alternative, info *types.Info) sourceGuard {
 		}
 	}
 
-	if _, ok := cond.(*ssa.Parameter); ok {
-		if list := (decision{source: cond}).positions(info); len(list) == 1 {
+	switch cond.(type) {
+	case *ssa.Parameter, *ssa.Extract, *ssa.Call:
+		if list := uses.positions(decision{source: cond}, info); len(list) == 1 {
 			return guards[list[0]]
 		}
 	}
@@ -317,19 +324,8 @@ func guardPositions(fn *ssa.Function) guardIndex {
 				}
 			}
 		case *ast.IfStmt:
-			expr, negated := unnegated(stmt.Cond)
-			if op, ok := expr.(*ast.BinaryExpr); ok && (op.Op == token.LAND || op.Op == token.LOR) {
-				continue
-			}
-
-			guard := sourceGuard{pos: stmt.If, negated: negated, cond: stmt.Cond}
-			// A synthetic loop decision can have no source position.
-			// Never match it to an unsupported source expression.
-			if pos := conditionPos(expr); pos.IsValid() {
-				positions[pos] = guard
-			}
-
-			if len(stmt.Body.List) == 1 {
+			guard := positions.condition(stmt.Cond, stmt.If)
+			if guard.pos.IsValid() && len(stmt.Body.List) == 1 {
 				if ret, ok := stmt.Body.List[0].(*ast.ReturnStmt); ok {
 					positions[ret.Return] = guard
 				}
@@ -338,6 +334,27 @@ func guardPositions(fn *ssa.Function) guardIndex {
 	}
 
 	return positions
+}
+
+func (guards guardIndex) condition(expr ast.Expr, at token.Pos) sourceGuard {
+	part, negated := unnegated(expr)
+	if op, ok := part.(*ast.BinaryExpr); ok && (op.Op == token.LAND || op.Op == token.LOR) {
+		guards.condition(op.X, token.NoPos)
+		guards.condition(op.Y, token.NoPos)
+
+		return sourceGuard{}
+	}
+
+	guard := sourceGuard{cond: expr, pos: at, negated: negated, operand: !at.IsValid()}
+	if guard.operand {
+		guard.pos = expr.Pos()
+	}
+	// Do not match an unsupported expression to a synthetic loop decision.
+	if pos := conditionPos(part); pos.IsValid() {
+		guards[pos] = guard
+	}
+
+	return guard
 }
 
 func (d Routine) equalResults(a alternative, keep int) Gap {

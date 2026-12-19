@@ -14,6 +14,7 @@ import (
 type exits struct {
 	returns   []*ssa.Return
 	decisions map[ssa.Value][]decision
+	bools     booleanUses
 }
 
 type decision struct {

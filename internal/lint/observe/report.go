@@ -41,9 +41,12 @@ type TestOverlap struct {
 	Changes []Redirect `json:"changes"`
 }
 
+// Redirect forces one source condition or short-circuit operand to
+// produce Keep after evaluation. Position points to the if or operand.
 type Redirect struct {
 	Position string `json:"position"`
 	Keep     bool   `json:"keep"`
+	Operand  bool   `json:"operand,omitempty"`
 }
 
 // Removal measures one edit in isolation. Lines is the union of the
@@ -88,12 +91,10 @@ type Span struct {
 	Lines    int    `json:"lines"`
 }
 
-// Change describes a redirect of one conditional edge. Keep names the
-// source condition's outcome, after evaluating the condition as before.
+// Change describes evidence for redirecting one conditional edge.
 type Change struct {
+	Redirect
 	Function string      `json:"function"`
-	Position string      `json:"position"`
-	Keep     bool        `json:"keep"`
 	Proof    string      `json:"proof"`
 	Checks   []Rejection `json:"checks,omitempty"`
 }
@@ -205,11 +206,7 @@ func (p bindings) obstacles(v ssa.Value, remaining *int) causes {
 	case *ssa.Extract:
 		return p.obstacles(x.Tuple, remaining)
 	case *ssa.Call:
-		if arg := lengthOperand(x); arg != nil {
-			return p.obstacles(arg, remaining)
-		}
-
-		return p.callObstacle(x)
+		return p.callObstacle(x, remaining)
 	case *ssa.Field, *ssa.FieldAddr:
 		return fieldRead
 	case *ssa.Lookup, *ssa.Index, *ssa.IndexAddr, *ssa.Range, *ssa.Next:
@@ -219,16 +216,16 @@ func (p bindings) obstacles(v ssa.Value, remaining *int) causes {
 	case *ssa.UnOp:
 		return p.readObstacle(x, remaining)
 	case *ssa.BinOp:
-		return p.binaryObstacles(x, remaining)
+		return p.operandObstacles([]ssa.Value{x.X, x.Y}, remaining)
 	}
 
 	return operation
 }
 
-func (p bindings) binaryObstacles(x *ssa.BinOp, remaining *int) causes {
+func (p bindings) operandObstacles(args []ssa.Value, remaining *int) causes {
 	var missing causes
 
-	for _, arg := range []ssa.Value{x.X, x.Y} {
+	for _, arg := range args {
 		if !p.values[arg].known() {
 			missing |= p.obstacles(arg, remaining)
 		}
@@ -260,7 +257,15 @@ func (p bindings) readObstacle(x *ssa.UnOp, remaining *int) causes {
 	return memoryRead
 }
 
-func (p bindings) callObstacle(call *ssa.Call) causes {
+func (p bindings) callObstacle(call *ssa.Call, remaining *int) causes {
+	if arg := lengthOperand(call); arg != nil {
+		return p.obstacles(arg, remaining)
+	}
+
+	if stringFunction(staticFunc(call)) != nil {
+		return p.operandObstacles(call.Call.Args, remaining)
+	}
+
 	switch {
 	case call.Call.StaticCallee() == nil:
 		if _, ok := call.Call.Value.(*ssa.Builtin); ok {
@@ -348,8 +353,9 @@ func (edits changes) add(d Routine, a alternative) *choices {
 	for i := range c {
 		c[i] = Change{
 			Position: d.Files.PositionFor(a.guard.pos, false).String(),
-			Function: d.Function.String(),
 			Keep:     (i == 0) != a.guard.negated,
+			Operand:  a.guard.operand,
+			Function: d.Function.String(),
 		}
 	}
 
@@ -452,8 +458,7 @@ func (r *Report) collectOverlap() {
 			ordered = append(ordered, group)
 
 			for _, id := range ids {
-				edit := r.Changes[id]
-				group.Changes = append(group.Changes, Redirect{edit.Position, edit.Keep})
+				group.Changes = append(group.Changes, r.Changes[id].Redirect)
 			}
 		}
 

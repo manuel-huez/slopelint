@@ -34,50 +34,67 @@ func (c *Constants) InputConsequence(
 	return ""
 }
 
-// A bare boolean has no comparison position in SSA. Recover the exact
-// declaration and keep it only if all uses are reads in conditions.
-func (d decision) positions(info *types.Info) []token.Pos {
+// A bare boolean has no comparison position in SSA. Index its declaration
+// and all reads together. Rewalking a function for each "ok" in a sequence
+// of checked calls would cost quadratic time.
+type booleanUses struct {
+	assignments map[token.Pos][]ast.Expr
+	reads       map[types.Object][]token.Pos
+}
+
+func (uses *booleanUses) positions(d decision, info *types.Info) []token.Pos {
 	if d.pos.IsValid() {
 		return []token.Pos{d.pos}
 	}
 
-	fn := d.source.Parent()
-	if fn.Syntax() == nil {
-		return nil
-	}
-
-	obj := d.binding(info)
-	if obj == nil {
-		return nil
-	}
-
-	var positions []token.Pos
-
-	valid := true
-
-	ast.PreorderStack(fn.Syntax(), nil, func(n ast.Node, stack []ast.Node) bool {
-		if !valid {
-			return false
+	if uses.reads == nil {
+		syntax := d.source.Parent().Syntax()
+		if syntax == nil {
+			return nil
 		}
 
-		id, ok := n.(*ast.Ident)
-		if !ok || info.Uses[id] != obj {
-			return true
+		uses.index(syntax, info)
+	}
+
+	return uses.reads[uses.binding(d.source, info)]
+}
+
+func (uses *booleanUses) index(body ast.Node, info *types.Info) {
+	uses.assignments = make(map[token.Pos][]ast.Expr)
+	uses.reads = make(map[types.Object][]token.Pos)
+
+	ast.PreorderStack(body, nil, func(n ast.Node, stack []ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.AssignStmt:
+			if len(x.Rhs) == 1 {
+				if call, ok := ast.Unparen(x.Rhs[0]).(*ast.CallExpr); ok {
+					uses.assignments[call.Lparen] = x.Lhs
+				}
+			}
+		case *ast.Ident:
+			obj, ok := info.Uses[x].(*types.Var)
+			if ok && obj.Type().Underlying() == types.Typ[types.Bool] {
+				uses.record(obj, x, stack)
+			}
 		}
 
-		_, i := astutil.UnwrapParentParens(id, stack)
-		valid = i >= 0 && booleanRead(stack[i])
-
-		positions = append(positions, id.Pos())
-
-		return false
+		return true
 	})
+}
 
-	if !valid {
-		return nil
+func (uses *booleanUses) record(obj *types.Var, id *ast.Ident, stack []ast.Node) {
+	positions, seen := uses.reads[obj]
+	if seen && positions == nil {
+		return
+	}
+	// Any other use, including a reassignment, invalidates the association.
+	_, i := astutil.UnwrapParentParens(id, stack)
+	if i < 0 || !booleanRead(stack[i]) {
+		uses.reads[obj] = nil
+		return
 	}
 
-	return positions
+	uses.reads[obj] = append(positions, id.Pos())
 }
 
 func booleanRead(parent ast.Node) bool {
@@ -93,12 +110,12 @@ func booleanRead(parent ast.Node) bool {
 	}
 }
 
-func (d decision) binding(info *types.Info) types.Object {
-	if param, ok := d.source.(*ssa.Parameter); ok {
+func (uses *booleanUses) binding(value ssa.Value, info *types.Info) types.Object {
+	if param, ok := value.(*ssa.Parameter); ok {
 		return param.Object()
 	}
 
-	value, slot := d.source, 0
+	slot := 0
 	if item, ok := value.(*ssa.Extract); ok {
 		value, slot = item.Tuple, item.Index
 	}
@@ -108,20 +125,14 @@ func (d decision) binding(info *types.Info) types.Object {
 		return nil
 	}
 
-	for node := range ast.Preorder(call.Parent().Syntax()) {
-		a, ok := node.(*ast.AssignStmt)
-		if !ok || len(a.Rhs) != 1 || slot >= len(a.Lhs) {
-			continue
-		}
-
-		rhs, ok := ast.Unparen(a.Rhs[0]).(*ast.CallExpr)
-		if ok && rhs.Lparen == call.Pos() {
-			id, _ := a.Lhs[slot].(*ast.Ident)
-			return info.Defs[id]
-		}
+	left := uses.assignments[call.Pos()]
+	if slot >= len(left) {
+		return nil
 	}
 
-	return nil
+	id, _ := left[slot].(*ast.Ident)
+
+	return info.Defs[id]
 }
 
 // CallSite keeps the caller's own file set. Repository packages need not
@@ -196,7 +207,7 @@ func (c *Constants) consequence(
 			continue
 		}
 
-		for _, pos := range d.positions(info) {
+		for _, pos := range paths.bools.positions(d, info) {
 			if !first.pos.IsValid() || pos < first.pos {
 				first = d
 				first.pos = pos

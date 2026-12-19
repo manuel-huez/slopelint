@@ -122,6 +122,51 @@ func (v fact) integer() (int64, bool) {
 	return constant.Int64Val(v.Value)
 }
 
+// Repeated concatenation can grow exponentially in a short function.
+// A larger intermediate loses precision instead of becoming a new literal.
+const stringBudget = 4096
+
+func (v fact) text() (string, bool) {
+	if v.Value == nil || v.Value.Kind() != constant.String {
+		return "", false
+	}
+
+	s := constant.StringVal(v.Value)
+
+	return s, len(s) <= stringBudget
+}
+
+func textFact(s string) fact { return exactFact(constant.MakeString(s)) }
+
+func (p bindings) stringIndex(x *ssa.Index) fact {
+	if x.X.Type().Underlying() != types.Typ[types.String] {
+		return fact{}
+	}
+
+	text, ok := p.get(x.X).text()
+	if !ok {
+		return fact{}
+	}
+
+	i, ok := p.get(x.Index).integer()
+	if !ok || i < 0 || i >= int64(len(text)) {
+		return fact{}
+	}
+
+	return exactFact(constant.MakeInt64(int64(text[i])))
+}
+
+func concat(a, b fact) fact {
+	s, ok := a.text()
+
+	t, valid := b.text()
+	if !ok || !valid || len(s)+len(t) > stringBudget {
+		return fact{}
+	}
+
+	return textFact(s + t)
+}
+
 type arguments []fact
 
 func (a arguments) same(other arguments) bool {
@@ -178,20 +223,28 @@ func (p bindings) compute(v ssa.Value) fact {
 		return evaluateBinary(x, p.get(x.X), p.get(x.Y))
 	case *ssa.Field:
 		return p.get(x.X).field(x.Field, x.Type())
+	case *ssa.Index:
+		return p.stringIndex(x)
 	case *ssa.UnOp:
-		if x.Op == token.MUL {
-			return p.load(x)
-		}
-
-		if b, ok := p.get(x.X).boolean(); ok && x.Op == token.NOT {
-			return truth(!b)
-		}
+		return p.unary(x)
 	case *ssa.Call, *ssa.Extract:
 		return p.result(v)
 	case *ssa.Phi:
 		return p.join(x)
 	default:
 		return p.reference(v)
+	}
+}
+
+func (p bindings) unary(x *ssa.UnOp) fact {
+	if x.Op == token.MUL {
+		return p.load(x)
+	}
+
+	if x.Op == token.NOT {
+		if b, ok := p.get(x.X).boolean(); ok {
+			return truth(!b)
+		}
 	}
 
 	return fact{}
@@ -335,12 +388,24 @@ func (p bindings) slice(x *ssa.Slice) fact {
 		low = n
 	}
 
-	if n, ok := hi.integer(); ok && n >= low && n < math.MaxInt64 {
-		out.length = n - low + 1
-		out.NonNil = out.NonNil || n > 0
+	n, ok := hi.integer()
+	if !ok || n < low || n == math.MaxInt64 {
+		return out
 	}
 
-	return out
+	return v.subslice(low, n)
+}
+
+func (v fact) subslice(low, high int64) fact {
+	if text, ok := v.text(); ok {
+		if high > int64(len(text)) {
+			return fact{}
+		}
+
+		return textFact(text[low:high])
+	}
+
+	return fact{NonNil: v.NonNil || high > 0, length: high - low + 1}
 }
 
 func evaluateBinary(x *ssa.BinOp, a, b fact) fact {
@@ -355,6 +420,10 @@ func evaluateBinary(x *ssa.BinOp, a, b fact) fact {
 
 	if comparisonOp(op) {
 		return truth(constant.Compare(a.Value, op, b.Value))
+	}
+
+	if op == token.ADD && a.Value.Kind() == constant.String {
+		return concat(a, b)
 	}
 
 	return intArithmetic(x, a, b)

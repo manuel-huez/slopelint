@@ -1,7 +1,10 @@
 package observe
 
 import (
+	"go/constant"
 	"go/types"
+	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/tools/go/ssa"
 )
@@ -78,8 +81,13 @@ func (p bindings) result(v ssa.Value) fact {
 		return p.get(x).size()
 	}
 
-	if ErrorConstructor(staticFunc(call)) {
+	obj := staticFunc(call)
+	if ErrorConstructor(obj) {
 		return fact{NonNil: true}
+	}
+
+	if op := stringFunction(obj); op != nil {
+		return op.result(p, call.Call.Args, slot)
 	}
 
 	if p.returns == nil {
@@ -193,4 +201,102 @@ func (p bindings) normalReturns(fn *ssa.Function) []fact {
 	})
 
 	return out
+}
+
+// Only match direct calls to these standard library functions. A value
+// summary describes a normal return, not permission to discard a call.
+type stringOperation func(a, b string, slot int) fact
+
+func stringFunction(fn *types.Func) stringOperation {
+	if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != "strings" ||
+		fn.Signature().Recv() != nil {
+		return nil
+	}
+
+	return stringOperations[fn.Name()]
+}
+
+func (op stringOperation) result(p bindings, args []ssa.Value, slot int) fact {
+	a, ok := p.get(args[0]).text()
+
+	var b string
+
+	if len(args) > 1 {
+		// Record both arguments for the explanation even if the first
+		// is unknown. An unevaluated literal would look unsupported.
+		var known bool
+
+		b, known = p.get(args[1]).text()
+		if !known {
+			return fact{}
+		}
+	}
+
+	if !ok {
+		return fact{}
+	}
+
+	return op(a, b, slot)
+}
+
+var stringOperations = map[string]stringOperation{
+	"Contains":  predicateOf(strings.Contains),
+	"HasPrefix": predicateOf(strings.HasPrefix),
+	"HasSuffix": predicateOf(strings.HasSuffix),
+	"EqualFold": func(a, b string, _ int) fact {
+		if ascii(a) && ascii(b) {
+			return truth(strings.EqualFold(a, b))
+		}
+
+		return fact{}
+	},
+	"TrimPrefix": func(a, b string, _ int) fact { return textFact(strings.TrimPrefix(a, b)) },
+	"TrimSuffix": func(a, b string, _ int) fact { return textFact(strings.TrimSuffix(a, b)) },
+	"TrimSpace":  asciiTransform(strings.TrimSpace),
+	"ToLower":    asciiTransform(strings.ToLower),
+	"ToUpper":    asciiTransform(strings.ToUpper),
+	"Index":      indexOf(strings.Index),
+	"LastIndex":  indexOf(strings.LastIndex),
+	"Cut": func(a, b string, slot int) fact {
+		left, right, found := strings.Cut(a, b)
+
+		switch slot {
+		case 0:
+			return textFact(left)
+		case 1:
+			return textFact(right)
+		default:
+			return truth(found)
+		}
+	},
+}
+
+func predicateOf(f func(string, string) bool) stringOperation {
+	return func(a, b string, _ int) fact { return truth(f(a, b)) }
+}
+
+func indexOf(f func(string, string) int) stringOperation {
+	return func(a, b string, _ int) fact { return exactFact(constant.MakeInt64(int64(f(a, b)))) }
+}
+
+// The Unicode tables used to build the target can differ from ours.
+// Byte operations above do not depend on these tables.
+func ascii(s string) bool {
+	for i := range len(s) {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+
+	return true
+}
+
+func asciiTransform(f func(string) string) stringOperation {
+	return func(a, _ string, _ int) fact {
+		if !ascii(a) {
+			return fact{}
+		}
+
+		return textFact(f(a))
+	}
 }

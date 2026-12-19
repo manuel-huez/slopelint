@@ -66,12 +66,13 @@ type invocation struct {
 }
 
 type assertionQuery struct {
-	index  suite
-	lookup Lookup
-	edits  changes
-	roots  map[*ssa.Function]bool
-	limit  int
-	target func(types.Object) bool
+	frames  map[*ssa.Function]bindings
+	index   suite
+	resolve callResolver
+	edits   changes
+	roots   map[*ssa.Function]bool
+	limit   int
+	target  func(types.Object) bool
 }
 
 func (s Scenarios) checkAssertions(
@@ -80,11 +81,11 @@ func (s Scenarios) checkAssertions(
 	target func(types.Object) bool,
 ) {
 	q := assertionQuery{
-		index:  s.suite,
-		lookup: s.lookup,
-		edits:  edits,
-		roots:  make(map[*ssa.Function]bool),
-		target: target,
+		index:   s.suite,
+		resolve: s.resolver(s.lookup),
+		edits:   edits,
+		roots:   make(map[*ssa.Function]bool),
+		target:  target,
 	}
 	for _, d := range s.decls {
 		if d.TestEntry {
@@ -238,6 +239,9 @@ func (q assertionQuery) compare(
 ) bool {
 	var candidates []redirect
 
+	// Each redirect gets fresh answers. Only the empty working
+	// storage for nested calls is reusable across these evaluations.
+	q.frames = make(map[*ssa.Function]bindings)
 	r := &replay{remaining: *budget, visit: func(change redirect) {
 		if q.edits[change.branch] != nil && len(candidates) < q.limit &&
 			!slices.Contains(candidates, change) {
@@ -349,8 +353,10 @@ func (q assertionQuery) forcedValue(
 }
 
 func (q assertionQuery) evaluate(check predicate, via []invocation, r *replay) (bool, bool) {
-	returns := newReturnFacts(q.index, q.lookup, q.limit)
+	returns := newReturnFacts(q.resolve, q.limit)
 	returns.replay = r
+
+	returns.frames = q.frames
 
 	return check.evaluate(via, newBindings(returns))
 }
@@ -368,7 +374,7 @@ func (c predicate) evaluate(via []invocation, p bindings) (bool, bool) {
 			args.overlay(frame.row)
 		}
 
-		v, known := c.evaluate(via[:n-1], args.bind(frame.fn, p.returns))
+		v, known := c.evaluate(via[:n-1], args.bind(frame.fn, newBindings(p.returns)))
 		if !r.unreachable && (known || r.forced.branch == nil) {
 			known = r.reachable(p, frame.site.Call.Block(), nil) && known
 		}

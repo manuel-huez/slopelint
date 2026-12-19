@@ -498,8 +498,12 @@ func failureMethod(fn *types.Func) bool {
 		return false
 	}
 
-	switch fn.Name() {
-	case "Fail", "FailNow", "Fatal", "Fatalf", "Error", "Errorf":
+	return fn.Name() == "Fail" || fn.Name() == "FailNow" || failureDiagnostic(fn.Name())
+}
+
+func failureDiagnostic(name string) bool {
+	switch name {
+	case "Fatal", "Fatalf", "Error", "Errorf":
 		return true
 	}
 
@@ -607,12 +611,14 @@ func FormatsDiagnostic(fn *types.Func) bool {
 		return false
 	}
 
-	switch fn.Name() {
-	case "Log", "Logf", "Error", "Errorf", "Fatal", "Fatalf", "Skip", "Skipf":
-		_, ok := fn.Signature().Recv().Type().Underlying().(*types.Pointer)
-
-		return ok
-	default:
+	if _, ok := fn.Signature().Recv().Type().Underlying().(*types.Pointer); !ok {
 		return false
 	}
+
+	switch fn.Name() {
+	case "Log", "Logf", "Skip", "Skipf":
+		return true
+	}
+
+	return failureDiagnostic(fn.Name())
 }

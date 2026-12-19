@@ -793,7 +793,7 @@ func TestClosedWorldFindsRejectingChecks(t *testing.T) {
 	writeTestMain(
 		t,
 		dir,
-		`for _,v:=range []bool{false,true}{row:=lib.Read(v);println(row.Count,row.Code,lib.Check(v),lib.Visible(v),lib.Loop(nil,[]int{1}))}`,
+		`for _,v:=range []bool{false,true}{row:=lib.Read(v);println(row.Count,row.Code,lib.Check(v),lib.Visible(v),lib.Another(v),lib.Nested(v),lib.One(),lib.Loop(nil,[]int{1}))}`,
 	)
 	writeFile(t, filepath.Join(dir, "core", "core.go"), `package core
 func Score(full bool)int{if full{return 4};return 1}
@@ -802,7 +802,13 @@ func Note(full bool)string{if full{return "abc"};return "bcd"}
 	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
 import("fmt";"example.com/sample/core")
 type Row struct{Count int;Code string}
-func Read(b bool)Row{return Row{Count:core.Score(b)+1,Code:core.Note(b)}}
+func Read(b bool)Row{return Row{Count:PlusOne(core.Score(b)),Code:core.Note(b)}}
+func PlusOne(n int)int{return n+1}
+func One()int{return PlusOne(0)}
+func Another(b bool)int{return core.Score(b)+1}
+func Nested(x bool)int{n,_:=pair(true);if x{return n};return 2}
+func pair(b bool)(int,bool){if b{return 1,Flag()};return 1,false}
+func Flag()bool{_,b:=pair(false);return b}
 func Check(b bool)error{if !b{return fmt.Errorf("invalid")};return nil}
 func Visible(active bool)int{n:=1;if active{n=2};return n}
 func Loop(flags map[int]bool,values []int)int{for _,x:=range values{if flags[x]{println(x)};return 1};return 2}
@@ -821,6 +827,12 @@ func TestFilteredRows(t *testing.T){
  }
 }
 func TestViaHelper(t *testing.T){verify(t,lib.Read(true),5)}
+func TestBounded(t *testing.T){
+ n:=lib.Visible(false)
+ if n!=1&&lib.PlusOne(0)==1{return}
+ if n+lib.One()+lib.PlusOne(n-1)+lib.PlusOne(2*(n-1))+lib.PlusOne(3*(n-1))!=5{t.Fatal("skipped")}
+}
+func TestNested(t *testing.T){n:=lib.Nested(true);if n!=1&&!lib.Flag(){return};if n!=1{t.Fatal("skipped")}}
 func TestSynthetic(t *testing.T){if lib.Loop(nil,[]int{2})!=1{t.Fatal("range")}}
 func TestInnerRows(t *testing.T){runTable(t)}
 func runTable(t *testing.T){
@@ -834,13 +846,13 @@ func TestCheck(t *testing.T){if lib.Check(len(t.Name())>0)!=nil{t.Error("check")
 func TestVisible(t *testing.T){if lib.Visible(true)!=2||lib.Visible(false)!=1{t.Fatal("selection")}}
 func TestNeverReached(t *testing.T){if lib.Read(true).Count==5{return};if lib.Read(true).Count!=5{t.Fatal("excluded")}}
 func TestSkipsAfterChange(t *testing.T){if lib.Read(true).Count!=5{return};if lib.Read(true).Count!=5{t.Fatal("excluded")}}
-func TestSameResult(t *testing.T){if lib.Read(true).Count!=lib.Read(true).Count{t.Fatal("equal")}}
+func TestSameResult(t *testing.T){if lib.Read(true).Count!=lib.Another(true){t.Fatal("equal")}}
 func unused(t *testing.T){if lib.Read(true).Count!=5{t.Fatal("unused")}}
 `)
 
 	report := new(observe.Report)
 
-	opts := Options{ClosedWorld: true, BranchReport: report}
+	opts := Options{ClosedWorld: true, BranchReport: report, MaxStates: 3}
 	if _, err := LintRepository(t.Context(), nil, dir, opts, nil); err != nil {
 		t.Fatal(err)
 	}

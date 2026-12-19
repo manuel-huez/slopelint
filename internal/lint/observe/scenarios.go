@@ -298,7 +298,7 @@ type work struct {
 
 func (s suite) run(ordered []*routine, lookup Lookup) {
 	q := worklist{
-		returns: newReturnFacts(s, lookup, ordered[0].Limit),
+		returns: newReturnFacts(s.resolver(lookup), ordered[0].Limit),
 		entries: make(map[*ssa.Function]bindings),
 	}
 
@@ -441,8 +441,7 @@ func (site *CallSite) arguments(values bindings) arguments {
 	return args
 }
 
-func (args arguments) bind(fn *ssa.Function, returns *returnFacts) bindings {
-	env := newBindings(returns)
+func (args arguments) bind(fn *ssa.Function, env bindings) bindings {
 	for i, arg := range args {
 		env.values[fn.Params[i]] = arg
 	}
@@ -452,7 +451,7 @@ func (args arguments) bind(fn *ssa.Function, returns *returnFacts) bindings {
 
 func (q *worklist) visit(w work) {
 	p := w.target
-	values := w.input.args.bind(p.Function, q.returns)
+	values := w.input.args.bind(p.Function, newBindings(q.returns))
 
 	seen := walkBlocks(p.Function, nil, func(last ssa.Instruction) (bool, bool) {
 		branch, ok := last.(*ssa.If)

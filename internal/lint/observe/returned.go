@@ -13,23 +13,21 @@ func ErrorConstructor(fn *types.Func) bool {
 		return false
 	}
 
-	switch fn.FullName() {
-	case "errors.New", "fmt.Errorf":
-		return true
-	}
+	path, name := fn.Pkg().Path(), fn.Name()
 
-	return false
+	return path == "errors" && name == "New" || path == "fmt" && name == "Errorf"
 }
 
 // A direct call can decide a later branch without being safe to remove.
 // These facts concern normal return values only. Never use them to treat
 // a call as a pure operation in a proposed edit.
 type returnFacts struct {
-	lookup func(*ssa.Call) *ssa.Function
-	limit  int
-	active map[*ssa.Function]bool
-	known  map[*ssa.Function][]returnCase
-	replay *replay
+	resolve callResolver
+	limit   int
+	active  map[*ssa.Function]bool
+	known   map[*ssa.Function][]returnCase
+	replay  *replay
+	frames  map[*ssa.Function]bindings
 }
 
 type returnCase struct {
@@ -37,23 +35,31 @@ type returnCase struct {
 	results []fact
 }
 
-func newReturnFacts(index suite, lookup Lookup, limit int) *returnFacts {
-	return &returnFacts{
-		limit: limit,
-		lookup: func(call *ssa.Call) *ssa.Function {
-			obj := staticFunc(call)
-			if obj == nil {
-				return nil
-			}
-			// Test helpers aren't in the production declaration index.
-			if r := index[call.Call.StaticCallee()]; r != nil {
-				return r.Function
-			}
+// A direct call has one body for a given suite. Share that lookup,
+// including missing bodies, across all inputs and proposed changes.
+type callResolver func(*ssa.Call) *ssa.Function
 
-			return lookup.Stable(obj)
-		},
-		active: make(map[*ssa.Function]bool),
-		known:  make(map[*ssa.Function][]returnCase),
+func (index suite) resolver(lookup Lookup) callResolver {
+	byCall := make(map[*ssa.Call]*ssa.Function)
+
+	return func(call *ssa.Call) *ssa.Function {
+		if fn, ok := byCall[call]; ok {
+			return fn
+		}
+
+		fn := index.resolve(call, lookup)
+		byCall[call] = fn
+
+		return fn
+	}
+}
+
+func newReturnFacts(resolve callResolver, limit int) *returnFacts {
+	return &returnFacts{
+		limit:   limit,
+		resolve: resolve,
+		active:  make(map[*ssa.Function]bool),
+		known:   make(map[*ssa.Function][]returnCase),
 	}
 }
 
@@ -93,8 +99,18 @@ func (p bindings) result(v ssa.Value) fact {
 	return p.returns.read(fn, args, slot)
 }
 
-func (cache *returnFacts) resolve(call *ssa.Call) *ssa.Function {
-	fn := cache.lookup(call)
+func (index suite) resolve(call *ssa.Call, lookup Lookup) *ssa.Function {
+	obj := staticFunc(call)
+	if obj == nil {
+		return nil
+	}
+	// Test helpers aren't in the production declaration index.
+	var fn *ssa.Function
+	if r := index[call.Call.StaticCallee()]; r != nil {
+		fn = r.Function
+	} else {
+		fn = lookup.Stable(obj)
+	}
 
 	if fn == nil || fn.Recover != nil || len(fn.Blocks) == 0 ||
 		len(fn.Params) != len(call.Call.Args) ||
@@ -104,6 +120,29 @@ func (cache *returnFacts) resolve(call *ssa.Call) *ssa.Function {
 	}
 
 	return fn
+}
+
+// A nested return query finishes before its caller resumes. Recursion
+// is blocked by active, so one empty frame per function suffices for
+// all the replays of a predicate. No bindings escape into returned facts.
+func (cache *returnFacts) frame(fn *ssa.Function) bindings {
+	frames := cache.frames
+	if frames == nil {
+		return newBindings(cache)
+	}
+
+	env, ok := frames[fn]
+	if !ok {
+		env = newBindings(nil)
+		frames[fn] = env
+	} else {
+		clear(env.values)
+		clear(env.locals)
+	}
+
+	env.returns = cache
+
+	return env
 }
 
 func (cache *returnFacts) read(fn *ssa.Function, args arguments, slot int) fact {
@@ -120,7 +159,7 @@ func (cache *returnFacts) read(fn *ssa.Function, args arguments, slot int) fact 
 	}
 
 	cache.active[fn] = true
-	out := args.bind(fn, cache).normalReturns(fn)
+	out := args.bind(fn, cache.frame(fn)).normalReturns(fn)
 	delete(cache.active, fn)
 
 	cache.known[fn] = append(cases, returnCase{args, out})

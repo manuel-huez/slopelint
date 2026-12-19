@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports a redundant branch while preserving its result and condition work.","flow_signature":"Branch data selects a message; function returns a gap with files, position, kind, and message.","boundary_signature":"Message may describe shared returns, nil handling, or a checked value."}

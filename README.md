@@ -241,7 +241,8 @@ through slices, concatenation and common `strings` calls. In a `range`
 loop over a known string it can trace byte offsets, runes and running
 totals while each decision is known and the analysis stays within budget.
 Integer operations must fit the result type on both 32-bit and 64-bit Go.
-Case conversion, case folding and trimming whitespace require ASCII input.
+Slopelint can trim a set of characters from either end. Case conversion,
+case folding and `TrimSpace` require ASCII input.
 The report lists the test, the failing call and any helper calls. Rows
 start at 1.
 
@@ -276,8 +277,9 @@ does NOT produce a lint finding.
 `duplicate_test_case` is a blocking check in `-closed-world` mode.
 It compares tests, literal table rows and subtests in the same Go package.
 It follows direct helpers and compares the sequence of calls, typed scalar
-inputs and failure checks. It distinguishes a call in setup from one
-that `&&` or `||` can skip. It disregards local names, case labels and
+inputs and failure checks, including checks on string length.
+It distinguishes a call in setup from one that `&&` or `||` can skip.
+It disregards local names, case labels and
 plain diagnostic text. If a call reads changing state or a case has
 unsupported setup, Slopelint skips the comparison. Replaying a request
 against a warm cache can check a different outcome.

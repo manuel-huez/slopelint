@@ -754,14 +754,14 @@ func TestScalar(t *testing.T){for _,n:=range []int{8,8}{t.Run("scalar",func(t *t
 func TestTokens(t *testing.T){
  for _,s:=range []string{"v:a","v:a"}{
   ok,other:=strings.Contains(lib.Token(s),"a"),"v:b"
-  if !ok||lib.Token(other)==""{t.Error("empty")}
+  if !ok||len(lib.Token(other))==0{t.Error("empty")}
  }
 }
 func TestEager(t *testing.T){
  ok,b:=strings.Contains(lib.Token("v:a"),"a"),lib.Token("v:b")
- if !ok||b==""{t.Error("empty")}
+ if !ok||len(b)==0{t.Error("empty")}
 }
-func TestLibrary(t *testing.T){for _,s:=range []string{"a","a"}{if !strings.Contains(s,"a"){t.Error("empty")}}}
+func TestLibrary(t *testing.T){for _,s:=range []string{"a","a"}{if len(s)==0||!strings.Contains(s,"a"){t.Error("empty")}}}
 func TestOrder(t *testing.T){for i,n:=range []int{5,5}{if lib.Double(n)<i{t.Fatal("low")}}}
 func TestReplay(t *testing.T){for _,n:=range []int{2,2}{if lib.Next(n)<4{t.Fatal("low")}}}
 func TestUseName(t *testing.T){t.Run("a",func(t *testing.T){check(t,len(t.Name()),9)});t.Run("b",func(t *testing.T){check(t,len(t.Name()),9)})}
@@ -814,6 +814,13 @@ func TestFiltered(t *testing.T){for _,n:=range []int{1,1}{if n==1{check(t,n,2)}}
 	changed = strings.Replace(changed, "[]int{8,8}", "[]int{8}", 1)
 	changed = strings.Replace(changed, `"v:a","v:a"`, `"v:a","v:aa"`, 1)
 	check(strings.Replace(changed, `"second",3,6`, `"second",5,10`, 1), 0)
+	check(`package lib_test
+import("testing";"example.com/sample/lib")
+func len(s string)int{return lib.Next(1)}
+func TestShadow(t *testing.T){
+ for _,s:=range []string{"v:a","v:a"}{if len(lib.Token(s))<1{t.Error("short")}}
+}
+`, 0)
 }
 
 func TestClosedWorldFollowsStringRanges(t *testing.T) {

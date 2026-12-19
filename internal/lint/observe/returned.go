@@ -434,8 +434,11 @@ var stringOperations = map[string]stringOperation{
 
 		return fact{}
 	},
-	"TrimPrefix": func(a, b string, _ int) fact { return textFact(strings.TrimPrefix(a, b)) },
-	"TrimSuffix": func(a, b string, _ int) fact { return textFact(strings.TrimSuffix(a, b)) },
+	"Trim":       trimWith(strings.Trim),
+	"TrimLeft":   trimWith(strings.TrimLeft),
+	"TrimRight":  trimWith(strings.TrimRight),
+	"TrimPrefix": trimWith(strings.TrimPrefix),
+	"TrimSuffix": trimWith(strings.TrimSuffix),
 	"TrimSpace":  asciiTransform(strings.TrimSpace),
 	"ToLower":    asciiTransform(strings.ToLower),
 	"ToUpper":    asciiTransform(strings.ToUpper),
@@ -459,6 +462,10 @@ func predicateOf(f func(string, string) bool) stringOperation {
 
 func indexOf(f func(string, string) int) stringOperation {
 	return func(a, b string, _ int) fact { return exactFact(constant.MakeInt64(int64(f(a, b)))) }
+}
+
+func trimWith(f func(string, string) string) stringOperation {
+	return func(a, b string, _ int) fact { return textFact(f(a, b)) }
 }
 
 // The Unicode tables used to build the target can differ from ours.

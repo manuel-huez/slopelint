@@ -819,7 +819,7 @@ func Check(b bool)error{if !b{return fmt.Errorf("invalid")};return nil}
 func Visible(active bool)int{n:=1;if active{n=2};return n}
 func Loop(flags map[int]bool,values []int)int{for _,x:=range values{if flags[x]{println(x)};return 1};return 2}
 func Region(s string)string{
- name,suffix,ok:=strings.Cut(strings.ToUpper(strings.TrimSpace(s)),"/")
+ name,suffix,ok:=strings.Cut(strings.ToUpper(strings.TrimLeft(strings.TrimSpace(s),"!#")),"/")
  if !ok{return "unspecified"}
  if strings.Contains(name,".")||!strings.HasPrefix(suffix,"-"){return "invalid"}
  return name[1:]+suffix[:strings.LastIndex(suffix,"|")]
@@ -854,7 +854,7 @@ func TestBounded(t *testing.T){
 }
 func TestNested(t *testing.T){n:=lib.Nested(true);if n!=1&&!lib.Flag(){return};if n!=1{t.Fatal("skipped")}}
 func TestSynthetic(t *testing.T){if lib.Loop(nil,[]int{2})!=1{t.Fatal("range")}}
-func TestRegion(t *testing.T){if lib.Region(" #a/-us|x ")!="A-US"{t.Fatal("region")}}
+func TestRegion(t *testing.T){if lib.Region(" !#!@a/-us|x ")!="A-US"{t.Fatal("region")}}
 func TestInvalid(t *testing.T){
  for _,s:=range []string{"#a.v/-us|x","#a/us|x"}{
   t.Run(s,func(t *testing.T){if lib.Region(s)!="invalid"{t.Fatal("invalid")}})

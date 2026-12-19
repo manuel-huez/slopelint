@@ -368,7 +368,7 @@ func (c *testCase) helper(call *ast.CallExpr) bool {
 type caseTerm struct {
 	op          token.Token
 	typ         types.Type
-	fn          *types.Func
+	fn          types.Object
 	literal     string
 	left, right *caseTerm
 	depends     bool
@@ -475,10 +475,14 @@ func (c *testCase) binary(x *ast.BinaryExpr) *caseTerm {
 
 // Even calls with equal results must target the same function.
 func (c *testCase) productionCall(call *ast.CallExpr) *caseTerm {
-	fn := typeutil.StaticCallee(c.info, call)
+	obj := typeutil.Callee(c.info, call)
+	fn, _ := obj.(*types.Func)
 	// A string query can observe a production result. By itself it
 	// does not make an assertion a check on the program.
 	_, query := stringFunction(fn)
+	if obj == types.Universe.Lookup("len") {
+		query = c.info.TypeOf(call.Args[0]).Underlying() == types.Typ[types.String]
+	}
 
 	depends := !query
 	if depends && !c.index.calls.accepts(fn) {
@@ -497,7 +501,7 @@ func (c *testCase) productionCall(call *ast.CallExpr) *caseTerm {
 		args = c.index.intern(caseTerm{op: token.COMMA, left: args, right: v})
 	}
 
-	result := c.index.intern(caseTerm{op: token.LPAREN, fn: fn, left: args, depends: depends})
+	result := c.index.intern(caseTerm{op: token.LPAREN, fn: obj, left: args, depends: depends})
 	c.events = c.index.intern(caseTerm{op: token.SEMICOLON, left: c.events, right: result})
 
 	return result

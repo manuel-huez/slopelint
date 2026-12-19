@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the called function when its receiver type matches the first argument.","flow_signature":"Gets the static callee, extracts its function object, then checks receiver compatibility when present.","boundary_signature":"Returns nil for a missing callee or incompatible receiver argument."}

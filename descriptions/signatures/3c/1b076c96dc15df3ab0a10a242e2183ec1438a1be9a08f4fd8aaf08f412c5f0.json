@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Provides checks found by walking outward from a result value.","flow_signature":"Creates initial check state from an instruction value, then walks checks and yields each result.","boundary_signature":"A value that is not an instruction starts with no origin."}

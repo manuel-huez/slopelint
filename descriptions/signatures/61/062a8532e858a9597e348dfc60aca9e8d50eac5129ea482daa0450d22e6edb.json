@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Follows a value through supported instructions to find result checks.","flow_signature":"Dispatches by instruction kind, updating field or length state before walking or comparing values.","boundary_signature":"Unrecognized instruction kinds end the walk successfully."}

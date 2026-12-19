@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds comparison evidence for qualifying length checks on a statically called function.","flow_signature":"Returns without a static callee, then lazily gets a comparison and records each qualifying check.","boundary_signature":"Stops when comparison creation fails."}

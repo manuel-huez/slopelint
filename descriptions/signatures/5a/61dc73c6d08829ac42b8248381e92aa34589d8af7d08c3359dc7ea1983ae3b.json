@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds a prior call as the expected value and returns any constant operand.","flow_signature":"Marks a distinct earlier static call as expected, then returns the other operand if constant.","boundary_signature":"Expected-call tracking requires a known origin and an earlier instruction."}

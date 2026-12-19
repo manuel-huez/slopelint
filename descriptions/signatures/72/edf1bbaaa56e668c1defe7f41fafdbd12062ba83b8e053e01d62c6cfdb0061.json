@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports a result check when found, or whether the result's use is unknown.","flow_signature":"Gets the selected result, scans checks for a valid source position, then summarizes remaining uses.","boundary_signature":"Returns unknown when the result or static callee is absent."}

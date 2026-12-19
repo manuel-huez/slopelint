@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Selects the formatting verb for a slot, using default or fallback rules.","flow_signature":"Empty verbs default to 'v'; negative slots prefer 'v', while valid slots index the verb string.","boundary_signature":"Negative slots fall back to 's' without 'v'; out-of-range slots return zero."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds format-use references for arguments selected by a call's format parameters.","flow_signature":"Format uses select call arguments, variadic values, or slice elements, then matching nonzero verbs add uses.","boundary_signature":"Argument indexes beyond the call argument list are skipped."}

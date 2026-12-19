@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Merges an expression's value into its stored element summary and returns its slot.","flow_signature":"The expression retrieves or creates a summary node, merges the value, then returns an element reference.","boundary_signature":"A nil summary map is initialized before lookup."}

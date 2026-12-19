@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds element types for recursive analysis, with special handling for byte slices.","flow_signature":"Interface elements can expand recorded slice values; otherwise the element type is appended.","boundary_signature":"Uint8 elements are omitted when the verb is not 'v'."}

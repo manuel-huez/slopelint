@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns deduplicated caller parameter uses with the source verbs preserved.","flow_signature":"Each use resolves through caller aliases and slices; resulting arguments receive the use verbs.","boundary_signature":"Comparable results are deduplicated using the configured minimum length."}

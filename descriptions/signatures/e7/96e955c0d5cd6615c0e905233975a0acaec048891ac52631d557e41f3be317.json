@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether two format type summaries have identical flags, values, and slices.","flow_signature":"Unknown flags compare directly; value types use type identity and slice summaries use slice equality.","boundary_signature":""}

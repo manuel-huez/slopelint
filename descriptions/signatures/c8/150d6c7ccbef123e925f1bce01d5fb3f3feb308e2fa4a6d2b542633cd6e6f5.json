@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies the obstacle caused by an SSA unary operation.","flow_signature":"Operator and pointer operand kind select operand tracing, field access, element access, or memory read.","boundary_signature":"Operators other than NOT, SUB, or MUL return operation."}

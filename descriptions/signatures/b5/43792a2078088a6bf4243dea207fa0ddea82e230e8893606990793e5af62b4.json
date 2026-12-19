@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds facts shared by the function's normal return results.","flow_signature":"Reachable block endings guide branches; return values initialize or intersect result facts.","boundary_signature":"Unknown branches disable linear range handling; non-branch, non-return endings stop that path."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Computes a fact for supported pointer, negation, and boolean unary operations.","flow_signature":"Unary operator selects loading, portable integer negation, or inversion of a known boolean.","boundary_signature":"Unsupported operators or unknown operands yield an empty fact."}

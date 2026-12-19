@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds a return reached by following a recognized string iteration branch.","flow_signature":"String-next condition and known range text seed copied bindings before range traversal.","boundary_signature":"Any failed shape check or unknown text returns empty bindings and nil."}

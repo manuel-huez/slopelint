@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies obstacles encountered while tracing an SSA value.","flow_signature":"Value and remaining depth select a cause or recursively inspect operands.","boundary_signature":"Exhausted depth returns operation; each inspected value reduces the remaining count."}

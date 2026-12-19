@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a store belongs to a local storage record.","flow_signature":"Accept the base store directly, or match a field address to its recorded write.","boundary_signature":"Field stores qualify only when their field maps to that exact store."}

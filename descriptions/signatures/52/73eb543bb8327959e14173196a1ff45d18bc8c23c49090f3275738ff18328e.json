@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a value's uses remain unobserved through supported operations.","flow_signature":"A value use dispatches by instruction type to output, storage, argument, join, or field checks.","boundary_signature":"Unsupported uses fail unless a total operation provides a next value."}

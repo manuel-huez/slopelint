@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a comparison with original and modified values for one SSA value.","flow_signature":"Copy input literals into before and after bindings, then assign each version to the tracked value.","boundary_signature":""}

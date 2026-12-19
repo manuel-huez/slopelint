@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether callers observe unchanged values in a selected result slot.","flow_signature":"Each client result must pass the test or target independence gate, then its value uses are checked.","boundary_signature":"Target dependent results fail when tests are disabled."}

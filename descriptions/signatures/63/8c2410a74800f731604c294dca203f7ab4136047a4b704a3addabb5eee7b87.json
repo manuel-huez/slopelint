@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether returned occurrences of a value remain unobserved by callers.","flow_signature":"Return results matching the value are checked by slot through caller result analysis.","boundary_signature":"Returns false when any matching result slot is observed as changed."}

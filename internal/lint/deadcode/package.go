@@ -43,7 +43,14 @@ type Package struct {
 	TestDecls []ast.Decl
 	// TrimmedDirs maps -trimpath directories in export-data positions to
 	// package directories on disk. Nil when positions are already absolute.
-	TrimmedDirs map[string]string
+	TrimmedDirs map[string]SourceDir
+}
+
+// SourceDir identifies the dependency selected by go list, including
+// whether its source belongs to the selected Go standard library.
+type SourceDir struct {
+	Dir      string
+	Standard bool
 }
 
 // sourceFilename maps a -trimpath position filename to its file on disk.
@@ -53,7 +60,7 @@ func (pkg *Package) sourceFilename(filename string) string {
 	}
 
 	if dir, ok := pkg.TrimmedDirs[filepath.Dir(filename)]; ok {
-		return filepath.Join(dir, filepath.Base(filename))
+		return filepath.Join(dir.Dir, filepath.Base(filename))
 	}
 
 	return filename

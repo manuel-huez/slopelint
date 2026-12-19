@@ -507,29 +507,6 @@ func (graph *deadCodeGraph) sourceBody(obj *types.Func) observe.Body {
 	}
 }
 
-// SSA folds runtime target constants into ordinary literals. Keep those
-// values out of proofs even when reached through a named constant.
-func (graph *deadCodeGraph) usesBuildTarget(key string) bool {
-	if strings.Contains(key, "|const|") && graph.candidates[key].obj == nil {
-		return true
-	}
-
-	if dependent, seen := graph.targetDependent[key]; seen {
-		return dependent
-	}
-
-	graph.targetDependent[key] = false
-	for ref := range graph.edges[key] {
-		if strings.HasPrefix(ref, "unsafe|") ||
-			(strings.Contains(ref, "|const|") && graph.usesBuildTarget(ref)) {
-			graph.targetDependent[key] = true
-			return true
-		}
-	}
-
-	return false
-}
-
 func (graph *deadCodeGraph) inputEvidence(
 	root deadCodeDecl,
 	guard fieldSite,

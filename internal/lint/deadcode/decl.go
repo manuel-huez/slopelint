@@ -2,8 +2,14 @@ package deadcode
 
 import (
 	"go/ast"
+	"go/build"
+	"go/build/constraint"
+	"go/constant"
+	"go/parser"
 	"go/token"
 	"go/types"
+	"io"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -405,7 +411,6 @@ func (index declIndex) addValueSpec(
 	mode deadCodeMode,
 ) {
 	sideEffect := tok == token.VAR && slices.ContainsFunc(spec.Values, astutil.HasCall)
-	word := tok == token.CONST && astutil.TargetDependent(l.pkg.TypesInfo, spec, nil)
 	rootSpec := false
 
 	for _, name := range names {
@@ -425,12 +430,7 @@ func (index declIndex) addValueSpec(
 			kind = "var"
 		}
 
-		key := deadCodeObjectKey(obj)
-		if word {
-			index.graph.targetDependent[key] = true
-		}
-
-		index.graph.addCandidate(key, deadCodeDecl{
+		index.graph.addCandidate(deadCodeObjectKey(obj), deadCodeDecl{
 			obj:      obj,
 			node:     spec,
 			name:     name.Name,
@@ -452,4 +452,403 @@ func reportableDeadCodeNameForMode(name string, mode deadCodeMode) bool {
 	}
 
 	return mode == deadCodeRepo || !ast.IsExported(name)
+}
+
+// Trace constant initializers separately from declaration liveness.
+// Test values can constrain inputs but must not become production roots.
+type constantSource struct {
+	info  *types.Info
+	value astutil.ConstantValue
+}
+
+func (graph *deadCodeGraph) indexConstants(pkgs []*Package) {
+	graph.definitions = make(map[string]constantSource)
+	sdk := make(standardDefinitions)
+
+	for _, pkg := range pkgs {
+		if pkg == nil {
+			continue
+		}
+
+		for _, file := range pkg.Files {
+			graph.indexFileConstants(pkg, file)
+		}
+
+		if graph.calls.program == nil {
+			continue
+		}
+
+		graph.indexStandardDefinitions(pkg, sdk)
+	}
+}
+
+func (graph *deadCodeGraph) indexStandardDefinitions(pkg *Package, sdk standardDefinitions) {
+	for _, obj := range pkg.TypesInfo.Uses {
+		switch obj.(type) {
+		case *types.Const:
+		case *types.TypeName:
+			if _, scalar := obj.Type().Underlying().(*types.Basic); !scalar {
+				continue
+			}
+		default:
+			continue
+		}
+
+		if obj.Pkg() == nil || obj.Pkg() == pkg.TypesPkg {
+			continue
+		}
+
+		key := deadCodeObjectKey(obj)
+		if key == "" || graph.candidates[key].obj != nil {
+			continue
+		}
+
+		if _, known := graph.targetDependent[key]; !known && sdk.fixed(pkg, obj) {
+			graph.targetDependent[key] = false
+		}
+	}
+}
+
+func (graph *deadCodeGraph) indexFileConstants(pkg *Package, file *ast.File) {
+	if ast.IsGenerated(file) {
+		return
+	}
+
+	path := pkg.FSet.PositionFor(file.Pos(), false).Filename
+
+	constrained := hasBuildConstraint(file, path)
+	for _, node := range file.Decls {
+		if constrained {
+			graph.excludeConditional(pkg.TypesInfo, node)
+			continue
+		}
+
+		group, ok := node.(*ast.GenDecl)
+		if !ok {
+			continue
+		}
+
+		if group.Tok == token.TYPE {
+			graph.indexScalarTypes(pkg.TypesInfo, group)
+			continue
+		}
+
+		if group.Tok != token.CONST {
+			continue
+		}
+
+		for id, value := range astutil.ConstantValues(group) {
+			key := deadCodeObjectKey(pkg.TypesInfo.Defs[id])
+			if key != "" {
+				graph.definitions[key] = constantSource{pkg.TypesInfo, value}
+			}
+		}
+	}
+}
+
+func (graph *deadCodeGraph) excludeConditional(info *types.Info, node ast.Decl) {
+	switch d := node.(type) {
+	case *ast.FuncDecl:
+		graph.targetDependent[deadCodeObjectKey(info.Defs[d.Name])] = true
+	case *ast.GenDecl:
+		for _, item := range d.Specs {
+			if spec, ok := item.(*ast.TypeSpec); ok {
+				graph.targetDependent[deadCodeObjectKey(info.Defs[spec.Name])] = true
+			}
+		}
+	}
+}
+
+func (graph *deadCodeGraph) indexScalarTypes(info *types.Info, group *ast.GenDecl) {
+	for _, item := range group.Specs {
+		spec := item.(*ast.TypeSpec)
+
+		obj := info.Defs[spec.Name]
+		if obj == nil {
+			continue
+		}
+
+		key := deadCodeObjectKey(obj)
+		if _, basic := obj.Type().Underlying().(*types.Basic); basic && key != "" {
+			graph.definitions[key] = constantSource{info, astutil.ConstantValue{Expr: spec.Type}}
+		}
+	}
+}
+
+// A constant can depend on a target-selected type through a conversion
+// or alias. Follow both the initializer and the scalar type declaration.
+func (graph *deadCodeGraph) targetConstant(obj types.Object) bool {
+	if obj == nil || obj.Pkg() == nil {
+		return false
+	}
+
+	if obj.Pkg() == types.Unsafe {
+		return true
+	}
+
+	switch obj.(type) {
+	case *types.Const:
+		key := deadCodeObjectKey(obj)
+		return key == "" || graph.usesBuildTarget(key)
+	case *types.TypeName:
+		key := deadCodeObjectKey(obj)
+		if key == "" {
+			return true
+		}
+
+		if dependent, seen := graph.targetDependent[key]; seen {
+			return dependent
+		}
+
+		if _, known := graph.definitions[key]; known {
+			return graph.usesBuildTarget(key)
+		}
+
+		_, scalar := obj.Type().Underlying().(*types.Basic)
+
+		return scalar
+	}
+
+	return false
+}
+
+// SSA folds target-dependent constants into ordinary literals. Keep
+// those values out of proofs even through a chain of named constants.
+func (graph *deadCodeGraph) usesBuildTarget(key string) bool {
+	if dependent, seen := graph.targetDependent[key]; seen {
+		return dependent
+	}
+
+	source, exists := graph.definitions[key]
+	if exists || strings.Contains(key, "|const|") {
+		graph.targetDependent[key] = true
+
+		if exists {
+			v := source.value
+			graph.targetDependent[key] = v.Type != nil &&
+				astutil.TargetDependent(source.info, v.Type, graph.targetConstant) ||
+				astutil.TargetDependent(source.info, v.Expr, graph.targetConstant)
+		}
+
+		return graph.targetDependent[key]
+	}
+
+	graph.targetDependent[key] = false
+	for ref := range graph.edges[key] {
+		if strings.HasPrefix(ref, "unsafe|") ||
+			strings.Contains(ref, "|const|") && graph.usesBuildTarget(ref) {
+			graph.targetDependent[key] = true
+			return true
+		}
+	}
+
+	return false
+}
+
+// Recheck only self-contained const groups from the standard library.
+// The selected module's Go toolchain supplies both source and export data.
+// A missing file, platform constraint or dependency outside the group
+// leaves the value unknown. No user package is built or executed here.
+type standardDefinitions map[string]map[string]portableDefinition
+
+type portableDefinition struct {
+	line   int
+	value  constant.Value
+	scalar *types.Basic
+}
+
+func (files standardDefinitions) fixed(pkg *Package, obj types.Object) bool {
+	path := obj.Pkg().Path()
+
+	dir := pkg.TrimmedDirs[filepath.FromSlash(path)]
+	if !dir.Standard {
+		return false
+	}
+
+	pos := pkg.FSet.PositionFor(obj.Pos(), false)
+
+	filename := pkg.sourceFilename(pos.Filename)
+	if filepath.Dir(filename) != dir.Dir || filepath.Ext(filename) != ".go" {
+		return false
+	}
+
+	values, ok := files[filename]
+	if !ok {
+		values = portableDefinitions(path, filename)
+		files[filename] = values
+	}
+
+	c, ok := values[obj.Name()]
+
+	if !ok || c.line != pos.Line {
+		return false
+	}
+
+	switch item := obj.(type) {
+	case *types.Const:
+		return c.value != nil && sameConstant(c.value, item.Val())
+	case *types.TypeName:
+		return c.scalar != nil && types.Identical(c.scalar, item.Type().Underlying()) &&
+			obj.Pkg().Scope().Lookup(c.scalar.Name()) == nil
+	}
+
+	return false
+}
+
+func sameConstant(a, b constant.Value) bool {
+	return a.Kind() == b.Kind() && constant.Compare(a, token.EQL, b)
+}
+
+func portableDefinitions(path, filename string) map[string]portableDefinition {
+	files := token.NewFileSet()
+
+	file, err := parser.ParseFile(
+		files,
+		filename,
+		nil,
+		parser.ParseComments|parser.SkipObjectResolution,
+	)
+	if err != nil {
+		return nil
+	}
+
+	if hasBuildConstraint(file, filename) {
+		return nil
+	}
+
+	out := make(map[string]portableDefinition)
+	defs := scalarTypes(file, files, out)
+
+	for _, node := range file.Decls {
+		group, ok := node.(*ast.GenDecl)
+		if !ok || group.Tok != token.CONST {
+			continue
+		}
+
+		isolated := &ast.File{
+			Name:      file.Name,
+			Package:   file.Package,
+			FileStart: file.FileStart,
+			FileEnd:   file.FileEnd,
+			Decls:     append(defs, group),
+		}
+
+		narrow := checkGroup(path, isolated, files, "386")
+		if narrow == nil {
+			continue
+		}
+
+		wide := checkGroup(path, isolated, files, "amd64")
+		if wide == nil {
+			continue
+		}
+
+		for id := range astutil.ConstantValues(group) {
+			a, ok := narrow.Lookup(id.Name).(*types.Const)
+
+			b, found := wide.Lookup(id.Name).(*types.Const)
+			if ok && found && sameConstant(a.Val(), b.Val()) {
+				out[id.Name] = portableDefinition{
+					line:  files.PositionFor(id.Pos(), false).Line,
+					value: a.Val(),
+				}
+			}
+		}
+	}
+
+	return out
+}
+
+func hasBuildConstraint(file *ast.File, filename string) bool {
+	for _, spec := range file.Imports {
+		if spec.Path.Value == `"C"` {
+			return true
+		}
+	}
+
+	for _, group := range file.Comments {
+		if group.Pos() > file.Package {
+			break
+		}
+
+		for _, comment := range group.List {
+			if constraint.IsGoBuild(comment.Text) || constraint.IsPlusBuild(comment.Text) {
+				return true
+			}
+		}
+	}
+
+	// With no explicit constraints, only Go's file name selection
+	// remains. A platform suffix cannot select both disjoint targets.
+	dir, base := filepath.Split(filename)
+	if strings.Contains(strings.TrimSuffix(base, "_test.go"), "_") {
+		for _, target := range []build.Context{{GOOS: "linux", GOARCH: "386"}, {GOOS: "windows", GOARCH: "amd64"}} {
+			// The header was parsed above. Let go/build check the
+			// suffix without reopening the file on disk.
+			target.OpenFile = func(string) (io.ReadCloser, error) {
+				return io.NopCloser(strings.NewReader("package " + file.Name.Name + "\n")), nil
+			}
+			if ok, err := target.MatchFile(dir, base); err != nil || !ok {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+// Keep declared scalar types such as type Mode int. A reference to a
+// variable, import or unverified declaration makes type checking fail.
+func scalarTypes(
+	file *ast.File,
+	files *token.FileSet,
+	out map[string]portableDefinition,
+) []ast.Decl {
+	var defs []ast.Decl
+
+	for _, node := range file.Decls {
+		group, ok := node.(*ast.GenDecl)
+		if !ok || group.Tok != token.TYPE {
+			continue
+		}
+
+		for _, item := range group.Specs {
+			spec := item.(*ast.TypeSpec)
+
+			base, ok := spec.Type.(*ast.Ident)
+			if !ok || spec.TypeParams != nil {
+				continue
+			}
+
+			typ, ok := types.Universe.Lookup(base.Name).(*types.TypeName)
+			if !ok {
+				continue
+			}
+
+			if basic, scalar := typ.Type().(*types.Basic); scalar {
+				out[spec.Name.Name] = portableDefinition{
+					line:   files.PositionFor(spec.Name.Pos(), false).Line,
+					scalar: basic,
+				}
+
+				defs = append(
+					defs,
+					&ast.GenDecl{TokPos: group.TokPos, Tok: token.TYPE, Specs: []ast.Spec{item}},
+				)
+			}
+		}
+	}
+
+	return defs
+}
+
+func checkGroup(path string, file *ast.File, files *token.FileSet, arch string) *types.Scope {
+	cfg := types.Config{Sizes: types.SizesFor("gc", arch)}
+
+	pkg, err := cfg.Check(path, files, []*ast.File{file}, nil)
+	if err != nil {
+		return nil
+	}
+
+	return pkg.Scope()
 }

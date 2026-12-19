@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"iter"
 	"strconv"
 	"strings"
 	"unicode"
@@ -240,4 +241,30 @@ func TargetDependent(info *types.Info, expr ast.Node, depends func(types.Object)
 	}
 
 	return false
+}
+
+// ConstantValue keeps the type as well as the initializer. A const
+// without expressions inherits both from the preceding specification.
+type ConstantValue struct {
+	Type, Expr ast.Expr
+}
+
+func ConstantValues(decl *ast.GenDecl) iter.Seq2[*ast.Ident, ConstantValue] {
+	return func(yield func(*ast.Ident, ConstantValue) bool) {
+		var init *ast.ValueSpec
+
+		for _, spec := range decl.Specs {
+			names := spec.(*ast.ValueSpec)
+			if len(names.Values) > 0 {
+				init = names
+			}
+
+			for i, name := range names.Names {
+				if init != nil && i < len(init.Values) &&
+					!yield(name, ConstantValue{init.Type, init.Values[i]}) {
+					return
+				}
+			}
+		}
+	}
 }

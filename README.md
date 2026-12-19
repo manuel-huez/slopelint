@@ -318,8 +318,12 @@ the callers. For example, `if err != nil { return err }; return nil`
 can return `err` directly. Other results must also match. Keep the call
 that produced `err`.
 
-These checks use source for the current build. They never run tests. An
-unknown condition keeps both paths open. If a function exceeds the
+These checks use source for the current build. They never run tests.
+Slopelint follows named constants in production and test files. It also
+checks self-contained constant groups in the Go standard library.
+The 32-bit and 64-bit values must agree with the compiler's export data.
+Missing definitions and platform-specific values stay unknown.
+An unknown condition keeps both paths open. If a function exceeds the
 `-max-states` limit, Slopelint uses unknown inputs for that function.
 
 In modules with a production `main` package, `unused_result` follows

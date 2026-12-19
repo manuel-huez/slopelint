@@ -37,6 +37,7 @@ type deadCodeGraph struct {
 	reverse         deadCodeEdges
 	calls           callIndex
 	targetDependent map[string]bool
+	definitions     map[string]constantSource
 	candidates      map[string]deadCodeDecl
 	rootUses        []deadCodeRootUse
 	rootKeys        map[string]struct{}
@@ -142,7 +143,9 @@ func Repo(pkgs []*Package, program *ssa.Program, report *observe.Report) ([]Find
 	}
 
 	live := graph.liveObjects(uses)
+
 	graph.live = live
+	graph.indexConstants(pkgs)
 
 	scan := graph.scanUses(pkgs, mode, live)
 	scan.signatures.propagate(graph)
@@ -327,22 +330,6 @@ type signatureUse struct {
 	slots      []resultUse
 	fixed      bool
 	caller     string
-}
-
-// Only use a named constant if we indexed its initializer. Local and
-// test-only constants can hide platform-dependent inputs.
-func (graph *deadCodeGraph) targetConstant(obj types.Object) bool {
-	if obj == nil || obj.Pkg() == nil {
-		return false
-	}
-
-	if _, ok := obj.(*types.Const); !ok {
-		return obj.Pkg() == types.Unsafe
-	}
-
-	key := deadCodeObjectKey(obj)
-
-	return key == "" || graph.usesBuildTarget(key)
 }
 
 func (graph *deadCodeGraph) signatureCandidates(

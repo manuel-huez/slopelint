@@ -154,7 +154,7 @@ type LoadedPackage struct {
 	// importMap maps source imports to the go list test variants they load.
 	importMap map[string]string
 	// trimmedDirs maps -trimpath export-data directories to package dirs.
-	trimmedDirs map[string]string
+	trimmedDirs map[string]deadcodecheck.SourceDir
 }
 
 func repoDeadCodeIssues(

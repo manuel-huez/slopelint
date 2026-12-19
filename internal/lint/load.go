@@ -22,11 +22,13 @@ import (
 	"strings"
 	"sync"
 
+	deadcodecheck "github.com/manuel-huez/slopelint/internal/lint/deadcode"
 	"github.com/manuel-huez/slopelint/internal/lint/outline"
 )
 
 type packageMeta struct {
 	Dir             string   `json:"Dir"`
+	Standard        bool     `json:"Standard"`
 	ImportPath      string   `json:"ImportPath"`
 	Name            string   `json:"Name"`
 	ForTest         string   `json:"ForTest"`
@@ -199,7 +201,7 @@ func goList(patterns []string, dir string) ([]*packageMeta, error) {
 			"-test",
 			"-export",
 			"-compiled",
-			"-json=Dir,ImportPath,Name,ForTest,Export,BuildID,GoFiles,CgoFiles,CompiledGoFiles,Imports,TestImports,XTestImports,ImportMap,Match,Module,Error",
+			"-json=Dir,Standard,ImportPath,Name,ForTest,Export,BuildID,GoFiles,CgoFiles,CompiledGoFiles,Imports,TestImports,XTestImports,ImportMap,Match,Module,Error",
 		},
 		patterns...,
 	)
@@ -299,14 +301,14 @@ func matchedPackageTargets(
 
 type packageLoadContext struct {
 	byImportPath map[string]*packageMeta
-	trimmedDirs  map[string]string
+	trimmedDirs  map[string]deadcodecheck.SourceDir
 }
 
 func newPackageLoadContext(byImportPath map[string]*packageMeta) *packageLoadContext {
 	// A GOFLAGS -trimpath rewrites each package directory in export-data
 	// positions. Mirror cmd/go's rule (module@version + import path suffix, else
 	// import path) so dead-code checks can read dependency source from disk.
-	trimmedDirs := make(map[string]string, len(byImportPath))
+	trimmedDirs := make(map[string]deadcodecheck.SourceDir, len(byImportPath))
 
 	for _, meta := range byImportPath {
 		importPath, _, _ := strings.Cut(meta.ImportPath, " ")
@@ -317,7 +319,16 @@ func newPackageLoadContext(byImportPath map[string]*packageMeta) *packageLoadCon
 				strings.TrimPrefix(importPath, module.Path)
 		}
 
-		trimmedDirs[filepath.FromSlash(trimmed)] = meta.Dir
+		source := deadcodecheck.SourceDir{
+			Dir:      meta.Dir,
+			Standard: meta.Standard,
+		}
+
+		trimmedDirs[filepath.FromSlash(trimmed)] = source
+		if meta.Standard {
+			// The compiler can also record a literal $GOROOT prefix.
+			trimmedDirs[filepath.Join("$GOROOT", "src", importPath)] = source
+		}
 	}
 
 	return &packageLoadContext{byImportPath: byImportPath, trimmedDirs: trimmedDirs}

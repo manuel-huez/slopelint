@@ -124,29 +124,20 @@ func constantUses(
 	deps map[types.Object][]types.Object,
 	targets map[types.Object]bool,
 ) {
-	var values []ast.Expr
-
-	for _, spec := range decl.Specs {
-		s := spec.(*ast.ValueSpec)
-		if len(s.Values) > 0 {
-			values = s.Values
+	for name, value := range astutil.ConstantValues(decl) {
+		obj := info.Defs[name]
+		if obj == nil {
+			continue
 		}
 
-		for i, name := range s.Names {
-			obj := info.Defs[name]
-			if i >= len(values) || obj == nil {
-				continue
+		for n := range ast.Preorder(value.Expr) {
+			if astutil.TargetOperation(info, n) {
+				targets[obj] = true
 			}
 
-			for n := range ast.Preorder(values[i]) {
-				if astutil.TargetOperation(info, n) {
-					targets[obj] = true
-				}
-
-				if id, ok := n.(*ast.Ident); ok {
-					key := info.Uses[id]
-					deps[key] = append(deps[key], obj)
-				}
+			if id, ok := n.(*ast.Ident); ok {
+				key := info.Uses[id]
+				deps[key] = append(deps[key], obj)
 			}
 		}
 	}

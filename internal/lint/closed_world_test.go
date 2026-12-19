@@ -721,14 +721,23 @@ func Score(n int)int{if n>0{return Double(n)};return 0}
 `)
 
 	tests := `package lib_test
-import("testing";"example.com/sample/lib")
-func TestExact(t *testing.T){t.Parallel();if got:=lib.Score(1);got!=2{t.Fatalf("got %d",got)}}
+import("testing";"example.com/sample/lib";"time";"math")
+const (month time.Month = time.January; otherMonth)
+const (first=int(otherMonth);same)
+const architecture=1+(math.MaxInt>>62)
+type alias=PlatformBits
+const (wordZero alias = 0;repeatedZero)
+const fromType=1+int(^repeatedZero>>63)
+func TestExact(t *testing.T){t.Parallel();if got:=lib.Score(same);got!=2{t.Fatalf("got %d",got)}}
 func check(t *testing.T,n,want int){t.Helper();result:=lib.Score(n);if result!=want{t.Fatalf("bad result %d",result)}}
 func TestCopy(t *testing.T){check(t,1,2)}
 func TestStricter(t *testing.T){check(t,1,2);if lib.Score(1)==0{t.Fatal("zero")}}
 func TestDifferent(t *testing.T){check(t,2,4)}
 func TestThreshold(t *testing.T){if lib.Score(1)<2{t.Fatalf("too small")}}
 func TestPlatform(t *testing.T){check(t,int(^uint(0)>>63),2)}
+func TestArch(t *testing.T){for _,n:=range []int{1,2,architecture}{if lib.Double(n)==0{t.Error("zero")}}}
+func TestWordType(t *testing.T){for _,n:=range []int{1,2,fromType}{if lib.Double(n)==0{t.Error("zero")}}}
+func TestBuild(t *testing.T){for _,n:=range []int{1,2,buildNumber}{if lib.Double(n)==0{t.Error("zero")}}}
 func TestLength(t *testing.T){check(t,len(lib.Word{}),4)}
 func TestPlatformRows(t *testing.T){for _,tc:=range []struct{n int}{{1},{int(^uintptr(0)>>63)}}{if lib.Double(tc.n)==0{t.Error("zero")}}}
 func TestRows(t *testing.T){
@@ -743,6 +752,17 @@ func TestUseName(t *testing.T){t.Run("a",func(t *testing.T){check(t,len(t.Name()
 func TestSkip(t *testing.T){t.Skip("platform");check(t,1,2)}
 func TestFiltered(t *testing.T){for _,n:=range []int{1,1}{if n==1{check(t,n,2)}}}
 `
+
+	writeFile(
+		t,
+		filepath.Join(dir, "lib", "width_"+runtime.GOARCH+"_test.go"),
+		"package lib_test\nconst buildNumber=2\ntype PlatformBits uint64\n",
+	)
+	writeFile(
+		t,
+		filepath.Join(dir, "lib", "other_test.go"),
+		"//go:build !"+runtime.GOARCH+"\n\npackage lib_test\nconst buildNumber=3\ntype PlatformBits uint32\n",
+	)
 	opts := Options{ClosedWorld: true, CacheEnabled: true, cacheDir: t.TempDir()}
 	check := func(src string, want int) {
 		t.Helper()

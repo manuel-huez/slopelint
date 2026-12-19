@@ -215,17 +215,12 @@ func (params fmtParamFlow) fmtStringerAssignedParamUses(
 	index int,
 	funcsSeen map[string]struct{},
 ) ([]fmtStringerParamUse, []fmtStringerParamUse) {
-	rhs := fmtStringerRHSExpr(right, targetCount, index)
+	rhs, resultIndex := assignmentRHS(right, targetCount, index)
 	if rhs == nil {
 		return nil, nil
 	}
 
 	if len(right) == 1 {
-		resultIndex := 0
-		if targetCount > 1 {
-			resultIndex = index
-		}
-
 		if uses, sliceUses, ok := params.fmtStringerCallResultParamUses(
 			info,
 			state,

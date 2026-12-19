@@ -3,6 +3,8 @@ package deadcode
 import (
 	"go/ast"
 	"go/types"
+	"maps"
+	"slices"
 
 	"github.com/manuel-huez/slopelint/internal/lint/observe"
 )
@@ -28,17 +30,94 @@ type fmtConcreteFlow struct {
 // built marks the summaries as computed; live limits which functions add to
 // them, and is nil before the first liveness pass.
 type fmtVarSummaries struct {
-	values  map[string][]types.Type
-	slices  map[string][]types.Type
-	unknown map[string]struct{}
-	built   bool
-	live    map[string]struct{}
+	vars  map[string]fmtStringerTypes
+	built bool
+	live  map[string]struct{}
 }
 
+// Each function reads the same initialized package state and records
+// only its writes. The maps own their entries. Type slices are immutable.
 type fmtStringerConcreteState struct {
-	values  map[fmtStringerVarRef][]types.Type
-	slices  map[fmtStringerVarRef][]types.Type
-	unknown map[fmtStringerVarRef]struct{}
+	globals map[string]fmtStringerTypes
+	initial map[fmtStringerVarRef]fmtStringerTypes
+	writes  map[fmtStringerVarRef]fmtStringerTypes
+}
+
+func (flow fmtConcreteFlow) newConcreteState(
+	initial map[fmtStringerVarRef]fmtStringerTypes,
+) fmtStringerConcreteState {
+	return fmtStringerConcreteState{
+		globals: flow.summaries.vars,
+		initial: initial,
+		writes:  make(map[fmtStringerVarRef]fmtStringerTypes),
+	}
+}
+
+func (s fmtStringerConcreteState) get(ref fmtStringerVarRef) fmtStringerTypes {
+	if v, ok := s.writes[ref]; ok {
+		return v
+	}
+
+	v := s.initial[ref]
+	if obj := ref.packageLevelVar(); obj != nil {
+		if global, ok := s.globals[deadCodeObjectKey(obj)]; ok {
+			return v.merge(global)
+		}
+	}
+
+	return v
+}
+
+func (s fmtStringerConcreteState) clone() fmtStringerConcreteState {
+	s.writes = maps.Clone(s.writes)
+	return s
+}
+
+type fmtStringerTypes struct {
+	values, slices []types.Type
+	unknown        bool
+}
+
+func (v fmtStringerTypes) empty() bool {
+	return !v.unknown && len(v.values) == 0 && len(v.slices) == 0
+}
+
+// A variable may hold a scalar on one path and a slice on another.
+// fmt also formats slice elements when the slice is passed as one value.
+func (v fmtStringerTypes) formatted() []types.Type {
+	if len(v.values) == 0 {
+		return v.slices
+	}
+
+	if len(v.slices) == 0 {
+		return v.values
+	}
+
+	return slices.Concat(v.values, v.slices)
+}
+
+func (a fmtStringerTypes) equal(b fmtStringerTypes) bool {
+	return a.unknown == b.unknown && slices.EqualFunc(a.values, b.values, types.Identical) &&
+		slices.EqualFunc(a.slices, b.slices, types.Identical)
+}
+
+func (a fmtStringerTypes) merge(b fmtStringerTypes) fmtStringerTypes {
+	if a.unknown || b.unknown {
+		return fmtStringerTypes{unknown: true}
+	}
+
+	if a.empty() {
+		return b
+	}
+
+	if b.empty() || a.equal(b) {
+		return a
+	}
+
+	return fmtStringerTypes{
+		values: dedupeFmtStringerConcreteTypes(slices.Concat(a.values, b.values)),
+		slices: dedupeFmtStringerConcreteTypes(slices.Concat(a.slices, b.slices)),
+	}
 }
 
 func (flow fmtConcreteFlow) fmtStringerFlowUses(
@@ -61,7 +140,7 @@ func (flow fmtConcreteFlow) fmtStringerFlowUses(
 
 		out := make(map[string]struct{})
 
-		state := emptyFmtStringerConcreteState()
+		state := flow.newConcreteState(nil)
 		for _, value := range node.Values {
 			flow.collectFmtStringerConcreteExprUses(l, out, state, value)
 		}
@@ -74,13 +153,15 @@ func (flow fmtConcreteFlow) fmtStringerFlowUses(
 	flow.ensureFmtStringerVarSummaries()
 
 	out := make(map[string]struct{})
-	flow.collectFmtStringerConcreteBlockUses(l, out, emptyFmtStringerConcreteState(), stmts)
+	flow.collectFmtStringerConcreteBlockUses(l, out, flow.newConcreteState(nil), stmts)
 
 	return out
 }
 
 func (flow fmtConcreteFlow) resetFmtStringerVarSummaries(live map[string]struct{}) {
-	flow.summaries.resetFmtStringerVarSummaries(live)
+	flow.summaries.live = live
+	clear(flow.summaries.vars)
+	flow.summaries.built = false
 }
 
 func (flow fmtConcreteFlow) ensureFmtStringerVarSummaries() {
@@ -119,21 +200,10 @@ func (flow fmtConcreteFlow) fmtStringerSummaryPasses() int {
 }
 
 func (flow fmtConcreteFlow) updateFmtStringerPackageVarSummaries(l *packageLinter) bool {
-	changed := false
-	baseState := emptyFmtStringerConcreteState()
-	vars := make(map[*types.Var]struct{})
+	baseState := flow.newConcreteState(nil)
 
 	for _, decl := range l.pkg.ProductionDecls {
 		for _, spec := range valueSpecsForDecl(decl) {
-			for _, name := range spec.Names {
-				obj, _ := l.pkg.TypesInfo.Defs[name].(*types.Var)
-				if obj == nil {
-					continue
-				}
-
-				vars[obj] = struct{}{}
-			}
-
 			flow.updateFmtStringerConcreteAssigns(
 				l.pkg.TypesInfo,
 				baseState,
@@ -153,11 +223,20 @@ func (flow fmtConcreteFlow) updateFmtStringerPackageVarSummaries(l *packageLinte
 		}
 	}
 
-	state := flow.fmtStringerPackageVarSummaryState(l, baseState)
-	addFmtStringerPackageVarsForState(vars, state)
+	changed := false
 
-	for obj := range vars {
-		if flow.summaries.updateFmtStringerPackageVarSummary(state, obj) {
+	for ref, types := range flow.fmtStringerPackageVarSummaryState(l, baseState) {
+		obj := ref.packageLevelVar()
+		if obj == nil {
+			continue
+		}
+
+		key := deadCodeObjectKey(obj)
+		old := flow.summaries.vars[key]
+
+		next := old.merge(types)
+		if !old.equal(next) {
+			flow.summaries.vars[key] = next
 			changed = true
 		}
 	}
@@ -168,12 +247,12 @@ func (flow fmtConcreteFlow) updateFmtStringerPackageVarSummaries(l *packageLinte
 func (flow fmtConcreteFlow) fmtStringerPackageVarSummaryState(
 	l *packageLinter,
 	baseState fmtStringerConcreteState,
-) fmtStringerConcreteState {
+) map[fmtStringerVarRef]fmtStringerTypes {
 	if flow.summaries.live == nil {
-		return baseState
+		return baseState.writes
 	}
 
-	state := cloneFmtStringerConcreteState(baseState)
+	state := maps.Clone(baseState.writes)
 
 	for _, fn := range l.pkg.ProductionFuncs {
 		if !fmtStringerLiveSummaryFunc(l.pkg, fn, flow.summaries.live) {
@@ -183,37 +262,19 @@ func (flow fmtConcreteFlow) fmtStringerPackageVarSummaryState(
 		next := flow.collectFmtStringerConcreteBlockUses(
 			l,
 			nil,
-			cloneFmtStringerConcreteState(baseState),
+			flow.newConcreteState(baseState.writes),
 			fn.Body.List,
 		)
-		state = mergeFmtStringerConcreteStates(state, next)
+		// Local variables can affect assignments inside this function,
+		// but cannot contribute to another function's package state.
+		for ref, values := range next.writes {
+			if ref.packageLevelVar() != nil {
+				state[ref] = state[ref].merge(values)
+			}
+		}
 	}
 
 	return state
-}
-
-func addFmtStringerPackageVarsForState(
-	out map[*types.Var]struct{},
-	state fmtStringerConcreteState,
-) {
-	for ref := range state.values {
-		addFmtStringerPackageVar(out, ref)
-	}
-
-	for ref := range state.slices {
-		addFmtStringerPackageVar(out, ref)
-	}
-
-	for ref := range state.unknown {
-		addFmtStringerPackageVar(out, ref)
-	}
-}
-
-func addFmtStringerPackageVar(out map[*types.Var]struct{}, ref fmtStringerVarRef) {
-	obj := ref.packageLevelVar()
-	if obj != nil {
-		out[obj] = struct{}{}
-	}
 }
 
 func (ref fmtStringerVarRef) packageLevelVar() *types.Var {
@@ -251,89 +312,6 @@ func fmtStringerLiveSummaryFunc(
 	return ok
 }
 
-func (summaries *fmtVarSummaries) resetFmtStringerVarSummaries(live map[string]struct{}) {
-	summaries.live = live
-	clear(summaries.values)
-	clear(summaries.slices)
-	clear(summaries.unknown)
-	summaries.built = false
-}
-
-func (summaries *fmtVarSummaries) updateFmtStringerPackageVarSummary(
-	state fmtStringerConcreteState,
-	obj *types.Var,
-) bool {
-	key := deadCodeObjectKey(obj)
-	if key == "" {
-		return false
-	}
-
-	ref := fmtStringerVarRef{obj: obj}
-	if _, ok := state.unknown[ref]; ok {
-		return summaries.setFmtStringerVarUnknown(key)
-	}
-
-	return summaries.mergeFmtStringerVarSummary(key, state.values[ref], state.slices[ref])
-}
-
-func (summaries *fmtVarSummaries) mergeFmtStringerVarSummary(
-	key string,
-	values []types.Type,
-	slices []types.Type,
-) bool {
-	if _, ok := summaries.unknown[key]; ok {
-		return false
-	}
-
-	oldValues := summaries.values[key]
-	oldSlices := summaries.slices[key]
-	nextValues := dedupeFmtStringerConcreteTypes(
-		append(append([]types.Type(nil), oldValues...), values...),
-	)
-	nextSlices := dedupeFmtStringerConcreteTypes(
-		append(append([]types.Type(nil), oldSlices...), slices...),
-	)
-
-	if fmtStringerTypeSlicesEqual(oldValues, nextValues) &&
-		fmtStringerTypeSlicesEqual(oldSlices, nextSlices) {
-		return false
-	}
-
-	if len(nextValues) == 0 {
-		delete(summaries.values, key)
-	} else {
-		summaries.values[key] = nextValues
-	}
-
-	if len(nextSlices) == 0 {
-		delete(summaries.slices, key)
-	} else {
-		summaries.slices[key] = nextSlices
-	}
-
-	return true
-}
-
-func (summaries *fmtVarSummaries) setFmtStringerVarUnknown(key string) bool {
-	if _, ok := summaries.unknown[key]; ok {
-		return false
-	}
-
-	summaries.unknown[key] = struct{}{}
-	delete(summaries.values, key)
-	delete(summaries.slices, key)
-
-	return true
-}
-
-func emptyFmtStringerConcreteState() fmtStringerConcreteState {
-	return fmtStringerConcreteState{
-		values:  make(map[fmtStringerVarRef][]types.Type),
-		slices:  make(map[fmtStringerVarRef][]types.Type),
-		unknown: make(map[fmtStringerVarRef]struct{}),
-	}
-}
-
 func (flow fmtConcreteFlow) collectFmtStringerConcreteBlockUses(
 	l *packageLinter,
 	out map[string]struct{},
@@ -364,8 +342,8 @@ func (flow fmtConcreteFlow) fmtStringerConcreteFlowOps(
 				setFmtStringerConcreteVarTypes(l.pkg.TypesInfo, state, stmt.Value, rangeTypes)
 			}
 		},
-		empty: emptyFmtStringerConcreteState,
-		clone: cloneFmtStringerConcreteState,
+		empty: func() fmtStringerConcreteState { return fmtStringerConcreteState{} },
+		clone: fmtStringerConcreteState.clone,
 		merge: mergeFmtStringerConcreteStates,
 	}
 }
@@ -381,8 +359,9 @@ func setFmtStringerConcreteVarTypes(
 		return
 	}
 
-	state.values[ref] = types
-	delete(state.slices, ref)
+	if !state.get(ref).unknown {
+		state.writes[ref] = fmtStringerTypes{values: types}
+	}
 }
 
 func valueSpecsForDecl(decl ast.Decl) []*ast.ValueSpec {
@@ -402,16 +381,18 @@ func valueSpecsForDecl(decl ast.Decl) []*ast.ValueSpec {
 	return out
 }
 
-func fmtStringerRHSExpr(values []ast.Expr, targetCount int, index int) ast.Expr {
-	if index >= len(values) {
-		return nil
-	}
-
+// assignmentRHS pairs a target with its expression and result slot.
+// A single call can supply values to several assignment targets.
+func assignmentRHS(values []ast.Expr, targetCount, index int) (ast.Expr, int) {
 	if len(values) == 1 && targetCount > 1 {
-		return values[0]
+		return values[0], index
 	}
 
-	return values[index]
+	if index >= len(values) {
+		return nil, 0
+	}
+
+	return values[index], 0
 }
 
 func (flow fmtConcreteFlow) updateFmtStringerConcreteAssigns(
@@ -420,87 +401,79 @@ func (flow fmtConcreteFlow) updateFmtStringerConcreteAssigns(
 	left []ast.Expr,
 	right []ast.Expr,
 ) {
-	snapshot := cloneFmtStringerConcreteState(state)
+	// Go evaluates all right sides before writing any left side.
+	// Save just the pending writes, including repeats of the same target.
+	type assignment struct {
+		ref   fmtStringerVarRef
+		value fmtStringerTypes
+	}
 
-	for index, expr := range left {
-		ref, ok := fmtStringerVarForExpr(info, expr)
-		if !ok {
-			continue
+	pending := make([]assignment, 0, len(left))
+	for i, expr := range left {
+		if ref, ok := fmtStringerVarForExpr(info, expr); ok {
+			value := flow.assignedTypes(info, state, right, len(left), i)
+			pending = append(pending, assignment{ref, value})
+		}
+	}
+
+	for _, write := range pending {
+		// Assigning []any to a named slice gives it the destination's
+		// methods. An interface instead keeps the dynamic source type.
+		typ := write.ref.obj.Type()
+		if _, slice := typ.Underlying().(*types.Slice); slice {
+			write.value.values = []types.Type{typ}
 		}
 
-		delete(state.values, ref)
-		delete(state.slices, ref)
-		delete(state.unknown, ref)
-
-		rhs := fmtStringerRHSExpr(right, len(left), index)
-		if rhs == nil {
-			continue
-		}
-
-		if typ, ok := fmtStringerAssignedTupleType(info, right, len(left), index); ok {
-			setFmtStringerConcreteAssignedType(state, ref, typ)
-
-			continue
-		}
-
-		if flow.fmtStringerConcreteExprUnknown(info, snapshot, rhs) {
-			state.unknown[ref] = struct{}{}
-
-			continue
-		}
-
-		sliceTypes := flow.fmtStringerConcreteSliceTypesForExpr(info, snapshot, rhs)
-		if len(sliceTypes) > 0 {
-			state.slices[ref] = sliceTypes
-
-			continue
-		}
-
-		valueTypes := flow.fmtStringerConcreteTypesForExpr(info, snapshot, rhs)
-		if len(valueTypes) > 0 {
-			state.values[ref] = valueTypes
-		}
+		// An empty value still shadows any initialized package value.
+		state.writes[write.ref] = write.value
 	}
 }
 
-func fmtStringerAssignedTupleType(
+func (flow fmtConcreteFlow) assignedTypes(
 	info *types.Info,
-	values []ast.Expr,
-	targetCount int,
-	index int,
-) (types.Type, bool) {
-	if len(values) != 1 || targetCount <= 1 {
-		return nil, false
-	}
-
-	tuple, ok := info.TypeOf(values[0]).(*types.Tuple)
-	if !ok {
-		return nil, false
-	}
-
-	if index >= tuple.Len() {
-		return nil, true
-	}
-
-	return tuple.At(index).Type(), true
-}
-
-func setFmtStringerConcreteAssignedType(
 	state fmtStringerConcreteState,
-	ref fmtStringerVarRef,
-	typ types.Type,
-) {
-	if typ == nil {
-		return
+	right []ast.Expr,
+	count, index int,
+) fmtStringerTypes {
+	rhs, slot := assignmentRHS(right, count, index)
+	if rhs == nil {
+		return fmtStringerTypes{}
 	}
 
-	if typeIsInterface(typ) || fmtStringerAnySliceType(typ) {
-		state.unknown[ref] = struct{}{}
+	if tuple, ok := info.TypeOf(rhs).(*types.Tuple); ok {
+		if slot >= tuple.Len() {
+			return fmtStringerTypes{unknown: true}
+		}
 
-		return
+		typ := tuple.At(slot).Type()
+		if typeIsInterface(typ) || fmtStringerAnySliceType(typ) {
+			return fmtStringerTypes{unknown: true}
+		}
+
+		return fmtStringerTypes{values: []types.Type{typ}}
 	}
 
-	state.values[ref] = []types.Type{typ}
+	if ref, ok := fmtStringerVarForExpr(info, rhs); ok {
+		v := state.get(ref)
+		if !v.empty() {
+			return v
+		}
+	} else if typ := reflectedValueType(info, rhs); typ != nil && typeIsInterface(typ) {
+		return fmtStringerTypes{unknown: true}
+	}
+
+	if elements := flow.fmtStringerConcreteSliceTypesForExpr(info, state, rhs); len(elements) > 0 {
+		v := fmtStringerTypes{slices: elements}
+		// A named slice can implement String itself. Passing it as a
+		// variadic expansion still uses only the element types.
+		if typ, ok := types.Unalias(info.TypeOf(rhs)).(*types.Named); ok {
+			v.values = []types.Type{typ}
+		}
+
+		return v
+	}
+
+	return fmtStringerTypes{values: flow.fmtStringerConcreteTypesForExpr(info, state, rhs)}
 }
 
 func (flow fmtConcreteFlow) collectFmtStringerConcreteExprUses(
@@ -635,8 +608,13 @@ func (flow fmtConcreteFlow) fmtStringerConcreteTypesForExpr(
 	expr ast.Expr,
 ) []types.Type {
 	if ref, ok := fmtStringerVarForExpr(info, expr); ok {
-		if types := flow.fmtStringerConcreteVarTypes(info, state, expr, ref); len(types) > 0 {
-			return types
+		v := state.get(ref)
+		if v.unknown {
+			v.values = flow.fmtStringerUnknownTypesForType(reflectedValueType(info, expr))
+		}
+
+		if values := v.formatted(); len(values) > 0 {
+			return values
 		}
 	}
 
@@ -660,70 +638,6 @@ func (flow fmtConcreteFlow) fmtStringerConcreteTypesForExpr(
 	return []types.Type{typ}
 }
 
-func (flow fmtConcreteFlow) fmtStringerConcreteVarTypes(
-	info *types.Info,
-	state fmtStringerConcreteState,
-	expr ast.Expr,
-	ref fmtStringerVarRef,
-) []types.Type {
-	if flow.fmtStringerConcreteVarUnknown(ref, state) {
-		return flow.fmtStringerUnknownTypesForType(reflectedValueType(info, expr))
-	}
-
-	if types := state.values[ref]; len(types) > 0 {
-		return types
-	}
-
-	obj := ref.packageLevelVar()
-	if obj == nil {
-		return nil
-	}
-
-	key := deadCodeObjectKey(obj)
-	if key == "" {
-		return nil
-	}
-
-	return flow.summaries.values[key]
-}
-
-func (flow fmtConcreteFlow) fmtStringerConcreteExprUnknown(
-	info *types.Info,
-	state fmtStringerConcreteState,
-	expr ast.Expr,
-) bool {
-	if ref, ok := fmtStringerVarForExpr(info, expr); ok {
-		return flow.fmtStringerConcreteVarUnknown(ref, state)
-	}
-
-	typ := reflectedValueType(info, expr)
-
-	return typ != nil && typeIsInterface(typ)
-}
-
-func (flow fmtConcreteFlow) fmtStringerConcreteVarUnknown(
-	ref fmtStringerVarRef,
-	state fmtStringerConcreteState,
-) bool {
-	if _, ok := state.unknown[ref]; ok {
-		return true
-	}
-
-	obj := ref.packageLevelVar()
-	if obj == nil {
-		return false
-	}
-
-	key := deadCodeObjectKey(obj)
-	if key == "" {
-		return false
-	}
-
-	_, ok := flow.summaries.unknown[key]
-
-	return ok
-}
-
 func (flow fmtConcreteFlow) fmtStringerUnknownTypesForType(typ types.Type) []types.Type {
 	if typ == nil || !typeIsInterface(typ) {
 		return nil
@@ -731,7 +645,7 @@ func (flow fmtConcreteFlow) fmtStringerUnknownTypesForType(typ types.Type) []typ
 
 	out := make([]types.Type, 0)
 
-	for _, receiver := range flow.iface.candidateReceiverTypes() {
+	for _, receiver := range flow.iface.receivers {
 		if types.AssignableTo(receiver, typ) {
 			out = append(out, receiver)
 		}
@@ -759,22 +673,12 @@ func (flow fmtConcreteFlow) fmtStringerConcreteSliceTypesForExpr(
 		return flow.fmtStringerConcreteSliceTypesForNonVarExpr(info, state, expr)
 	}
 
-	if flow.fmtStringerConcreteVarUnknown(ref, state) {
+	v := state.get(ref)
+	if v.unknown {
 		return flow.fmtStringerUnknownSliceTypesForType(reflectedValueType(info, expr))
 	}
 
-	if types := state.slices[ref]; len(types) > 0 {
-		return types
-	}
-
-	if obj := ref.packageLevelVar(); obj != nil {
-		key := deadCodeObjectKey(obj)
-		if key != "" {
-			return flow.summaries.slices[key]
-		}
-	}
-
-	return nil
+	return v.slices
 }
 
 func (flow fmtConcreteFlow) fmtStringerConcreteSliceTypesForNonVarExpr(
@@ -833,69 +737,26 @@ func (flow fmtConcreteFlow) fmtStringerConcreteAppendTypes(
 	)
 }
 
-func cloneFmtStringerConcreteState(state fmtStringerConcreteState) fmtStringerConcreteState {
-	return fmtStringerConcreteState{
-		values:  cloneFmtStringerConcreteTypeMap(state.values),
-		slices:  cloneFmtStringerConcreteTypeMap(state.slices),
-		unknown: cloneFmtStringerConcreteUnknowns(state.unknown),
-	}
-}
-
-func cloneFmtStringerConcreteTypeMap(
-	source map[fmtStringerVarRef][]types.Type,
-) map[fmtStringerVarRef][]types.Type {
-	out := make(map[fmtStringerVarRef][]types.Type, len(source))
-	for key, values := range source {
-		out[key] = append([]types.Type(nil), values...)
-	}
-
-	return out
-}
-
+// Merge only the names written in either branch. If a branch did not
+// write a name, its original package value still reaches the join.
 func mergeFmtStringerConcreteStates(
-	first fmtStringerConcreteState,
-	second fmtStringerConcreteState,
+	first, second fmtStringerConcreteState,
 ) fmtStringerConcreteState {
-	return fmtStringerConcreteState{
-		values:  mergeFmtStringerConcreteTypeMaps(first.values, second.values),
-		slices:  mergeFmtStringerConcreteTypeMaps(first.slices, second.slices),
-		unknown: mergeFmtStringerConcreteUnknowns(first.unknown, second.unknown),
-	}
-}
-
-func cloneFmtStringerConcreteUnknowns(
-	source map[fmtStringerVarRef]struct{},
-) map[fmtStringerVarRef]struct{} {
-	out := make(map[fmtStringerVarRef]struct{}, len(source))
-	for key := range source {
-		out[key] = struct{}{}
+	if first.writes == nil {
+		return second
 	}
 
-	return out
-}
-
-func mergeFmtStringerConcreteUnknowns(
-	first map[fmtStringerVarRef]struct{},
-	second map[fmtStringerVarRef]struct{},
-) map[fmtStringerVarRef]struct{} {
-	out := cloneFmtStringerConcreteUnknowns(first)
-	for key := range second {
-		out[key] = struct{}{}
+	for ref, v := range first.writes {
+		first.writes[ref] = v.merge(second.get(ref))
 	}
 
-	return out
-}
-
-func mergeFmtStringerConcreteTypeMaps(
-	first map[fmtStringerVarRef][]types.Type,
-	second map[fmtStringerVarRef][]types.Type,
-) map[fmtStringerVarRef][]types.Type {
-	out := cloneFmtStringerConcreteTypeMap(first)
-	for key, values := range second {
-		out[key] = dedupeFmtStringerConcreteTypes(append(out[key], values...))
+	for ref, v := range second.writes {
+		if _, ok := first.writes[ref]; !ok {
+			first.writes[ref] = first.get(ref).merge(v)
+		}
 	}
 
-	return out
+	return first
 }
 
 func dedupeFmtStringerConcreteTypes(values []types.Type) []types.Type {
@@ -928,18 +789,4 @@ func dedupeTypes(values []types.Type) []types.Type {
 	}
 
 	return out
-}
-
-func fmtStringerTypeSlicesEqual(first []types.Type, second []types.Type) bool {
-	if len(first) != len(second) {
-		return false
-	}
-
-	for index := range first {
-		if !types.Identical(first[index], second[index]) {
-			return false
-		}
-	}
-
-	return true
 }

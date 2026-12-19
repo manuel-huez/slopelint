@@ -8,7 +8,7 @@ import (
 // ifaceUses finds interface methods a value may reach. When the dynamic type
 // is unknown, it checks the receiver types of candidate methods.
 type ifaceUses struct {
-	candidates map[string]deadCodeDecl
+	receivers []types.Type
 }
 
 func (iface ifaceUses) interfaceMethodUses(

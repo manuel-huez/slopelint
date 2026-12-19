@@ -122,7 +122,7 @@ func (iface ifaceUses) addInterfaceMethodsForAssertedType(
 		return
 	}
 
-	for _, receiver := range iface.candidateReceiverTypes() {
+	for _, receiver := range iface.receivers {
 		if !l.ifaceScan().typeSatisfiesInterface(receiver, source) ||
 			!l.ifaceScan().typeSatisfiesInterface(receiver, target) {
 			continue
@@ -132,10 +132,13 @@ func (iface ifaceUses) addInterfaceMethodsForAssertedType(
 	}
 }
 
-func (iface ifaceUses) candidateReceiverTypes() []types.Type {
-	receivers := make([]types.Type, 0, len(iface.candidates))
-	for _, decl := range iface.candidates {
-		receivers = append(receivers, deadCodeMethodReceiverType(decl.obj))
+func (graph *deadCodeGraph) candidateReceiverTypes() []types.Type {
+	var receivers []types.Type
+
+	for _, decl := range graph.candidates {
+		if receiver := deadCodeMethodReceiverType(decl.obj); receiver != nil {
+			receivers = append(receivers, receiver)
+		}
 	}
 
 	return dedupeTypes(receivers)

@@ -92,16 +92,20 @@ func Repo(pkgs []*Package, program *ssa.Program, report *observe.Report) ([]Find
 		cache:    make(map[*types.Func]*ast.FuncDecl),
 		misses:   make(map[*types.Func]struct{}),
 	}
+	index := declIndex{graph: graph, linked: linkedNames(pkgs)}
 	ignored := make(map[*Package]map[token.Pos]struct{})
 
 	for _, pkg := range pkgs {
 		if pkg != nil {
 			decls.packages[pkg.ImportPath] = pkg
-			ignored[pkg] = newPackageLinter(pkg).deadCodeIgnoredIdentPositions()
+			l := newPackageLinter(pkg)
+			ignored[pkg] = l.deadCodeIgnoredIdentPositions()
+			index.addPackageDecls(l, mode)
 		}
 	}
 
-	iface := ifaceUses{candidates: graph.candidates}
+	// Resolve implicit uses only after all receiver types are known.
+	iface := ifaceUses{receivers: graph.candidateReceiverTypes()}
 	uses := &useCollector{
 		ignored: ignored,
 		iface:   iface,
@@ -113,11 +117,7 @@ func Repo(pkgs []*Package, program *ssa.Program, report *observe.Report) ([]Find
 				forwarded: make(map[string][]fmtStringerParamUse),
 				results:   make(map[string]fmtStringerResultState),
 			},
-			summaries: &fmtVarSummaries{
-				values:  make(map[string][]types.Type),
-				slices:  make(map[string][]types.Type),
-				unknown: make(map[string]struct{}),
-			},
+			summaries: &fmtVarSummaries{vars: make(map[string]fmtStringerTypes)},
 		},
 		reflect: reflectionUses{
 			decls: decls,
@@ -132,14 +132,6 @@ func Repo(pkgs []*Package, program *ssa.Program, report *observe.Report) ([]Find
 				fset:  token.NewFileSet(),
 			},
 		},
-	}
-
-	index := declIndex{graph: graph, uses: uses, linked: linkedNames(pkgs)}
-
-	for _, pkg := range pkgs {
-		if pkg != nil {
-			index.addPackageDecls(newPackageLinter(pkg), mode)
-		}
 	}
 
 	live := graph.liveObjects(uses)

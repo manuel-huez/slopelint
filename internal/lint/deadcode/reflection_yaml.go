@@ -259,8 +259,9 @@ func (scan yamlMarshalReturnScan) updateAssignState(
 			continue
 		}
 
-		rhs := fmtStringerRHSExpr(right, len(left), index)
-		if rhs == nil {
+		// The YAML return walker follows only the first result of a call.
+		rhs, slot := assignmentRHS(right, len(left), index)
+		if rhs == nil || slot != 0 {
 			delete(state.values, ref)
 			delete(state.slices, ref)
 

@@ -608,8 +608,9 @@ func TestRepoDeadCodeKeepsFmtStringerThroughTupleForwarder(t *testing.T) {
 	t.Parallel()
 
 	tmp := newTestModule(t)
-	writeTestMain(t, tmp, `	_ = lib.Live(lib.Digest("x"))`)
-	writeFile(t, filepath.Join(tmp, "lib", "lib.go"), `package lib
+	writeTestMain(t, tmp, `	_ = lib.Unprinted("spare"); println(lib.Live(lib.Digest("x")))`)
+
+	lib := `package lib
 
 import "fmt"
 
@@ -619,22 +620,35 @@ func (Digest) String() string {
 	return "digest"
 }
 
-func unpack(value any) (any, bool) {
+type Unprinted string
+func (Unprinted) String() string { return "unused" }
+
+func unpack[T any](value T) (T, bool) {
 	return value, true
 }
 
-func Live(value any) string {
-	next, _ := unpack(value)
-
-	return fmt.Sprint(next)
+func afterStatus[T any](value T) (int, T) {
+	return 200, value
 }
-`)
 
+func Live[T any](value T) string {
+	next, _ := unpack(value)
+	_, result := afterStatus(next)
+
+	return fmt.Sprint(result)
+}
+`
+	writeFile(t, filepath.Join(tmp, "lib", "lib.go"), lib)
 	issues := lintInDir(t, tmp)
-	joined := joinMessages(issues)
 
-	if hasDeadStringer(issues) {
-		t.Fatalf("fmt tuple-forwarded Stringer method reported dead, got:\n%s", joined)
+	line := issueLineForMessage(
+		t,
+		issues,
+		filepath.Join("lib", "lib.go"),
+		`exported method "String"`,
+	)
+	if line != sourceLine(t, lib, "func (Unprinted) String() string") {
+		t.Fatalf("only Unprinted.String should be dead:\n%s", joinMessages(issues))
 	}
 }
 

@@ -371,7 +371,7 @@ func (iface ifaceUses) addStringMethodsForType(
 			return
 		}
 
-		for _, receiver := range iface.candidateReceiverTypes() {
+		for _, receiver := range iface.receivers {
 			if types.AssignableTo(receiver, typ) {
 				l.ifaceScan().addStringMethodForType(out, receiver)
 			}

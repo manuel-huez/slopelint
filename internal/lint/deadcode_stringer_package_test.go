@@ -92,9 +92,12 @@ func TestRepoDeadCodeKeepsFmtStringerFromLivePackageMutator(t *testing.T) {
 	t.Parallel()
 
 	tmp := newTestModule(t)
-	writeTestMain(t, tmp, `	lib.Set()
-	_ = lib.Live()`)
-	writeFile(t, filepath.Join(tmp, "lib", "lib.go"), `package lib
+	writeTestMain(t, tmp, `	println(lib.Live(false))
+	lib.Set()
+	println(lib.Live(false))
+	println(lib.Live(true))`)
+
+	lib := `package lib
 
 import "fmt"
 
@@ -104,22 +107,46 @@ func (Digest) String() string {
 	return "digest"
 }
 
-var Value any
+type Alternate string
+
+func (Alternate) String() string { return "alternate" }
+
+type List []any
+func (List) String() string { return "list" }
+
+type Assigned []any
+func (Assigned) String() string { return "assigned" }
+
+type Erased string
+func (Erased) String() string { return "erased" }
+
+var Value any = Digest("x")
+var stale any = []any{Erased("z")}
 
 func Set() {
-	Value = Digest("x")
+	Value = []any{Alternate("y")}
 }
 
-func Live() string {
-	return fmt.Sprint(Value)
+func Live(reset bool) string {
+	if reset { Value = 1 }
+	value := Value
+	stale = 1
+	var list any = List{1}
+	var assigned Assigned = []any{2}
+	return fmt.Sprint(value, list, assigned, stale)
 }
-`)
-
+`
+	writeFile(t, filepath.Join(tmp, "lib", "lib.go"), lib)
 	issues := lintInDir(t, tmp)
-	joined := joinMessages(issues)
 
-	if strings.Contains(joined, `method "String"`) {
-		t.Fatalf("fmt live package mutator Stringer method reported dead, got:\n%s", joined)
+	line := issueLineForMessage(
+		t,
+		issues,
+		filepath.Join("lib", "lib.go"),
+		`exported method "String"`,
+	)
+	if line != sourceLine(t, lib, "func (Erased) String() string") {
+		t.Fatalf("only Erased.String should be dead:\n%s", joinMessages(issues))
 	}
 }
 
@@ -268,29 +295,23 @@ func Live() string {
 	}
 }
 
-func TestRepoDeadCodeDistinguishesFmtStringerStructFieldOwners(t *testing.T) {
+func TestRepoDeadCodeTracksFmtStringerAssignments(t *testing.T) {
 	t.Parallel()
 
-	tmp := newTestModule(t)
-	writeTestMain(t, tmp, `	_ = lib.Live()`)
-
-	lib := `package lib
+	const receivers = `package lib
 
 import "fmt"
 
 type A string
-
-func (A) String() string {
-	return "a"
-}
+func (A) String() string { return "a" }
 
 type B string
+func (B) String() string { return "b" }
 
-func (B) String() string {
-	return "b"
-}
+`
 
-type Box struct {
+	for _, tc := range []struct{ name, source string }{
+		{"SeparateFields", `type Box struct {
 	Value any
 }
 
@@ -302,94 +323,16 @@ func Live() string {
 	second.Value = B("x")
 
 	return fmt.Sprint(first.Value)
-}
-`
-	writeFile(t, filepath.Join(tmp, "lib", "lib.go"), lib)
-
-	issues := lintInDir(t, tmp)
-	line := issueLineForMessage(t, issues, filepath.Join("lib", "lib.go"), `method "String"`)
-
-	expected := sourceLine(t, lib, "func (B) String() string")
-	if line != expected {
-		t.Fatalf(
-			"expected dead String method on B line %d, got line %d:\n%s",
-			expected,
-			line,
-			joinMessages(issues),
-		)
-	}
-}
-
-func TestRepoDeadCodeKeepsFmtStringerThroughLocalParallelAssignment(t *testing.T) {
-	t.Parallel()
-
-	tmp := newTestModule(t)
-	writeTestMain(t, tmp, `	_ = lib.Live()`)
-
-	lib := `package lib
-
-import "fmt"
-
-type A string
-
-func (A) String() string {
-	return "a"
-}
-
-type B string
-
-func (B) String() string {
-	return "b"
-}
-
-func Live() string {
+}`},
+		{"ParallelAssignment", `func Live() string {
 	var left any = A("x")
 	var right any = B("x")
 
 	left, right = right, left
 
 	return fmt.Sprint(right)
-}
-`
-	writeFile(t, filepath.Join(tmp, "lib", "lib.go"), lib)
-
-	issues := lintInDir(t, tmp)
-	line := issueLineForMessage(t, issues, filepath.Join("lib", "lib.go"), `method "String"`)
-
-	expected := sourceLine(t, lib, "func (B) String() string")
-	if line != expected {
-		t.Fatalf(
-			"expected dead String method on B line %d, got line %d:\n%s",
-			expected,
-			line,
-			joinMessages(issues),
-		)
-	}
-}
-
-func TestRepoDeadCodeKeepsFmtStringerThroughForwarderParallelAssignment(t *testing.T) {
-	t.Parallel()
-
-	tmp := newTestModule(t)
-	writeTestMain(t, tmp, `	_ = lib.Live()`)
-
-	lib := `package lib
-
-import "fmt"
-
-type A string
-
-func (A) String() string {
-	return "a"
-}
-
-type B string
-
-func (B) String() string {
-	return "b"
-}
-
-func Log(left any, right any) string {
+}`},
+		{"ForwardedParallelAssignment", `func Log(left any, right any) string {
 	left, right = right, left
 
 	return fmt.Sprint(right)
@@ -397,21 +340,27 @@ func Log(left any, right any) string {
 
 func Live() string {
 	return Log(A("x"), B("x"))
-}
-`
-	writeFile(t, filepath.Join(tmp, "lib", "lib.go"), lib)
+}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tmp := newTestModule(t)
+			writeTestMain(t, tmp, `println(lib.Live())`)
 
-	issues := lintInDir(t, tmp)
-	line := issueLineForMessage(t, issues, filepath.Join("lib", "lib.go"), `method "String"`)
+			lib := receivers + tc.source
+			writeFile(t, filepath.Join(tmp, "lib", "lib.go"), lib)
+			issues := lintInDir(t, tmp)
 
-	expected := sourceLine(t, lib, "func (B) String() string")
-	if line != expected {
-		t.Fatalf(
-			"expected dead String method on B line %d, got line %d:\n%s",
-			expected,
-			line,
-			joinMessages(issues),
-		)
+			line := issueLineForMessage(
+				t,
+				issues,
+				filepath.Join("lib", "lib.go"),
+				`exported method "String"`,
+			)
+			if line != sourceLine(t, lib, "func (B) String() string") {
+				t.Fatalf("only B.String should be dead:\n%s", joinMessages(issues))
+			}
+		})
 	}
 }
 

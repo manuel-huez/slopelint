@@ -20,7 +20,6 @@ import (
 // when it must stay live, as a root use.
 type declIndex struct {
 	graph  *deadCodeGraph
-	uses   *useCollector
 	linked map[string]bool
 }
 
@@ -105,13 +104,8 @@ func (index declIndex) addPackageDecls(l *packageLinter, mode deadCodeMode) {
 	})
 }
 
-// addRootUses records node as live. Its uses are collected right away:
-// fmt and reflection caches filled here only see candidates indexed so far,
-// and later results can depend on them. Recompute edges after indexing.
 func (index declIndex) addRootUses(l *packageLinter, node ast.Node) {
 	index.graph.rootUses = append(index.graph.rootUses, deadCodeRootUse{pkg: l.pkg, node: node})
-	index.uses.fmt.fmtStringerFlowUses(l, node)
-	index.uses.staticUses(l, node)
 }
 
 func (index declIndex) addDecl(l *packageLinter, decl ast.Decl, mode deadCodeMode) {

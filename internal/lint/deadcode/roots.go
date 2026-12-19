@@ -324,7 +324,7 @@ func (graph *deadCodeGraph) branchFindings(
 	}
 
 	var out []Finding
-	for _, gap := range observe.TestBranches(routines, scan.inputs) {
+	for _, gap := range observe.TestBranches(routines, scan.inputs, scan.lookup) {
 		out = append(
 			out,
 			Finding{Kind: gap.Kind, Pos: gap.Pos, FSet: gap.Files, Message: gap.Message},

@@ -57,18 +57,19 @@ func (facts outcomes) record(value ssa.Value, choice outcome) {
 
 func (p *paths) outcomes(info *types.Info) outcomes {
 	facts := outcomes{make(map[token.Pos]outcome), make(map[token.Pos]outcome)}
-	bools := make(map[*ssa.Parameter]outcome)
+	bools := make(map[ssa.Value]outcome)
 
 	for branch, choice := range p.choices {
-		if param, ok := branch.Cond.(*ssa.Parameter); ok {
-			bools[param] |= choice
-		} else {
-			facts.record(branch.Cond, choice)
+		facts.record(branch.Cond, choice)
+
+		switch branch.Cond.(type) {
+		case *ssa.Parameter, *ssa.Extract, *ssa.Call:
+			bools[branch.Cond] |= choice
 		}
 	}
 
-	for param, choice := range bools {
-		for _, pos := range (decision{source: param}).positions(info) {
+	for value, choice := range bools {
+		for _, pos := range (decision{source: value}).positions(info) {
 			facts.conditions[pos] = choice
 		}
 	}

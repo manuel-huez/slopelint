@@ -175,7 +175,7 @@ func (p *impact) unchanged(paths *paths, a alternative, keep int) bool {
 			continue
 		}
 
-		values := input.bindings(paths.Function)
+		values := input.args.bind(paths.Function, nil)
 
 		choice, known := values.get(a.branch.Cond).boolean()
 		if known && choice == (keep == 0) {

@@ -30,10 +30,28 @@ func truth(b bool) fact { return exactFact(constant.MakeBool(b)) }
 func (v fact) known() bool {
 	return v.literal != "" || v.NonNil || v.length != 0 || v.zeroFields || len(v.fields) > 0
 }
+
 func (v fact) same(other fact) bool {
+	// A helper can return two copies of the same nested record at
+	// each level. Bound the work even when comparing cached inputs.
+	remaining := instructionBudget
+	return v.equal(other, &remaining)
+}
+
+func (v fact) equal(other fact, remaining *int) bool {
+	if *remaining == 0 {
+		return false
+	}
+
+	*remaining--
+
 	return v.literal == other.literal && v.NonNil == other.NonNil && v.length == other.length &&
 		v.zeroFields == other.zeroFields &&
-		maps.EqualFunc(v.fields, other.fields, fact.same)
+		maps.EqualFunc(
+			v.fields,
+			other.fields,
+			func(a, b fact) bool { return a.equal(b, remaining) },
+		)
 }
 
 func (v fact) boolean() (bool, bool) {
@@ -75,12 +93,18 @@ func (a arguments) same(other arguments) bool {
 // Only instructions whose inputs are immutable can have a nonempty fact.
 // An unknown Phi edge (including a loop backedge) vetoes an exact join.
 type bindings struct {
-	values map[ssa.Value]fact
-	locals map[*ssa.Alloc]*localRecord
+	values  map[ssa.Value]fact
+	locals  map[*ssa.Alloc]*localRecord
+	returns *returnFacts
+	depth   int
 }
 
-func newBindings() bindings {
-	return bindings{values: make(map[ssa.Value]fact), locals: make(map[*ssa.Alloc]*localRecord)}
+func newBindings(returns *returnFacts) bindings {
+	return bindings{
+		values:  make(map[ssa.Value]fact),
+		locals:  make(map[*ssa.Alloc]*localRecord),
+		returns: returns,
+	}
 }
 
 func (p bindings) get(v ssa.Value) fact {
@@ -92,6 +116,11 @@ func (p bindings) get(v ssa.Value) fact {
 		return value
 	}
 
+	if p.depth >= instructionBudget {
+		return fact{}
+	}
+
+	p.depth++
 	p.values[v] = fact{}
 	value := p.compute(v)
 	p.values[v] = value
@@ -117,8 +146,8 @@ func (p bindings) compute(v ssa.Value) fact {
 		if b, ok := p.get(x.X).boolean(); ok && x.Op == token.NOT {
 			return truth(!b)
 		}
-	case *ssa.Call:
-		return p.get(lengthOperand(x)).size()
+	case *ssa.Call, *ssa.Extract:
+		return p.result(v)
 	case *ssa.Phi:
 		return p.join(x)
 	default:

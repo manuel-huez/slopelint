@@ -98,25 +98,25 @@ func (d decision) binding(info *types.Info) types.Object {
 		return param.Object()
 	}
 
-	item, ok := d.source.(*ssa.Extract)
+	value, slot := d.source, 0
+	if item, ok := value.(*ssa.Extract); ok {
+		value, slot = item.Tuple, item.Index
+	}
+
+	call, ok := value.(*ssa.Call)
 	if !ok {
 		return nil
 	}
 
-	call, ok := item.Tuple.(*ssa.Call)
-	if !ok {
-		return nil
-	}
-
-	for node := range ast.Preorder(item.Parent().Syntax()) {
+	for node := range ast.Preorder(call.Parent().Syntax()) {
 		a, ok := node.(*ast.AssignStmt)
-		if !ok || len(a.Rhs) != 1 || item.Index >= len(a.Lhs) {
+		if !ok || len(a.Rhs) != 1 || slot >= len(a.Lhs) {
 			continue
 		}
 
 		rhs, ok := ast.Unparen(a.Rhs[0]).(*ast.CallExpr)
 		if ok && rhs.Lparen == call.Pos() {
-			id, _ := a.Lhs[item.Index].(*ast.Ident)
+			id, _ := a.Lhs[slot].(*ast.Ident)
 			return info.Defs[id]
 		}
 	}

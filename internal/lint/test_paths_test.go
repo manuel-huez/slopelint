@@ -279,6 +279,112 @@ func TestPortable(t *testing.T){if portable(true)!=1{t.Fatal("literal")}}
 	check(false)
 }
 
+func TestClosedWorldFollowsRequestsThroughReturnedValues(t *testing.T) {
+	t.Parallel()
+	dir := newTestModule(t)
+	writeTestMain(
+		t,
+		dir,
+		`for _,n:=range []int{-1,0,1}{println(lib.Publish(n),lib.Priority(n),lib.Retry(n),lib.Read(n),lib.Prepare(n),lib.Lookup(n),lib.Overwrite(n))}`,
+	)
+	writeFile(t, filepath.Join(dir, "request", "request.go"), `package request
+type Plan struct{ Urgent bool }
+type invalid struct{}
+func (*invalid) Error() string { return "invalid" }
+func Make(n int)(Plan,error){
+ if n<0{return Plan{},&invalid{}}
+ return Plan{Urgent:n>0},nil
+}
+func Classify(n int) (int,bool){return n,n>0}
+func Ready(n int) bool{return n>0}
+func Recover(n int)(retry bool){
+ defer func(){retry=n>0}()
+ return false
+}
+var fallback bool
+func Mixed(n int)bool{
+ if fallback{return n==1}
+ return n==2
+}
+`)
+	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
+import "example.com/sample/request"
+func Publish(n int)int{
+ plan,err:=request.Make(n)
+ if err!=nil{return -1}
+ if plan.Urgent{return 2}
+ return 1
+}
+func Priority(n int)int{ if n>0{return 2};return 1 }
+func Retry(n int)int{if request.Recover(n){return 1};return 0}
+func Read(n int)int{if request.Mixed(n){return 1};return 0}
+func Prepare(n int)int{ ready:=request.Ready(n);if ready{return 1};return 0 }
+func Lookup(n int)int{ if _,ok:=request.Classify(n); ok{return 1};return 0 }
+func Overwrite(n int)int{
+ ok:=request.Ready(n)
+ if ok{ok=request.Mixed(n)}
+ if ok{return 1}
+ return 0
+}
+`)
+	path := filepath.Join(dir, "lib", "workflow_test.go")
+
+	const workflow = `package lib_test
+import("testing"; "example.com/sample/lib")
+type request struct{size int}
+func fixture(t *testing.T)request{t.Helper();return request{size:1}}
+func TestPublish(t *testing.T){
+ n:=fixture(t).size
+ if lib.Publish(n)!=2||lib.Priority(n)<1||lib.Prepare(n)!=1||lib.Lookup(n)!=1{ t.Fatal("live") }
+ println(lib.Retry(n),lib.Read(n),lib.Overwrite(n))
+}
+`
+
+	opts := Options{ClosedWorld: true, CacheEnabled: true, cacheDir: t.TempDir()}
+	check := func(test string, want ...string) {
+		t.Helper()
+		writeFile(t, path, workflow+test)
+
+		issues, err := LintRepository(t.Context(), nil, dir, opts, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var got []string
+
+		for _, issue := range issues {
+			switch issue.Kind {
+			case "untested_branch", "unasserted_branch", "redundant_branch":
+				got = append(got, issue.Kind+" "+strings.Split(issue.Message, "\"")[1])
+			}
+		}
+
+		slices.Sort(got)
+
+		if !slices.Equal(got, want) {
+			t.Fatalf("branch proofs %v, want %v:\n%s", got, want, joinMessages(issues))
+		}
+	}
+	check(
+		"",
+		"untested_branch Lookup",
+		"untested_branch Make",
+		"untested_branch Prepare",
+		"untested_branch Priority",
+		"untested_branch Publish",
+		"untested_branch Publish",
+	)
+
+	const recovery = `func TestRequests(t *testing.T){
+ if lib.Publish(-1)!=-1||lib.Publish(0)!=1||lib.Priority(0)<1||lib.Prepare(-1)!=0||lib.Lookup(-1)!=0{t.Fatal("other")}
+}
+`
+	check(recovery, "unasserted_branch Priority")
+	check(
+		recovery + `func TestPriority(t *testing.T){if lib.Priority(1)!=2||lib.Priority(0)!=1{t.Fatal("wrong priority")}}`,
+	)
+}
+
 func TestClosedWorldComparesBranchResults(t *testing.T) {
 	t.Parallel()
 

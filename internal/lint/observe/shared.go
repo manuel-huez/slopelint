@@ -79,7 +79,7 @@ func (r *routine) sharedArguments(fixed Arguments) []Shared {
 			continue
 		}
 
-		v := sharedInput(param.Type(), i, inputs)
+		v := inputs[0].sharedInput(param.Type(), i, inputs[1:])
 		if !v.scalar() && !v.NonEmpty && len(v.Fields) == 0 {
 			continue
 		}
@@ -94,8 +94,8 @@ func (r *routine) sharedArguments(fixed Arguments) []Shared {
 	return common
 }
 
-func sharedInput(t types.Type, slot int, inputs []*sample) Shared {
-	v, others := inputs[0].args[slot], inputs[1:]
+func (in *sample) sharedInput(t types.Type, slot int, others []*sample) Shared {
+	v := in.args[slot]
 	out := Shared{Input: v.Input, NonEmpty: v.length > 1}
 
 	for _, in := range others {

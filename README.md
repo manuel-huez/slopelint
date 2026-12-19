@@ -225,7 +225,9 @@ path if it is unsupported.
 `untested_branch` compares the arguments that reach a function from
 production and from Go tests. It follows direct calls through packages,
 including test helpers, literal test tables and fields of copied structs.
-It keeps arguments from each case together. If a field can change through
+It keeps arguments from each case together. For a helper that returns
+several values, each value must agree across all possible normal returns
+for those inputs before it can rule out a branch. If a field can change through
 an alias, its value stays unknown. Facts shared by all production and
 test calls also feed the redundant condition checks.
 For example, if tests pass only positive sizes, an

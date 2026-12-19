@@ -59,7 +59,7 @@ type suite map[*ssa.Function]*routine
 
 // TestBranches compares two over-approximations of the same program.
 // Test support functions propagate their inputs but never receive findings.
-func TestBranches(decls []Routine, fixed Arguments) []Gap {
+func TestBranches(decls []Routine, fixed Arguments, lookup Lookup) []Gap {
 	s := make(suite, len(decls))
 
 	ordered := make([]*routine, 0, len(decls))
@@ -81,7 +81,11 @@ func TestBranches(decls []Routine, fixed Arguments) []Gap {
 		ordered = append(ordered, r)
 	}
 
-	s.run(ordered)
+	if len(ordered) == 0 {
+		return nil
+	}
+
+	s.run(ordered, lookup)
 	s.requireAllSites(ordered)
 
 	var out []Gap
@@ -125,6 +129,8 @@ func (d Routine) direct() bool {
 // On overflow, the unconstrained input subsumes every pending or later row.
 type worklist struct {
 	pending []work
+	returns *returnFacts
+	entries map[*ssa.Function]bindings
 }
 
 // Keep the incoming calls for each input together. A test of F(false)
@@ -151,12 +157,17 @@ type work struct {
 	input  *sample
 }
 
-func (s suite) run(ordered []*routine) {
-	var q worklist
+func (s suite) run(ordered []*routine, lookup Lookup) {
+	q := worklist{
+		returns: newReturnFacts(s, lookup, ordered[0].Limit),
+		entries: make(map[*ssa.Function]bindings),
+	}
 
 	for _, r := range ordered {
 		q.connect(r, s)
 	}
+
+	q.entries = nil
 
 	for len(q.pending) > 0 {
 		w := q.pending[0]
@@ -194,7 +205,18 @@ func (q *worklist) connect(r *routine, s suite) {
 
 func (q *worklist) link(source *paths, edge transfer) {
 	if source == nil {
-		q.forward(edge, newBindings(), nil)
+		// All calls in an open caller share the same unknown parameters.
+		// Reuse the values of earlier calls in a chain of assignments.
+		fn := edge.site.Call.Parent()
+
+		values, ok := q.entries[fn]
+		if !ok {
+			values = newBindings(q.returns)
+			q.entries[fn] = values
+		}
+
+		q.forward(edge, values, nil)
+
 		return
 	}
 
@@ -277,9 +299,9 @@ func (site *CallSite) arguments(values bindings) arguments {
 	return args
 }
 
-func (in *sample) bindings(fn *ssa.Function) bindings {
-	env := newBindings()
-	for i, arg := range in.args {
+func (args arguments) bind(fn *ssa.Function, returns *returnFacts) bindings {
+	env := newBindings(returns)
+	for i, arg := range args {
 		env.values[fn.Params[i]] = arg
 	}
 
@@ -288,7 +310,7 @@ func (in *sample) bindings(fn *ssa.Function) bindings {
 
 func (q *worklist) visit(w work) {
 	p := w.target
-	values := w.input.bindings(p.Function)
+	values := w.input.args.bind(p.Function, q.returns)
 
 	seen := walkBlocks(p.Function, func(last ssa.Instruction) (bool, bool) {
 		branch, ok := last.(*ssa.If)

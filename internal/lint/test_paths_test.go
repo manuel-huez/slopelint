@@ -204,3 +204,119 @@ func TestWindows(t *testing.T){
 }`)
 	check()
 }
+
+func TestClosedWorldComparesBranchResults(t *testing.T) {
+	t.Parallel()
+
+	dir := newTestModule(t)
+	writeTestMain(t, dir, `println(lib.Preferred(true),lib.Preferred(false)>0)
+for _,a:=range []bool{false,true} {
+ println(lib.Size(a),lib.Plan(a),lib.Label(a),lib.Quota(a),lib.Both(a),lib.Effect(a),lib.Risk(a,1),lib.Forward(a))
+ n,ok:=lib.Packet(a);println(n,ok,lib.Inner(true,a),lib.Same(a),lib.Duplicate(a,a),lib.Observed(a));lib.Output(a)
+}`)
+	writeFile(t, filepath.Join(dir, "core", "core.go"), `package core
+func Size(fast bool) int {if fast{return 2};return 1}
+func Limit(fast bool) int {if fast{return 7};return 4}
+`)
+	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
+import "example.com/sample/core"
+func Size(b bool)int{return core.Size(b)+1}
+func Forward(b bool)int{return core.Limit(b)}
+func Plan(b bool)int{n:=1;if b {n=2};return n+2}
+func Label(b bool)string{if b{return "ab"};return "cd"}
+func Quota(b bool)int{if b{return 4};return 1}
+func Packet(b bool)(int,bool){if b{return 5,true};return 6,true}
+func Both(b bool)int{if b{return 3};return 8}
+func Effect(b bool)int{if b{println("effect");return 2};return 1}
+func Risk(b bool,n int)int{if b{return 4/n};return 1}
+func Inner(active,b bool)int{if !active{return 1};if b{return 2};return 1}
+func Duplicate(active,b bool)int{const n=2; if !active{return 9};if b{return n};return 2}
+func Preferred(b bool)int{if b{return 2};return 1}
+func Same(b bool)int{if b{return 1};return 1}
+func Observed(b bool)int{if b{return 7};return 9}
+`)
+	writeFile(t, filepath.Join(dir, "lib", "report.go"), `package lib
+import "testing"
+func Message(b bool)int{if b{return 10};return 11}
+func Output(b bool){
+ testing.Main(func(string,string)(bool,error){return true,nil},[]testing.InternalTest{
+  {Name:"Demo",F:func(t *testing.T){ t.Errorf("production %d",Message(b)) }},
+ },nil,nil)
+}
+`)
+	testPath := filepath.Join(dir, "lib", "workflow_test.go")
+
+	const tests = `package lib_test
+import("testing"; "example.com/sample/lib")
+func atLeast(x,min int)bool{return x>=min}
+func size(b bool)int{return lib.Size(b)}
+var global int
+func TestRun(t *testing.T){
+ if lib.Inner(false,true)!=1||lib.Inner(false,false)!=1||lib.Inner(true,false)<1||lib.Inner(true,true)<1{t.Fatal("inner")}
+ if lib.Duplicate(true,true)!=2||lib.Duplicate(true,false)!=2||lib.Duplicate(false,false)!=9||lib.Same(true)!=lib.Same(false){t.Fatal("duplicate")}
+ global=lib.Observed(true)
+ if global==lib.Observed(false){t.Fatal("escaped")}
+ if size(false)!=2 || !atLeast(size(true),1){t.Fatal("size")}
+ if lib.Forward(true)!=7||lib.Forward(false)!=4{t.Fatal("limit")}
+ if lib.Quota(true)!=4||lib.Quota(false)<0{t.Fatal("quota")}
+ if lib.Preferred(true)<=0||lib.Preferred(false)<=0{t.Fatal("preference")}
+ t.Log(lib.Message(true),lib.Message(false))
+ for _,tc:=range []struct{b bool}{{true},{false}} {
+  t.Run("plan",func(t *testing.T){
+    if n:=lib.Plan(tc.b);n<3{t.Fatalf("plan %d",n)}
+    if len(lib.Label(tc.b))!=2{t.Fatal("label")}
+    if n,ok:=lib.Packet(tc.b);!ok||n==0{t.Fatal("packet")}
+    if n:=lib.Both(tc.b);n<0 || tc.b && n!=3 || !tc.b && n!=8{t.Fatal("both")}
+    if lib.Effect(tc.b)<1 || lib.Risk(tc.b,1)<1{t.Fatal("unsafe")}
+  })
+ }
+}
+`
+	writeFile(t, testPath, tests)
+	opts := Options{ClosedWorld: true, CacheEnabled: true, cacheDir: t.TempDir()}
+	check := func(want ...string) {
+		t.Helper()
+
+		issues, err := LintRepository(t.Context(), nil, dir, opts, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var got, redundant []string
+
+		for _, issue := range issues {
+			if issue.Kind == "redundant_branch" {
+				redundant = append(redundant, strings.Split(issue.Message, "\"")[1])
+			}
+
+			if issue.Kind != "unasserted_branch" {
+				continue
+			}
+
+			if RuleSeverity(issue.Kind) != SeverityError {
+				t.Fatalf("expected blocker %v", issue)
+			}
+
+			got = append(got, strings.Split(issue.Message, "\"")[1])
+		}
+
+		slices.Sort(got)
+
+		slices.Sort(redundant)
+
+		if !slices.Equal(redundant, []string{"Duplicate", "Preferred"}) ||
+			!slices.Equal(got, want) {
+			t.Fatalf("unasserted branches %v, want %v:\n%s", got, want, joinMessages(issues))
+		}
+	}
+	check("Inner", "Label", "Message", "Packet", "Plan", "Quota", "Size")
+	writeFile(t, testPath, tests+`func TestExact(t *testing.T){
+ if lib.Inner(true,true)!=2||lib.Inner(true,false)!=1{t.Fatal("inner")}
+ if lib.Message(true)!=10||lib.Message(false)!=11{t.Fatal("message")}
+ if size(true)!=3||lib.Plan(true)!=4||lib.Label(true)!="ab"||lib.Quota(false)!=1{t.Fatal("retry")}
+ if lib.Plan(false)!=3||lib.Label(false)!="cd"{t.Fatal("default")}
+ if n,_:=lib.Packet(true);n!=5{t.Fatal("on")}
+ if n,_:=lib.Packet(false);n!=6{t.Fatal("off")}
+}`)
+	check()
+}

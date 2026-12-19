@@ -342,7 +342,7 @@ func (graph *deadCodeGraph) branchFindings(
 }
 
 func (graph *deadCodeGraph) routine(key string, sig *signatureUse) observe.Routine {
-	r := observe.Routine{Calls: sig.calls}
+	r := observe.Routine{Calls: sig.calls, Reported: sig.reported}
 	if site := sig.helper; site != nil {
 		fn, _ := site.pkg.TypesInfo.Defs[site.fn.Name].(*types.Func)
 		r.Body = observe.Body{Function: graph.calls.program.FuncValue(fn), Info: site.pkg.TypesInfo}

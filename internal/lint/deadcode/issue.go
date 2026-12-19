@@ -878,6 +878,7 @@ func (graph *deadCodeGraph) signatureFindings(scan *signatureScan) []Finding {
 			kind, detail := use.diagnostic()
 			if use.observed && sig.caller != "" {
 				if value := constants.Fixed(body, index); value != "" {
+					sig.reported = append(sig.reported, index)
 					kind = "constant_result"
 					detail = fmt.Sprintf(
 						" is always %s on normal return. Preserve the work and simplify callers including %s",

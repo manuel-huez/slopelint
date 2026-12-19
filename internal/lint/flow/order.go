@@ -339,13 +339,12 @@ func (a assumptions) truth(test *term) (triState, *assumption) {
 }
 
 func invert(t triState) triState {
-	switch t {
-	case triTrue:
+	if t == triTrue {
 		return triFalse
-	case triFalse:
+	}
+
+	if t == triFalse {
 		return triTrue
-	case triUnknown:
-		return triUnknown
 	}
 
 	return triUnknown

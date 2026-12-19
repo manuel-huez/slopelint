@@ -152,9 +152,13 @@ func (opts Options) checksRepoRule(rule string) bool {
 		return false
 	}
 
-	if rule == "unused_result" || rule == "unasserted_result" || rule == "constant_result" ||
-		rule == "unassigned_input" || rule == "untested_path" || rule == "untested_branch" ||
-		RuleSeverity(rule) == SeverityWarning {
+	switch rule {
+	case "unused_result", "unasserted_result", "constant_result", "unassigned_input",
+		"untested_path", "untested_branch", "unasserted_branch", "redundant_branch":
+		return opts.repoDeadCode
+	}
+
+	if RuleSeverity(rule) == SeverityWarning {
 		return opts.repoDeadCode
 	}
 

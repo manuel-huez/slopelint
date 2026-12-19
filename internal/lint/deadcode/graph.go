@@ -144,13 +144,15 @@ func findDeadCode(pkgs []*Package, program *ssa.Program) []Finding {
 	scan.signatures.propagate(graph)
 
 	findings := graph.findings(live, scan.testRefs)
+
+	signatures := graph.signatureFindings(scan.signatures)
 	if mode == deadCodeRepo {
 		findings = append(findings, graph.testFindings(live, scan)...)
 	}
 
 	findings = append(findings, graph.fieldFindings(scan, live, mode)...)
 
-	return append(findings, graph.signatureFindings(scan.signatures)...)
+	return append(findings, signatures...)
 }
 
 func (graph *deadCodeGraph) addCandidate(key string, decl deadCodeDecl) {
@@ -367,6 +369,7 @@ type signatureScan struct {
 }
 
 type signatureUse struct {
+	reported   []int
 	helper     *fieldSite
 	incomplete bool
 	clients    []observe.Invocation

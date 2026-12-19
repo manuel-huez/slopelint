@@ -16,6 +16,7 @@ type Routine struct {
 	Calls    []CallSite
 	TestOnly bool
 	Limit    int
+	Reported []int // Result slots already reported on the signature.
 }
 
 // Gap describes a specific difference between production and test paths.
@@ -37,9 +38,8 @@ const (
 type paths struct {
 	*Routine
 	next    []transfer
-	inputs  []arguments
+	inputs  []*sample
 	open    bool
-	blocks  []bool
 	choices map[*ssa.If]outcome
 }
 
@@ -70,7 +70,12 @@ func TestBranches(decls []Routine) []Gap {
 		r := &routine{Routine: d}
 		r.tests.Routine = &r.Routine
 		r.production.Routine = &r.Routine
+
 		s[f] = r
+		for _, site := range d.Calls {
+			s[site.Call.Call.StaticCallee()] = r
+		}
+
 		ordered = append(ordered, r)
 	}
 
@@ -79,8 +84,9 @@ func TestBranches(decls []Routine) []Gap {
 	var out []Gap
 
 	for _, r := range ordered {
-		if !r.TestOnly && len(r.tests.blocks) > 0 {
+		if !r.TestOnly && len(r.tests.inputs) > 0 {
 			out = append(out, r.gaps()...)
+			out = append(out, r.comparisons(s)...)
 		}
 	}
 
@@ -115,9 +121,29 @@ func (d Routine) direct() bool {
 type worklist struct {
 	pending []work
 }
+
+// Keep the incoming calls for each input together. A test of F(false)
+// cannot establish that the result of F(true) is required.
+type sample struct {
+	literals bindings // Unchanged arguments when following a use into a helper.
+	blocks   []bool
+	args     arguments
+	clients  []client
+}
+
+// An open caller or a helper reached by a changed argument can run any block.
+func (in *sample) reaches(ins ssa.Instruction) bool {
+	return in == nil || in.blocks == nil || in.blocks[ins.Block().Index]
+}
+
+type client struct {
+	site   *CallSite
+	caller *sample
+}
+
 type work struct {
 	target *paths
-	args   arguments
+	input  *sample
 }
 
 func (s suite) run(ordered []*routine) {
@@ -132,7 +158,7 @@ func (s suite) run(ordered []*routine) {
 
 		q.pending = q.pending[1:]
 
-		if w.args != nil && w.target.open {
+		if w.target.open && w.input != w.target.inputs[0] {
 			continue
 		}
 
@@ -163,36 +189,49 @@ func (q *worklist) connect(r *routine, s suite) {
 
 func (q *worklist) link(source *paths, edge transfer) {
 	if source == nil {
-		q.forward(edge, make(bindings))
+		q.forward(edge, make(bindings), nil)
 		return
 	}
 
 	source.next = append(source.next, edge)
 }
 
-func (q *worklist) include(p *paths, args arguments) {
-	if p.open || slices.ContainsFunc(p.inputs, args.same) {
-		return
+func (q *worklist) include(p *paths, args arguments, from client) {
+	for _, input := range p.inputs {
+		if p.open || input.args.same(args) {
+			input.clients = append(input.clients, from)
+			return
+		}
 	}
 
-	if len(p.inputs) >= p.Limit || !slices.ContainsFunc(args, fact.known) {
+	input := &sample{args: args, clients: []client{from}}
+
+	if len(p.inputs) >= p.Limit {
+		// Widen to one unconstrained case. Retain every incoming use,
+		// including callers of cases we already explored.
 		p.open = true
+
+		input.args = nil
+		for _, other := range p.inputs {
+			input.clients = append(input.clients, other.clients...)
+		}
+
 		p.inputs = nil
-		args = nil
-	} else {
-		p.inputs = append(p.inputs, args)
 	}
 
-	q.pending = append(q.pending, work{p, args})
+	p.inputs = append(p.inputs, input)
+	q.pending = append(q.pending, work{p, input})
 }
 
-func (q *worklist) forward(edge transfer, values bindings) {
+func (q *worklist) forward(edge transfer, values bindings, caller *sample) {
 	dest := edge.target
+	site := edge.site
+
+	from := client{site, caller}
 	if dest.open {
+		q.include(dest, nil, from)
 		return
 	}
-
-	site := edge.site
 
 	args := make(arguments, len(dest.Function.Params))
 	for i, v := range site.Call.Call.Args {
@@ -200,7 +239,7 @@ func (q *worklist) forward(edge transfer, values bindings) {
 	}
 
 	if len(site.Rows) == 0 {
-		q.include(dest, args)
+		q.include(dest, args, from)
 		return
 	}
 
@@ -214,17 +253,22 @@ func (q *worklist) forward(edge transfer, values bindings) {
 			}
 		}
 
-		q.include(dest, joined)
+		q.include(dest, joined, from)
 	}
+}
+
+func (in *sample) bindings(fn *ssa.Function) bindings {
+	values := make(bindings, len(in.args))
+	for i, arg := range in.args {
+		values[fn.Params[i]] = arg
+	}
+
+	return values
 }
 
 func (q *worklist) visit(w work) {
 	p := w.target
-
-	values := make(bindings, len(w.args))
-	for i, arg := range w.args {
-		values[p.Function.Params[i]] = arg
-	}
+	values := w.input.bindings(p.Function)
 
 	seen := walkBlocks(p.Function, func(last ssa.Instruction) (bool, bool) {
 		branch, ok := last.(*ssa.If)
@@ -237,17 +281,11 @@ func (q *worklist) visit(w work) {
 
 		return v, known
 	})
-	if p.blocks == nil {
-		p.blocks = seen
-	} else {
-		for i, reached := range seen {
-			p.blocks[i] = p.blocks[i] || reached
-		}
-	}
+	w.input.blocks = seen
 
 	for _, edge := range p.next {
-		if seen[edge.site.Call.Block().Index] {
-			q.forward(edge, values)
+		if w.input.reaches(edge.site.Call) {
+			q.forward(edge, values, w.input)
 		}
 	}
 }

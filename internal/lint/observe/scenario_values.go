@@ -88,13 +88,7 @@ func (p bindings) get(v ssa.Value) fact {
 func (p bindings) compute(v ssa.Value) fact {
 	switch x := v.(type) {
 	case *ssa.Const:
-		if x.IsNil() {
-			return fact{literal: nilLiteral}
-		}
-
-		if scalarLiteral(x.Value) != "" {
-			return exactFact(x.Value)
-		}
+		return constantFact(x)
 	case *ssa.ChangeType:
 		return p.get(x.X)
 	case *ssa.BinOp:
@@ -109,6 +103,18 @@ func (p bindings) compute(v ssa.Value) fact {
 		return p.join(x)
 	default:
 		return p.reference(v)
+	}
+
+	return fact{}
+}
+
+func constantFact(c *ssa.Const) fact {
+	if c.IsNil() {
+		return fact{literal: nilLiteral}
+	}
+
+	if scalarLiteral(c.Value) != "" {
+		return exactFact(c.Value)
 	}
 
 	return fact{}

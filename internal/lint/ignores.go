@@ -559,6 +559,14 @@ var ruleGuides = map[string]ruleGuide{
 		"A branch that the inputs from the analyzed Go tests rule out",
 		"Add a test that requires the missing behavior or remove the unsupported branch. Keep any necessary effects.",
 	},
+	"unasserted_branch": {
+		"A branch whose result can change without affecting any analyzed Go test outcome",
+		"Add a test that fails for the reported change or simplify the branch if unsupported. Preserve effects of the condition.",
+	},
+	"redundant_branch": {
+		"A branch whose choice has no effect on any analyzed production or test caller",
+		"Keep the reported alternative and preserve any effects of evaluating the condition.",
+	},
 	"untested_path": {
 		"A production path with no in-process route from the analyzed Go tests",
 		"Add a test that requires the behavior or remove the unsupported path. Check for external tests before deleting code.",

@@ -208,6 +208,7 @@ func TestManual(t *testing.T) {
 	dst := []byte{1}
 	_ = copy(dst, current.data)
 	if dst[0] != 1 { t.Fatal("unexpected data") }
+	if choose(true, new(bool), 0, 1) < 0 || choose(false, new(bool), 0, 1) < 0 { t.Fatal("negative choice") }
 	if choose(v.live, nil, 0, 1) != 9 || choose(v.live, &v.live, 2, 1) != 7 ||
 	    choose(v.live, nil, 2, 0) != 5 || v.manual != testCase.fixture ||
 	    defaults.empty || current.empty || !enabled(o) { t.Fatalf("%v %v", &v, o.viaTest) }
@@ -235,7 +236,7 @@ func TestManual(t *testing.T) {
 	text := stderr.String()
 	for _, want := range []string{"[error] unassigned_input", `field "option.unset"`,
 		"[warning] test_only_input", "[error] untested_path", `production function "visit"`,
-		"errors=2 warnings=6"} {
+		"[error] unasserted_branch", "1 becomes 0", "errors=3 warnings=6"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("missing %q in:\n%s", want, text)
 		}
@@ -250,6 +251,7 @@ import "testing"
 func TestEnabled(t *testing.T) {
 	t.Parallel()
 	if !enabled(option{unset:true}) { t.Fatal("expected explicit activation") }
+	if choose(true, new(bool), 0, 1) != 1 || choose(false, new(bool), 0, 1) != 0 { t.Fatal("wrong choice") }
 	visit(func(got bool) { if !got { t.Fatal("expected callback to see activation") } })
 }
 `

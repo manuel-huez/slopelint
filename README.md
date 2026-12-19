@@ -137,6 +137,8 @@ than the typed Go rules.
 | `dead_code`, `local_field` | Unreachable declarations, fields never set or never read in production, fields one function could keep as a local | ✅ | – | – |
 | `untested_path` | A production path with no in-process route from Go tests | ✅ | – | – |
 | `untested_branch` | A production branch that the inputs from Go tests rule out | ✅ | – | – |
+| `unasserted_branch` | A branch where picking one result instead of the other cannot change an analyzed Go test outcome | ✅ | – | – |
+| `redundant_branch` | A branch where the same choice also preserves what production callers observe | ✅ | – | – |
 | `unused_result` | A Go return value discarded by all callers, including tests and callers that forward results | ✅ | – | – |
 | `constant_result` | A Go result that always has the same value on normal return | ✅ | – | – |
 | `unasserted_result` | A result discarded by production whose test uses end in diagnostics or discarded calculations | ✅ | – | – |
@@ -227,7 +229,17 @@ each case together. For example, if tests pass only positive sizes, an
 empty-input fallback can block even when the tests call its function.
 Add a test that checks the missing behavior or remove it if unsupported.
 
-The check uses source for the current build. It never runs tests. An
+`unasserted_branch` compares the results of a branch on the same inputs.
+For example, a test that checks `size > 0` accepts both 1 and 2. A test
+that checks `size == 2` on the input that selects 2 distinguishes them.
+Slopelint follows returned values and local assignments through callers
+and test helpers. An unknown use, a possible panic or a side effect in a
+changed arm stops the proof. A test can log a different diagnostic.
+Check the production requirement before removing a branch. Keep any
+effects of evaluating its condition. When the same proof also holds
+for production callers, `redundant_branch` asks for simplification.
+
+These checks use source for the current build. They never run tests. An
 unknown condition keeps both paths open. If a function exceeds the
 `-max-states` limit, Slopelint uses unknown inputs for that function.
 

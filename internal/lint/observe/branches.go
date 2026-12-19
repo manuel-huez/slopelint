@@ -39,7 +39,7 @@ func (c *Constants) normalExits(fn *ssa.Function) *exits {
 	c.exits[fn] = nil
 	out := &exits{}
 
-	walkBlocks(fn, nil, func(last ssa.Instruction) (bool, bool) {
+	walkBlocks(fn, nil, func(last ssa.Instruction) outcome {
 		switch x := last.(type) {
 		case *ssa.Return:
 			out.returns = append(out.returns, x)
@@ -47,11 +47,12 @@ func (c *Constants) normalExits(fn *ssa.Function) *exits {
 			d := c.decide(x.Cond)
 			if d.known {
 				out.remember(d)
-				return d.value, true
 			}
+
+			return branchOutcome(d.value, d.known)
 		}
 
-		return false, false
+		return either
 	})
 	c.exits[fn] = out
 
@@ -63,7 +64,7 @@ func (c *Constants) normalExits(fn *ssa.Function) *exits {
 func walkBlocks(
 	fn *ssa.Function,
 	stop *ssa.BasicBlock,
-	decide func(ssa.Instruction) (bool, bool),
+	decide func(ssa.Instruction) outcome,
 ) []bool {
 	seen := make([]bool, len(fn.Blocks))
 
@@ -86,12 +87,15 @@ func walkBlocks(
 		}
 
 		next := block.Succs
-		if take, known := decide(block.Instrs[len(block.Instrs)-1]); known {
-			if take {
-				next = next[:1]
-			} else {
-				next = next[1:]
-			}
+		switch decide(block.Instrs[len(block.Instrs)-1]) {
+		case 0:
+			continue
+		case takesTrue:
+			next = next[:1]
+		case takesFalse:
+			next = next[1:]
+		case either:
+			// Follow every successor, including unconditional jumps.
 		}
 
 		pending = append(pending, next...)

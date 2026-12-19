@@ -181,10 +181,10 @@ func (p bindings) normalReturns(fn *ssa.Function) []fact {
 	out := make([]fact, fn.Signature.Results().Len())
 	first := true
 
-	walkBlocks(fn, nil, func(last ssa.Instruction) (bool, bool) {
+	walkBlocks(fn, nil, func(last ssa.Instruction) outcome {
 		switch x := last.(type) {
 		case *ssa.If:
-			return p.decide(x)
+			return branchOutcome(p.decide(x))
 		case *ssa.Return:
 			for i, v := range x.Results {
 				if first {
@@ -197,7 +197,7 @@ func (p bindings) normalReturns(fn *ssa.Function) []fact {
 			first = false
 		}
 
-		return false, false
+		return either
 	})
 
 	return out

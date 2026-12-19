@@ -20,6 +20,7 @@ type redirect struct {
 }
 
 type replay struct {
+	stops       testStops
 	forced      redirect
 	visit       func(redirect)
 	remaining   int
@@ -66,6 +67,7 @@ type invocation struct {
 }
 
 type assertionQuery struct {
+	stops   testStops
 	frames  map[*ssa.Function]bindings
 	index   suite
 	resolve callResolver
@@ -81,6 +83,7 @@ func (s Scenarios) checkAssertions(
 	target func(types.Object) bool,
 ) {
 	q := assertionQuery{
+		stops:   testExits(s.decls),
 		index:   s.suite,
 		resolve: s.resolver(s.lookup),
 		edits:   edits,
@@ -353,6 +356,7 @@ func (q assertionQuery) forcedValue(
 }
 
 func (q assertionQuery) evaluate(check predicate, via []invocation, r *replay) (bool, bool) {
+	r.stops = q.stops
 	returns := newReturnFacts(q.resolve, q.limit)
 	returns.replay = r
 
@@ -376,7 +380,7 @@ func (c predicate) evaluate(via []invocation, p bindings) (bool, bool) {
 
 		v, known := c.evaluate(via[:n-1], args.bind(frame.fn, newBindings(p.returns)))
 		if !r.unreachable && (known || r.forced.branch == nil) {
-			known = r.reachable(p, frame.site.Call.Block(), nil) && known
+			known = r.reachable(p, frame.site.Call, nil) && known
 		}
 
 		return v, known
@@ -415,36 +419,84 @@ func (c predicate) outcome(p bindings) (bool, bool) {
 		}
 	}
 
-	return value, r.reachable(p, b, avoid) && known
+	return value, r.reachable(p, c.branch, avoid) && known
 }
 
-// Do not attribute a check to a call or subtest row that a known
-// earlier decision rules out. Unknown control stays conditional.
-func (r *replay) reachable(p bindings, block, avoid *ssa.BasicBlock) bool {
+// Follow test control in both versions, including the point where a
+// callback is passed to the test runner. An unknown guard keeps both arms.
+func (r *replay) reachable(p bindings, at ssa.Instruction, avoid *ssa.BasicBlock) bool {
+	known := r.reachesBlock(p, at, avoid)
+	for !r.unreachable {
+		at = parentUse(at.Parent())
+		if at == nil {
+			break
+		}
+
+		if !r.reachesBlock(newBindings(p.returns), at, nil) {
+			return false
+		}
+	}
+
+	return known
+}
+
+// Check the registration call when a closure flows straight to it.
+// At a phi the join is reachable even if the closure was never made.
+func parentUse(fn *ssa.Function) ssa.Instruction {
+	refs := fn.Referrers()
+	if fn.Parent() == nil || refs == nil || len(*refs) != 1 {
+		return nil
+	}
+
+	at := (*refs)[0]
+	if c, ok := at.(*ssa.MakeClosure); ok {
+		if uses := c.Referrers(); uses != nil && len(*uses) == 1 {
+			if call, ok := (*uses)[0].(ssa.CallInstruction); ok {
+				at = call
+			}
+		}
+	}
+
+	if at.Parent() != fn.Parent() {
+		return nil
+	}
+
+	return at
+}
+
+func (r *replay) reachesBlock(p bindings, at ssa.Instruction, avoid *ssa.BasicBlock) bool {
+	if r.stops.before(at) {
+		r.unreachable = true
+		return false
+	}
+
+	block := at.Block()
 	if block.Index == 0 && avoid == nil {
 		return true
 	}
 
-	// A check cannot depend on guards evaluated only after it.
 	stop := block
 	if avoid != nil {
 		stop = avoid
 	}
 
-	seen := walkBlocks(block.Parent(), stop, func(last ssa.Instruction) (bool, bool) {
-		if !r.spend(1) {
-			return false, false
+	seen := walkBlocks(block.Parent(), stop, func(last ssa.Instruction) outcome {
+		if !r.spend(1) || r.stops.before(last) {
+			return 0
 		}
 
 		if branch, ok := last.(*ssa.If); ok {
-			return p.decide(branch)
+			return branchOutcome(p.decide(branch))
 		}
 
-		return false, false
+		return either
 	})
-	r.unreachable = !seen[block.Index]
 
-	return !r.unreachable && r.remaining >= 0 && (avoid == nil || !seen[avoid.Index])
+	// An alternative path to the failure can leave passage unknown
+	// while the check itself is still reachable.
+	r.unreachable = !seen[block.Index] || r.remaining < 0
+
+	return !r.unreachable && (avoid == nil || !seen[avoid.Index])
 }
 
 func (edit *Change) reject(

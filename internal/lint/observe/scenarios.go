@@ -453,20 +453,26 @@ func (q *worklist) visit(w work) {
 	p := w.target
 	values := w.input.args.bind(p.Function, newBindings(q.returns))
 
-	seen := walkBlocks(p.Function, nil, func(last ssa.Instruction) (bool, bool) {
+	seen := walkBlocks(p.Function, nil, func(last ssa.Instruction) outcome {
 		branch, ok := last.(*ssa.If)
 		if !ok {
-			return false, false
+			return either
 		}
 
 		v, known := values.get(branch.Cond).boolean()
-		p.record(branch, v, known)
+		choice := branchOutcome(v, known)
+
+		if p.choices == nil {
+			p.choices = make(map[*ssa.If]outcome)
+		}
+
+		p.choices[branch] |= choice
 
 		if p.observations != nil {
 			p.observe(branch, v, known, values)
 		}
 
-		return v, known
+		return choice
 	})
 	w.input.blocks = seen
 
@@ -477,17 +483,14 @@ func (q *worklist) visit(w work) {
 	}
 }
 
-func (p *paths) record(cond *ssa.If, value, known bool) {
-	if p.choices == nil {
-		p.choices = make(map[*ssa.If]outcome)
+func branchOutcome(take, known bool) outcome {
+	if !known {
+		return either
 	}
 
-	switch {
-	case !known:
-		p.choices[cond] = either
-	case value:
-		p.choices[cond] |= takesTrue
-	default:
-		p.choices[cond] |= takesFalse
+	if take {
+		return takesTrue
 	}
+
+	return takesFalse
 }

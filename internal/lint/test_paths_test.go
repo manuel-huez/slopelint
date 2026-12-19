@@ -851,7 +851,39 @@ func runTable(t *testing.T){
  for _,tc:=range []struct{full bool;want int}{{true,5},{false,2}}{checkRow(t,tc.full,tc.want)}
 }
 func checkRow(t *testing.T,full bool,want int){if lib.Read(full).Count!=want{t.Fatal("row")}}
-func TestReadTwice(t *testing.T){x:=lib.Read(true).Count; if x<0{return};if x!=5{t.Fatal("score")}}
+func TestReadTwice(t *testing.T){
+ x:=lib.Read(true).Count
+ if x<0{return}
+ if x!=5{t.Error("score")}
+ if x!=5{t.Fatal("stop")}
+ if x!=5{t.Error("after fatal")}
+}
+func disabled(t *testing.T){t.Helper();t.SkipNow()}
+func TestDisabledHelper(t *testing.T){
+ x:=lib.Read(true)
+ if x.Count!=5{disabled(t)}
+ verify(t,x,5)
+}
+func TestDisabledClosure(t *testing.T){
+ stop:=func(){t.SkipNow()}
+ stop()
+ if lib.Read(true).Count!=5{t.Fatal("disabled")}
+}
+func stopA(t *testing.T){if t.Name()==""{stopB(t)};t.SkipNow()}
+func stopB(t *testing.T){stopA(t)}
+func TestRecursiveExit(t *testing.T){
+ if t.Name()==""{stopA(t)}else{stopB(t)}
+ if lib.Read(true).Count!=5{t.Fatal("disabled")}
+}
+func TestDisabledRegistration(t *testing.T){
+ name:=t.Name()
+ child:=func(t *testing.T){if lib.Read(true).Count!=5{t.Fatal(name)}}
+ t.Skip("disabled")
+ t.Run("late",child)
+ t.Run("child",func(t *testing.T){if lib.Read(true).Count!=5{t.Fatal("not run")}})
+ if lib.Read(true).Count!=5{t.Fatal("disabled")}
+}
+func TestCompound(t *testing.T){if lib.Read(true).Count!=5||len(t.Name())==0{t.Fatal("partial")}}
 func TestSkippedHelper(t *testing.T){x:=lib.Read(true);if x.Count!=5{return};verify(t,x,5)}
 func TestBothCalls(t *testing.T){if lib.Read(true).Count==lib.Read(false).Count{t.Fatal("collapsed")}}
 func TestCheck(t *testing.T){if lib.Check(len(t.Name())>0)!=nil{t.Error("check")}}
@@ -908,7 +940,9 @@ func unused(t *testing.T){if lib.Read(true).Count!=5{t.Fatal("unused")}}
 		"Region true TestRegion [0] passes",
 		"Region true TestVersion [0] passes",
 		"Score false TestBothCalls [0] passes",
+		"Score false TestCompound [0] unknown",
 		"Score false TestInnerRows [0 1 0] passes",
+		"Score false TestReadTwice [0] passes",
 		"Score false TestReadTwice [0] passes",
 		"Score false TestTable [1] passes",
 		"Score false TestViaHelper [0 0] passes",

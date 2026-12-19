@@ -493,6 +493,120 @@ func failureCall(block *ssa.BasicBlock) token.Pos {
 	return token.NoPos
 }
 
+// SSA gives a call to t.Fatal or t.Skip a normal successor even though
+// the current goroutine stops. Index the first such call in each block.
+type testStops map[*ssa.BasicBlock]*ssa.Call
+
+func (stops testStops) before(at ssa.Instruction) bool {
+	stop := stops[at.Block()]
+	return stop != nil && !instructionBefore(at, stop)
+}
+
+// A helper stops its caller only when every path to a return is cut.
+// Propagate newly proven stops to callers. Starting with direct exits
+// keeps recursive helpers independent of declaration and visit order.
+func testExits(decls []Routine) testStops {
+	callers := make(map[*ssa.Function][]*ssa.Call)
+
+	for _, d := range decls {
+		if d.TestOnly && d.Function != nil {
+			indexHelpers(d.Function, callers)
+		}
+	}
+
+	stops := make(testStops)
+	pending := make(map[*ssa.Function]bool)
+
+	for fn := range callers {
+		for _, b := range fn.Blocks {
+			for _, ins := range b.Instrs {
+				call, ok := ins.(*ssa.Call)
+				if !ok {
+					continue
+				}
+
+				if endsTest(staticFunc(call)) {
+					stops[b] = call
+					pending[fn] = true
+
+					break
+				}
+
+				callee := call.Call.StaticCallee()
+				if _, ok := callers[callee]; ok {
+					callers[callee] = append(callers[callee], call)
+				}
+			}
+		}
+	}
+
+	stops.propagate(pending, callers)
+
+	return stops
+}
+
+func indexHelpers(fn *ssa.Function, callers map[*ssa.Function][]*ssa.Call) {
+	callers[fn] = nil
+	for _, child := range fn.AnonFuncs {
+		indexHelpers(child, callers)
+	}
+}
+
+func (stops testStops) propagate(
+	pending map[*ssa.Function]bool,
+	callers map[*ssa.Function][]*ssa.Call,
+) {
+	for len(pending) > 0 {
+		for fn := range pending {
+			delete(pending, fn)
+
+			if len(callers[fn]) == 0 || fn.Recover != nil || stops.canReturn(fn) {
+				continue
+			}
+
+			for _, call := range callers[fn] {
+				if !stops.before(call) {
+					stops[call.Block()] = call
+					pending[call.Parent()] = true
+				}
+			}
+
+			delete(callers, fn)
+		}
+	}
+}
+
+func (stops testStops) canReturn(fn *ssa.Function) bool {
+	returns := false
+
+	walkBlocks(fn, nil, func(last ssa.Instruction) outcome {
+		if stops[last.Block()] != nil {
+			return 0
+		}
+
+		if _, ok := last.(*ssa.Return); ok {
+			returns = true
+		}
+
+		return either
+	})
+
+	return returns
+}
+
+func endsTest(fn *types.Func) bool {
+	if testingMethod(fn) {
+		switch fn.Name() {
+		case "Skip", "Skipf", "SkipNow", "Fatal", "Fatalf", "FailNow":
+			return true
+		}
+
+		return false
+	}
+
+	return fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "runtime" && fn.Name() == "Goexit"
+}
+
 func failureMethod(fn *types.Func) bool {
 	if !testingMethod(fn) {
 		return false

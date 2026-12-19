@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether two SSA values are identical by identity or typed constants.","flow_signature":"Check pointer identity, then compare constant types, nil values, kinds, and exact values.","boundary_signature":"Nonconstant values match only when they are the same value object."}

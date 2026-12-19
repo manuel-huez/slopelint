@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return branch and comparison gaps found across eligible routines.","flow_signature":"Map direct routines and call sites, run observations, share fixed inputs, then collect gaps.","boundary_signature":"Omits test-only routines from branch gaps and target-dependent routines from comparisons."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return the final return instruction when a block is a pure exit.","flow_signature":"Reject blocks with successors or impure preceding instructions, then inspect the final instruction.","boundary_signature":"An empty instruction list is not guarded and would panic when indexing."}

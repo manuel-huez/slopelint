@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Describe a redundant branch whose alternatives agree when the tested value is nil.","flow_signature":"Choose an edge action or source return location, then build a redundant-branch gap at the condition.","boundary_signature":"The message preserves work that produced the tested value."}

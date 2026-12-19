@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Derives facts for pointer loads and known boolean negation.","flow_signature":"Multiplication loads a value; logical negation returns the inverse when its operand is known boolean.","boundary_signature":"Other unary operations and unknown booleans return an empty fact."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines two known text facts when their total byte length fits the budget.","flow_signature":"Text operands are extracted and checked; valid inputs produce their concatenated text fact.","boundary_signature":"Unknown text or combined byte length above the budget returns an empty fact."}

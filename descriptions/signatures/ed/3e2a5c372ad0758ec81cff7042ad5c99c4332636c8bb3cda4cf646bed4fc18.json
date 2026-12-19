@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps selected source positions to their associated guard information.","flow_signature":"Function syntax is traversed; case clauses and qualifying if returns populate a position index.","boundary_signature":"Missing function syntax returns an empty index."}

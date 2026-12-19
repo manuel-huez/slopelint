@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Apply a string operation to known argument text and return its resulting fact.","flow_signature":"Reads first argument text and optional second argument text, then applies the operation with the slot.","boundary_signature":"Unknown required text returns an empty fact."}

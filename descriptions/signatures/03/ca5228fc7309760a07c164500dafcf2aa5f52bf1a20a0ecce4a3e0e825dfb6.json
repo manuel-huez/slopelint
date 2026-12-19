@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns source positions associated with a decision's boolean use.","flow_signature":"Valid decision positions return directly; otherwise syntax is indexed before reads are fetched by binding.","boundary_signature":"Missing syntax returns nil when the read index has not yet been built."}

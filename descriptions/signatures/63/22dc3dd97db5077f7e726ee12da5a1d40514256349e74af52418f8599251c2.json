@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates and records branch changes when the guard can be edited.","flow_signature":"Editable non-switch guards produce choices with position, keep polarity, operand status, and function text.","boundary_signature":"Nil edits or switch cases return nil without recording choices."}

@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 )
 
 type functionVarDecl struct {
@@ -257,8 +259,8 @@ func (l tableTestCheck) checkUnnamedLargeTables() {
 func isTestEntryFunc(fn *ast.FuncDecl) bool {
 	name := fn.Name.Name
 
-	return fn.Recv == nil && (strings.HasPrefix(name, "Test") ||
-		strings.HasPrefix(name, "Benchmark") || strings.HasPrefix(name, "Fuzz"))
+	return fn.Recv == nil && (astutil.TestName(name, "Test") ||
+		astutil.TestName(name, "Benchmark") || astutil.TestName(name, "Fuzz"))
 }
 
 func (l tableTestCheck) reportUnnamedLargeTables(decl ast.Decl) {

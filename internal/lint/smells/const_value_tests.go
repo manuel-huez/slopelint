@@ -5,9 +5,8 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"strings"
-	"unicode"
-	"unicode/utf8"
+
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 )
 
 const packageAssertionTestingArgCount = 1
@@ -270,7 +269,7 @@ func (scan *constValueTestScan) collectStaticReturns() {
 // runnableTestPackage returns the testing package when go test runs fn as a
 // test, or nil.
 func runnableTestPackage(info *types.Info, fn *ast.FuncDecl) *types.Package {
-	if fn.Body == nil || fn.Recv != nil || !goTestName(fn.Name.Name) {
+	if fn.Body == nil || fn.Recv != nil || !astutil.TestName(fn.Name.Name, "Test") {
 		return nil
 	}
 
@@ -296,18 +295,6 @@ func runnableTestPackage(info *types.Info, fn *ast.FuncDecl) *types.Package {
 	}
 
 	return named.Obj().Pkg()
-}
-
-func goTestName(name string) bool {
-	const prefix = "Test"
-
-	if !strings.HasPrefix(name, prefix) || len(name) == len(prefix) {
-		return false
-	}
-
-	first, _ := utf8.DecodeRuneInString(name[len(prefix):])
-
-	return !unicode.IsLower(first)
 }
 
 func (scan *constValueTestScan) collectFixedAliases() {

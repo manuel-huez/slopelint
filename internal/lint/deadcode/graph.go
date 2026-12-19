@@ -35,8 +35,9 @@ type deadCodeGraph struct {
 	candidates      map[string]deadCodeDecl
 	rootUses        []deadCodeRootUse
 	rootKeys        map[string]struct{}
+	tests           *testGraph
 	roots           map[string]struct{}
-	edges           map[string]map[string]struct{}
+	edges           deadCodeEdges
 }
 
 type deadCodeRootUse struct {
@@ -80,7 +81,7 @@ func findDeadCode(pkgs []*Package, program *ssa.Program) []Finding {
 		candidates:      make(map[string]deadCodeDecl),
 		rootUses:        make([]deadCodeRootUse, 0),
 		rootKeys:        make(map[string]struct{}),
-		edges:           make(map[string]map[string]struct{}),
+		edges:           make(deadCodeEdges),
 	}
 	decls := &funcDeclIndex{
 		packages: make(map[string]*Package),
@@ -141,7 +142,12 @@ func findDeadCode(pkgs []*Package, program *ssa.Program) []Finding {
 
 	scan := graph.scanUses(pkgs, mode, live)
 	scan.signatures.propagate(graph)
+
 	findings := graph.findings(live, scan.testRefs)
+	if mode == deadCodeRepo {
+		findings = append(findings, graph.testFindings(live, scan)...)
+	}
+
 	findings = append(findings, graph.fieldFindings(scan, live, mode)...)
 
 	return append(findings, graph.signatureFindings(scan.signatures)...)
@@ -149,83 +155,6 @@ func findDeadCode(pkgs []*Package, program *ssa.Program) []Finding {
 
 func (graph *deadCodeGraph) addCandidate(key string, decl deadCodeDecl) {
 	graph.candidates[key] = decl
-}
-
-// Only fmt's package variable summaries depend on the previously live
-// functions. Keep the other uses fixed across reachability passes.
-func (graph *deadCodeGraph) liveObjects(uses *useCollector) map[string]struct{} {
-	for _, root := range graph.rootUses {
-		maps.Copy(graph.rootKeys, uses.staticUses(newPackageLinter(root.pkg), root.node))
-	}
-
-	fixed := make(deadCodeEdges, len(graph.candidates))
-	for key, decl := range graph.candidates {
-		fixed[key] = uses.staticUses(newPackageLinter(decl.pkg), decl.node)
-	}
-
-	var live map[string]struct{}
-
-	for {
-		graph.roots = maps.Clone(graph.rootKeys)
-		for _, root := range graph.rootUses {
-			maps.Copy(
-				graph.roots,
-				uses.fmt.fmtStringerFlowUses(newPackageLinter(root.pkg), root.node),
-			)
-		}
-
-		for key, decl := range graph.candidates {
-			graph.edges[key] = fixed[key]
-
-			extra := uses.fmt.fmtStringerFlowUses(newPackageLinter(decl.pkg), decl.node)
-			if len(extra) > 0 {
-				maps.Copy(extra, fixed[key])
-				graph.edges[key] = extra
-			}
-		}
-
-		next := graph.reachableObjects(graph.roots)
-		if maps.Equal(live, next) {
-			return next
-		}
-
-		live = next
-		uses.fmt.resetFmtStringerVarSummaries(live)
-	}
-}
-
-func (graph *deadCodeGraph) reachableObjects(roots map[string]struct{}) map[string]struct{} {
-	live := make(map[string]struct{})
-	work := make([]string, 0, len(roots))
-
-	for obj := range roots {
-		if _, ok := graph.candidates[obj]; !ok {
-			continue
-		}
-
-		live[obj] = struct{}{}
-		work = append(work, obj)
-	}
-
-	for len(work) > 0 {
-		current := work[len(work)-1]
-		work = work[:len(work)-1]
-
-		for next := range graph.edges[current] {
-			if _, ok := graph.candidates[next]; !ok {
-				continue
-			}
-
-			if _, seen := live[next]; seen {
-				continue
-			}
-
-			live[next] = struct{}{}
-			work = append(work, next)
-		}
-	}
-
-	return live
 }
 
 // Count live referrers once. A root reference keeps a helper live even
@@ -353,7 +282,7 @@ func (graph *deadCodeGraph) scanUses(
 
 	for _, pkg := range pkgs {
 		for _, decl := range pkg.ProductionDecls {
-			scan.visitDecl(fieldSite{pkg: pkg}, decl)
+			scan.visitDecl(fieldSite{pkg: pkg}, decl, nil)
 		}
 	}
 
@@ -361,8 +290,10 @@ func (graph *deadCodeGraph) scanUses(
 	scan.readAll = make(map[string]struct{})
 
 	for _, pkg := range pkgs {
+		graph.tests.addExamples(pkg)
+
 		for _, decl := range pkg.TestDecls {
-			scan.visitDecl(fieldSite{pkg: pkg, test: true}, decl)
+			scan.visitDecl(fieldSite{pkg: pkg, test: true}, decl, graph.tests)
 		}
 	}
 
@@ -377,9 +308,15 @@ func (graph *deadCodeGraph) scanUses(
 	return scan
 }
 
-func (scan *usageScan) visitDecl(site fieldSite, decl ast.Decl) {
+func (scan *usageScan) visitDecl(site fieldSite, decl ast.Decl, tests *testGraph) {
 	site.fn, _ = decl.(*ast.FuncDecl)
 	_, generated := site.pkg.GeneratedDecls[decl]
+	refs := tests.declaration(site)
+
+	l := newPackageLinter(site.pkg)
+	if refs != nil {
+		maps.Copy(refs, tests.uses.fmt.fmtStringerFlowUses(l, decl))
+	}
 
 	// A constant call such as unsafe.Sizeof can require the signature
 	// of a function in its argument without evaluating any field values.
@@ -399,6 +336,10 @@ func (scan *usageScan) visitDecl(site fieldSite, decl ast.Decl) {
 
 		if !site.test || n.Pos() >= unevaluatedEnd {
 			scan.visit(site, n, stack)
+
+			if refs != nil {
+				tests.uses.addUse(l, refs, n)
+			}
 		}
 
 		return true
@@ -422,6 +363,7 @@ type signatureScan struct {
 	calls     *callIndex
 	functions map[string]*signatureUse
 	methods   map[string]bool
+	reflected bool
 }
 
 type signatureUse struct {
@@ -505,7 +447,11 @@ func (graph *deadCodeGraph) signatureCandidates(
 	return scan
 }
 
-func (scan *usageScan) recordIdent(site fieldSite, id *ast.Ident, stack []ast.Node) {
+func (scan *usageScan) recordIdent(
+	site fieldSite,
+	id *ast.Ident,
+	stack []ast.Node,
+) {
 	info := site.pkg.TypesInfo
 
 	obj := info.Uses[id]
@@ -519,7 +465,17 @@ func (scan *usageScan) recordIdent(site fieldSite, id *ast.Ident, stack []ast.No
 	}
 
 	fn, ok := obj.(*types.Func)
-	if !ok || interfaceMethod(fn) {
+	if !ok {
+		return
+	}
+
+	if fn.Pkg() != nil && fn.Pkg().Path() == "reflect" &&
+		(fn.Name() == "Method" || fn.Name() == "MethodByName") {
+		signatures.reflected = true
+	}
+
+	if interfaceMethod(fn) {
+		signatures.methods[fn.Id()] = true
 		return
 	}
 

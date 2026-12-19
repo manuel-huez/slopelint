@@ -221,7 +221,8 @@ func TestManual(t *testing.T) {
 
 	var output, stderr strings.Builder
 
-	// The zero default is observed. Only the input with no test case blocks.
+	// The zero default is observed. The unset field and the missing
+	// callback path both block until the second scenario checks them.
 	if code := runStandalone(
 		t.Context(),
 		[]string{closedWorldFlag, allPackages},
@@ -232,12 +233,16 @@ func TestManual(t *testing.T) {
 	}
 
 	text := stderr.String()
-	if !strings.Contains(text, "[error] unassigned_input") ||
-		!strings.Contains(text, `field "option.unset"`) ||
-		strings.Contains(text, `field "option.empty"`) ||
-		!strings.Contains(text, "[warning] test_only_input") ||
-		!strings.Contains(text, "errors=1 warnings=6") {
-		t.Fatalf("unexpected input diagnostics:\n%s", text)
+	for _, want := range []string{"[error] unassigned_input", `field "option.unset"`,
+		"[warning] test_only_input", "[error] untested_path", `production function "visit"`,
+		"errors=2 warnings=6"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("missing %q in:\n%s", want, text)
+		}
+	}
+
+	if strings.Contains(text, `field "option.empty"`) {
+		t.Fatalf("reported the observed zero default:\n%s", text)
 	}
 
 	const scenario = `package main

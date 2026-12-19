@@ -135,6 +135,7 @@ than the typed Go rules.
 | `behavior_clone` | Functions or blocks with the same behavior, even with other names or independent statements in another order | ✅ | – | – |
 | `parametric_clone` | Functions or blocks that differ only in one or two constants, fields, callees, or types | ✅ | – | – |
 | `dead_code`, `local_field` | Unreachable declarations, fields never set or never read in production, fields one function could keep as a local | ✅ | – | – |
+| `untested_path` | A production path with no in-process route from Go tests | ✅ | – | – |
 | `unused_result` | A Go return value discarded by all callers, including tests and callers that forward results | ✅ | – | – |
 | `constant_result` | A Go result that always has the same value on normal return | ✅ | – | – |
 | `unasserted_result` | A result discarded by production whose test uses end in diagnostics or discarded calculations | ✅ | – | – |
@@ -210,6 +211,13 @@ reachability. When one unused function leads to others, the first error
 includes the group size and a direct test reference if found. Line counts
 cover function and method declarations. Shared helpers count toward neither
 group.
+
+`untested_path` blocks when a production function has no in-process path
+from the Go tests in the scan. Slopelint follows references from tests,
+examples, fuzz targets and initializers through helpers and callbacks.
+It groups dependent helpers under the first finding. A separate process
+can still run the code. Add a test that checks the outcome or remove the
+path if it is unsupported.
 
 In modules with a production `main` package, `unused_result` follows
 individual return values across packages. If `wrap` returns `read()` and

@@ -7,6 +7,8 @@ import (
 	"go/types"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // UsesObject reports whether node contains an identifier that resolves to
@@ -164,4 +166,12 @@ func ReverseOrderedOp(op token.Token) token.Token {
 	}
 
 	return op
+}
+
+// TestName applies the Go test driver's naming rule for a given prefix.
+func TestName(name, prefix string) bool {
+	suffix, ok := strings.CutPrefix(name, prefix)
+	first, _ := utf8.DecodeRuneInString(suffix)
+
+	return ok && !unicode.IsLower(first)
 }

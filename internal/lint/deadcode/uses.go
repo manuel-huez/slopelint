@@ -25,40 +25,31 @@ type useCollector struct {
 func (uses *useCollector) staticUses(l *packageLinter, node ast.Node) map[string]struct{} {
 	out := make(map[string]struct{})
 
-	ast.Inspect(node, func(n ast.Node) bool {
-		if n == nil {
-			return true
-		}
-
-		uses.addNonIdentUses(l, out, n)
-
-		ident, ok := n.(*ast.Ident)
-		if !ok {
-			return true
-		}
-
-		if _, ignored := uses.ignored[l.pkg][ident.Pos()]; ignored {
-			return true
-		}
-
-		for key := range l.ifaceScan().genericInstanceInterfaceMethodUses(ident) {
-			out[key] = struct{}{}
-		}
-
-		obj := canonicalDeadCodeObject(l.pkg.TypesInfo.Uses[ident])
-		if obj == nil {
-			return true
-		}
-
-		key := deadCodeObjectKey(obj)
-		if key != "" {
-			out[key] = struct{}{}
-		}
-
-		return true
-	})
+	for n := range ast.Preorder(node) {
+		uses.addUse(l, out, n)
+	}
 
 	return out
+}
+
+func (uses *useCollector) addUse(l *packageLinter, out map[string]struct{}, node ast.Node) {
+	ident, ok := node.(*ast.Ident)
+	if !ok {
+		uses.addNonIdentUses(l, out, node)
+		return
+	}
+
+	if _, ignored := uses.ignored[l.pkg][ident.Pos()]; ignored {
+		return
+	}
+
+	for key := range l.ifaceScan().genericInstanceInterfaceMethodUses(ident) {
+		out[key] = struct{}{}
+	}
+
+	if key := deadCodeObjectKey(l.pkg.TypesInfo.Uses[ident]); key != "" {
+		out[key] = struct{}{}
+	}
 }
 
 func (uses *useCollector) addNonIdentUses(

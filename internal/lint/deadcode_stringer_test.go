@@ -8,6 +8,16 @@ import (
 
 const mainCallsLive = `	_ = lib.Live()`
 
+func hasDeadStringer(issues []Issue) bool {
+	for _, issue := range issues {
+		if issue.Kind == "dead_code" && strings.Contains(issue.Message, `method "String"`) {
+			return true
+		}
+	}
+
+	return false
+}
+
 func TestRepoDeadCodeKeepsFmtStringerMethods(t *testing.T) {
 	t.Parallel()
 
@@ -35,7 +45,7 @@ func Live() string {
 	issues := lintInDir(t, tmp)
 	joined := joinMessages(issues)
 
-	if strings.Contains(joined, `method "String"`) {
+	if hasDeadStringer(issues) {
 		t.Fatalf("fmt Stringer method reported dead, got:\n%s", joined)
 	}
 
@@ -188,7 +198,7 @@ func runRepoDeadCodeKeepsFmtStringerThroughAnyParams(
 			issues := lintInDir(t, tmp)
 			joined := joinMessages(issues)
 
-			if strings.Contains(joined, `method "String"`) {
+			if hasDeadStringer(issues) {
 				t.Fatalf(test.failure, joined)
 			}
 		})
@@ -366,7 +376,7 @@ func runRepoDeadCodeKeepsFmtStringerThroughLocalsAndWrappers(
 			issues := lintInDir(t, tmp)
 			joined := joinMessages(issues)
 
-			if strings.Contains(joined, `method "String"`) {
+			if hasDeadStringer(issues) {
 				t.Fatalf(test.failure, joined)
 			}
 		})
@@ -623,7 +633,7 @@ func Live(value any) string {
 	issues := lintInDir(t, tmp)
 	joined := joinMessages(issues)
 
-	if strings.Contains(joined, `method "String"`) {
+	if hasDeadStringer(issues) {
 		t.Fatalf("fmt tuple-forwarded Stringer method reported dead, got:\n%s", joined)
 	}
 }
@@ -656,7 +666,7 @@ func Live() string {
 	issues := lintInDir(t, tmp)
 	joined := joinMessages(issues)
 
-	if strings.Contains(joined, `method "String"`) {
+	if hasDeadStringer(issues) {
 		t.Fatalf("fmt range Stringer method reported dead, got:\n%s", joined)
 	}
 }

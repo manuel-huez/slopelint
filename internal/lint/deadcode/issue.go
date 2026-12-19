@@ -28,6 +28,20 @@ func (graph *deadCodeGraph) findings(
 		dead[obj] = decl
 	}
 
+	groups := graph.groups(dead, refs)
+
+	findings := make([]Finding, 0, len(groups))
+	for _, group := range groups {
+		findings = append(findings, group.issue())
+	}
+
+	return findings
+}
+
+func (graph *deadCodeGraph) groups(
+	dead map[string]deadCodeDecl,
+	refs map[string]string,
+) []*deadCodeGroup {
 	if len(dead) == 0 {
 		return nil
 	}
@@ -41,12 +55,7 @@ func (graph *deadCodeGraph) findings(
 		return compareDeadCodeDecl(a.root, b.root)
 	})
 
-	findings := make([]Finding, 0, len(groups))
-	for _, group := range groups {
-		findings = append(findings, group.issue())
-	}
-
-	return findings
+	return groups
 }
 
 type deadCodeEdges map[string]map[string]struct{}
@@ -548,7 +557,7 @@ func (graph *deadCodeGraph) inputEvidence(
 		return ""
 	}
 
-	if _, recursive := graph.reachableObjects(graph.edges[key])[key]; recursive {
+	if _, recursive := graph.edges.reachable(graph.edges[key])[key]; recursive {
 		return ""
 	}
 

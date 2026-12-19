@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decides whether repository settings enable checks for a rule.","flow_signature":"Similarity rules are disabled; listed rules and warning-severity rules follow the repository dead-code option.","boundary_signature":"All other rules remain enabled regardless of the repository dead-code option."}

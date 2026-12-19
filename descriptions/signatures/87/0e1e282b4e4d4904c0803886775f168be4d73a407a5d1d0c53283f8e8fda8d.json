@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects static-use targets from root declarations into root maps.","flow_signature":"With a program, clones initial roots for tests; each root's static uses update overall roots and eligible test roots.","boundary_signature":"Test roots remain nil when no program is present."}

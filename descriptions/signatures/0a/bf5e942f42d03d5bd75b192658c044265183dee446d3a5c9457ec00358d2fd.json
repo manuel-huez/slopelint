@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates findings for candidate declarations that are not live.","flow_signature":"Candidate keys absent from the live set form dead groups; each group produces one finding.","boundary_signature":"An empty dead set yields an empty, non-nil findings slice."}

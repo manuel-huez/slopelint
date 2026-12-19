@@ -462,10 +462,11 @@ func (c *testCase) binary(x *ast.BinaryExpr) *caseTerm {
 	if left == nil || right == nil {
 		return nil
 	}
-	// An unconditional call in setup must not match a call that a
-	// short-circuiting expression might skip.
+	// Record exactly which calls the left operand controls. A call
+	// made unconditionally in setup must not match a conditional one.
 	if before != c.events && (x.Op == token.LAND || x.Op == token.LOR) {
-		return nil
+		conditional := c.index.intern(caseTerm{op: x.Op, left: left, right: c.events})
+		c.events = c.index.intern(caseTerm{op: token.SEMICOLON, left: before, right: conditional})
 	}
 
 	return c.index.intern(
@@ -476,7 +477,12 @@ func (c *testCase) binary(x *ast.BinaryExpr) *caseTerm {
 // Even calls with equal results must target the same function.
 func (c *testCase) productionCall(call *ast.CallExpr) *caseTerm {
 	fn := typeutil.StaticCallee(c.info, call)
-	if !c.index.calls.accepts(fn) {
+	// A string query can observe a production result. By itself it
+	// does not make an assertion a check on the program.
+	_, query := stringFunction(fn)
+
+	depends := !query
+	if depends && !c.index.calls.accepts(fn) {
 		return nil
 	}
 
@@ -488,10 +494,11 @@ func (c *testCase) productionCall(call *ast.CallExpr) *caseTerm {
 			return nil
 		}
 
+		depends = depends || v.depends
 		args = c.index.intern(caseTerm{op: token.COMMA, left: args, right: v})
 	}
 
-	result := c.index.intern(caseTerm{op: token.LPAREN, fn: fn, left: args, depends: true})
+	result := c.index.intern(caseTerm{op: token.LPAREN, fn: fn, left: args, depends: depends})
 	c.events = c.index.intern(caseTerm{op: token.SEMICOLON, left: c.events, right: result})
 
 	return result
@@ -528,21 +535,23 @@ func (c *testCase) testingCall(stmt ast.Stmt) (*ast.CallExpr, *types.Func) {
 
 func (c *testCase) bind(stmt ast.Stmt) bool {
 	a, ok := stmt.(*ast.AssignStmt)
-	if !ok || a.Tok != token.DEFINE || len(a.Lhs) != 1 || len(a.Rhs) != 1 {
+	if !ok || a.Tok != token.DEFINE || len(a.Lhs) != len(a.Rhs) {
 		return false
 	}
 
-	id, ok := a.Lhs[0].(*ast.Ident)
-	if !ok || c.info.Defs[id] == nil {
-		return false
-	}
+	for i, lhs := range a.Lhs {
+		id, ok := lhs.(*ast.Ident)
+		if !ok || c.info.Defs[id] == nil {
+			return false
+		}
 
-	value := c.expression(a.Rhs[0])
-	if value == nil {
-		return false
-	}
+		value := c.expression(a.Rhs[i])
+		if value == nil {
+			return false
+		}
 
-	c.locals[c.info.Defs[id]] = value
+		c.locals[c.info.Defs[id]] = value
+	}
 
 	return true
 }

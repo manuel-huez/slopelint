@@ -262,7 +262,7 @@ func (p bindings) callObstacle(call *ssa.Call, remaining *int) causes {
 		return p.obstacles(arg, remaining)
 	}
 
-	if stringFunction(staticFunc(call)) != nil {
+	if op, _ := stringFunction(staticFunc(call)); op != nil {
 		return p.operandObstacles(call.Call.Args, remaining)
 	}
 

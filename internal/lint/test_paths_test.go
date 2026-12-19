@@ -637,7 +637,7 @@ func Emit()func(error)error{return func(err error)error{if err!=nil{return err};
 func Size(b bool)int{return core.Size(b)+1}
 func Forward(b bool)int{return core.Limit(b)}
 func Plan(b bool)int{n:=1;if !(b) {n=2};return n+2}
-func Label(b bool)string{if b{return "ab"};return "cd"}
+func Label(b bool)string{if b{return "ab"};return "ac"}
 func Quota(b bool)int{if b{return 4};return 1}
 func Packet(b bool)(int,bool){if b{return 5,true};return 6,true}
 func Both(b bool)int{if b{return 3};return 8}
@@ -662,7 +662,7 @@ func Output(b bool){
 	testPath := filepath.Join(dir, "lib", "workflow_test.go")
 
 	const tests = `package lib_test
-import("testing"; "example.com/sample/lib")
+import("testing";"strings";"example.com/sample/lib")
 func atLeast(x,min int)bool{return x>=min}
 func size(b bool)int{return lib.Size(b)}
 func requireConsistent(t *testing.T, row lib.Result){
@@ -703,7 +703,7 @@ func TestRun(t *testing.T){
     both:=lib.Total(tc.b)
     if both+both!=2&&both+both!=8{t.Fatal("total")}
     if n:=lib.Plan(tc.b);n<3{t.Fatalf("plan %d",n)}
-    if len(lib.Label(tc.b))!=2{t.Fatal("label")}
+    if s:=lib.Label(tc.b);len(s)!=2||!strings.HasPrefix(s,"a"){t.Fatal("label")}
     if n,ok:=lib.Packet(tc.b);!ok||n==0{t.Fatal("packet")}
     if n:=lib.Both(tc.b);n<0 || tc.b && n!=3 || !tc.b && n!=8{t.Fatal("both")}
     if lib.Effect(tc.b)<1 || lib.Risk(tc.b,1)<1{t.Fatal("unsafe")}
@@ -779,8 +779,8 @@ func TestRun(t *testing.T){
  if n,err:=lib.Count(nil);n!=2||err!=nil{t.Fatal("count")}
  if lib.Inner(true,true)!=2||lib.Inner(true,false)!=1{t.Fatal("inner")}
  if lib.Message(true)!=10||lib.Message(false)!=11{t.Fatal("message")}
- if size(true)!=3||lib.Plan(false)!=4||lib.Label(true)!="ab"||lib.Quota(false)!=1{t.Fatal("retry")}
- if lib.Plan(true)!=3||lib.Label(false)!="cd"{t.Fatal("default")}
+ if size(true)!=3||lib.Plan(false)!=4||!strings.HasSuffix(lib.Label(true),"b")||lib.Quota(false)!=1{t.Fatal("retry")}
+ if lib.Plan(true)!=3||strings.Index(lib.Label(false),"c")!=1{t.Fatal("default")}
  if n,_:=lib.Packet(true);n!=5{t.Fatal("on")}
  if n,_:=lib.Packet(false);n!=6{t.Fatal("off")}
  if row,_:=lib.Run(true);row.Rows!=8{t.Fatal("retry rows")}

@@ -86,7 +86,7 @@ func (p bindings) result(v ssa.Value) fact {
 		return fact{NonNil: true}
 	}
 
-	if op := stringFunction(obj); op != nil {
+	if op, _ := stringFunction(obj); op != nil {
 		return op.result(p, call.Call.Args, slot)
 	}
 
@@ -207,13 +207,18 @@ func (p bindings) normalReturns(fn *ssa.Function) []fact {
 // summary describes a normal return, not permission to discard a call.
 type stringOperation func(a, b string, slot int) fact
 
-func stringFunction(fn *types.Func) stringOperation {
+// The second result identifies the narrower set of pure scalar queries.
+func stringFunction(fn *types.Func) (stringOperation, bool) {
 	if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != "strings" ||
 		fn.Signature().Recv() != nil {
-		return nil
+		return nil, false
 	}
 
-	return stringOperations[fn.Name()]
+	if query := stringQueries[fn.Name()]; query != nil {
+		return query, true
+	}
+
+	return stringOperations[fn.Name()], false
 }
 
 func (op stringOperation) result(p bindings, args []ssa.Value, slot int) fact {
@@ -239,10 +244,18 @@ func (op stringOperation) result(p bindings, args []ssa.Value, slot int) fact {
 	return op(a, b, slot)
 }
 
-var stringOperations = map[string]stringOperation{
+// These scalar queries always finish and read only their argument bytes.
+// In particular, they never consult mutable Unicode tables or expose
+// the backing storage of either string.
+var stringQueries = map[string]stringOperation{
 	"Contains":  predicateOf(strings.Contains),
 	"HasPrefix": predicateOf(strings.HasPrefix),
 	"HasSuffix": predicateOf(strings.HasSuffix),
+	"Index":     indexOf(strings.Index),
+	"LastIndex": indexOf(strings.LastIndex),
+}
+
+var stringOperations = map[string]stringOperation{
 	"EqualFold": func(a, b string, _ int) fact {
 		if ascii(a) && ascii(b) {
 			return truth(strings.EqualFold(a, b))
@@ -255,8 +268,6 @@ var stringOperations = map[string]stringOperation{
 	"TrimSpace":  asciiTransform(strings.TrimSpace),
 	"ToLower":    asciiTransform(strings.ToLower),
 	"ToUpper":    asciiTransform(strings.ToUpper),
-	"Index":      indexOf(strings.Index),
-	"LastIndex":  indexOf(strings.LastIndex),
 	"Cut": func(a, b string, slot int) fact {
 		left, right, found := strings.Cut(a, b)
 

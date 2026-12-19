@@ -256,6 +256,8 @@ empty check. It cannot justify deleting the whole condition.
   reached. The original result is unknown. The report says when forcing
   the other outcome would make the same check pass.
 
+Slopelint excludes checks after a known test exit. For example, an
+earlier `t.Fatal` stops the test. An earlier `t.Error` lets it continue.
 An unlisted edit has NO proof. A skipped check, an unknown return or
 an analysis limit does NOT establish that an edit is safe.
 The report reuses package results, recomputes cross-package facts and
@@ -270,7 +272,8 @@ does NOT produce a lint finding.
 `duplicate_test_case` is a blocking check in `-closed-world` mode.
 It compares tests, literal table rows and subtests in the same Go package.
 It follows direct helpers and compares the sequence of calls, typed scalar
-inputs and failure checks. It disregards local names, case labels and
+inputs and failure checks. It distinguishes a call in setup from one
+that `&&` or `||` can skip. It disregards local names, case labels and
 plain diagnostic text. If a call reads changing state or a case has
 unsupported setup, Slopelint skips the comparison. Replaying a request
 against a warm cache can check a different outcome.
@@ -310,6 +313,7 @@ Add a test that checks the missing behavior or remove it if unsupported.
 `unasserted_branch` compares the results of a branch on the same inputs.
 For example, a test that checks `size > 0` accepts both 1 and 2. A test
 that checks `size == 2` on the input that selects 2 distinguishes them.
+A prefix check for `"ok-"` accepts both `"ok-left"` and `"ok-right"`.
 Slopelint follows all uses through callers and test helpers. It works
 back from each check to the values it reads, including fields copied
 into local records. If both counts increase by one, checking only their

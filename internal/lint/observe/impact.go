@@ -82,9 +82,11 @@ func (p *impact) follow(v ssa.Value, ref ssa.Instruction, field []int, c compari
 	case *ssa.MakeInterface:
 		return p.tests && diagnosticArgument(use)
 	case *ssa.Call:
-		if lengthOperand(use) == nil {
+		if totalOperation(use) == nil {
 			return p.argument(v, use, field, c)
 		}
+
+		return p.unseen(use, field, c)
 	case *ssa.Phi:
 		// The other predecessors do not read this incoming value.
 		return p.unseen(use, field, compareInput(use, c.at(v), c.input, c.files))

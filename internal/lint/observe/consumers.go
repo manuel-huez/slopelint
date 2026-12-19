@@ -133,7 +133,7 @@ func totalOperation(ref ssa.Instruction) ssa.Value {
 			return op
 		}
 	case *ssa.Call:
-		if lengthOperand(op) != nil {
+		if _, query := stringFunction(staticFunc(op)); query || lengthOperand(op) != nil {
 			return op
 		}
 	}

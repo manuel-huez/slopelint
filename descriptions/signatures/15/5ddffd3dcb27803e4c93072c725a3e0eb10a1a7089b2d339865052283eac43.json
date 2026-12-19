@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks assertions across declarations and collects reported changes into the supplied edits.","flow_signature":"Builds query roots from test entries, inspects each declaration with its limit, then collects changes.","boundary_signature":"Only declarations marked as test entries become roots."}

@@ -102,7 +102,7 @@ type lengthCheck struct {
 	count int64
 }
 
-func lengthChecks(call *ssa.Call) iter.Seq[lengthCheck] {
+func (p *Probe) lengthChecks(call *ssa.Call) iter.Seq[lengthCheck] {
 	return func(yield func(lengthCheck) bool) {
 		for slot := range call.Call.Signature().Results().Len() {
 			v := resultValue(call, slot)
@@ -110,7 +110,7 @@ func lengthChecks(call *ssa.Call) iter.Seq[lengthCheck] {
 				continue
 			}
 
-			for check := range resultChecks(v) {
+			for check := range resultChecks(v, p.Resolve) {
 				if !check.length || check.required == nil {
 					continue
 				}
@@ -131,7 +131,7 @@ func (p *Probe) lengthEvidence(f *frame, call *ssa.Call, files *token.FileSet) {
 	}
 
 	var comparison *projection
-	for check := range lengthChecks(call) {
+	for check := range p.lengthChecks(call) {
 		if comparison == nil {
 			comparison = f.compare(call)
 			if comparison == nil {

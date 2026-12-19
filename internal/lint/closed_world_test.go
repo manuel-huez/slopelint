@@ -545,7 +545,24 @@ func TestClosedWorldDistinguishesAssertionsFromDiagnostics(t *testing.T) {
 
 	dir := newTestModule(t)
 	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
+import "time"
 type Record struct{ Label string }
+type View Record
+func (v View) Record() Record {return Record(v)}
+func Load() View {return View{"x"}}
+type Code int
+func (c Code) Number() int {return int(c)}
+type Composite struct{Label string;Code}
+func Nested() Composite {return Composite{"foo",11}}
+type Dated struct{time.Time}
+func Wrapper() Dated {return Dated{time.Now()}}
+type Stamp time.Time
+func (s Stamp) Time() time.Time {return time.Time(s)}
+func (s Stamp) Day() time.Time {return time.Time(s).Truncate(24*time.Hour)}
+func When()(Stamp,bool){return Stamp(time.Now()),true}
+func Self() Stamp{return Stamp(time.Now())}
+func Truncated() Stamp{return Stamp(time.Now())}
+func Size() int{return 3}
 type printable int
 func (printable) String() string { panic("a formatter can fail the test") }
 func Count() (int,bool) { return 7,true }
@@ -572,10 +589,17 @@ func Use() (int,int) {
     lib.Hidden()
     lib.Use()
     lib.Width()
+    lib.When()
+    lib.Self()
+    lib.Truncated()
+    lib.Size()
+    lib.Load()
+    lib.Nested()
+    lib.Wrapper()
     _=lib.Discarded()>2
 `)
 	writeFile(t, filepath.Join(dir, "lib", "reader_test.go"), `package lib_test
-import ("testing";"fmt";"example.com/sample/lib")
+import ("testing";"fmt";"time";"example.com/sample/lib")
 type custom struct{t *testing.T}
 func (c custom) Format(s fmt.State,verb rune){
     if n,_:=s.Width();n!=8{c.t.Error(n)}
@@ -594,6 +618,20 @@ func TestCheck(t *testing.T){
     _=other>2
     missing:=lib.Hidden()
     accept(t,missing)
+    want:=time.Date(2030,1,1,0,0,0,0,time.UTC)
+    seen,valid:=lib.When()
+    if !valid||!seen.Time().Equal(want){ t.Fatal(seen) }
+    a:=lib.Self()
+    if !a.Time().Equal(a.Time()){ t.Fatal(a) }
+    if !want.Equal(lib.Truncated().Day()){ t.Fatal("wrong day") }
+    expected:=want.Day()
+    if lib.Size()!=expected{t.Error("wrong size")}
+    var empty lib.Record
+    if lib.Load().Record()==empty{t.Fatal("empty record")}
+    project:=lib.Composite.Number
+    if project(lib.Nested())!=11{t.Error("wrong number")}
+    compare:=lib.Dated.Equal
+    if !compare(lib.Wrapper(),want){t.Error("wrong date")}
 }
 func accept(t *testing.T,v int){if v==0 {t.Fatal(v)}}`)
 	opts := Options{ClosedWorld: true, CacheEnabled: true, cacheDir: t.TempDir()}
@@ -608,7 +646,7 @@ func accept(t *testing.T,v int){if v==0 {t.Fatal(v)}}`)
 		var rows []string
 
 		for _, issue := range issues {
-			rows = append(rows, issue.Kind+" "+issue.Message)
+			rows = append(rows, RuleSeverity(issue.Kind)+" "+issue.Kind+" "+issue.Message)
 		}
 
 		return strings.Join(rows, "\n")
@@ -618,8 +656,11 @@ func accept(t *testing.T,v int){if v==0 {t.Fatal(v)}}`)
 	for _, text := range []string{
 		"rejects result 1 of Count = 0", "rejects result 2 of Count = false",
 		`rejects result 1 of Read.Label = ""`,
+		"requires result 1 of When to match the instant from time.Date",
+		"requires result 1 of Size to match the value from (time.Time).Day",
+		`result 1 of "Nested" is used by TestCheck but no production caller reads it. Discarded in main`,
 		`test_only_result result 1 of "Width"`, `test_only_result result 1 of "Render"`, `test_only_result result 1 of "Hidden"`,
-		`unasserted_result result 1 of "Trace"`, `unasserted_result result 1 of "Value"`,
+		`error unasserted_result result 1 of "Trace"`, `error unasserted_result result 1 of "Value"`,
 		`unused_result result 1 of "Discarded"`, `unused_result result 1 of "Source"`, `unused_result result 1 of "Use"`,
 	} {
 		if !strings.Contains(got, text) {
@@ -627,8 +668,12 @@ func accept(t *testing.T,v int){if v==0 {t.Fatal(v)}}`)
 		}
 	}
 
-	if strings.Contains(got, `of "Needed"`) || RuleSeverity("unasserted_result") != SeverityError {
-		t.Fatalf("misclassified production use or severity:\n%s", got)
+	if strings.Contains(got, `of "Needed"`) {
+		t.Fatalf("misclassified production use:\n%s", got)
+	}
+
+	if strings.Count(got, "to match the instant") != 1 {
+		t.Fatalf("comparison with self or a truncated timestamp is inconclusive:\n%s", got)
 	}
 
 	removeRepoAnalysisResultsForTest(t, opts.cacheDir)

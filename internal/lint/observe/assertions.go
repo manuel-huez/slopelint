@@ -2,6 +2,7 @@ package observe
 
 import (
 	"fmt"
+	"go/ast"
 	"go/constant"
 	"go/token"
 	"go/types"
@@ -19,13 +20,14 @@ func (uses Uses) TestResult(
 	result *ssa.Call,
 	slot int,
 	fset *token.FileSet,
+	resolve func(*types.Func) *ssa.Function,
 ) (message string, unknown bool) {
 	v := resultValue(result, slot)
 	if v == nil || result.Call.StaticCallee() == nil {
 		return "", true
 	}
 
-	for check := range resultChecks(v) {
+	for check := range resultChecks(v, resolve) {
 		location := fset.PositionFor(check.pos, false)
 		if location.IsValid() {
 			target := fmt.Sprintf(
@@ -36,6 +38,22 @@ func (uses Uses) TestResult(
 			)
 			if check.length {
 				target = "len(" + target + ")"
+			}
+
+			if check.want != nil {
+				earlier := fset.PositionFor(check.want.Pos(), false)
+
+				return fmt.Sprintf(
+					"The check at %s:%d requires %s to match the %s from %s at line %d when reached",
+					filepath.Base(
+						location.Filename,
+					),
+					location.Line,
+					target,
+					check.match,
+					staticFunc(check.want).FullName(),
+					earlier.Line,
+				), false
 			}
 
 			return fmt.Sprintf("The check at %s:%d rejects %s = %s when reached",
@@ -52,6 +70,10 @@ func (uses Uses) TestResult(
 // Follow field reads and len, never assume that reaching one condition means
 // the whole test ran or that another condition in the same if was evaluated.
 type resultCheck struct {
+	resolve  func(*types.Func) *ssa.Function
+	origin   ssa.Instruction
+	want     *ssa.Call
+	match    string
 	indices  []int
 	required constant.Value
 	pos      token.Pos
@@ -67,9 +89,10 @@ func (check resultCheck) descend(st *types.Struct, field int) resultCheck {
 	return check
 }
 
-func resultChecks(value ssa.Value) iter.Seq[resultCheck] {
+func resultChecks(value ssa.Value, resolve func(*types.Func) *ssa.Function) iter.Seq[resultCheck] {
 	return func(yield func(resultCheck) bool) {
-		walkChecks(value, resultCheck{}, yield)
+		origin, _ := value.(ssa.Instruction)
+		walkChecks(value, resultCheck{origin: origin, resolve: resolve}, yield)
 	}
 }
 
@@ -101,13 +124,54 @@ func (check resultCheck) follow(
 			check.length = true
 			return walkChecks(x, check, yield)
 		}
+
+		fn := staticFunc(x)
+		if fn != nil && len(x.Call.Args) == 1 && preservesValue(check.resolve(fn)) {
+			return walkChecks(x, check, yield)
+		}
+
+		return check.compare(x, v, yield)
+	case *ssa.ChangeType:
+		return walkChecks(x, check, yield)
 	case *ssa.BinOp:
-		return comparedChecks(v, x, check, yield)
+		return check.compare(x, v, yield)
 	case *ssa.If:
 		return check.boolCheck(x, yield)
 	}
 
 	return true
+}
+
+// A method like func (x Stamp) Time() time.Time { return time.Time(x) }
+// changes only the type. Check the source too, since SSA can omit a
+// branch that depends on the build target.
+func preservesValue(fn *ssa.Function) bool {
+	if fn == nil || len(fn.Blocks) != 1 || len(fn.Params) != 1 {
+		return false
+	}
+
+	decl, ok := fn.Syntax().(*ast.FuncDecl)
+	if !ok || decl.Body == nil || len(decl.Body.List) != 1 {
+		return false
+	}
+
+	if _, ok := decl.Body.List[0].(*ast.ReturnStmt); !ok {
+		return false
+	}
+
+	block := fn.Blocks[0].Instrs
+
+	ret, ok := block[len(block)-1].(*ssa.Return)
+	if !ok || len(ret.Results) != 1 {
+		return false
+	}
+
+	value := ret.Results[0]
+	if t, ok := value.(*ssa.ChangeType); ok {
+		value = t.X
+	}
+
+	return value == fn.Params[0]
 }
 
 func (check resultCheck) boolCheck(branch *ssa.If, yield func(resultCheck) bool) bool {
@@ -209,23 +273,56 @@ func instructionBefore(first, second ssa.Instruction) bool {
 	return false
 }
 
-func comparedChecks(
-	v ssa.Value,
-	cmp *ssa.BinOp,
-	check resultCheck,
-	yield func(resultCheck) bool,
-) bool {
-	if cmp.Op != token.EQL && cmp.Op != token.NEQ {
-		return true
+// An earlier call gives an independent expected value for this invocation.
+// A helper computed from the result itself cannot establish a requirement.
+func (check *resultCheck) operands(cmp, v ssa.Value) (*ssa.Const, token.Token) {
+	var left, right ssa.Value
+
+	op := token.EQL
+
+	switch x := cmp.(type) {
+	case *ssa.Call:
+		fn := staticFunc(x)
+		if fn == nil || fn.FullName() != "(time.Time).Equal" || len(x.Call.Args) != 2 {
+			return nil, token.ILLEGAL
+		}
+
+		check.match = "instant"
+		left, right = x.Call.Args[0], x.Call.Args[1]
+	case *ssa.BinOp:
+		if x.Op != token.EQL && x.Op != token.NEQ {
+			return nil, token.ILLEGAL
+		}
+
+		check.match = "value"
+		left, right, op = x.X, x.Y, x.Op
 	}
 
-	other := cmp.Y
-	if other == v {
-		other = cmp.X
+	if left == v {
+		return check.expected(right), op
 	}
 
-	c, ok := other.(*ssa.Const)
-	if !ok {
+	if right == v {
+		return check.expected(left), op
+	}
+
+	return nil, token.ILLEGAL
+}
+
+func (check *resultCheck) expected(other ssa.Value) *ssa.Const {
+	if want, ok := other.(*ssa.Call); ok && check.origin != nil && want != check.origin &&
+		staticFunc(want) != nil && instructionBefore(want, check.origin) {
+		check.want = want
+	}
+
+	c, _ := other.(*ssa.Const)
+
+	return c
+}
+
+func (check resultCheck) compare(cmp, v ssa.Value, yield func(resultCheck) bool) bool {
+	c, op := check.operands(cmp, v)
+	if c == nil && check.want == nil {
 		return true
 	}
 
@@ -242,7 +339,14 @@ func comparedChecks(
 
 		check.pos = pos
 
-		rejectEqual := (cmp.Op == token.EQL) == fails
+		rejectEqual := (op == token.EQL) == fails
+		if c == nil {
+			if !rejectEqual && !yield(check) {
+				return false
+			}
+
+			continue
+		}
 
 		check.reject = rejectedValue(c, rejectEqual)
 
@@ -260,8 +364,9 @@ func comparedChecks(
 }
 
 func rejectedValue(c *ssa.Const, rejectEqual bool) string {
-	if c.IsNil() {
-		if rejectEqual {
+	// Zero structs and arrays also have no scalar value in SSA.
+	if c.Value == nil {
+		if c.IsNil() && rejectEqual {
 			return nilLiteral
 		}
 
@@ -269,12 +374,7 @@ func rejectedValue(c *ssa.Const, rejectEqual bool) string {
 	}
 
 	if rejectEqual {
-		switch c.Value.Kind() {
-		case constant.Bool, constant.Int, constant.String:
-			return c.Value.ExactString()
-		case constant.Unknown, constant.Float, constant.Complex:
-			return ""
-		}
+		return scalarLiteral(c.Value)
 	}
 
 	switch c.Value.Kind() {
@@ -343,6 +443,15 @@ func staticFunc(call *ssa.Call) *types.Func {
 	}
 
 	target, _ := fn.Object().(*types.Func)
+	if target != nil {
+		// A promoted method expression can carry the declared method's
+		// object but extract a field from a completely different receiver.
+		recv := target.Signature().Recv()
+		if recv != nil &&
+			(len(call.Call.Args) == 0 || !types.Identical(recv.Type(), call.Call.Args[0].Type())) {
+			return nil
+		}
+	}
 
 	return target
 }

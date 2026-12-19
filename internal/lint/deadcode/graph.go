@@ -381,6 +381,7 @@ type resultUse struct {
 }
 
 type signatureScan struct {
+	lookup    observe.Lookup
 	modes     map[*types.Var]int
 	inputs    observe.Arguments
 	target    func(types.Object) bool
@@ -418,6 +419,7 @@ func (graph *deadCodeGraph) signatureCandidates(
 	live map[string]struct{},
 ) *signatureScan {
 	scan := &signatureScan{
+		lookup:    graph.sourceBody,
 		modes:     make(map[*types.Var]int),
 		calls:     &graph.calls,
 		inputs:    make(observe.Arguments),
@@ -654,7 +656,7 @@ func (call resultCall) record(
 
 	if site.test {
 		ssaCall, uses := call.scan.calls.lookup(call.site, call.value)
-		check, unknown := uses.TestResult(ssaCall, index, site.pkg.FSet)
+		check, unknown := uses.TestResult(ssaCall, index, site.pkg.FSet, call.scan.lookup.Stable)
 		use.test.merge(
 			testDemand{name: testSource(site.pkg, site.fn), check: check, unknown: unknown},
 		)

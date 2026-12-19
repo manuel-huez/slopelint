@@ -259,8 +259,11 @@ These three warnings identify differences between production and test code.
 
 - `test_only_result` names a test or fixture that takes a value discarded
   by production callers. For a direct comparison, it also names a value
-  that leads to a test failure if the comparison runs. An unknown use,
-  such as a call to a test helper, stays a warning.
+  that leads to a test failure if the comparison runs. Slopelint follows
+  value-preserving type changes. For example, it can show that a date
+  must match an earlier `time.Date` value when checked with `Time.Equal`.
+  A comparison with the result itself gives no such evidence. An unknown
+  use, such as a call to a test helper, stays a warning.
 - `test_only_guard` compares a private function's production calls with
   individual calls in Go test files. For example, production always passes
   a callback and one test passes `nil`. The warning names the test or fixture

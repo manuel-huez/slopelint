@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the result types of the nearest enclosing function or nil.","flow_signature":"The stack is searched inward-out for a function signature, whose result tuple becomes the returned types.","boundary_signature":"No enclosing function signature returns nil."}

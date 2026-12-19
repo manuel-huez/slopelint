@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports each paired target and source type to a conversion callback.","flow_signature":"Equal-length type slices are paired by index and each pair is passed to the callback.","boundary_signature":"Different slice lengths cause an immediate return without callbacks."}

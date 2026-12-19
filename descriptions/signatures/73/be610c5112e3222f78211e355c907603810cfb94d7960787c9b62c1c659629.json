@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds interface, reflection, composite-field, and selection uses to a collection.","flow_signature":"A syntax node supplies interface uses; calls, composite literals, and selectors add kind-specific uses.","boundary_signature":"Kind-specific uses are added only for matching node types."}

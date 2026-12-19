@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports type conversions implied by selected syntax nodes.","flow_signature":"Syntax node kind selects value, return, collection, element, or comparison types for conversion callbacks.","boundary_signature":"Unrecognized node kinds produce no conversion callback."}

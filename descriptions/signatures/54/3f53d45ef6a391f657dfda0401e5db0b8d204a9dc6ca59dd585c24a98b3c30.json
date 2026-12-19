@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects all static uses found while traversing a syntax subtree.","flow_signature":"Each node in the subtree is passed to the use collector, producing a set of use keys.","boundary_signature":"The returned map is initialized even when the subtree contains no uses."}

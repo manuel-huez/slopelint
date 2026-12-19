@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports a conversion when either supplied type is an interface.","flow_signature":"Two non-nil types select the interface side and pass it with the other type to the callback.","boundary_signature":"Nil types produce no callback; when both are interfaces, the first type is selected."}

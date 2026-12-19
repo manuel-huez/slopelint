@@ -596,7 +596,7 @@ type Deletions func() map[token.Position]observe.Removal
 
 // The simulation attributes the newly unreachable declarations to each proof.
 // Production-dead code, test exclusions and review estimates are not cuts.
-func (graph *deadCodeGraph) simulateAll(
+func (sim *simulation) simulateAll(
 	pkgs []*Package,
 	report *observe.Report,
 ) map[token.Position]observe.Removal {
@@ -612,7 +612,7 @@ func (graph *deadCodeGraph) simulateAll(
 				continue
 			}
 
-			graph.simulate(fieldSite{pkg: pkg, fn: fn}, results)
+			sim.simulate(fieldSite{pkg: pkg, fn: fn}, results)
 		}
 	}
 
@@ -626,36 +626,17 @@ func (graph *deadCodeGraph) simulateAll(
 	return results
 }
 
-func (graph *deadCodeGraph) simulate(site fieldSite, results map[token.Position]observe.Removal) {
+func (sim *simulation) simulate(site fieldSite, results map[token.Position]observe.Removal) {
 	key := deadCodeObjectKey(site.pkg.TypesInfo.Defs[site.fn.Name])
 
-	_, tracked := graph.edges[key]
-	if _, live := graph.live[key]; key == "" || tracked && !live {
+	_, tracked := sim.graph.edges[key]
+	if _, live := sim.graph.live[key]; key == "" || tracked && !live {
 		return
 	}
 
-	var refs []referenceRange
-
 	files := site.pkg.FSet
 	site.pkg.Arms.Excluded(site.fn, files, func(arm observe.Arm, skip observe.Exclusion) {
-		if refs == nil {
-			refs = graph.referenceRanges(site, key)
-		}
-
-		pos := files.PositionFor(arm.Pos, false)
-		lines := make(sourceLines)
-
-		result := observe.Removal{
-			Position: pos.String(), Kind: arm.Kind, Keep: arm.Keep,
-			Statements: lines.add(files, "", skip.Start, skip.End),
-		}
-		if lost := droppedReferences(refs, skip); len(lost) > 0 {
-			changed, tests := graph.newlyUnused(key, lost)
-			includeDependents(&result, lines, changed, tests)
-		}
-
-		result.Lines = len(lines)
-		results[pos] = result
+		results[files.PositionFor(arm.Pos, false)] = sim.chain(branchCut{site, key, arm, skip})
 	})
 }
 
@@ -667,7 +648,11 @@ type referenceRange struct {
 	first, last token.Pos
 }
 
-func (graph *deadCodeGraph) referenceRanges(site fieldSite, owner string) []referenceRange {
+func (graph *deadCodeGraph) referenceRanges(
+	site fieldSite,
+	owner string,
+	prior []observe.Exclusion,
+) []referenceRange {
 	byKey := make(map[string]referenceRange)
 	l := newPackageLinter(site.pkg)
 	uses := graph.tests.uses
@@ -675,6 +660,12 @@ func (graph *deadCodeGraph) referenceRanges(site fieldSite, owner string) []refe
 	edges, ordinary := graph.edges[owner]
 
 	ast.PreorderStack(site.fn, nil, func(n ast.Node, stack []ast.Node) bool {
+		for _, skip := range prior {
+			if skip.Start <= n.Pos() && n.End() <= skip.End {
+				return false
+			}
+		}
+
 		uses.addUse(l, at, n, stack)
 
 		for key := range at {
@@ -790,19 +781,18 @@ func (pkg *Package) receiverName(fn *ast.FuncDecl) string {
 // back through it. An entire recursive component can disappear together.
 // An independent caller of any member keeps its dependencies alive.
 func (graph *deadCodeGraph) newlyUnused(
-	owner string,
-	lost map[string]struct{},
+	lost deadCodeEdges,
 ) ([]deadCodeDecl, map[string]struct{}) {
 	if graph.reverse == nil {
 		graph.indexDependencies()
 	}
 
-	region := graph.downstream(owner, lost)
+	region := graph.downstream(lost)
 	if len(region) == 0 {
 		return nil, nil
 	}
 
-	production, tests := graph.survivors(region, lost, owner)
+	production, tests := graph.survivors(region, lost)
 
 	var changed []deadCodeDecl
 
@@ -841,8 +831,7 @@ func includeDependents(
 
 func (graph *deadCodeGraph) survivors(
 	region deadCodeEdges,
-	lost map[string]struct{},
-	owner string,
+	lost deadCodeEdges,
 ) (map[string]struct{}, map[string]struct{}) {
 	kept := make(map[string]struct{})
 	tested := make(map[string]struct{})
@@ -853,7 +842,7 @@ func (graph *deadCodeGraph) survivors(
 		}
 
 		for parent := range graph.reverse[key] {
-			if _, cut := lost[key]; parent == owner && cut {
+			if _, cut := lost[parent][key]; cut {
 				continue
 			}
 
@@ -867,16 +856,19 @@ func (graph *deadCodeGraph) survivors(
 	return region.reachable(kept), region.reachable(tested)
 }
 
-func (graph *deadCodeGraph) downstream(owner string, lost map[string]struct{}) deadCodeEdges {
+func (graph *deadCodeGraph) downstream(lost deadCodeEdges) deadCodeEdges {
 	region := make(deadCodeEdges)
-	_, ordinary := graph.edges[owner]
 
-	pending := slices.Collect(maps.Keys(lost))
+	var pending []string
+	for _, targets := range lost {
+		pending = slices.AppendSeq(pending, maps.Keys(targets))
+	}
+
 	for len(pending) > 0 {
 		key := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
 
-		if _, ok := region[key]; ok || key == owner {
+		if _, ok := region[key]; ok {
 			continue
 		}
 
@@ -884,8 +876,8 @@ func (graph *deadCodeGraph) downstream(owner string, lost map[string]struct{}) d
 			continue
 		}
 
-		_, cut := lost[key]
-		if _, root := graph.roots[key]; root && (ordinary || !cut) {
+		_, cut := lost[""][key]
+		if _, root := graph.roots[key]; root && !cut {
 			continue
 		}
 		// Keep package initialization, constant groups and individual fields.
@@ -896,6 +888,12 @@ func (graph *deadCodeGraph) downstream(owner string, lost map[string]struct{}) d
 		}
 
 		region[key] = graph.dependencies[key]
+		if len(lost[key]) > 0 {
+			region[key] = maps.Clone(region[key])
+			for child := range lost[key] {
+				delete(region[key], child)
+			}
+		}
 
 		for child := range region[key] {
 			pending = append(pending, child)

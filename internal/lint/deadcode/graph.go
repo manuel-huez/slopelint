@@ -151,7 +151,10 @@ func Repo(pkgs []*Package, program *ssa.Program, report *observe.Report) ([]Find
 	if mode == deadCodeRepo {
 		findings = append(findings, graph.testFindings(live, scan, report)...)
 		graph.tests.references = scan.testRefs
-		simulate = func() map[token.Position]observe.Removal { return graph.simulateAll(pkgs, report) }
+		sim := graph.simulation(scan.signatures)
+		simulate = func() map[token.Position]observe.Removal {
+			return sim.simulateAll(pkgs, report)
+		}
 	}
 
 	findings = append(findings, graph.fieldFindings(scan, live, mode)...)
@@ -532,8 +535,15 @@ func (call resultCall) recordInputs(sig *signatureUse) observe.Invocation {
 	call.scan.inputs.Record(params, info, expr, lookup, call.scan.target, sample)
 
 	client := observe.Invocation{Args: sample}
-	if sample != nil && call.site.test {
-		client.Table(info, expr, call.parents, call.scan.target, call.site.pkg.MaxStates)
+	if sample != nil && call.site.test && call.site.fn != nil {
+		client.Table(
+			info,
+			expr,
+			call.site.fn,
+			call.parents,
+			call.scan.target,
+			call.site.pkg.MaxStates,
+		)
 	}
 
 	if sample != nil && sig.clients != nil {
@@ -958,7 +968,7 @@ func (graph *deadCodeGraph) guardedGroup(
 		group := deadCodeGroup{root: graph.candidates[key]}
 		group.include(group.root, tests[key])
 
-		changed, _ := graph.newlyUnused(key, graph.edges[key])
+		changed, _ := graph.newlyUnused(deadCodeEdges{key: graph.edges[key]})
 		for _, decl := range changed {
 			group.include(decl, tests[deadCodeObjectKey(decl.obj)])
 		}

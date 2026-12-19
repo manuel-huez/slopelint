@@ -34,17 +34,86 @@ func (c *Constants) InputConsequence(
 	return ""
 }
 
+// Consequences reports only guards that were not already fixed before
+// the edit. A newly fixed normal result can constrain the caller too.
+// Keep the call itself: producing the result can still have effects.
+func (c *Constants) Consequences(d Routine, yield func(Arm, Exclusion)) bool {
+	paths := c.normalExits(d.Function)
+	before := c.before.normalExits(d.Function)
+
+	if paths == nil || before == nil {
+		return false
+	}
+
+	if len(paths.decisions) > 0 {
+		current, original := paths.conditions(d.Info), before.conditions(d.Info)
+		known := func(expr ast.Expr) (bool, bool) {
+			if _, checked := d.Arms[expr]; checked {
+				return false, false
+			}
+
+			value, fixed := current(expr)
+			_, existed := original(expr)
+
+			return value, fixed && !existed
+		}
+		exclusions(
+			d.Function.Syntax(),
+			d.Files,
+			known,
+			func(_ token.Pos, expr ast.Expr, keep bool, skip Exclusion) {
+				if skip.Lines > 0 {
+					yield(Arm{Pos: expr.Pos(), Kind: "redundant_condition", Keep: keep}, skip)
+				}
+			},
+		)
+	}
+
+	for i := range d.Function.Signature.Results().Len() {
+		if c.result(d.Body, i) != "" && c.before.result(d.Body, i) == "" {
+			return true
+		}
+	}
+
+	return false
+}
+
+// One SSA value can control several guards. Intersect the decisions at
+// each source position and keep conflicting or missing evidence unknown.
+func (paths *exits) conditions(info *types.Info) func(ast.Expr) (bool, bool) {
+	facts := make(map[token.Pos]outcome)
+
+	for _, checks := range paths.decisions {
+		for _, check := range checks {
+			for _, pos := range paths.bools.positions(check, info) {
+				facts[pos] |= branchOutcome(check.value, check.known)
+			}
+		}
+	}
+
+	return decisions(func(expr ast.Expr) (bool, bool) {
+		value := facts[conditionPos(expr)]
+		return value == takesTrue, value == takesTrue || value == takesFalse
+	})
+}
+
 // A bare boolean has no comparison position in SSA. Index its declaration
 // and all reads together. Rewalking a function for each "ok" in a sequence
 // of checked calls would cost quadratic time.
 type booleanUses struct {
 	assignments map[token.Pos][]ast.Expr
 	reads       map[types.Object][]token.Pos
+	soleRead    map[token.Pos]token.Pos
 }
 
 func (uses *booleanUses) positions(d decision, info *types.Info) []token.Pos {
 	if d.pos.IsValid() {
-		return []token.Pos{d.pos}
+		// The same boolean result can be checked directly or assigned to
+		// a fresh local and checked later. A comparison has its own token.
+		call, ok := d.source.(*ssa.Call)
+		if !ok || d.pos != call.Pos() {
+			return []token.Pos{d.pos}
+		}
 	}
 
 	if uses.reads == nil {
@@ -56,12 +125,31 @@ func (uses *booleanUses) positions(d decision, info *types.Info) []token.Pos {
 		uses.index(syntax, info)
 	}
 
-	return uses.reads[uses.binding(d.source, info)]
+	// A lifted Phi carries the original local allocation's position.
+	// An assignment makes the variable unsafe to propagate to every
+	// use. Require one source read and one SSA guard of that merge.
+	if phi, ok := d.source.(*ssa.Phi); ok {
+		if pos := uses.soleRead[phi.Pos()]; pos.IsValid() && len(*phi.Referrers()) == 1 {
+			if _, branch := (*phi.Referrers())[0].(*ssa.If); branch {
+				return []token.Pos{pos}
+			}
+		}
+
+		return nil
+	}
+
+	reads := uses.reads[uses.binding(d.source, info)]
+	if d.pos.IsValid() {
+		return append([]token.Pos{d.pos}, reads...)
+	}
+
+	return reads
 }
 
 func (uses *booleanUses) index(body ast.Node, info *types.Info) {
 	uses.assignments = make(map[token.Pos][]ast.Expr)
 	uses.reads = make(map[types.Object][]token.Pos)
+	uses.soleRead = make(map[token.Pos]token.Pos)
 
 	ast.PreorderStack(body, nil, func(n ast.Node, stack []ast.Node) bool {
 		switch x := n.(type) {
@@ -74,7 +162,9 @@ func (uses *booleanUses) index(body ast.Node, info *types.Info) {
 		case *ast.Ident:
 			obj, ok := info.Uses[x].(*types.Var)
 			if ok && obj.Type().Underlying() == types.Typ[types.Bool] {
-				uses.record(obj, x, stack)
+				expr, parent := booleanRead(x, stack, info)
+				uses.observeRead(obj, expr, parent)
+				uses.record(obj, expr, parent)
 			}
 		}
 
@@ -82,31 +172,70 @@ func (uses *booleanUses) index(body ast.Node, info *types.Info) {
 	})
 }
 
-func (uses *booleanUses) record(obj *types.Var, id *ast.Ident, stack []ast.Node) {
+// A conversion can disappear in SSA. Count bool(b) as a separate read
+// so an optimized-away guard on b cannot claim the remaining branch.
+func booleanRead(expr ast.Expr, stack []ast.Node, info *types.Info) (ast.Expr, ast.Node) {
+	for {
+		_, i := astutil.UnwrapParentParens(expr, stack)
+		if i < 0 {
+			return expr, nil
+		}
+
+		call, ok := stack[i].(*ast.CallExpr)
+		if !ok || !info.Types[call.Fun].IsType() {
+			return expr, stack[i]
+		}
+
+		expr, stack = call, stack[:i]
+	}
+}
+
+func (uses *booleanUses) observeRead(obj *types.Var, expr ast.Expr, parent ast.Node) {
+	if !obj.Pos().IsValid() {
+		return
+	}
+
+	if x, ok := parent.(*ast.AssignStmt); ok && expr.Pos() < x.TokPos {
+		return
+	}
+
+	if _, seen := uses.soleRead[obj.Pos()]; seen {
+		uses.soleRead[obj.Pos()] = token.NoPos
+		return
+	}
+
+	uses.soleRead[obj.Pos()] = conditionPos(expr)
+}
+
+func (uses *booleanUses) record(obj *types.Var, expr ast.Expr, parent ast.Node) {
 	positions, seen := uses.reads[obj]
 	if seen && positions == nil {
 		return
 	}
-	// Any other use, including a reassignment, invalidates the association.
-	_, i := astutil.UnwrapParentParens(id, stack)
-	if i < 0 || !booleanRead(stack[i]) {
-		uses.reads[obj] = nil
+
+	// Passing, returning or comparing the value does not reassign it.
+	// Writes and address-taking invalidate the association.
+	var guard bool
+
+	switch x := parent.(type) {
+	case *ast.CallExpr, *ast.ReturnStmt:
 		return
+	case *ast.IfStmt, *ast.ForStmt:
+		guard = true
+	case *ast.UnaryExpr:
+		guard = x.Op == token.NOT
+	case *ast.BinaryExpr:
+		if x.Op == token.EQL || x.Op == token.NEQ {
+			return
+		}
+
+		guard = x.Op == token.LAND || x.Op == token.LOR
 	}
 
-	uses.reads[obj] = append(positions, id.Pos())
-}
-
-func booleanRead(parent ast.Node) bool {
-	switch x := parent.(type) {
-	case *ast.IfStmt:
-		return true
-	case *ast.UnaryExpr:
-		return x.Op == token.NOT
-	case *ast.BinaryExpr:
-		return x.Op == token.LAND || x.Op == token.LOR
-	default:
-		return false
+	if guard {
+		uses.reads[obj] = append(positions, conditionPos(expr))
+	} else {
+		uses.reads[obj] = nil
 	}
 }
 
@@ -115,13 +244,8 @@ func (uses *booleanUses) binding(value ssa.Value, info *types.Info) types.Object
 		return param.Object()
 	}
 
-	slot := 0
-	if item, ok := value.(*ssa.Extract); ok {
-		value, slot = item.Tuple, item.Index
-	}
-
-	call, ok := value.(*ssa.Call)
-	if !ok {
+	call, slot := resultCallSlot(value)
+	if call == nil {
 		return nil
 	}
 
@@ -133,6 +257,19 @@ func (uses *booleanUses) binding(value ssa.Value, info *types.Info) types.Object
 	id, _ := left[slot].(*ast.Ident)
 
 	return info.Defs[id]
+}
+
+// Go SSA represents a single result as the call itself and a selected
+// result of a tuple as an Extract whose index is the result slot.
+func resultCallSlot(value ssa.Value) (*ssa.Call, int) {
+	slot := 0
+	if item, ok := value.(*ssa.Extract); ok {
+		value, slot = item.Tuple, item.Index
+	}
+
+	call, _ := value.(*ssa.Call)
+
+	return call, slot
 }
 
 // CallSite keeps the caller's own file set. Repository packages need not
@@ -255,6 +392,8 @@ func (lookup Lookup) stableCaller(fn *ssa.Function) bool {
 // assumptions. The span includes comments and whitespace between them.
 type Exclusion struct {
 	Start, End token.Pos
+	decision   token.Pos
+	outcome    outcome
 	Lines      int
 	detail     string
 }
@@ -308,7 +447,13 @@ func exclusions(
 		case *ast.IfStmt:
 			if value, ok := known(stmt.Cond); ok {
 				what, stmts := tails.excludedArm(stmt, path, value)
-				yield(stmt.Pos(), stmt.Cond, value, unreachableRange(files, what, stmts))
+				skip := unreachableRange(files, what, stmts)
+				// Bind a single source comparison or call to its own
+				// instruction. A short-circuit expression has several.
+				expr, negated := unnegated(stmt.Cond)
+				skip.decision = conditionPos(expr)
+				skip.outcome = chosenEdge(value != negated)
+				yield(stmt.Pos(), stmt.Cond, value, skip)
 			}
 		case *ast.ForStmt:
 			if value, ok := known(stmt.Cond); ok && !value {
@@ -323,6 +468,42 @@ func exclusions(
 
 		return true
 	})
+}
+
+// A decision belongs to an occurrence of a condition. Bare boolean
+// reads in particular share an SSA value but can have different edits.
+func (c *Constants) cuts(fn *ssa.Function, skipped []Exclusion) map[*ssa.If]outcome {
+	if len(skipped) == 0 {
+		return nil
+	}
+
+	var uses booleanUses
+
+	guards := guardPositions(fn)
+	obj, _ := fn.Object().(*types.Func)
+	info := c.lookup(obj).Info
+	edits := make(map[*ssa.If]outcome)
+
+	for _, block := range fn.Blocks {
+		b, ok := block.Instrs[len(block.Instrs)-1].(*ssa.If)
+		if !ok {
+			continue
+		}
+
+		pos := b.Cond.Pos()
+		if guards[pos].cond == nil && info != nil {
+			pos = guards.readPosition(b, info, &uses)
+		}
+
+		for _, cut := range skipped {
+			if pos.IsValid() && cut.decision == pos {
+				edits[b] = cut.outcome
+				break
+			}
+		}
+	}
+
+	return edits
 }
 
 // The syntax walk visits guards in source order. The first forced return

@@ -81,6 +81,88 @@ func (a Arguments) Forget(params *types.Tuple) {
 	}
 }
 
+// CallInputs joins exactly the indexed calls, including tests. Baseline
+// and edited programs must use the same treatment of SSA forwarding and
+// unevaluated operands. Only the set of omitted calls can differ.
+func (d Routine) CallInputs(removed map[*ssa.Call]bool) Arguments {
+	if !d.direct() {
+		return nil
+	}
+
+	joined := make(Arguments)
+
+	params := joined.Track(d.Function.Signature)
+	if len(joined) == 0 {
+		return nil
+	}
+
+	production := false
+
+	for _, site := range d.Calls {
+		if removed[site.Call] {
+			continue
+		}
+
+		if len(site.Direct) != params.Len() {
+			return nil
+		}
+
+		production = production || !site.Test
+		site.joinInputs(params, joined)
+	}
+
+	if !production {
+		return nil
+	}
+
+	return joined
+}
+
+func (site CallSite) joinInputs(params *types.Tuple, joined Arguments) {
+	for i, value := range site.Direct {
+		param := params.At(i)
+
+		state := joined[param]
+		if state == nil {
+			continue
+		}
+
+		if value.literal != "" {
+			if !state.merge(value) {
+				delete(joined, param)
+			}
+		} else if !state.forward(site.Call, i, params.Len()) {
+			delete(joined, param)
+		}
+	}
+}
+
+// RefineInputs extends one simulation with genuinely new constants.
+// A cycle cannot resolve itself via a partially joined caller.
+func (d Routine) RefineInputs(inputs, original Arguments, removed map[*ssa.Call]bool) bool {
+	resolve := func(src *types.Var) (Input, bool) {
+		if v, ok := inputs.Fixed(src); ok {
+			return v, true
+		}
+
+		return original.Fixed(src)
+	}
+	changed := false
+
+	for param, state := range d.CallInputs(removed) {
+		if _, fixed := original.Fixed(param); fixed || inputs[param] != nil {
+			continue
+		}
+
+		if _, ok := state.resolve(resolve); ok {
+			inputs[param] = state
+			changed = true
+		}
+	}
+
+	return changed
+}
+
 // Record uses syntax for constants, including in initializers and deferred
 // calls. A forwarded variable must still be the original SSA parameter.
 func (a Arguments) Record(
@@ -142,7 +224,11 @@ func (state *argument) include(
 		return false
 	}
 
-	src := forwardedParam(lookup(), index, count)
+	return state.forward(lookup(), index, count)
+}
+
+func (state *argument) forward(call *ssa.Call, index, count int) bool {
+	src := forwardedParam(call, index, count)
 	if src == nil {
 		return false
 	}
@@ -232,15 +318,134 @@ func (a Arguments) Fixed(param *types.Var) (Input, bool) {
 
 	delete(a, param)
 
+	v, ok := state.resolve(a.Fixed)
+	if ok {
+		a[param] = state
+	}
+
+	return v, ok
+}
+
+func (state *argument) resolve(lookup func(*types.Var) (Input, bool)) (Input, bool) {
 	for _, src := range slices.Compact(state.sources) {
-		v, ok := a.Fixed(src)
+		v, ok := lookup(src)
 		if !ok || !state.merge(v) {
 			return Input{}, false
 		}
 	}
 
 	state.sources = nil
-	a[param] = state
 
 	return state.fixed, state.fixed.literal != ""
+}
+
+// Shared describes immutable properties of an argument passed by value.
+type Shared struct {
+	Input
+	NonEmpty bool
+	Fields   []Field
+}
+
+type Field struct {
+	Name  string
+	Value Input
+}
+
+// Supplement syntax-based guard checks with facts that survive every
+// reachable call in both graphs. Retain the original examples separately.
+func (r *routine) shareInputs(fixed Arguments) {
+	if r.Callers == nil || r.partial || r.production.open || r.tests.open ||
+		len(r.production.inputs) == 0 {
+		return
+	}
+
+	common := r.sharedArguments(fixed)
+	if common != nil {
+		obj := r.Function.Object().(*types.Func)
+		calls := r.Callers[obj]
+		calls.Shared = common
+		r.Callers[obj] = calls
+	}
+}
+
+func (r *routine) sharedArguments(fixed Arguments) []Shared {
+	inputs := slices.Concat(r.production.inputs, r.tests.inputs)
+	params := r.Function.Params
+
+	var common []Shared
+
+	for i, param := range params {
+		// SSA puts the receiver first. The guard walker appends it last.
+		slot := i
+		if r.Function.Signature.Recv() != nil {
+			slot = (i + len(params) - 1) % len(params)
+		}
+
+		obj, _ := param.Object().(*types.Var)
+		if _, ok := fixed.Fixed(obj); ok {
+			continue
+		}
+
+		v := inputs[0].sharedInput(param.Type(), i, inputs[1:])
+		if !v.scalar() && !v.NonEmpty && len(v.Fields) == 0 {
+			continue
+		}
+
+		if common == nil {
+			common = make([]Shared, len(params))
+		}
+
+		common[slot] = v
+	}
+
+	return common
+}
+
+func (in *sample) sharedInput(t types.Type, slot int, others []*sample) Shared {
+	v := in.args[slot]
+	out := Shared{Input: v.Input, NonEmpty: v.length > 1}
+
+	for _, in := range others {
+		arg := in.args[slot]
+		out.restrict(arg.Input)
+		out.NonEmpty = out.NonEmpty && arg.length > 1
+	}
+
+	st, ok := t.Underlying().(*types.Struct)
+	if !ok || !v.known() {
+		return out
+	}
+
+	for i := range st.NumFields() {
+		field := st.Field(i)
+		if field.Name() == "_" {
+			continue
+		}
+
+		candidate := v.field(i, field.Type()).Input
+		for _, in := range others {
+			if !candidate.scalar() {
+				break
+			}
+
+			candidate.restrict(in.args[slot].field(i, field.Type()).Input)
+		}
+
+		if candidate.scalar() {
+			out.Fields = append(out.Fields, Field{field.Name(), candidate})
+		}
+	}
+
+	return out
+}
+
+func (x Input) scalar() bool { return x.NonNil || x.IsNil() || x.Value != nil }
+
+func (x *Input) restrict(v Input) {
+	if x.literal != v.literal {
+		x.literal = ""
+		x.Value = nil
+	}
+
+	x.NonNil = x.NonNil && v.NonNil
 }

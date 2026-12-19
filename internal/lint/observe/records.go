@@ -8,10 +8,11 @@ import (
 	"golang.org/x/tools/go/ssa"
 )
 
-// Struct assignments copy every field. Represent a zero initializer
-// implicitly, since large records often set only a handful of fields.
+// Structs and arrays copy by value. Keep zero fields implicit so a
+// large record need not materialize every unused field or element.
 func zeroFact(t types.Type) fact {
-	if _, record := t.Underlying().(*types.Struct); record {
+	switch t.Underlying().(type) {
+	case *types.Struct, *types.Array:
 		return fact{zeroFields: true}
 	}
 
@@ -30,63 +31,274 @@ func (v fact) field(index int, t types.Type) fact {
 	return fact{}
 }
 
-// Take a value snapshot at the load. Never attach these facts to a
-// pointer argument: a callee or another alias could change the fields.
-func (p bindings) load(read *ssa.UnOp) fact {
-	switch addr := read.X.(type) {
-	case *ssa.Alloc:
-		return p.snapshot(addr, read, -1)
-	case *ssa.FieldAddr:
-		if a, ok := addr.X.(*ssa.Alloc); ok {
-			return p.snapshot(a, read, addr.Field)
+// An escaped slice can lose its elements, but it cannot change the
+// header or independent fields in a record that was copied by value.
+func (v fact) copied(t types.Type, budget int) fact {
+	if _, slice := t.Underlying().(*types.Slice); slice || len(v.fields) > budget {
+		return v.header()
+	}
+
+	if len(v.fields) == 0 {
+		return v
+	}
+
+	v.fields = maps.Clone(v.fields)
+
+	each := (budget - len(v.fields)) / len(v.fields)
+	for i, x := range v.fields {
+		part := partType(t, i)
+		if part == nil {
+			return v.header()
+		}
+
+		v.fields[i] = x.copied(part, each)
+	}
+
+	return v
+}
+
+// Storage reads need the value of an index or a writer, and enough
+// information to check aliases. They do not update the evaluator or
+// choose a path through its control flow.
+type storage struct {
+	get     func(ssa.Value) fact
+	locals  map[*ssa.Alloc]*localRecord
+	resolve callResolver
+	replay  *replay
+}
+
+func (p bindings) memory() storage {
+	m := storage{get: p.get, locals: p.locals}
+	if p.returns != nil {
+		m.resolve, m.replay = p.returns.resolve, p.returns.replay
+	}
+
+	return m
+}
+
+// A load can cross several nested array elements and fields. Stop at
+// the slice header or local allocation that owns the indexed data.
+func (p storage) load(read *ssa.UnOp) fact {
+	root, path := p.addressPath(read.X)
+	if a, ok := root.(*ssa.Alloc); ok {
+		return p.snapshot(a, read, path)
+	}
+
+	if root == nil || len(path) == 0 {
+		return fact{}
+	}
+
+	if _, ok := root.Type().Underlying().(*types.Slice); !ok {
+		return fact{}
+	}
+
+	return p.get(root).selectPath(root.Type(), path)
+}
+
+func (p storage) addressPath(addr ssa.Value) (ssa.Value, []int) {
+	var path []int
+
+	for range collectionLimit {
+		switch x := addr.(type) {
+		case *ssa.FieldAddr:
+			path = append(path, x.Field)
+			addr = x.X
+		case *ssa.IndexAddr:
+			i, ok := p.get(x.Index).index()
+			if !ok {
+				return nil, nil
+			}
+
+			path = append(path, i)
+			addr = x.X
+		default:
+			slices.Reverse(path)
+
+			return addr, path
 		}
 	}
 
-	return fact{}
+	return nil, nil
 }
 
-// SSA spills struct parameters as well as literals to local memory.
-// A whole-record write must dominate the read. A later write to a field
-// overrides just that field, and ambiguous writes invalidate it.
+func (v fact) selectPath(t types.Type, path []int) fact {
+	for _, i := range path {
+		if view, ok := t.Underlying().(*types.Slice); ok {
+			if !v.contains(i) {
+				return fact{}
+			}
+
+			t = view.Elem()
+		} else {
+			t = partType(t, i)
+		}
+
+		if t == nil {
+			return fact{}
+		}
+
+		v = v.field(i, t)
+	}
+
+	return v
+}
+
+// A projected check needs an alias proof only when it indexes into
+// shared storage. Reading a copied field or the slice header is safe.
+func (p storage) stablePath(v ssa.Value, path []int) bool {
+	if v == nil {
+		return false
+	}
+
+	t := v.Type()
+	for _, i := range path {
+		if _, slice := t.Underlying().(*types.Slice); slice {
+			return p.stableResult(v)
+		}
+
+		t = partType(t, i)
+		if t == nil {
+			return false
+		}
+	}
+
+	return true
+}
+
+func partType(t types.Type, i int) types.Type {
+	switch x := t.Underlying().(type) {
+	case *types.Struct:
+		if i >= 0 && i < x.NumFields() {
+			return x.Field(i).Type()
+		}
+	case *types.Array:
+		if int64(i) < x.Len() {
+			return x.Elem()
+		}
+	}
+
+	return nil
+}
+
+// SSA spills struct and array parameters as well as literals to local
+// memory. Record a writer at each addressed path. A second writer makes
+// that part ambiguous, while unrelated fields can still be read.
 type localRecord struct {
-	base   *ssa.Store
-	writes fieldWrites
+	base      *ssa.Store
+	writes    map[int]*localRecord
+	ambiguous bool
+	view      *ssa.Slice
 }
 
-func (p bindings) storage(a *ssa.Alloc) *localRecord {
+func (p storage) record(a *ssa.Alloc) *localRecord {
 	if r, ok := p.locals[a]; ok {
 		return r
 	}
 
-	r := &localRecord{writes: make(fieldWrites)}
-
 	p.locals[a] = nil
-	for _, ref := range *a.Referrers() {
-		switch x := ref.(type) {
-		case *ssa.UnOp:
-			// An allocation is a pointer. Its only unary operation is a load.
-		case *ssa.Store:
-			if x.Addr != a || r.base != nil {
-				return nil
-			}
+	r := new(localRecord)
 
-			r.base = x
-		case *ssa.FieldAddr:
-			if !r.writes.collect(x) {
-				return nil
-			}
-		case *ssa.MakeClosure:
-			if !readsCapture(x, a) {
-				return nil
-			}
-		default:
-			return nil
-		}
+	remaining := instructionBudget
+	if !r.collect(a, &remaining) {
+		return nil
 	}
 
 	p.locals[a] = r
 
 	return r
+}
+
+func (r *localRecord) collect(addr ssa.Value, remaining *int) bool {
+	refs := *addr.Referrers()
+
+	*remaining -= len(refs)
+	if *remaining < 0 {
+		return false
+	}
+
+	for _, ref := range refs {
+		switch x := ref.(type) {
+		case *ssa.UnOp:
+			// An allocation is a pointer. Its only unary operation is a load.
+		case *ssa.Store:
+			if x.Addr != addr {
+				return false
+			}
+
+			r.ambiguous = r.base != nil
+			r.base = x
+		case *ssa.FieldAddr:
+			if !r.collectPart(x.Field, x, remaining) {
+				return false
+			}
+		case *ssa.IndexAddr:
+			if !r.collectIndex(x, remaining) {
+				return false
+			}
+		default:
+			if !r.localUse(addr, ref) {
+				return false
+			}
+		}
+	}
+
+	return true
+}
+
+func (r *localRecord) localUse(addr ssa.Value, ref ssa.Instruction) bool {
+	a, ok := addr.(*ssa.Alloc)
+	if !ok {
+		return false
+	}
+
+	switch x := ref.(type) {
+	case *ssa.MakeClosure:
+		return readsCapture(x, a)
+	case *ssa.Slice:
+		// Two views of the same backing array could affect one another.
+		if r.view == nil && len(*a.Referrers()) <= collectionLimit+1 {
+			r.view = x
+
+			return true
+		}
+	}
+
+	return false
+}
+
+func (r *localRecord) collectIndex(x *ssa.IndexAddr, remaining *int) bool {
+	c, ok := x.Index.(*ssa.Const)
+	if !ok {
+		return readOnlyFields(x, nil)
+	}
+
+	i, ok := constantFact(c).index()
+	if !ok {
+		return false
+	}
+
+	return r.collectPart(i, x, remaining)
+}
+
+func (r *localRecord) collectPart(i int, addr ssa.Value, remaining *int) bool {
+	part := r.writes[i]
+	if part == nil {
+		part = new(localRecord)
+	}
+
+	if !part.collect(addr, remaining) {
+		return false
+	}
+
+	if part.base != nil || len(part.writes) > 0 {
+		if r.writes == nil {
+			r.writes = make(map[int]*localRecord)
+		}
+
+		r.writes[i] = part
+	}
+
+	return true
 }
 
 // A closure captures an address even when its body only reads the
@@ -106,75 +318,152 @@ func readsCapture(c *ssa.MakeClosure, addr *ssa.Alloc) bool {
 	return true
 }
 
-// A field read needs only its own writer. Compute and copy the entire
-// record only for a whole-value load, denoted by a negative field number.
-func (p bindings) snapshot(a *ssa.Alloc, read *ssa.UnOp, field int) fact {
-	r := p.storage(a)
-	if r == nil || r.base != nil && !instructionBefore(r.base, read) {
+// A load can use the nearest dominating write on its address path. The
+// remaining suffix selects the part of that write being read. Nested
+// writes below the selected part must be overlaid for a whole-value read.
+type recordSource struct {
+	store   *ssa.Store
+	path    []int
+	updates map[int]*localRecord
+}
+
+func (r *localRecord) source(read ssa.Instruction, path []int) (recordSource, bool) {
+	out := recordSource{path: path}
+
+	for r != nil {
+		if r.ambiguous || r.view != nil && r.view != read {
+			return recordSource{}, false
+		}
+
+		if r.base != nil {
+			if !orderedWrite(out.store, r.base, read) {
+				return recordSource{}, false
+			}
+
+			out.store, out.path = r.base, path
+		}
+
+		if len(path) == 0 {
+			out.updates = r.writes
+
+			break
+		}
+
+		r, path = r.writes[path[0]], path[1:]
+	}
+
+	return out, true
+}
+
+func orderedWrite(base, store *ssa.Store, read ssa.Instruction) bool {
+	return instructionBefore(store, read) && (base == nil || instructionBefore(base, store))
+}
+
+// Include the requested subfield before looking up its writer. A
+// sibling initialized by a different store is irrelevant to this read.
+func (p storage) loadOrigin(read *ssa.UnOp, selected []int) (ssa.Value, []int) {
+	root, path := p.addressPath(read.X)
+	path = append(path, selected...)
+
+	if root == nil {
+		return nil, nil
+	}
+
+	if _, slice := root.Type().Underlying().(*types.Slice); slice && p.stableResult(root) {
+		// The actual length must also cover the index at each return.
+		return root, path
+	}
+
+	a, ok := root.(*ssa.Alloc)
+	if !ok {
+		return nil, nil
+	}
+
+	src, ok := p.record(a).source(read, path)
+	if !ok || src.store == nil || len(src.updates) != 0 {
+		return nil, nil
+	}
+
+	return src.store.Val, src.path
+}
+
+// Never attach memory facts to a pointer. Copy them at a load, or at
+// creation of the only checked slice view of a local array.
+func (p storage) snapshot(a *ssa.Alloc, read ssa.Instruction, path []int) fact {
+	r := p.record(a)
+	if r == nil {
 		return fact{}
 	}
 
-	if _, changed := r.writes[field]; changed {
-		return r.updated(p, field, read)
+	src, ok := r.source(read, path)
+	if !ok {
+		return fact{}
 	}
 
-	var value fact
-	if r.base != nil {
-		value = p.get(r.base.Val)
-	} else {
-		value = zeroFact(a.Type().Underlying().(*types.Pointer).Elem())
+	t := a.Type().Underlying().(*types.Pointer).Elem()
+
+	value := zeroFact(t)
+	if src.store != nil {
+		t, value = src.store.Val.Type(), p.get(src.store.Val)
 	}
 
-	if field >= 0 {
-		return value.field(field, read.Type())
+	for _, i := range src.path {
+		t = partType(t, i)
+		if t == nil {
+			return fact{}
+		}
+
+		value = value.field(i, t)
 	}
 
-	if len(r.writes) == 0 {
+	return p.apply(src, read, value, t)
+}
+
+func (p storage) apply(src recordSource, read ssa.Instruction, value fact, t types.Type) fact {
+	if len(src.updates) == 0 {
 		return value
 	}
 
 	value.fields = maps.Clone(value.fields)
 	if value.fields == nil {
-		value.fields = make(map[int]fact, len(r.writes))
+		value.fields = make(map[int]fact, len(src.updates))
 	}
 
-	// Reading a field may request a nested call. Visit fields in a
-	// stable order even if the bounded comparison runs out of work.
-	for _, i := range slices.Sorted(maps.Keys(r.writes)) {
-		value.fields[i] = r.updated(p, i, read)
+	// Resolving a writer can request nested calls. Keep the order stable.
+	for _, i := range slices.Sorted(maps.Keys(src.updates)) {
+		part := partType(t, i)
+		if part == nil {
+			return fact{}
+		}
+
+		value.fields[i] = p.updatedField(
+			src.updates[i],
+			read,
+			src.store,
+			value.field(i, part),
+			part,
+		)
 	}
 
 	return value
 }
 
-func (r *localRecord) updated(p bindings, field int, read *ssa.UnOp) fact {
-	store := r.writes[field]
-	if store == nil || !instructionBefore(store, read) ||
-		r.base != nil && !instructionBefore(r.base, store) {
-		return fact{}
+func (p storage) updatedField(
+	r *localRecord,
+	read ssa.Instruction,
+	base *ssa.Store,
+	value fact,
+	t types.Type,
+) fact {
+	if r.base != nil {
+		if r.ambiguous || !orderedWrite(base, r.base, read) {
+			return fact{}
+		}
+
+		base, value = r.base, p.get(r.base.Val)
 	}
 
-	return p.get(store.Val)
-}
-
-// Multiple address instructions may refer to the same field. A nil
-// entry denotes ambiguous writes. An escaping address invalidates
-// the whole record, including fields that were never addressed.
-type fieldWrites map[int]*ssa.Store
-
-func (w fieldWrites) collect(addr *ssa.FieldAddr) bool {
-	store, local := fieldStore(addr)
-	if store == nil {
-		return local
-	}
-
-	if _, seen := w[addr.Field]; seen {
-		store = nil
-	}
-
-	w[addr.Field] = store
-
-	return true
+	return p.apply(recordSource{store: base, updates: r.writes}, read, value, t)
 }
 
 // Account for every use of a field address. A pointer to a sibling

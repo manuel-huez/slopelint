@@ -364,9 +364,13 @@ func writeBranchReport(out io.Writer, report *observe.Report) error {
 	)
 	fmt.Fprintf(
 		&b,
-		"  Resolved %d of %d Go test failure predicates for at least one input\n",
-		report.Evaluated,
+		"  Go test predicates %d, failure sites %d, known results on at least one input %d\n"+
+			"  Predicates with required outcomes %d, traced to incompatible branch outcomes %d\n",
 		report.Assertions,
+		report.FailureSites,
+		report.Evaluated,
+		report.Constrained,
+		report.Traced,
 	)
 	fmt.Fprintf(
 		&b,
@@ -409,20 +413,25 @@ func writeBranchReport(out io.Writer, report *observe.Report) error {
 			len(report.Removals), largest.Lines, largest.Position)
 	}
 
-	for _, row := range report.Obstacles {
-		fmt.Fprintf(
-			&b,
-			"  %d with %s (%d as sole cause)  %s\n",
-			row.Decisions,
-			row.Reason,
-			row.Alone,
-			row.Example,
-		)
-	}
+	writeObstacles(&b, "Unresolved production decisions", report.Obstacles)
+	writeObstacles(&b, "Unresolved test predicates", report.AssertionObstacles)
 
 	_, err := io.WriteString(out, b.String())
 
 	return err
+}
+
+func writeObstacles(b *strings.Builder, label string, rows []observe.Obstacle) {
+	if len(rows) == 0 {
+		return
+	}
+
+	b.WriteString(label + "\n")
+
+	for _, row := range rows {
+		fmt.Fprintf(b, "  %d with %s (%d as sole cause)  %s\n",
+			row.Decisions, row.Reason, row.Alone, row.Example)
+	}
 }
 
 func similarityModeFromEnv() (similarityMode, error) {

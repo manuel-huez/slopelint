@@ -3,6 +3,7 @@ package observe
 import (
 	"go/ast"
 	"go/constant"
+	"go/token"
 	"go/types"
 
 	"golang.org/x/tools/go/ssa"
@@ -15,9 +16,28 @@ const nilLiteral = "nil"
 type Constants struct {
 	lookup  Lookup
 	inputs  Arguments
+	before  *Constants
+	skipped map[*ast.FuncDecl][]Exclusion
 	results map[resultSlot]string
-	joins   map[*ssa.Phi]string
 	exits   map[*ssa.Function]*exits
+}
+
+// After applies the cumulative cuts and newly fixed inputs. Each edit
+// gets fresh exit, result and recursion caches, even within one chain.
+func (c *Constants) After(inputs Arguments, skipped map[*ast.FuncDecl][]Exclusion) *Constants {
+	next := NewConstants(c.lookup, inputs)
+	next.before, next.skipped = c, skipped
+
+	return next
+}
+
+func (c *Constants) input(param *types.Var) Input {
+	value, fixed := c.inputs.Fixed(param)
+	if !fixed && c.before != nil {
+		value, _ = c.before.inputs.Fixed(param)
+	}
+
+	return value
 }
 
 func NewConstants(lookup Lookup, inputs Arguments) *Constants {
@@ -25,7 +45,6 @@ func NewConstants(lookup Lookup, inputs Arguments) *Constants {
 		lookup:  lookup,
 		inputs:  inputs,
 		results: make(map[resultSlot]string),
-		joins:   make(map[*ssa.Phi]string),
 		exits:   make(map[*ssa.Function]*exits),
 	}
 }
@@ -172,7 +191,7 @@ func (c *Constants) value(v ssa.Value) string {
 	case *ssa.Parameter:
 		param, _ := x.Object().(*types.Var)
 
-		value, _ := c.inputs.Fixed(param)
+		value := c.input(param)
 		if !value.aggregate() {
 			return value.literal
 		}
@@ -192,14 +211,26 @@ func scalarLiteral(value constant.Value) string {
 }
 
 func (c *Constants) join(phi *ssa.Phi) string {
-	if v, ok := c.joins[phi]; ok {
+	paths := c.exits[phi.Parent()]
+	if v, ok := paths.joins[phi]; ok {
 		return v
 	}
 
-	c.joins[phi] = ""
+	if paths.joins == nil {
+		paths.joins = make(map[*ssa.Phi]string)
+	}
+
+	paths.joins[phi] = ""
 
 	var value string
-	for _, edge := range phi.Edges {
+
+	for i, edge := range phi.Edges {
+		pred := phi.Block().Preds[i]
+		if paths.visited != nil &&
+			(!paths.visited[pred.Index] || paths.omitted[pred] == phi.Block()) {
+			continue
+		}
+
 		next := c.value(edge)
 		if next == "" || (value != "" && value != next) {
 			return ""
@@ -208,7 +239,7 @@ func (c *Constants) join(phi *ssa.Phi) string {
 		value = next
 	}
 
-	c.joins[phi] = value
+	paths.joins[phi] = value
 
 	return value
 }
@@ -220,4 +251,332 @@ func (c *Constants) forwarded(call *ssa.Call, slot int) string {
 	}
 
 	return c.result(c.lookup(obj), slot)
+}
+
+// Collect every possible normal exit once, regardless of the number of
+// routes to it. An unknown condition keeps both edges. A deferred function
+// can introduce another return through the synthetic recovery block.
+type exits struct {
+	joins     map[*ssa.Phi]string
+	visited   []bool
+	omitted   map[*ssa.BasicBlock]*ssa.BasicBlock
+	returns   []*ssa.Return
+	decisions map[ssa.Value][]decision
+	bools     booleanUses
+	repeated  map[decision]bool
+}
+
+type decision struct {
+	source     ssa.Value
+	operation  string
+	pos        token.Pos
+	value      bool
+	known      bool
+	targetFree bool
+}
+
+func (c *Constants) normalExits(fn *ssa.Function) *exits {
+	if fn == nil || len(fn.Blocks) == 0 {
+		return nil
+	}
+
+	if out := c.exits[fn]; out != nil {
+		// A recursive call must not depend on a partial set of returns.
+		if out.visited == nil {
+			return nil
+		}
+
+		return out
+	}
+
+	out := &exits{}
+	c.exits[fn] = out
+	decl, _ := fn.Syntax().(*ast.FuncDecl)
+	skipped := c.skipped[decl]
+	cuts := c.cuts(fn, skipped)
+	// One merge may fix a guard that feeds another merge. Each new
+	// walk must rule out at least one more edge. Use only a completed
+	// walk for incoming-edge facts and give every walk fresh joins.
+	for remaining := instructionBudget; ; remaining -= len(fn.Blocks) {
+		next := &exits{}
+		c.collect(fn, next, cuts, skipped)
+
+		c.exits[fn] = next
+		if remaining <= len(fn.Blocks) || len(out.joins) == 0 || !next.refines(out) {
+			return next
+		}
+
+		out = next
+	}
+}
+
+func (out *exits) refines(prior *exits) bool {
+	for pred, succ := range out.omitted {
+		if prior.omitted[pred] != succ {
+			return true
+		}
+	}
+
+	return false
+}
+
+func (c *Constants) collect(
+	fn *ssa.Function,
+	out *exits,
+	cuts map[*ssa.If]outcome,
+	skipped []Exclusion,
+) {
+	out.visited = walkBlocks(fn, nil, func(last ssa.Instruction) outcome {
+		switch x := last.(type) {
+		case *ssa.Return:
+			// A proven cut can remove a distinct return without
+			// changing any call arguments. Synthetic recovery exits
+			// lack a source position and must always be retained.
+			for _, span := range skipped {
+				if span.Start <= x.Pos() && x.Pos() < span.End {
+					return 0
+				}
+			}
+
+			out.returns = append(out.returns, x)
+		case *ssa.If:
+			return c.edge(out, x, cuts[x])
+		}
+
+		return either
+	})
+}
+
+// Both predecessors of a join can be live even when one edge directly
+// into the join is impossible. Retain the edge, not just block, evidence.
+func (c *Constants) edge(out *exits, b *ssa.If, choice outcome) outcome {
+	if choice == 0 {
+		d := c.decide(b.Cond)
+		if d.known {
+			out.remember(d)
+		}
+
+		choice = branchOutcome(d.value, d.known)
+	}
+
+	succ := b.Block().Succs
+	if choice != either && succ[0] != succ[1] {
+		if out.omitted == nil {
+			out.omitted = make(map[*ssa.BasicBlock]*ssa.BasicBlock)
+		}
+
+		drop := 0
+		if choice == takesTrue {
+			drop = 1
+		}
+
+		out.omitted[b.Block()] = succ[drop]
+	}
+
+	return choice
+}
+
+// A block needs one visit when all facts depend on the incoming function
+// arguments, not on the route through the function. Unknown keeps both arms.
+func walkBlocks(
+	fn *ssa.Function,
+	stop *ssa.BasicBlock,
+	decide func(ssa.Instruction) outcome,
+) []bool {
+	pending := []*ssa.BasicBlock{fn.Blocks[0]}
+	if fn.Recover != nil {
+		pending = append(pending, fn.Recover)
+	}
+
+	return walkFrom(pending, stop, decide)
+}
+
+func walkFrom(
+	pending []*ssa.BasicBlock,
+	stop *ssa.BasicBlock,
+	decide func(ssa.Instruction) outcome,
+) []bool {
+	seen := make([]bool, len(pending[0].Parent().Blocks))
+	for len(pending) > 0 {
+		block := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+
+		if seen[block.Index] {
+			continue
+		}
+
+		seen[block.Index] = true
+		if block == stop {
+			break
+		}
+
+		switch decide(block.Instrs[len(block.Instrs)-1]) {
+		case takesTrue:
+			pending = append(pending, block.Succs[0])
+		case takesFalse:
+			pending = append(pending, block.Succs[1])
+		case either:
+			pending = append(pending, block.Succs...)
+		}
+	}
+
+	return seen
+}
+
+func (out *exits) remember(d decision) {
+	if d.source == nil {
+		return
+	}
+
+	if out.decisions == nil {
+		out.decisions = make(map[ssa.Value][]decision)
+	}
+
+	// A bare boolean can fan out to many branches. Its one decision
+	// already covers every read of the binding. Comparisons have their
+	// own positions and can differ even when they read the same value.
+	if !d.pos.IsValid() || d.pos == d.source.Pos() {
+		if out.repeated == nil {
+			out.repeated = make(map[decision]bool)
+		}
+
+		if out.repeated[d] {
+			return
+		}
+
+		out.repeated[d] = true
+	}
+
+	out.decisions[d.source] = append(out.decisions[d.source], d)
+}
+
+func (c *Constants) decide(v ssa.Value) decision {
+	switch x := v.(type) {
+	case *ssa.BinOp:
+		return c.comparison(x)
+	case *ssa.Call:
+		if d := c.zeroPredicate(x); d.known {
+			return d
+		}
+	case *ssa.Parameter, *ssa.Extract, *ssa.Phi:
+	default:
+		return decision{}
+	}
+
+	outcome := c.value(v)
+	if outcome != "true" && outcome != "false" {
+		return decision{}
+	}
+
+	d := decision{
+		source:     v,
+		operation:  "condition",
+		value:      outcome == "true",
+		known:      true,
+		targetFree: true,
+	}
+	if call, ok := v.(*ssa.Call); ok {
+		d.pos, d.operation = call.Pos(), "call"
+	}
+
+	return d
+}
+
+func (c *Constants) comparison(x *ssa.BinOp) decision {
+	lhs, rhs, op := x.X, x.Y, x.Op
+
+	k, ok := rhs.(*ssa.Const)
+	if !ok {
+		k, ok = lhs.(*ssa.Const)
+		if !ok {
+			return decision{}
+		}
+
+		lhs = rhs
+	}
+
+	known := decision{source: lhs, pos: x.Pos(), operation: "comparison", known: true}
+	if op == token.EQL || op == token.NEQ {
+		left, right := c.value(lhs), c.value(k)
+		if left != "" && right != "" {
+			known.targetFree = k.IsNil()
+			known.value = (left == right) == (op == token.EQL)
+
+			return known
+		}
+	}
+
+	p, ok := lhs.(*ssa.Parameter)
+	if !ok {
+		return decision{}
+	}
+
+	param, _ := p.Object().(*types.Var)
+
+	value := c.input(param)
+	if value.Value == nil || k.Value == nil || value.Value.Kind() != k.Value.Kind() {
+		return decision{}
+	}
+
+	a, b := value.Value, k.Value
+	if lhs == x.Y {
+		a, b = b, a
+	}
+
+	known.value = constant.Compare(a, op, b)
+
+	return known
+}
+
+// A zero struct can reach a guard through an embedded field and a value
+// method. Check the actual predicate body, never its name.
+func (c *Constants) zeroPredicate(call *ssa.Call) decision {
+	obj := staticFunc(call)
+	if obj == nil || len(call.Call.Args) != 1 {
+		return decision{}
+	}
+
+	param := c.zeroAggregate(call.Call.Args[0])
+	if param == nil {
+		return decision{}
+	}
+
+	fn := c.lookup.Stable(obj)
+	if fn == nil || len(fn.Blocks) != 1 || len(fn.Params) != 1 {
+		return decision{}
+	}
+
+	q := Probe{Limit: 1, Resolve: c.lookup.Stable}.newQuery()
+	q.trial = &trial{}
+
+	result := q.run(fn, []shape{{kind: zero}})
+	if !result.numeric() || q.trial.invalid {
+		return decision{}
+	}
+
+	return decision{
+		source:    param,
+		pos:       call.Pos(),
+		operation: "call",
+		value:     result.n != 0,
+		known:     true,
+	}
+}
+
+func (c *Constants) zeroAggregate(value ssa.Value) *ssa.Parameter {
+	for {
+		switch x := value.(type) {
+		case *ssa.Field:
+			value = x.X
+		case *ssa.Parameter:
+			param, _ := x.Object().(*types.Var)
+			if c.input(param).aggregate() {
+				return x
+			}
+
+			return nil
+		default:
+			return nil
+		}
+	}
 }

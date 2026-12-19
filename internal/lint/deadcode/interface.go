@@ -64,6 +64,57 @@ func (l *packageLinter) ifaceScan() ifaceScan {
 	return ifaceScan{info: l.pkg.TypesInfo, pkg: l.pkg.TypesPkg}
 }
 
+// An empty private method can be the only thing sealing an interface.
+// Check the production interfaces with the same method lookup used for calls.
+func (l *packageLinter) isMarkerMethod(fn *ast.FuncDecl, obj *types.Func) bool {
+	if fn.Recv == nil || fn.Body == nil || len(fn.Body.List) != 0 || obj.Exported() {
+		return false
+	}
+
+	sig := obj.Signature()
+	if sig.Recv() == nil || sig.Params().Len() != 0 || sig.Results().Len() != 0 {
+		return false
+	}
+
+	scan := l.ifaceScan()
+	for _, decl := range l.pkg.ProductionDecls {
+		group, ok := decl.(*ast.GenDecl)
+		if ok && scan.requiresMarker(group, obj, sig.Recv().Type()) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func (s ifaceScan) requiresMarker(group *ast.GenDecl, obj *types.Func, receiver types.Type) bool {
+	for _, entry := range group.Specs {
+		spec, ok := entry.(*ast.TypeSpec)
+		if !ok {
+			continue
+		}
+
+		name, ok := s.info.Defs[spec.Name].(*types.TypeName)
+		if !ok {
+			continue
+		}
+
+		iface, ok := types.Unalias(name.Type()).Underlying().(*types.Interface)
+		if !ok || !s.typeSatisfiesInterface(receiver, iface) {
+			continue
+		}
+
+		for method := range iface.Methods() {
+			if method.Name() == obj.Name() &&
+				s.lookupInterfaceMethodImplementation(receiver, method) == obj {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
 func flowElementValue(expr ast.Expr) ast.Expr {
 	if keyed, ok := unparenReflectedExpr(expr).(*ast.KeyValueExpr); ok {
 		return keyed.Value

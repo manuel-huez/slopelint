@@ -2,11 +2,12 @@ package lint
 
 import (
 	"fmt"
-	"github.com/manuel-huez/slopelint/internal/lint/observe"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/manuel-huez/slopelint/internal/lint/observe"
 )
 
 func TestRepoDeadCodeKeepsOptionalIOMethods(t *testing.T) {
@@ -190,16 +191,7 @@ func TestCost(t *testing.T){
 
 	r := report.Removals[0]
 
-	names := func(spans []observe.Span) []string {
-		var out []string
-		for _, span := range spans {
-			out = append(out, span.Name)
-		}
-
-		return out
-	}
-
-	got := fmt.Sprint(names(r.Unused), names(r.TestOnly), r.Lines, r.Statements.Lines)
+	got := fmt.Sprint(spanNames(r.Unused), spanNames(r.TestOnly), r.Lines, r.Statements.Lines)
 	if got != "[marker inner outer hidden a b also] [SolelyCompiled Close Mark Lookup found String UsedByTest usedBelow] 11 4" {
 		t.Fatalf("unexpected removal: %s", got)
 	}
@@ -222,4 +214,253 @@ func TestCost(t *testing.T){
 	}) {
 		t.Fatalf("simulation disagrees with reanalysis: %+v, %+v", report.Removals, after)
 	}
+}
+
+func spanNames(spans []observe.Span) []string {
+	var out []string
+	for _, span := range spans {
+		out = append(out, span.Name)
+	}
+
+	return out
+}
+
+func TestClosedWorldFollowsRemovedCalls(t *testing.T) {
+	t.Parallel()
+
+	dir := newTestModule(t)
+	writeTestMain(t, dir, `for _,n:=range []int{-3,4}{println(lib.Cost(n))}
+if ok:=lib.Ready(); !ok {println(lib.Never())}`)
+	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
+var alias = escaped
+var global bool
+func Cost(n int) int {
+ if n<0{return 0}
+ if n<0 {
+   println(tested(false),testHelper(),escaped(false),changed(false),shared(false),always(true))
+   return mode(false)
+ }
+ if n<0 {return shared(false)}
+ println(tested(true),retained(true),escaped(true),changed(true),shared(true),always(true))
+ return mode(true)+forward(true)
+}
+func mode(v bool) int {
+ if effect(); !v {println(stray())}; if !v {return stray()}
+ println(v)
+ return 1
+}
+func effect(){println("always runs")}
+func stray()int{return forward(false)}
+func forward(v bool)int{return leaf(v)}
+func leaf(v bool)int{
+ println("reading")
+ if !v{return last()}
+ return 3
+}
+func last()int{return 4}
+func Read()int{return forward(true)}
+func Ready()bool{if Read()!=3{return false};return true}
+func Never()int{return 42}
+func testHelper()int{return retained(false)}
+func retained(v bool)int{if !v{return 5};return 6}
+func tested(v bool)int{if !v{return 7};return 8}
+func escaped(v bool)int{if !v{return 9};return 10}
+func changed(v bool)int{v=global;if !v{return 11};return 12}
+func shared(v bool)int{if !v{return 13};return 14}
+func always(v bool)int{if !v{return 15};return 16}
+`)
+	writeFile(t, filepath.Join(dir, "lib", "lib_test.go"), `package lib
+import ("testing";"unsafe")
+const ignored = unsafe.Sizeof(always(false))
+func TestKept(t *testing.T){if tested(false)+testHelper()!=12{t.Fatal("mismatch")}}
+`)
+
+	// Both calls to stray share one source line. Only the second cut
+	// releases the helper and changes the argument passed to forward.
+	root := removalChain(t, dir, defaultMaxStates)
+	if root.Truncated || root.Lines != 9 ||
+		!slices.Equal(spanNames(root.TestOnly), []string{"testHelper"}) ||
+		len(root.Cascade) != 5 {
+		t.Fatalf("unexpected chain: %+v", root)
+	}
+
+	for i, unused := range [][]string{nil, {"stray"}, {"last"}, nil, {"Never"}} {
+		step := root.Cascade[i]
+		if step.Keep || step.Lines != 1+len(unused) ||
+			!slices.Equal(spanNames(step.Unused), unused) {
+			t.Fatalf("unexpected step %d: %+v", i, step)
+		}
+	}
+
+	bounded := removalChain(t, dir, 2)
+	if !bounded.Truncated || len(bounded.Cascade) != 1 || bounded.Lines != 3 {
+		t.Fatalf("expected a partial chain at the edit limit: %+v", bounded)
+	}
+}
+
+func removalChain(t *testing.T, dir string, limit int) observe.Removal {
+	t.Helper()
+
+	report := new(observe.Report)
+	opts := Options{ClosedWorld: true, BranchReport: report, MaxStates: limit}
+
+	issues, err := LintRepository(t.Context(), nil, dir, opts, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(report.Removals) != 3 || len(report.Removals[1].Cascade) != 0 ||
+		len(report.Removals[2].Cascade) != 0 {
+		t.Fatalf("edits should be independent: %+v, %+v", report.Removals, issues)
+	}
+
+	return report.Removals[0]
+}
+
+func TestClosedWorldRechecksReturnsAndOuterBranches(t *testing.T) {
+	t.Parallel()
+	dir := newTestModule(t)
+	writeTestMain(t, dir, `for _,n:=range []int{-3,4}{if lib.Cost(n)!=0 {lib.Warn()}}`)
+
+	const source = `package lib
+func Cost(n int)int{
+ if n<0{return 0}
+ %s
+ if n<0{
+  plan(true,false)
+  %s
+ }
+ plan(true,true)
+ return %s
+}
+func plan(a,b bool)bool{
+ if !a {
+   if !b{unseen()}
+   extra()
+ }
+ if !b{plan(false,true)}
+ return b
+}
+func unseen(){println("inner")}
+func extra(){println("outer")}
+func Warn(){println("different result")}
+`
+
+	// Both an early return and an assignment to a shared result can
+	// become unreachable. The caller must see the same constant either way.
+	for _, body := range []string{
+		fmt.Sprintf(source, "", "return 1", "0"),
+		fmt.Sprintf(source, "out:=0", "out=1", "out"),
+	} {
+		writeFile(t, filepath.Join(dir, "lib", "lib.go"), body)
+
+		root := checkCallerRemoval(t, dir, "Warn", "extra", "unseen")
+		if root.Lines != 9 || !strings.Contains(root.Message(), "3 declarations") ||
+			!strings.Contains(root.Message(), "9 source lines") {
+			t.Fatalf("incomplete or double-counted chain %+v", root)
+		}
+	}
+}
+
+// A merge used by a later guard must see the edited incoming edges.
+// Reading it before that guard must not hide a fixed result from callers.
+func TestClosedWorldRechecksLocalAssignments(t *testing.T) {
+	t.Parallel()
+
+	local := []string{"warnLocal"}
+
+	both := append([]string{"Warn"}, local...)
+	for _, tc := range []struct {
+		name, entry, fn string
+		want            []string
+	}{
+		{"return", "if lib.Cost(n)!=0{lib.Warn()}",
+			`func Cost(n int)int{
+ if n<0{return 0}
+ x:=zero()
+ if n<0{x=1}
+ if x!=0{warnLocal()}
+ return x
+}`, both},
+		{"boolean", "if lib.Cost(n<0)!=0{lib.Warn()}",
+			`func Cost(b bool)int{
+ if b{return 0}
+ x:=zero()
+ if b{x=1}
+ if x!=0{warnLocal()}
+ return x
+}`, both},
+		{"conversion", "if lib.Cost(n<0)!=1{lib.Warn()}",
+			`func Cost(b bool)int{
+ if bool(b){return 1}
+ if b{return 2}
+ return 2
+}`, nil},
+		{"void", "lib.Cost(n)",
+			`func Cost(n int){
+ if n<0{return}
+ x:=zero()
+ if n<0{x=1}
+ y:=1
+ if x==0{y=zero()}
+ if y!=0{warnLocal()}
+}`, local},
+		{"merged boolean", "lib.Cost(n)",
+			`func Cost(n int){
+ if n<0{return}
+ y:=zeroBool()
+ if n<0{y=true}
+ if y{warnLocal()}
+}`, local},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := newTestModule(t)
+			writeTestMain(t, dir, "for _,n:=range []int{-3,4}{"+tc.entry+"}")
+			writeFile(t, filepath.Join(dir, "lib", "lib.go"), "package lib\n"+tc.fn+`
+func zero()int{println("start");return 0}
+func zeroBool()bool{println("start");return false}
+func warnLocal(){println("inner")}
+func Warn(){println("caller")}
+`)
+
+			checkCallerRemoval(t, dir, tc.want...)
+		})
+	}
+}
+
+func checkCallerRemoval(t *testing.T, dir string, want ...string) observe.Removal {
+	t.Helper()
+
+	report := new(observe.Report)
+
+	_, err := LintRepository(
+		t.Context(),
+		nil,
+		dir,
+		Options{ClosedWorld: true, BranchReport: report},
+		nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(report.Removals) != 1 {
+		t.Fatalf("expected one initial edit, got %+v", report.Removals)
+	}
+
+	root := report.Removals[0]
+
+	var names []string
+	for _, step := range root.Cascade {
+		names = append(names, spanNames(step.Unused)...)
+	}
+
+	slices.Sort(names)
+
+	if root.Truncated || !slices.Equal(names, want) {
+		t.Fatalf("got %v, want %v, edits %+v", names, want, root)
+	}
+
+	return root
 }

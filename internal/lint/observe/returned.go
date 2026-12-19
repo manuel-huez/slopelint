@@ -2,10 +2,12 @@ package observe
 
 import (
 	"go/constant"
+	"go/token"
 	"go/types"
 	"maps"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"golang.org/x/tools/go/ssa"
@@ -27,17 +29,32 @@ func ErrorConstructor(fn *types.Func) bool {
 // These facts concern normal return values only. Never use them to treat
 // a call as a pure operation in a proposed edit.
 type returnFacts struct {
-	resolve callResolver
-	limit   int
-	active  map[*ssa.Function]bool
-	known   map[*ssa.Function][]returnCase
-	replay  *replay
-	frames  map[*ssa.Function]bindings
+	resolve  callResolver
+	limit    int
+	active   map[*ssa.Function]bool
+	known    map[returnSlot][]returnCase
+	replay   *replay
+	frames   map[*ssa.Function]bindings
+	callers  map[*ssa.Function][]*ssa.Function
+	original map[returnSlot][]returnCase
+	affected map[*ssa.Function]bool
 }
 
 type returnCase struct {
-	args    arguments
-	results []fact
+	args   arguments
+	result normalResult
+}
+
+type normalResult struct {
+	value   fact
+	formula linearDelta
+}
+
+type returnSlot struct {
+	fn      *ssa.Function
+	slot    int
+	given   *tupleGuard
+	project *resultCheckPath
 }
 
 // A direct call has one body for a given suite. Share that lookup,
@@ -64,18 +81,13 @@ func newReturnFacts(resolve callResolver, limit int) *returnFacts {
 		limit:   limit,
 		resolve: resolve,
 		active:  make(map[*ssa.Function]bool),
-		known:   make(map[*ssa.Function][]returnCase),
+		known:   make(map[returnSlot][]returnCase),
 	}
 }
 
 func (p bindings) result(v ssa.Value) fact {
-	slot := 0
-	if x, ok := v.(*ssa.Extract); ok {
-		v, slot = x.Tuple, x.Index
-	}
-
-	call, ok := v.(*ssa.Call)
-	if !ok {
+	call, slot := resultCallSlot(v)
+	if call == nil {
 		return fact{}
 	}
 
@@ -92,13 +104,30 @@ func (p bindings) result(v ssa.Value) fact {
 		return op.result(p, call.Call.Args, slot)
 	}
 
+	if slot == 1 && dateParser(obj) {
+		return p.dateError(call.Call.Args)
+	}
+
 	if p.returns == nil {
 		return fact{}
 	}
 
+	return p.directResult(v, call, slot, nil)
+}
+
+func (p bindings) directResult(
+	v ssa.Value,
+	call *ssa.Call,
+	slot int,
+	project *resultCheckPath,
+) fact {
 	fn := p.returns.resolve(call)
 	if fn == nil || slot >= fn.Signature.Results().Len() {
 		return fact{}
+	}
+
+	if parents := p.returns.callers; parents != nil {
+		parents[fn] = append(parents[fn], call.Parent())
 	}
 
 	args := make(arguments, len(fn.Params))
@@ -106,7 +135,45 @@ func (p bindings) result(v ssa.Value) fact {
 		args[i] = p.get(arg)
 	}
 
-	return p.returns.read(fn, args, slot)
+	key := returnSlot{fn: fn, slot: slot, project: project}
+	if g := p.given[call]; g != nil && g.part.Index != slot &&
+		g.branch != p.returns.replay.forced.branch {
+		key.given = g
+	}
+
+	result := p.returns.read(key, args)
+	if result.formula != nil {
+		return p.applyFormula(v, call, fn, result.formula)
+	}
+
+	return result.value
+}
+
+func dateParser(fn *types.Func) bool {
+	return fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "time" &&
+		fn.Signature().Recv() == nil &&
+		(fn.Name() == "Parse" || fn.Name() == "ParseInLocation")
+}
+
+// For a literal calendar date without a zone, the location can affect
+// the instant, but cannot turn a valid date into a parse error. Describe
+// ONLY a normal return and never assume the identity of time.UTC.
+func (p bindings) dateError(args []ssa.Value) fact {
+	layout, ok := p.get(args[0]).text()
+	if !ok || layout != time.DateOnly {
+		return fact{}
+	}
+
+	text, ok := p.get(args[1]).text()
+	if !ok || len(text) != len(time.DateOnly) {
+		return fact{}
+	}
+
+	if _, err := time.Parse(layout, text); err != nil {
+		return fact{}
+	}
+
+	return fact{literal: nilLiteral}
 }
 
 func (index suite) resolve(call *ssa.Call, lookup Lookup) *ssa.Function {
@@ -145,46 +212,64 @@ func (cache *returnFacts) frame(fn *ssa.Function) bindings {
 	if !ok {
 		env = newBindings(nil)
 		frames[fn] = env
-	} else {
-		clear(env.values)
-		clear(env.locals)
 	}
 
+	return env.start(cache)
+}
+
+// Reuse only the SSA address and writer index. Each invocation gets
+// independent argument, return and symbolic values.
+func (env bindings) start(cache *returnFacts) bindings {
+	clear(env.values)
+	clear(env.formulas)
 	env.returns = cache
 
 	return env
 }
 
-func (cache *returnFacts) read(fn *ssa.Function, args arguments, slot int) fact {
-	cases := cache.known[fn]
+func (cache *returnFacts) read(key returnSlot, args arguments) normalResult {
+	fn := key.fn
+
+	cases := cache.known[key]
+	if cases == nil && cache.original != nil && !cache.affected[fn] {
+		cases = slices.Clip(cache.original[key])
+	}
+
 	for _, c := range cases {
 		if args.same(c.args) {
-			return c.results[slot]
+			return c.result
 		}
 	}
 
 	if cache.active[fn] || len(cache.active) >= cache.limit || len(cases) >= cache.limit ||
 		cache.replay != nil && !cache.replay.spend(len(fn.Blocks)) {
-		return fact{}
+		return normalResult{}
 	}
 
 	cache.active[fn] = true
-	out := args.bind(fn, cache.frame(fn)).normalReturns(fn)
+	out := cache.frame(fn).bind(fn, args).normalReturns(key)
 	delete(cache.active, fn)
 
-	cache.known[fn] = append(cases, returnCase{args, out})
+	cache.known[key] = append(cases, returnCase{args, out})
 
-	return out[slot]
+	return out
 }
 
-// Keep each tuple slot independent. Any unknown or different return for
-// that slot vetoes its proof, even if the remaining results agree.
-func (p bindings) normalReturns(fn *ssa.Function) []fact {
-	out := make([]fact, fn.Signature.Results().Len())
-	first := true
-	linear := fn.Recover == nil
+// Read only the requested slot and any sibling that controls whether
+// the check can be reached. Other results cannot affect this query.
+func (p bindings) normalReturns(key returnSlot) normalResult {
+	var out normalResult
 
-	walkBlocks(fn, nil, func(last ssa.Instruction) outcome {
+	first := true
+	linear := key.fn.Recover == nil
+
+	walkBlocks(key.fn, nil, func(last ssa.Instruction) outcome {
+		// Once the normal exits disagree on everything, visiting more
+		// paths cannot restore a common value or formula.
+		if !first && !out.known() {
+			return 0
+		}
+
 		values := p
 
 		var ret *ssa.Return
@@ -207,20 +292,121 @@ func (p bindings) normalReturns(fn *ssa.Function) []fact {
 			return either
 		}
 
-		for i, v := range ret.Results {
-			if first {
-				out[i] = values.get(v)
-			} else if out[i].known() {
-				out[i] = out[i].common(values.get(v))
-			}
+		if g := key.given; g != nil && !g.possible(values.atReturn(ret, g.part.Index)) {
+			return 0
 		}
 
-		first = false
+		next := values.returnedValue(ret, key)
+		if first {
+			out = next
+			first = false
+		} else {
+			out = out.common(next)
+		}
 
 		return 0
 	})
 
 	return out
+}
+
+func (r normalResult) known() bool { return r.value.known() || r.formula != nil }
+
+func (p bindings) returnedValue(ret *ssa.Return, key returnSlot) normalResult {
+	v := ret.Results[key.slot]
+
+	out := normalResult{value: p.atReturn(ret, key.slot)}
+	if q := key.project; q != nil {
+		if passes, known := q.demand.accepts(out.value.selectPath(v.Type(), q.path)); known {
+			return normalResult{value: truth(passes)}
+		}
+
+		return normalResult{value: p.project(v, *q)}
+	}
+
+	if !out.value.known() {
+		out.formula = p.returnFormula(v)
+	}
+
+	return out
+}
+
+// Retain a symbolic result only if every feasible exit supplies
+// the same expression in the formal parameters.
+func (r normalResult) common(other normalResult) normalResult {
+	if r.formula != nil && maps.Equal(r.formula, other.formula) {
+		return r
+	}
+
+	return normalResult{value: r.value.common(other.value)}
+}
+
+// A direct guard can constrain an opaque value at a return. A redirect
+// chooses its successor independently of the comparison. That comparison
+// can no longer be used to infer anything about the returned value.
+func (p bindings) atReturn(ret *ssa.Return, slot int) fact {
+	v := ret.Results[slot]
+
+	value := p.get(v)
+	if value.known() {
+		return value
+	}
+
+	var skip *ssa.If
+	if p.returns != nil && p.returns.replay != nil {
+		skip = p.returns.replay.forced.branch
+	}
+
+	for b := ret.Block(); b != nil; b = b.Idom() {
+		if len(b.Preds) != 1 {
+			continue
+		}
+
+		pred := b.Preds[0]
+
+		branch, ok := pred.Instrs[len(pred.Instrs)-1].(*ssa.If)
+		if !ok || branch == skip || pred.Succs[0] == pred.Succs[1] {
+			continue
+		}
+
+		if f := guardValue(branch.Cond, v, pred.Succs[0] == b); f.known() {
+			return f
+		}
+	}
+
+	return fact{}
+}
+
+func guardValue(cond, v ssa.Value, taken bool) fact {
+	if cond == v {
+		return truth(taken)
+	}
+
+	cmp, ok := cond.(*ssa.BinOp)
+	if !ok || cmp.Op != token.EQL && cmp.Op != token.NEQ {
+		return fact{}
+	}
+
+	other := cmp.Y
+	if v == cmp.Y {
+		other = cmp.X
+	} else if v != cmp.X {
+		return fact{}
+	}
+
+	if taken != (cmp.Op == token.EQL) {
+		if nilValue(other) {
+			return fact{NonNil: true}
+		}
+
+		return fact{}
+	}
+
+	if c, ok := other.(*ssa.Const); ok && (c.IsNil() || c.Value != nil) {
+		return constantFact(c)
+	}
+
+	return fact{}
 }
 
 // String ranges have a finite sequence of immutable index and rune values.
@@ -250,6 +436,7 @@ func (p bindings) rangeReturn(branch *ssa.If) (bindings, *ssa.Return) {
 	loop := stringLoop{next: next, text: text, remaining: instructionBudget}
 	values := newBindings(p.returns)
 	maps.Copy(values.values, p.values)
+	maps.Copy(values.formulas, p.formulas)
 
 	return values, values.followRange(&loop, iter.Block(), branch.Block())
 }
@@ -349,6 +536,7 @@ func (p bindings) enterRange(loop *stringLoop, prev, b *ssa.BasicBlock) bool {
 // be unique and dominate its load even when the block is reached again.
 func (p bindings) refreshRange(loop *stringLoop, v ssa.Value) bool {
 	delete(p.values, v)
+	delete(p.formulas, v)
 
 	switch x := v.(type) {
 	case *ssa.Range:
@@ -427,6 +615,13 @@ var stringQueries = map[string]stringOperation{
 }
 
 var stringOperations = map[string]stringOperation{
+	"ContainsAny":  predicateOf(strings.ContainsAny),
+	"IndexAny":     indexOf(strings.IndexAny),
+	"LastIndexAny": indexOf(strings.LastIndexAny),
+	"Count":        indexOf(strings.Count),
+	"Compare":      indexOf(strings.Compare),
+	"CutPrefix":    splitWith(strings.CutPrefix),
+	"CutSuffix":    splitWith(strings.CutSuffix),
 	"EqualFold": func(a, b string, _ int) fact {
 		if ascii(a) && ascii(b) {
 			return truth(strings.EqualFold(a, b))
@@ -454,6 +649,17 @@ var stringOperations = map[string]stringOperation{
 			return truth(found)
 		}
 	},
+}
+
+func splitWith(f func(string, string) (string, bool)) stringOperation {
+	return func(a, b string, slot int) fact {
+		value, found := f(a, b)
+		if slot == 1 {
+			return truth(found)
+		}
+
+		return textFact(value)
+	}
 }
 
 func predicateOf(f func(string, string) bool) stringOperation {

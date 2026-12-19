@@ -23,6 +23,7 @@ const (
 type alternative struct {
 	guard   sourceGuard
 	branch  *ssa.If
+	early   *ssa.Return
 	values  []branchValue
 	returns [branchArms]token.Pos
 }
@@ -46,6 +47,15 @@ func compareArms(branch *ssa.If) alternative {
 				a.values,
 				branchValue{sides: [branchArms]ssa.Value{v, y.Results[i]}, result: i},
 			)
+		}
+
+		return a
+	}
+
+	if x != nil || y != nil {
+		a.early = x
+		if x == nil {
+			a.early = y
 		}
 
 		return a
@@ -143,31 +153,19 @@ func sameValue(x, y ssa.Value) bool {
 	return a.Value.Kind() == b.Value.Kind() && constant.Compare(a.Value, token.EQL, b.Value)
 }
 
-// A comparison with nil identifies an exact value on one edge, even
-// for an opaque call result. On that edge replacing nil with the tested
-// value (or vice versa) cannot change that result slot. Boxing a typed
-// nil is a different instruction and must not match.
-func (a alternative) equalOnChange(v branchValue, keep int) bool {
-	if sameValue(v.sides[0], v.sides[1]) {
-		return true
-	}
-
-	cmp, ok := a.branch.Cond.(*ssa.BinOp)
-	if !ok || ((cmp.Op != token.NEQ || keep != 0) && (cmp.Op != token.EQL || keep != 1)) {
-		return false
-	}
-
-	if !nilValue(cmp.X) && !nilValue(cmp.Y) {
-		return false
-	}
-
-	return sameValue(cmp.X, v.sides[0]) && sameValue(cmp.Y, v.sides[1]) ||
-		sameValue(cmp.X, v.sides[1]) && sameValue(cmp.Y, v.sides[0])
-}
-
 func nilValue(v ssa.Value) bool {
 	c, ok := v.(*ssa.Const)
 	return ok && c.IsNil()
+}
+
+func (a alternative) observable(reported []int) bool {
+	if a.early != nil {
+		return a.early.Pos().IsValid()
+	}
+
+	return slices.ContainsFunc(a.values, func(v branchValue) bool {
+		return v.join != nil || !slices.Contains(reported, v.result)
+	})
 }
 
 func (s suite) comparisons(d Routine, edits changes) []Gap {
@@ -185,9 +183,7 @@ func (s suite) comparisons(d Routine, edits changes) []Gap {
 
 		a := compareArms(branch)
 
-		useful := slices.ContainsFunc(a.values, func(v branchValue) bool {
-			return v.join != nil || !slices.Contains(d.Reported, v.result)
-		})
+		useful := a.observable(d.Reported)
 		if !useful && edits == nil {
 			continue
 		}
@@ -209,10 +205,6 @@ func (s suite) comparisons(d Routine, edits changes) []Gap {
 
 		gap := s.simplification(d, a, pair)
 		if gap.Pos.IsValid() {
-			if gap.Kind == redundantBranch {
-				d.Arms.Record(a.guard.cond, gap.Pos, gap.Kind, gap.keep)
-			}
-
 			out = append(out, gap)
 		}
 	}
@@ -231,17 +223,38 @@ func (s suite) simplification(d Routine, a alternative, edits *choices) Gap {
 		return Gap{}
 	}
 
-	var equal Gap
+	if tuple := s.forwardedTuple(d, a); tuple.Pos.IsValid() {
+		return tuple
+	}
+
+	gap := s.redirect(d, a, edits)
+	if gap.Kind == redundantBranch {
+		d.Arms.Record(a.guard.cond, gap.Pos, gap.Kind, gap.keep)
+	}
+
+	return gap
+}
+
+func (s suite) redirect(d Routine, a alternative, edits *choices) Gap {
+	if a.early != nil {
+		return a.bypass(d, edits)
+	}
+
+	var (
+		equal Gap
+		cost  int
+	)
 
 	for keep := range branchArms {
-		if !slices.ContainsFunc(
-			a.values,
-			func(v branchValue) bool { return !a.equalOnChange(v, keep) },
-		) {
+		if a.preserves(keep) {
 			edits.record(keep, equivalentProof)
 
-			if !equal.Pos.IsValid() {
+			// When both directions work, prefer doing less. In particular
+			// keep the empty path of an unnecessary conditional update.
+			size := a.armCost(keep)
+			if !equal.Pos.IsValid() || size < cost {
 				equal = d.equalResults(a, keep)
+				cost = size
 			}
 		}
 	}
@@ -258,6 +271,15 @@ func (s suite) simplification(d Routine, a alternative, edits *choices) Gap {
 	return Gap{}
 }
 
+func (a alternative) armCost(keep int) int {
+	b := a.branch.Block().Succs[keep]
+	if join := a.values[0].join; join != nil && b == join.Block() {
+		return 0
+	}
+
+	return len(b.Instrs)
+}
+
 // Only a single decision can justify removing an entire arm. For the
 // assertion report we can also change the result of one operand when
 // reached, preserving the short-circuit order of the rest.
@@ -272,9 +294,7 @@ type sourceGuard struct {
 type guardIndex map[token.Pos]sourceGuard
 
 func (guards guardIndex) locate(a alternative, info *types.Info, uses *booleanUses) sourceGuard {
-	cond := a.branch.Cond
-
-	g := guards[cond.Pos()]
+	g := guards[a.branch.Cond.Pos()]
 	if g.switchCase {
 		// A case can be entered through several labels. Require identical
 		// returns independent of which label matched.
@@ -298,14 +318,80 @@ func (guards guardIndex) locate(a alternative, info *types.Info, uses *booleanUs
 		}
 	}
 
-	switch cond.(type) {
-	case *ssa.Parameter, *ssa.Extract, *ssa.Call:
-		if list := uses.positions(decision{source: cond}, info); len(list) == 1 {
-			return guards[list[0]]
+	return guards[guards.readPosition(a.branch, info, uses)]
+}
+
+// A bare boolean has no position on the SSA branch. Match it only
+// when a single source read remains after locating the other branches
+// by the explicit returns in their bodies.
+func (guards guardIndex) readPosition(b *ssa.If, info *types.Info, uses *booleanUses) token.Pos {
+	switch b.Cond.(type) {
+	case *ssa.Parameter, *ssa.Extract, *ssa.Call, *ssa.Phi:
+	default:
+		return token.NoPos
+	}
+
+	positions := uses.positions(decision{source: b.Cond}, info)
+	if len(positions) == 0 {
+		return token.NoPos
+	}
+
+	return guards.unmatchedRead(b, positions)
+}
+
+func (guards guardIndex) unmatchedRead(b *ssa.If, positions []token.Pos) token.Pos {
+	refs := b.Cond.Referrers()
+	if refs == nil || len(*refs) > maxOperands {
+		return token.NoPos
+	}
+
+	if len(*refs) == 1 && len(positions) == 1 {
+		return positions[0]
+	}
+
+	unused := make(map[token.Pos]bool, len(positions))
+	for _, pos := range positions {
+		unused[pos] = true
+	}
+
+	for _, ref := range *refs {
+		branch, ok := ref.(*ssa.If)
+		if !ok || branch == b {
+			continue
+		}
+
+		pos := guards.returnGuard(branch)
+		if !unused[pos] {
+			return token.NoPos
+		}
+
+		delete(unused, pos)
+	}
+
+	if len(unused) == 1 {
+		for pos := range unused {
+			return pos
 		}
 	}
 
-	return sourceGuard{}
+	return token.NoPos
+}
+
+func (guards guardIndex) returnGuard(b *ssa.If) token.Pos {
+	for i, succ := range b.Block().Succs {
+		ret, ok := succ.Instrs[len(succ.Instrs)-1].(*ssa.Return)
+		if !ok || len(succ.Preds) != 1 {
+			continue
+		}
+
+		g := guards[ret.Pos()]
+		if g.cond != nil && g.negated == (i == 1) {
+			expr, _ := unnegated(g.cond)
+			return conditionPos(expr)
+		}
+	}
+
+	return token.NoPos
 }
 
 func guardPositions(fn *ssa.Function) guardIndex {
@@ -361,6 +447,11 @@ func (d Routine) equalResults(a alternative, keep int) Gap {
 	action := "the same assignments can serve both outcomes of this check"
 
 	switch {
+	case a.early != nil:
+		action = "remove the arm ending in the early return at " + sourcePoint(
+			d.Files,
+			a.early.Pos(),
+		)
 	case a.guard.switchCase:
 		action = fmt.Sprintf("this case and the fallback at %s can share one return",
 			sourcePoint(d.Files, a.returns[1]))
@@ -369,10 +460,17 @@ func (d Routine) equalResults(a alternative, keep int) Gap {
 			"use the return at %s for both outcomes of this check",
 			sourcePoint(d.Files, a.returns[keep]),
 		)
+	case a.armCost(keep) == 0:
+		action = "skip the conditional assignments"
 	case len(a.values) == 1 && nilValue(a.values[0].sides[keep]):
 		action = "use nil for both outcomes of this check"
-	case len(a.values) == 1 && !sameValue(a.values[0].sides[0], a.values[0].sides[1]):
+	case len(a.values) == 1 && nilValue(a.values[0].sides[1-keep]):
 		action = "keep the checked value, including when it is nil"
+	case !a.guard.switchCase:
+		action = fmt.Sprintf(
+			"use the assignments for %t on both paths",
+			(keep == 0) != a.guard.negated,
+		)
 	}
 
 	return Gap{
@@ -435,15 +533,16 @@ func (p *impact) unchanged(paths *paths, a alternative, keep int) bool {
 			continue
 		}
 
-		values := input.args.bind(paths.Function, newBindings(nil))
+		values := newBindings(nil).bind(paths.Function, input.args)
 
 		choice, known := values.get(a.branch.Cond).boolean()
 		if known && choice == (keep == 0) {
 			continue
 		}
 
+		r := onEdge(a.branch, keep == 1)
 		for _, v := range a.values {
-			if a.equalOnChange(v, keep) {
+			if diff, ok := r.delta(v.sides[0], v.sides[1]); ok && len(diff) == 0 {
 				continue
 			}
 
@@ -465,11 +564,16 @@ func (p *impact) unchanged(paths *paths, a alternative, keep int) bool {
 	return true
 }
 
-// Never infer identity from equal nilness, length or an unknown value.
+// Even equal strings can have distinct backing addresses visible to
+// reflection. A consumer that reads only the text can still agree.
 type results struct{ original, modified fact }
 
+func (v fact) identifiesValue() bool {
+	return v.IsNil() || v.Value != nil && v.Value.Kind() != constant.String
+}
+
 func (d results) identical() bool {
-	return (d.original.IsNil() || d.original.Value != nil) && d.original.same(d.modified)
+	return d.original.identifiesValue() && d.original.same(d.modified)
 }
 
 func (r *routine) changeGap(a alternative, keep int, evidence string, equivalent bool) Gap {
@@ -546,4 +650,92 @@ func (a alternative) description(keep int) string {
 func sourcePoint(files *token.FileSet, pos token.Pos) string {
 	p := files.PositionFor(pos, false)
 	return fmt.Sprintf("%s:%d:%d", filepath.Base(p.Filename), p.Line, p.Column)
+}
+
+// A guard can rebuild the very tuple that a call already returned.
+// This is a replacement of both returns, not a redirect to either one.
+// Keep the producer, including all its effects, exactly once.
+func (s suite) forwardedTuple(d Routine, a alternative) Gap {
+	if !a.returns[0].IsValid() || !a.returns[1].IsValid() || len(a.values) < 2 {
+		return Gap{}
+	}
+
+	left, right := (redirect{a.branch, true}).tupleGuard(), (redirect{a.branch, false}).tupleGuard()
+	if left == nil || right == nil {
+		return Gap{}
+	}
+
+	call := left.part.Tuple.(*ssa.Call)
+
+	source := s[call.Call.StaticCallee()]
+	if source == nil || source.Function.Recover != nil ||
+		!types.Identical(d.Function.Signature.Results(), source.Function.Signature.Results()) ||
+		!a.rebuilds(source.Function, left, right) {
+		return Gap{}
+	}
+
+	return Gap{Files: d.Files, Pos: a.guard.pos, Kind: redundantBranch, Message: fmt.Sprintf(
+		"in %q, return the results of %q at %s unchanged. Both paths reproduce that call's results. Keep all work before this check",
+		d.Function.Name(),
+		source.Function.Name(),
+		sourcePoint(d.Files, call.Pos()),
+	)}
+}
+
+func (a alternative) rebuilds(fn *ssa.Function, left, right *tupleGuard) bool {
+	p := newBindings(nil)
+	seen := false
+
+	for _, b := range fn.Blocks {
+		ret, ok := b.Instrs[len(b.Instrs)-1].(*ssa.Return)
+		if !ok {
+			continue
+		}
+
+		seen = true
+
+		if !a.matchesTuple(0, left, ret, p) || !a.matchesTuple(1, right, ret, p) {
+			return false
+		}
+	}
+
+	return seen
+}
+
+func (a alternative) matchesTuple(side int, g *tupleGuard, ret *ssa.Return, p bindings) bool {
+	if !g.possible(p.atReturn(ret, g.part.Index)) {
+		return true
+	}
+
+	for i, v := range a.values {
+		value := v.sides[side]
+		if extracted, ok := value.(*ssa.Extract); ok && extracted.Tuple == g.part.Tuple &&
+			extracted.Index == i {
+			continue
+		}
+
+		literal, ok := value.(*ssa.Const)
+		if !ok {
+			return false
+		}
+
+		if sameValue(ret.Results[i], literal) {
+			continue
+		}
+
+		want := constantFact(literal)
+		if !want.identifiesValue() {
+			return false
+		}
+
+		if i == g.part.Index && want.same(g.want) {
+			continue
+		}
+
+		if !want.same(p.atReturn(ret, i)) {
+			return false
+		}
+	}
+
+	return true
 }

@@ -431,7 +431,7 @@ func (check numericCheck) failure(
 	edit string,
 	bound int,
 ) string {
-	name, what := fn.Name()+check.field, "value"
+	name, what := fn.Name()+check.field, observedValue
 	if fn.Signature.Results().Len() > 1 {
 		name = fmt.Sprintf("result %d of %s", check.slot+1, name)
 	}

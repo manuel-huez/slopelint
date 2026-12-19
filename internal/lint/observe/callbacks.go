@@ -277,7 +277,7 @@ func (in *sample) mapKey(v ssa.Value, owner *ssa.Function) constant.Value {
 		args = in.args
 	}
 
-	key := args.bind(owner, newBindings(nil)).get(v).Value
+	key := newBindings(nil).bind(owner, args).get(v).Value
 	if key != nil && (key.Kind() == constant.String || key.Kind() == constant.Int) {
 		return key
 	}

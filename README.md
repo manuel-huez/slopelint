@@ -26,7 +26,7 @@ slopelint ./...
 | --- | --- |
 | `-json` | Emit `issues` and `rules`. Each issue has `position`, `kind`, `message` and `severity` (`error` or `warning`) |
 | `-closed-world` | Check dead code, inputs and return values with the module's `main` packages as all production entrypoints. Use `./...` from the module root |
-| `-explain-branches` | Show what Go test inputs determine and rank the reasons for uncertainty. Includes `-closed-world` |
+| `-explain-branches` | Trace Go test requirements, compare possible changes and explain unresolved checks. Includes `-closed-world` |
 | `-cache=false` | Ignore cached results |
 | `-max-states=N` | Symbolic states before widening (default 32) |
 | `-version` | Print version |
@@ -234,17 +234,35 @@ Each unresolved decision counts once per observed cause. The report
 ranks causes by the number of decisions with that cause alone.
 Fixing a cause can expose another one.
 
-With `-json`, see `branches.changes`. Slopelint works back from Go failure
-checks through direct calls, helpers and literal table rows. Rows can
-contain a single value or a struct. Slopelint follows known strings
-through slices, concatenation and common `strings` calls. In a `range`
-loop over a known string it can trace byte offsets, runes and running
-totals while each decision is known and the analysis stays within budget.
-Integer operations must fit the result type on both 32-bit and 64-bit Go.
-Slopelint can trim a set of characters from either end. Case conversion,
-case folding and `TrimSpace` require ASCII input.
-The report lists the test, the failing call and any helper calls. Rows
-start at 1.
+With `-json`, read `branches.requirements` before `branches.changes`.
+Slopelint works back from existing Go tests through helpers and literal
+tables, including named tables with a single use. It needs no scenario
+files. Rows start at 1. Each requirement gives the test, failure call,
+predicate, helper calls, and the outcome needed to pass (`want`).
+
+| Field in `branches` | What it counts |
+| --- | --- |
+| `failureSites` | Distinct failure calls such as `t.Fatal` |
+| `assertions` | Predicates leading to those calls. Several can share a call. |
+| `constrained` | Predicates with a required outcome on at least one input |
+| `traced` | Predicates where that outcome rules out a branch in the code supplying the value |
+| `evaluated` | Predicates with a known result for at least one input, if reached |
+
+A predicate counts once even if several rows or helper calls supply
+requirements. `baseline` describes the original check **if reached**.
+For example, both 4 and 7 pass `value > 0`. Slopelint can prove that
+without knowing which value the caller gets. A failure on a conditional
+path does NOT establish that the test fails. See `assertionObstacles`
+for unresolved checks.
+
+`excludes` lists original branch outcomes incompatible with a passing
+check. Changing a branch can break the assumption that excluded it.
+Use `changes` for the separate comparison on the same inputs.
+
+Slopelint tries the excluded outcomes first, then checks branches
+in the nearest calls before deeper helpers. It considers up to
+`-max-states` branches per input and predicate. It limits work on
+changes separately so earlier edits cannot crowd out later test rows.
 
 Each change forces one decision to the value in `keep` after evaluation.
 For a simple `if`, this selects one arm. With `operand: true`, it changes
@@ -295,16 +313,18 @@ repeatability. Unsupported setup can exclude a whole test. Zero duplicate
 findings alone cannot tell you how much of the suite was checked.
 
 `branches.removals` lists individual production edits, largest first.
-For each proved redundant arm, Slopelint preserves the condition and
-rechecks which functions, methods or types lose their last reference.
-This can uncover a group of recursive helpers. It reports declarations
-that test code can still reference separately in `testOnly`.
-The estimate keeps every method of a surviving type. An interface or
-reflection can use a method without a direct call in the source.
-The line count covers the skipped statements and newly unused declarations,
-including comments and blank lines inside those spans. Each source line
-counts once per edit. Do NOT add different edits together. Apply a change
-and rerun the linter to see what else it makes redundant.
+For a redundant arm, Slopelint preserves the condition and checks which
+calls and declarations disappear. It recomputes fixed inputs and return
+values, then repeats for newly redundant branches in `cascade`. The
+`-max-states` bound includes the initial edit. `truncated` marks a chain
+that reached this bound with more edits pending.
+
+`testOnly` lists declarations that tests can still reference. The estimate
+keeps methods of surviving types for possible interface or reflection
+uses. `lines` counts each source line once across the chain, including
+comments and blank lines inside removed spans. Do NOT add independent
+edits together. Apply one and rerun. Rewriting two returns as one call
+is NOT a single arm removal and has no line estimate.
 
 A test that calls `handlers["read"]()` can leave a separate `"write"`
 handler untested. Slopelint follows function literals and named functions
@@ -314,14 +334,14 @@ Slopelint then checks which inputs can still reach the next helper.
 An unknown key, an escaped address or a call into unavailable code can
 keep a path open.
 
-`untested_branch` compares the arguments that reach a function from
-production and from Go tests. It follows direct calls through packages,
-including test helpers, literal test tables and fields of copied structs.
-It keeps arguments from each case together. For a helper that returns
-several values, each value must agree across all possible normal returns
-for those inputs before it can rule out a branch. If a field can change through
-an alias, its value stays unknown. Facts shared by all production and
-test calls also feed the redundant condition checks.
+`untested_branch` compares inputs from production and from Go tests.
+It follows direct calls across packages and keeps values from each test
+case together. It can track individual fields through copied records,
+arrays and small slices, including `append` and `copy`. A possible write
+through an alias can hide elements while leaving the length and other
+copied fields known.
+A guard on one return value can constrain another result of the same
+call. Facts shared by all callers also feed the redundant guard checks.
 For example, if tests pass only positive sizes, an
 empty-input fallback can block even when the tests call its function.
 Add a test that checks the missing behavior or remove it if unsupported.
@@ -339,10 +359,18 @@ changed arm stops the proof. A test can log a different diagnostic.
 Check the production requirement before removing a branch. Keep any
 effects of evaluating its condition. When the same proof also holds
 for production callers, `redundant_branch` asks for simplification.
-It can also prove that both paths give the same result without knowing
-the callers. For example, `if err != nil { return err }; return nil`
-can return `err` directly. Other results must also match. Keep the call
-that produced `err`.
+Slopelint also compares results for all inputs. It can follow integer
+differences through helpers, even with unknown arguments. An equal
+shift preserves equality but can reverse ordering on overflow. A guard
+before a loop can be redundant if the loop would take zero steps and
+the continuation has the same result and effects. A wrapper can return
+a call's results directly ONLY if each result matches on every possible
+normal return, including errors.
+
+Slopelint follows known strings through slices, concatenation, common
+`strings` calls and bounded `range` loops. Case conversion, case folding
+and `TrimSpace` require ASCII. Exact integer calculations must fit on
+both 32-bit and 64-bit Go.
 
 These checks use source for the current build. They never run tests.
 Slopelint follows named constants in production and test files. It also

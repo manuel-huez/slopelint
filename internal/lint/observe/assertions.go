@@ -335,7 +335,7 @@ func (check *resultCheck) operands(cmp, v ssa.Value) (*ssa.Const, token.Token) {
 			return nil, token.ILLEGAL
 		}
 
-		check.match = "value"
+		check.match = observedValue
 		left, right, op = x.X, x.Y, x.Op
 	}
 

@@ -137,7 +137,7 @@ func (s Scenarios) Branches(
 	var edits changes
 
 	if s.report != nil {
-		s.report.rankObstacles(counts)
+		s.report.Obstacles = rankObstacles(counts)
 
 		edits = make(changes)
 	}
@@ -441,7 +441,7 @@ func (site *CallSite) arguments(values bindings) arguments {
 	return args
 }
 
-func (args arguments) bind(fn *ssa.Function, env bindings) bindings {
+func (env bindings) bind(fn *ssa.Function, args arguments) bindings {
 	for i, arg := range args {
 		env.values[fn.Params[i]] = arg
 	}
@@ -451,7 +451,7 @@ func (args arguments) bind(fn *ssa.Function, env bindings) bindings {
 
 func (q *worklist) visit(w work) {
 	p := w.target
-	values := w.input.args.bind(p.Function, newBindings(q.returns))
+	values := newBindings(q.returns).bind(p.Function, w.input.args)
 
 	seen := walkBlocks(p.Function, nil, func(last ssa.Instruction) outcome {
 		branch, ok := last.(*ssa.If)
@@ -488,9 +488,40 @@ func branchOutcome(take, known bool) outcome {
 		return either
 	}
 
+	return chosenEdge(take)
+}
+
+func chosenEdge(take bool) outcome {
 	if take {
 		return takesTrue
 	}
 
 	return takesFalse
+}
+
+// A disconnected helper, or a call in an excluded block, does not cover
+// a branch. It still counts for guards claiming to hold at every call.
+// Withhold such claims down the affected chain of forwarding functions.
+func (s suite) requireAllSites(ordered []*routine) {
+	for _, r := range ordered {
+		for i := range r.Calls {
+			if !r.Calls[i].observed {
+				s.markPartial(r)
+				break
+			}
+		}
+	}
+}
+
+func (s suite) markPartial(r *routine) {
+	if r.partial {
+		return
+	}
+
+	r.partial = true
+	for _, p := range []*paths{&r.production, &r.tests} {
+		for _, edge := range p.next {
+			s.markPartial(s[edge.target.Function])
+		}
+	}
 }

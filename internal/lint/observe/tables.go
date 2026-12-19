@@ -105,6 +105,7 @@ func guaranteedNonNil(info *types.Info, arg ast.Expr, typ types.Type) bool {
 func (in *Invocation) Table(
 	info *types.Info,
 	call *ast.CallExpr,
+	scope ast.Node,
 	stack []ast.Node,
 	target func(types.Object) bool,
 	limit int,
@@ -119,14 +120,14 @@ func (in *Invocation) Table(
 			continue
 		}
 
-		table, row := rangeTable(info, loop, limit)
+		table, row := rangeTable(info, loop, scope, limit)
 		if table == nil {
 			continue
 		}
 
 		columns := testColumns(info, call, row)
 		if len(columns) == 0 || !tablePath(info, stack[i+1:], call.Pos()) ||
-			!readOnlyRow(loop.Body, info, row) {
+			!readOnlyRow(loop.Body, info, row, call.Pos()) {
 			continue
 		}
 
@@ -139,6 +140,7 @@ func (in *Invocation) Table(
 func rangeTable(
 	info *types.Info,
 	loop *ast.RangeStmt,
+	scope ast.Node,
 	limit int,
 ) (*ast.CompositeLit, types.Object) {
 	id, ok := loop.Value.(*ast.Ident)
@@ -161,7 +163,12 @@ func rangeTable(
 		return nil, nil
 	}
 
-	return literalRows(info, loop.X, limit), row
+	expr := ast.Unparen(loop.X)
+	if name, ok := expr.(*ast.Ident); ok {
+		expr = tableInitializer(info, scope, name)
+	}
+
+	return literalRows(info, expr, limit), row
 }
 
 // A column is either the scalar value of a row or one direct field.
@@ -187,6 +194,44 @@ func columnAt(info *types.Info, expr ast.Expr, row types.Object) (column, bool) 
 	}
 
 	return column{}, false
+}
+
+// A named literal is equivalent to an inline table only when the
+// range is its sole use. Even an earlier copy can keep a mutable alias.
+func tableInitializer(info *types.Info, scope ast.Node, name *ast.Ident) ast.Expr {
+	obj, ok := info.Uses[name].(*types.Var)
+	if !ok || scope == nil || obj.Pos() < scope.Pos() || obj.Pos() > scope.End() {
+		return nil
+	}
+
+	var init ast.Expr
+
+	for n := range ast.Preorder(scope) {
+		if id, ok := n.(*ast.Ident); ok && id != name && info.Uses[id] == obj {
+			return nil
+		}
+
+		if n.Pos() == obj.Pos() && init == nil {
+			init = singleInitializer(n)
+		}
+	}
+
+	return init
+}
+
+func singleInitializer(n ast.Node) ast.Expr {
+	switch decl := n.(type) {
+	case *ast.AssignStmt:
+		if len(decl.Lhs) == 1 && len(decl.Rhs) == 1 {
+			return decl.Rhs[0]
+		}
+	case *ast.ValueSpec:
+		if len(decl.Names) == 1 && len(decl.Values) == 1 {
+			return decl.Values[0]
+		}
+	}
+
+	return nil
 }
 
 func literalRows(info *types.Info, expr ast.Expr, limit int) *ast.CompositeLit {
@@ -291,7 +336,7 @@ func testColumns(info *types.Info, call *ast.CallExpr, row types.Object) map[int
 	return columns
 }
 
-func readOnlyRow(body *ast.BlockStmt, info *types.Info, row types.Object) bool {
+func readOnlyRow(body *ast.BlockStmt, info *types.Info, row types.Object, at token.Pos) bool {
 	stable := true
 
 	ast.PreorderStack(body, nil, func(n ast.Node, stack []ast.Node) bool {
@@ -301,9 +346,14 @@ func readOnlyRow(body *ast.BlockStmt, info *types.Info, row types.Object) bool {
 
 		switch n.(type) {
 		case *ast.BranchStmt, *ast.ReturnStmt:
-			// An exit after the call can still hide a later row.
-			stable = false
-			return false
+			// An exit can hide a later row. An unrelated closure exits
+			// independently, but its writes to the row still count.
+			stable = slices.ContainsFunc(stack, func(parent ast.Node) bool {
+				_, nested := parent.(*ast.FuncLit)
+				return nested && (at < parent.Pos() || at > parent.End())
+			})
+
+			return stable
 		}
 
 		id, ok := n.(*ast.Ident)
@@ -323,18 +373,33 @@ func readOnlyRow(body *ast.BlockStmt, info *types.Info, row types.Object) bool {
 			i--
 		}
 
-		// Reject addresses, assignments, indirect field access and
-		// method calls that can implicitly take the row's address.
-		switch stack[i].(type) {
-		case *ast.CallExpr, *ast.BinaryExpr, *ast.SwitchStmt, *ast.IfStmt:
-		default:
-			stable = false
-		}
+		stable = readsColumn(stack[i], id.Pos())
 
 		return false
 	})
 
 	return stable
+}
+
+// Reject addresses, writes, indirect field access and methods
+// that can implicitly take the row's address.
+func readsColumn(parent ast.Node, pos token.Pos) bool {
+	switch x := parent.(type) {
+	case *ast.CallExpr,
+		*ast.BinaryExpr,
+		*ast.SwitchStmt,
+		*ast.IfStmt,
+		*ast.ReturnStmt,
+		*ast.CompositeLit,
+		*ast.KeyValueExpr:
+		return true
+	case *ast.AssignStmt:
+		return pos > x.TokPos
+	case *ast.UnaryExpr:
+		return x.Op != token.AND
+	}
+
+	return false
 }
 
 func (in *Invocation) projectRows(
@@ -424,54 +489,107 @@ func zeroInput(typ types.Type) Input {
 	return Input{}
 }
 
+type tableRows struct {
+	header *ssa.BasicBlock
+	values []map[ssa.Value]fact
+}
+
 // Bind the table columns read by the test as well as those passed to
 // production. Always select the input and expectation from the same
 // immutable row. A nested test callback must capture a fresh row.
-func (d Routine) checkRows(c predicate, target func(types.Object) bool) []map[ssa.Value]fact {
-	if !d.TestOnly || d.Function.Syntax() == nil {
-		return nil
+func (q assertionQuery) tableRows(fn *ssa.Function, info *types.Info, at token.Pos) tableRows {
+	root := fn
+	for root.Parent() != nil {
+		root = root.Parent()
 	}
 
-	loop := d.enclosingTable(c)
+	if root.Syntax() == nil || info == nil {
+		return tableRows{}
+	}
+
+	loop := enclosingTable(root, fn, info, at)
 	if loop == nil {
-		return nil
+		return tableRows{}
 	}
 
-	table, row := rangeTable(d.Info, loop, d.Limit)
-	if table == nil || !readOnlyRow(loop.Body, d.Info, row) {
-		return nil
+	table, row := rangeTable(info, loop, root.Syntax(), q.limit)
+	if table == nil || !readOnlyRow(loop.Body, info, row, at) {
+		return tableRows{}
 	}
 
-	cols := columnReads(d.Info, loop.Body, c.branch.Parent(), row, table.Lbrace)
+	cols := columnReads(info, loop.Body, fn, row, table.Lbrace)
 	if len(cols) == 0 {
-		return nil
+		return tableRows{}
 	}
 
-	return bindRows(d.Info, table, cols, target)
+	return tableRows{
+		header: tableHeader(fn, table.Lbrace),
+		values: bindRows(info, table, cols, q.target),
+	}
+}
+
+// The selected element is loaded on the true edge of the range's
+// index check. Identify that loop by the actual table and index, never
+// by the compiler's block names. A t.Run callback has its own function.
+func tableHeader(fn *ssa.Function, table token.Pos) *ssa.BasicBlock {
+	for _, b := range fn.Blocks {
+		if len(b.Preds) != 1 {
+			continue
+		}
+
+		prev := b.Preds[0]
+
+		branch, ok := prev.Instrs[len(prev.Instrs)-1].(*ssa.If)
+		if !ok || prev.Succs[0] != b {
+			continue
+		}
+
+		cmp, ok := branch.Cond.(*ssa.BinOp)
+		if !ok || cmp.Op != token.LSS {
+			continue
+		}
+
+		for _, ins := range b.Instrs {
+			if selectsRow(ins, table, cmp.X) {
+				return prev
+			}
+		}
+	}
+
+	return nil
+}
+
+func selectsRow(ins ssa.Instruction, table token.Pos, index ssa.Value) bool {
+	switch x := ins.(type) {
+	case *ssa.Index:
+		return x.X.Pos() == table && x.Index == index
+	case *ssa.IndexAddr:
+		return x.X.Pos() == table && x.Index == index
+	}
+
+	return false
 }
 
 // Check the path up to a callback registration here. Replay can only
 // evaluate earlier guards in the function that contains the check.
-func (d Routine) enclosingTable(c predicate) *ast.RangeStmt {
+func enclosingTable(root, fn *ssa.Function, info *types.Info, at token.Pos) *ast.RangeStmt {
 	var selected *ast.RangeStmt
 
-	fn := c.branch.Parent()
-
-	ast.PreorderStack(d.Function.Syntax(), nil, func(n ast.Node, stack []ast.Node) bool {
-		if c.failure < n.Pos() || c.failure > n.End() {
+	ast.PreorderStack(root.Syntax(), nil, func(n ast.Node, stack []ast.Node) bool {
+		if at < n.Pos() || at > n.End() {
 			return false
 		}
 
 		// At the body the stack contains the literal and its registration.
 		_, call := n.(*ast.CallExpr)
-		if fn != d.Function && (len(stack) == 0 || stack[len(stack)-1] != fn.Syntax()) ||
-			fn == d.Function && !call {
+		if fn != root && (len(stack) == 0 || stack[len(stack)-1] != fn.Syntax()) ||
+			fn == root && !call {
 			return true
 		}
 
 		for i, node := range slices.Backward(stack) {
 			if loop, ok := node.(*ast.RangeStmt); ok {
-				if fn == d.Function || tablePath(d.Info, stack[i+1:], n.Pos()) {
+				if fn == root || tablePath(info, stack[i+1:], n.Pos()) {
 					selected = loop
 				}
 

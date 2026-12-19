@@ -22,7 +22,10 @@ type redirect struct {
 type replay struct {
 	stops       testStops
 	forced      redirect
-	visit       func(redirect)
+	visit       func(*ssa.If, outcome)
+	readonly    map[sliceCheck]bool
+	demand      demand
+	missing     causes
 	remaining   int
 	unreachable bool
 }
@@ -32,49 +35,41 @@ func (r *replay) spend(n int) bool {
 	return r.remaining >= 0
 }
 
-func (r *replay) decision(branch *ssa.If, take, known bool) (bool, bool) {
-	if r.forced.branch == branch {
-		return r.forced.take, true
-	}
-
-	if r.visit != nil {
-		r.visit(redirect{branch, !take})
-
-		if !known {
-			r.visit(redirect{branch, take})
-		}
-	}
-
-	return take, known
-}
-
 type predicate struct {
+	frames  []bindings
+	given   map[*ssa.Call]*tupleGuard
 	branch  *ssa.If
 	failure token.Pos
 	rejects bool
 	files   *token.FileSet
 	row     int
-	values  map[ssa.Value]fact
+	table   tableRows
 }
 
 // Move backwards from a helper's parameter to each actual argument.
 // Each frame uses the caller's own file set and binds one invocation.
 type invocation struct {
+	given  map[*ssa.Call]*tupleGuard
 	fn     *ssa.Function
 	site   *CallSite
 	row    []Input
 	number int
+	table  tableRows
 }
 
 type assertionQuery struct {
-	stops   testStops
-	frames  map[*ssa.Function]bindings
-	index   suite
-	resolve callResolver
-	edits   changes
-	roots   map[*ssa.Function]bool
-	limit   int
-	target  func(types.Object) bool
+	readonly  map[sliceCheck]bool
+	report    *Report
+	sites     map[string]bool
+	obstacles map[causes]*Obstacle
+	stops     testStops
+	original  *returnFacts
+	index     suite
+	resolve   callResolver
+	edits     changes
+	roots     map[*ssa.Function]bool
+	limit     int
+	target    func(types.Object) bool
 }
 
 func (s Scenarios) checkAssertions(
@@ -83,6 +78,7 @@ func (s Scenarios) checkAssertions(
 	target func(types.Object) bool,
 ) {
 	q := assertionQuery{
+		report: s.report, sites: make(map[string]bool), obstacles: make(map[causes]*Obstacle),
 		stops:   testExits(s.decls),
 		index:   s.suite,
 		resolve: s.resolver(s.lookup),
@@ -98,16 +94,18 @@ func (s Scenarios) checkAssertions(
 
 	for _, d := range s.decls {
 		q.limit = d.Limit
-		q.inspect(d.Function, d, s.report, inactive)
+		q.inspect(d.Function, d, inactive)
 	}
 
+	s.report.FailureSites = len(q.sites)
+	s.report.AssertionObstacles = rankObstacles(q.obstacles)
+	slices.SortFunc(s.report.Requirements, compareRequirements)
 	s.report.collectChanges(edits)
 }
 
 func (q assertionQuery) inspect(
 	fn *ssa.Function,
 	d Routine,
-	report *Report,
 	inactive map[ast.Node]bool,
 ) {
 	if fn == nil || inactive[fn.Syntax()] {
@@ -125,25 +123,43 @@ func (q assertionQuery) inspect(
 			continue
 		}
 
-		check := predicate{branch: branch, failure: pos, rejects: reject, files: d.Files}
-		q.checkInputs(check, report, d.checkRows(check, q.target))
+		check := predicate{
+			given:   q.stops.guards(b),
+			branch:  branch,
+			failure: pos,
+			rejects: reject,
+			files:   d.Files,
+		}
+		if d.TestOnly {
+			check.table = q.tableRows(fn, d.Info, pos)
+		}
+
+		q.checkInputs(check)
 	}
 
 	for _, child := range fn.AnonFuncs {
-		q.inspect(child, d, report, inactive)
+		q.inspect(child, d, inactive)
 	}
 }
 
-func (q assertionQuery) checkInputs(check predicate, report *Report, rows []map[ssa.Value]fact) {
+func (q assertionQuery) checkInputs(check predicate) {
+	q.readonly = make(map[sliceCheck]bool)
+	rows := check.table.values
 	visited, known := false, false
-	budget := instructionBudget
+
+	// Looking for a rejecting edit on one row must not displace
+	// the original requirements of later rows.
+	budget, search := instructionBudget, instructionBudget
+	start := len(q.report.Requirements)
+
+	var missing causes
 
 	visit := func(root *ssa.Function, via []invocation) bool {
 		visited = true
 
-		if q.compare(check, root, via, &budget) {
-			known = true
-		}
+		resolved, why := q.compare(check, root, via, &budget, &search)
+		known = known || resolved
+		missing |= why
 
 		// Each caller is evaluated in isolation. No symbolic states
 		// accumulate across tests that share a single assertion helper.
@@ -153,19 +169,34 @@ func (q assertionQuery) checkInputs(check predicate, report *Report, rows []map[
 		q.callers(check.branch.Parent(), nil, &budget, visit)
 	}
 
-	for i, values := range rows {
-		check.row, check.values = i+1, values
+	for i := range rows {
+		check.row = i + 1
 		if !q.callers(check.branch.Parent(), nil, &budget, visit) {
 			break
 		}
 	}
 
-	if visited {
-		report.Assertions++
+	if !visited {
+		return
+	}
+
+	q.report.Assertions++
+
+	q.sites[check.files.PositionFor(check.failure, false).String()] = true
+	if start < len(q.report.Requirements) {
+		q.report.Constrained++
+		if slices.ContainsFunc(
+			q.report.Requirements[start:],
+			func(req Requirement) bool { return len(req.Excludes) > 0 },
+		) {
+			q.report.Traced++
+		}
 	}
 
 	if known {
-		report.Evaluated++
+		q.report.Evaluated++
+	} else {
+		observation{missing: missing}.count(q.obstacles, check.position())
 	}
 }
 
@@ -202,7 +233,7 @@ func (q assertionQuery) callers(
 			continue
 		}
 
-		frame := invocation{fn: fn, site: site}
+		frame := invocation{given: q.stops.guards(site.Call.Block()), fn: fn, site: site}
 		if !q.rows(frame, via, budget, visit) {
 			return false
 		}
@@ -222,6 +253,18 @@ func (q assertionQuery) rows(
 		return q.callers(caller, append(via, frame), budget, visit)
 	}
 
+	if t := q.tableRows(
+		caller,
+		frame.site.Info,
+		frame.site.Call.Pos(),
+	); len(
+		t.values,
+	) == len(
+		frame.site.Rows,
+	) {
+		frame.table = t
+	}
+
 	for i, row := range frame.site.Rows {
 		frame.row = row
 
@@ -238,29 +281,117 @@ func (q assertionQuery) compare(
 	check predicate,
 	root *ssa.Function,
 	via []invocation,
-	budget *int,
-) bool {
-	var candidates []redirect
+	budget, search *int,
+) (bool, causes) {
+	// The original evaluation records which calls supplied its facts.
+	// Keep the index local to this one input and assertion.
+	q.original = newReturnFacts(q.resolve, q.limit)
+	q.original.frames = make(map[*ssa.Function]bindings)
+	q.original.callers = make(map[*ssa.Function][]*ssa.Function)
 
-	// Each redirect gets fresh answers. Only the empty working
-	// storage for nested calls is reusable across these evaluations.
-	q.frames = make(map[*ssa.Function]bindings)
-	r := &replay{remaining: *budget, visit: func(change redirect) {
-		if q.edits[change.branch] != nil && len(candidates) < q.limit &&
-			!slices.Contains(candidates, change) {
-			candidates = append(candidates, change)
+	// Keep test invocations separate from ordinary calls into the same
+	// function. The caller stays live while a helper is evaluated.
+	check.frames = make([]bindings, len(via)+1)
+	for i := range check.frames {
+		check.frames[i] = newBindings(nil)
+	}
+
+	candidates := choicesByDepth{edges: make(map[*ssa.If]outcome)}
+
+	r := &replay{remaining: *budget}
+	if *search > 0 {
+		r.visit = func(branch *ssa.If, edges outcome) {
+			if q.edits[branch] != nil {
+				candidates.add(branch, edges, len(q.original.active))
+			}
 		}
-	}}
+	}
+
 	v, ok := q.evaluate(check, via, r)
 	*budget = r.remaining
 
-	if r.unreachable || ok && v == check.rejects {
-		return ok
+	if r.remaining < 0 {
+		return false, limited
 	}
 
-	q.recheck(candidates, check, root, via, budget, ok)
+	if r.unreachable {
+		return false, unreachedCheck
+	}
 
-	return ok
+	baseline := check.baseline(v, ok)
+
+	var excluded []redirect
+	if r.demand.subject != nil {
+		excluded = q.requirement(check, root, via, r.demand, baseline)
+	}
+
+	if baseline != originalFail && *search > 0 {
+		q.recheck(candidates.order(excluded, q.limit), check, root, via, search, ok)
+	}
+
+	return ok, r.missing
+}
+
+// A nested call can consume the whole budget before its caller
+// evaluates the guard that controls a result. Retain the first visit
+// order at each depth. Two outcomes of one branch share one slot.
+type choicesByDepth struct {
+	levels [][]*ssa.If
+	edges  map[*ssa.If]outcome
+}
+
+func (p *choicesByDepth) add(b *ssa.If, edges outcome, depth int) {
+	if p.edges[b] == 0 {
+		for len(p.levels) <= depth {
+			p.levels = append(p.levels, nil)
+		}
+
+		p.levels[depth] = append(p.levels[depth], b)
+	}
+
+	p.edges[b] |= edges
+}
+
+func (p choicesByDepth) order(priority []redirect, limit int) []redirect {
+	var changes []redirect
+
+	take := func(b *ssa.If) {
+		edges := p.edges[b]
+		if edges == 0 || limit <= 0 {
+			return
+		}
+
+		limit--
+
+		delete(p.edges, b)
+
+		if edges&takesTrue != 0 {
+			changes = append(changes, redirect{b, true})
+		}
+
+		if edges&takesFalse != 0 {
+			changes = append(changes, redirect{b, false})
+		}
+	}
+	for _, e := range priority {
+		p.edges[e.branch] |= chosenEdge(e.take)
+	}
+
+	for _, e := range priority {
+		take(e.branch)
+	}
+
+	for _, level := range p.levels {
+		for _, branch := range level {
+			if limit == 0 {
+				return changes
+			}
+
+			take(branch)
+		}
+	}
+
+	return changes
 }
 
 // Only an exact passing baseline establishes a change from the original.
@@ -310,6 +441,7 @@ func (c *Change) attempt() bool {
 
 const (
 	originalPass = "passes"
+	originalFail = "fails"
 	oppositePass = "unknown, opposite outcome passes"
 	unprovedPass = "unknown"
 )
@@ -357,12 +489,44 @@ func (q assertionQuery) forcedValue(
 
 func (q assertionQuery) evaluate(check predicate, via []invocation, r *replay) (bool, bool) {
 	r.stops = q.stops
-	returns := newReturnFacts(q.resolve, q.limit)
+	r.readonly = q.readonly
+
+	returns := q.original
+	if branch := r.forced.branch; branch != nil {
+		returns = q.original.redirected(branch.Parent())
+	}
+
 	returns.replay = r
 
-	returns.frames = q.frames
+	return check.evaluate(via, check.frames[len(via)].start(returns))
+}
 
-	return check.evaluate(via, newBindings(returns))
+// An edit can affect the edited function and any of its callers. Only
+// reuse other summaries on equal arguments. Each replay creates a new
+// cache, so a change can never supply an answer to a later change.
+func (base *returnFacts) redirected(owner *ssa.Function) *returnFacts {
+	affected := map[*ssa.Function]bool{owner: true}
+
+	work := []*ssa.Function{owner}
+	for len(work) > 0 {
+		fn := work[0]
+		work = work[1:]
+
+		for _, caller := range base.callers[fn] {
+			if !affected[caller] {
+				affected[caller] = true
+				work = append(work, caller)
+			}
+		}
+	}
+
+	cache := newReturnFacts(base.resolve, base.limit)
+
+	cache.frames = base.frames
+	cache.original = base.known
+	cache.affected = affected
+
+	return cache
 }
 
 // Read the compared values first. Reachability can read and memoize
@@ -373,14 +537,23 @@ func (c predicate) evaluate(via []invocation, p bindings) (bool, bool) {
 	if n := len(via); n > 0 {
 		frame := via[n-1]
 
+		frame.table.bind(&p, frame.number)
+		p.given = frame.given
+
 		args := frame.site.arguments(p)
 		if frame.row != nil {
 			args.overlay(frame.row)
 		}
 
-		v, known := c.evaluate(via[:n-1], args.bind(frame.fn, newBindings(p.returns)))
+		callee := c.frames[n-1].start(p.returns).bind(frame.fn, args)
+		callee.argument = func(param *ssa.Parameter, path resultCheckPath) fact {
+			return p.project(frame.argument(param), path)
+		}
+
+		v, known := c.evaluate(via[:n-1], callee)
 		if !r.unreachable && (known || r.forced.branch == nil) {
-			known = r.reachable(p, frame.site.Call, nil) && known
+			known = frame.table.reaches(p, frame.number) && r.reachable(p, frame.site.Call, nil) &&
+				known
 		}
 
 		return v, known
@@ -391,35 +564,57 @@ func (c predicate) evaluate(via []invocation, p bindings) (bool, bool) {
 
 func (c predicate) outcome(p bindings) (bool, bool) {
 	r := p.returns.replay
-	if c.values != nil {
-		p.oneUse = true
-		maps.Copy(p.values, c.values)
-	}
+	c.table.bind(&p, c.row)
+	p.given = c.given
 
 	value, known := p.get(c.branch.Cond).boolean()
+	if !known || r.forced.branch == nil {
+		r.demand = (redirect{c.branch, !c.rejects}).expected(p.values)
+	}
+
+	if !known {
+		value, known = evaluateDemand(p, r.demand)
+		value = value != c.rejects
+	}
 
 	r.visit = nil
+	if r.forced.branch == nil && !known {
+		remaining := maxOperands
+		r.missing = p.obstacles(c.branch.Cond, &remaining)
+	}
+
 	if r.remaining < 0 || !known && r.forced.branch != nil {
 		return false, false
 	}
 
-	// In "if a || b { t.Fatal() }", a=false alone does not establish
-	// passage. Rule out another edge to the same failure.
-	b := c.branch.Block()
-
-	var avoid *ssa.BasicBlock
-	if known && value != c.rejects {
-		avoid = b.Succs[0]
-		if !c.rejects {
-			avoid = b.Succs[1]
+	if !c.table.reaches(p, c.row) || !r.reachable(p, c.branch, c.otherFailure(value, known)) {
+		if known {
+			r.missing = sharedFailure
 		}
 
-		if len(avoid.Preds) == 1 {
-			avoid = nil
-		}
+		return false, false
 	}
 
-	return value, r.reachable(p, c.branch, avoid) && known
+	return value, known
+}
+
+// In "if a || b { t.Fatal() }", a=false alone does not establish
+// passage. Rule out another edge to the same failure.
+func (c predicate) otherFailure(value, known bool) *ssa.BasicBlock {
+	if !known || value == c.rejects {
+		return nil
+	}
+
+	failure := c.branch.Block().Succs[0]
+	if !c.rejects {
+		failure = c.branch.Block().Succs[1]
+	}
+
+	if len(failure.Preds) == 1 {
+		return nil
+	}
+
+	return failure
 }
 
 // Follow test control in both versions, including the point where a
@@ -480,17 +675,7 @@ func (r *replay) reachesBlock(p bindings, at ssa.Instruction, avoid *ssa.BasicBl
 		stop = avoid
 	}
 
-	seen := walkBlocks(block.Parent(), stop, func(last ssa.Instruction) outcome {
-		if !r.spend(1) || r.stops.before(last) {
-			return 0
-		}
-
-		if branch, ok := last.(*ssa.If); ok {
-			return branchOutcome(p.decide(branch))
-		}
-
-		return either
-	})
+	seen := walkBlocks(block.Parent(), stop, r.testPath(p))
 
 	// An alternative path to the failure can leave passage unknown
 	// while the check itself is still reachable.
@@ -499,17 +684,59 @@ func (r *replay) reachesBlock(p bindings, at ssa.Instruction, avoid *ssa.BasicBl
 	return !r.unreachable && (avoid == nil || !seen[avoid.Index])
 }
 
-func (edit *Change) reject(
-	root *ssa.Function,
-	check predicate,
-	via []invocation,
-	baseline string,
-) {
-	w := Rejection{
-		Row:      check.row,
-		Test:     root.String(),
-		Check:    check.files.PositionFor(check.failure, false).String(),
-		Baseline: baseline,
+func (r *replay) testPath(p bindings) func(ssa.Instruction) outcome {
+	return func(last ssa.Instruction) outcome {
+		if !r.spend(1) || r.stops.before(last) {
+			return 0
+		}
+
+		if branch, ok := last.(*ssa.If); ok {
+			if take, known := p.decide(branch); known {
+				return chosenEdge(take)
+			}
+
+			return branchOutcome(evaluateDemand(p, (redirect{branch, true}).expected(p.values)))
+		}
+
+		return either
+	}
+}
+
+func (t tableRows) bind(p *bindings, row int) {
+	if len(t.values) > 0 {
+		p.oneUse = true
+		maps.Copy(p.values, t.values[row-1])
+	}
+}
+
+// Check previous iterations with their own columns and the same edit.
+// A fatal check can end the test before the next row. A subtest exit
+// ends the callback only, so it has no enclosing loop in this function.
+func (t tableRows) reaches(p bindings, row int) bool {
+	if t.header == nil || row <= 1 {
+		return true
+	}
+
+	r := p.returns.replay
+	for earlier := 1; earlier < row; earlier++ {
+		values := newBindings(p.returns)
+		t.bind(&values, earlier)
+
+		seen := walkFrom([]*ssa.BasicBlock{t.header.Succs[0]}, t.header, r.testPath(values))
+		if !seen[t.header.Index] || r.remaining < 0 {
+			r.unreachable = true
+			return false
+		}
+	}
+
+	return true
+}
+
+func (check predicate) invocation(root *ssa.Function, via []invocation) TestCheck {
+	w := TestCheck{
+		Row:   check.row,
+		Test:  root.String(),
+		Check: check.files.PositionFor(check.failure, false).String(),
 	}
 
 	for _, frame := range slices.Backward(via) {
@@ -523,11 +750,23 @@ func (edit *Change) reject(
 		)
 	}
 
+	return w
+}
+
+func (edit *Change) reject(
+	root *ssa.Function,
+	check predicate,
+	via []invocation,
+	baseline string,
+) {
 	if baseline == originalPass {
 		edit.Proof = rejectedProof
 	} else if edit.Proof == unknownProof {
 		edit.Proof = requiredProof
 	}
 
-	edit.Checks = append(edit.Checks, w)
+	edit.Checks = append(
+		edit.Checks,
+		Rejection{TestCheck: check.invocation(root, via), Baseline: baseline},
+	)
 }

@@ -11,31 +11,38 @@ import (
 	"golang.org/x/tools/go/ssa"
 )
 
+const observedValue = "value"
+
 // Report describes the decisions in production functions reached from
 // test inputs. A known result applies only if execution reaches the check.
 type Report struct {
-	Unavailable       string        `json:"unavailable,omitempty"`
-	Functions         int           `json:"functions"`
-	Decisions         int           `json:"decisions"`
-	Fixed             int           `json:"fixed"`
-	Both              int           `json:"both"`
-	Unknown           int           `json:"unknown"`
-	Obstacles         []Obstacle    `json:"obstacles,omitempty"`
-	Assertions        int           `json:"assertions"`
-	Evaluated         int           `json:"evaluated"`
-	Tests             int           `json:"tests"`
-	IndexedTests      int           `json:"indexedTests"`
-	IndexedCases      int           `json:"indexedCases"`
-	UnverifiedMatches int           `json:"unverifiedMatches"`
-	Candidates        int           `json:"candidates"`
-	Edits             int           `json:"edits"`
-	Equivalent        int           `json:"equivalent"`
-	Unasserted        int           `json:"unasserted"`
-	Rejected          int           `json:"rejected"`
-	Required          int           `json:"required"`
-	Removals          []Removal     `json:"removals,omitempty"`
-	Changes           []Change      `json:"changes,omitempty"`
-	TestOverlap       []TestOverlap `json:"testOverlap,omitempty"`
+	Unavailable        string        `json:"unavailable,omitempty"`
+	Functions          int           `json:"functions"`
+	Decisions          int           `json:"decisions"`
+	Fixed              int           `json:"fixed"`
+	Both               int           `json:"both"`
+	Unknown            int           `json:"unknown"`
+	Obstacles          []Obstacle    `json:"obstacles,omitempty"`
+	Assertions         int           `json:"assertions"`
+	FailureSites       int           `json:"failureSites"`
+	Constrained        int           `json:"constrained"`
+	Traced             int           `json:"traced"`
+	Evaluated          int           `json:"evaluated"`
+	Requirements       []Requirement `json:"requirements,omitempty"`
+	AssertionObstacles []Obstacle    `json:"assertionObstacles,omitempty"`
+	Tests              int           `json:"tests"`
+	IndexedTests       int           `json:"indexedTests"`
+	IndexedCases       int           `json:"indexedCases"`
+	UnverifiedMatches  int           `json:"unverifiedMatches"`
+	Candidates         int           `json:"candidates"`
+	Edits              int           `json:"edits"`
+	Equivalent         int           `json:"equivalent"`
+	Unasserted         int           `json:"unasserted"`
+	Rejected           int           `json:"rejected"`
+	Required           int           `json:"required"`
+	Removals           []Removal     `json:"removals,omitempty"`
+	Changes            []Change      `json:"changes,omitempty"`
+	TestOverlap        []TestOverlap `json:"testOverlap,omitempty"`
 }
 
 // TestOverlap groups tests with the same nonempty set of changes that
@@ -56,33 +63,77 @@ type Redirect struct {
 // Removal measures one edit in isolation. Lines is the union of the
 // skipped statements and declarations that lose their last reference.
 type Removal struct {
-	Position   string `json:"position"`
-	Kind       string `json:"kind"`
-	Keep       bool   `json:"keep"`
-	Lines      int    `json:"lines"`
-	Statements Span   `json:"statements"`
-	Unused     []Span `json:"unused,omitempty"`
-	TestOnly   []Span `json:"testOnly,omitempty"`
+	Position   string    `json:"position"`
+	Kind       string    `json:"kind"`
+	Keep       bool      `json:"keep"`
+	Lines      int       `json:"lines"`
+	Statements Span      `json:"statements"`
+	Unused     []Span    `json:"unused,omitempty"`
+	TestOnly   []Span    `json:"testOnly,omitempty"`
+	Cascade    []Removal `json:"cascade,omitempty"`
+	Truncated  bool      `json:"truncated,omitempty"`
 }
 
-// Message extends an existing diagnostic only for additional declarations.
+type affectedDeclarations struct {
+	total int
+	first string
+}
+
+func (group *affectedDeclarations) add(spans []Span) {
+	if len(spans) > 0 && group.total == 0 {
+		group.first = spans[0].Name
+	}
+
+	group.total += len(spans)
+}
+
+func (group affectedDeclarations) label() string {
+	if group.total == 1 {
+		return fmt.Sprintf("%q", group.first)
+	}
+
+	return fmt.Sprintf("%d declarations, including %q", group.total, group.first)
+}
+
+// Message describes further consequences of the isolated edit.
 func (r Removal) Message() string {
 	var text string
-	if len(r.Unused) > 0 {
+
+	switch len(r.Cascade) {
+	case 0:
+	case 1:
+		text = ". Rechecking the remaining calls exposes another redundant branch at " + r.Cascade[0].Position
+	default:
 		text = fmt.Sprintf(
-			". Skipping these statements also leaves %d declarations unused, including %q (%d source lines in all)",
-			len(r.Unused),
-			r.Unused[0].Name,
-			r.Lines,
+			". Rechecking the remaining calls exposes %d more redundant branches, starting at %s",
+			len(r.Cascade),
+			r.Cascade[0].Position,
 		)
 	}
 
-	if len(r.TestOnly) > 0 {
-		text += fmt.Sprintf(
-			". Test code can still reference %d declarations, including %q",
-			len(r.TestOnly),
-			r.TestOnly[0].Name,
-		)
+	var unused, tests affectedDeclarations
+	unused.add(r.Unused)
+	tests.add(r.TestOnly)
+
+	for _, step := range r.Cascade {
+		unused.add(step.Unused)
+		tests.add(step.TestOnly)
+	}
+
+	if unused.total > 0 {
+		text += ". This also removes the last use of " + unused.label()
+	}
+
+	if unused.total > 0 || len(r.Cascade) > 0 {
+		text += fmt.Sprintf(" (%d source lines in all)", r.Lines)
+	}
+
+	if tests.total > 0 {
+		text += ". Test code can still reference " + tests.label()
+	}
+
+	if r.Truncated {
+		text += ". The analysis stopped before checking all further simplifications"
 	}
 
 	return text
@@ -103,14 +154,30 @@ type Change struct {
 	Checks   []Rejection `json:"checks,omitempty"`
 }
 
+// TestCheck locates one invocation of a failure check.
+type TestCheck struct {
+	Test  string     `json:"test"`
+	Check string     `json:"check"`
+	Via   []TestCall `json:"via,omitempty"`
+	Row   int        `json:"row,omitempty"`
+}
+
+// Requirement describes the original program. If the check passes, a
+// normal return supplying its value cannot have used an excluded edge.
+// Redirecting that edge can invalidate the premise. Recheck each edit.
+type Requirement struct {
+	TestCheck
+	Predicate string     `json:"predicate"`
+	Want      string     `json:"want"`
+	Baseline  string     `json:"baseline"`
+	Excludes  []Redirect `json:"excludes,omitempty"`
+}
+
 // Rejection identifies a failing check if reached after the edit.
 // Baseline states whether the original predicate was known to pass.
 type Rejection struct {
-	Test     string     `json:"test"`
-	Check    string     `json:"check"`
-	Via      []TestCall `json:"via,omitempty"`
-	Row      int        `json:"row,omitempty"`
-	Baseline string     `json:"baseline"`
+	TestCheck
+	Baseline string `json:"baseline"`
 }
 
 // TestCall records a call to a test helper and, for literal tables,
@@ -121,10 +188,17 @@ type TestCall struct {
 }
 
 func compareChecks(a, b Rejection) int {
+	return cmp.Or(
+		compareInvocations(a.TestCheck, b.TestCheck),
+		strings.Compare(a.Baseline, b.Baseline),
+	)
+}
+
+func compareInvocations(a, b TestCheck) int {
 	return cmp.Or(strings.Compare(a.Test, b.Test), strings.Compare(a.Check, b.Check),
 		cmp.Compare(a.Row, b.Row), slices.CompareFunc(a.Via, b.Via, func(x, y TestCall) int {
 			return cmp.Or(strings.Compare(x.Call, y.Call), cmp.Compare(x.Row, y.Row))
-		}), strings.Compare(a.Baseline, b.Baseline))
+		}))
 }
 
 // Obstacle counts a decision once per cause, even across many test inputs.
@@ -138,6 +212,8 @@ type Obstacle struct {
 
 type causes uint16
 
+const maxOperands = 128
+
 const (
 	unknownInput causes = 1 << iota
 	memoryRead
@@ -149,6 +225,10 @@ const (
 	varyingReturn
 	limited
 	operation
+
+	// Control flow can hide a check even if every input is known.
+	unreachedCheck
+	sharedFailure
 )
 
 var reasons = map[causes]string{
@@ -162,6 +242,8 @@ var reasons = map[causes]string{
 	varyingReturn:   "unresolved return value",
 	limited:         "input limit",
 	operation:       "unsupported operation or value",
+	unreachedCheck:  "check ruled out by earlier control flow",
+	sharedFailure:   "another path to the same failure",
 }
 
 type observation struct {
@@ -180,8 +262,6 @@ func (p *paths) observe(b *ssa.If, value, known bool, values bindings) {
 	case known:
 		evidence.certain |= takesFalse
 	default:
-		const maxOperands = 128
-
 		remaining := maxOperands
 
 		missing := values.obstacles(b.Cond, &remaining)
@@ -309,18 +389,21 @@ func (p *paths) summarize(r *Report, counts map[causes]*Obstacle) {
 	}
 }
 
-func (r *Report) rankObstacles(counts map[causes]*Obstacle) {
+func rankObstacles(counts map[causes]*Obstacle) []Obstacle {
+	ranked := make([]Obstacle, 0, len(counts))
 	for _, item := range counts {
-		r.Obstacles = append(r.Obstacles, *item)
+		ranked = append(ranked, *item)
 	}
 
-	slices.SortFunc(r.Obstacles, func(a, b Obstacle) int {
+	slices.SortFunc(ranked, func(a, b Obstacle) int {
 		return cmp.Or(
 			cmp.Compare(b.Alone, a.Alone),
 			cmp.Compare(b.Decisions, a.Decisions),
 			strings.Compare(a.Reason, b.Reason),
 		)
 	})
+
+	return ranked
 }
 
 func (o observation) count(counts map[causes]*Obstacle, example string) {

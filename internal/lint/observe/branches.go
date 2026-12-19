@@ -1,11 +1,9 @@
 package observe
 
 import (
-	"fmt"
 	"go/constant"
 	"go/token"
 	"go/types"
-	"path/filepath"
 
 	"golang.org/x/tools/go/ssa"
 )
@@ -15,36 +13,16 @@ import (
 // can introduce another return through the synthetic recovery block.
 type exits struct {
 	returns   []*ssa.Return
-	decisions map[*types.Var]decision
+	decisions map[ssa.Value][]decision
 }
 
 type decision struct {
-	param     *types.Var
-	operation string
-	pos       token.Pos
-	value     bool
-	known     bool
-}
-
-// Consequence names the first condition fixed by the argument, if any.
-// The fact applies only if that part of the function is reached.
-func (c *Constants) Consequence(fn *ssa.Function, param *types.Var, fset *token.FileSet) string {
-	paths := c.normalExits(fn)
-	if paths == nil {
-		return ""
-	}
-
-	d, ok := paths.decisions[param]
-	if !ok {
-		return ""
-	}
-
-	loc := fset.PositionFor(d.pos, false)
-
-	return fmt.Sprintf(
-		". The %s at %s:%d:%d evaluates to %t when reached",
-		d.operation, filepath.Base(loc.Filename), loc.Line, loc.Column, d.value,
-	)
+	source     ssa.Value
+	operation  string
+	pos        token.Pos
+	value      bool
+	known      bool
+	targetFree bool
 }
 
 func (c *Constants) normalExits(fn *ssa.Function) *exits {
@@ -101,21 +79,15 @@ func (c *Constants) normalExits(fn *ssa.Function) *exits {
 }
 
 func (out *exits) remember(d decision) {
-	if d.param == nil || !d.pos.IsValid() {
+	if d.source == nil {
 		return
 	}
 
 	if out.decisions == nil {
-		out.decisions = make(map[*types.Var]decision)
+		out.decisions = make(map[ssa.Value][]decision)
 	}
 
-	if first, ok := out.decisions[d.param]; !ok || d.pos < first.pos {
-		if d.operation == "" {
-			d.operation = "comparison"
-		}
-
-		out.decisions[d.param] = d
-	}
+	out.decisions[d.source] = append(out.decisions[d.source], d)
 }
 
 func (c *Constants) decide(v ssa.Value) decision {
@@ -131,14 +103,23 @@ func (c *Constants) decide(v ssa.Value) decision {
 		return decision{}
 	}
 
-	switch c.value(v) {
-	case "true":
-		return decision{value: true, known: true}
-	case "false":
-		return decision{known: true}
+	outcome := c.value(v)
+	if outcome != "true" && outcome != "false" {
+		return decision{}
 	}
 
-	return decision{}
+	d := decision{
+		source:     v,
+		operation:  "condition",
+		value:      outcome == "true",
+		known:      true,
+		targetFree: true,
+	}
+	if call, ok := v.(*ssa.Call); ok {
+		d.pos, d.operation = call.Pos(), "call"
+	}
+
+	return d
 }
 
 func (c *Constants) comparison(x *ssa.BinOp) decision {
@@ -154,19 +135,26 @@ func (c *Constants) comparison(x *ssa.BinOp) decision {
 		lhs = rhs
 	}
 
-	p, _ := lhs.(*ssa.Parameter)
+	known := decision{source: lhs, pos: x.Pos(), operation: "comparison", known: true}
+	if op == token.EQL || op == token.NEQ {
+		left, right := c.value(lhs), c.value(k)
+		if left != "" && right != "" {
+			known.targetFree = k.IsNil()
+			known.value = (left == right) == (op == token.EQL)
 
-	var param *types.Var
-	if p != nil {
-		param, _ = p.Object().(*types.Var)
+			return known
+		}
 	}
 
-	if k.IsNil() && c.value(lhs) == nilLiteral {
-		return decision{param: param, pos: x.Pos(), value: op == token.EQL, known: true}
+	p, ok := lhs.(*ssa.Parameter)
+	if !ok {
+		return decision{}
 	}
 
-	value, known := c.inputs.Fixed(param)
-	if !known || value.value == nil || k.Value == nil || value.value.Kind() != k.Value.Kind() {
+	param, _ := p.Object().(*types.Var)
+
+	value, _ := c.inputs.Fixed(param)
+	if value.value == nil || k.Value == nil || value.value.Kind() != k.Value.Kind() {
 		return decision{}
 	}
 
@@ -175,7 +163,9 @@ func (c *Constants) comparison(x *ssa.BinOp) decision {
 		a, b = b, a
 	}
 
-	return decision{param: param, pos: x.Pos(), value: constant.Compare(a, op, b), known: true}
+	known.value = constant.Compare(a, op, b)
+
+	return known
 }
 
 // A zero struct can reach a guard through an embedded field and a value
@@ -191,12 +181,12 @@ func (c *Constants) zeroPredicate(call *ssa.Call) decision {
 		return decision{}
 	}
 
-	fn := c.resolve(obj)
+	fn := c.lookup.Stable(obj)
 	if fn == nil || len(fn.Blocks) != 1 || len(fn.Params) != 1 {
 		return decision{}
 	}
 
-	q := Probe{Limit: 1, Resolve: c.resolve}.newQuery()
+	q := Probe{Limit: 1, Resolve: c.lookup.Stable}.newQuery()
 	q.trial = &trial{}
 
 	result := q.run(fn, []shape{{kind: zero}})
@@ -205,7 +195,7 @@ func (c *Constants) zeroPredicate(call *ssa.Call) decision {
 	}
 
 	return decision{
-		param:     param,
+		source:    param,
 		pos:       call.Pos(),
 		operation: "call",
 		value:     result.n != 0,
@@ -213,7 +203,7 @@ func (c *Constants) zeroPredicate(call *ssa.Call) decision {
 	}
 }
 
-func (c *Constants) zeroAggregate(value ssa.Value) *types.Var {
+func (c *Constants) zeroAggregate(value ssa.Value) *ssa.Parameter {
 	for {
 		switch x := value.(type) {
 		case *ssa.Field:
@@ -221,7 +211,7 @@ func (c *Constants) zeroAggregate(value ssa.Value) *types.Var {
 		case *ssa.Parameter:
 			param, _ := x.Object().(*types.Var)
 			if input, _ := c.inputs.Fixed(param); input.aggregate() {
-				return param
+				return x
 			}
 
 			return nil

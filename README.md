@@ -236,6 +236,12 @@ reports both signatures in one scan. Remove the error results and their
 checks. Keep the reads and any other effects. A possible panic does NOT
 make the call safe to remove. Unknown values and cycles prevent a proof.
 
+Both rules can point to an unreachable `if` or `else` body. Keep any
+work in the condition. For `err != nil || len(queue) != 0`, a fixed
+nil error removes ONLY the first check. A nonempty queue can still enter
+the branch. Rerun after each edit to catch helpers that lose their last
+caller. Findings apply to the selected Go build and its tests.
+
 `unasserted_result` blocks when production discards a result and every
 test use ends in a discarded calculation or a diagnostic argument.
 Remove the result or add a test that checks the outcome. Keep any required

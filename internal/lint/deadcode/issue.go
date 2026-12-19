@@ -11,7 +11,6 @@ import (
 
 	"github.com/manuel-huez/slopelint/internal/lint/observe"
 	"github.com/manuel-huez/slopelint/internal/lint/outline"
-	"golang.org/x/tools/go/ssa"
 )
 
 func (graph *deadCodeGraph) findings(
@@ -513,20 +512,29 @@ func (graph *deadCodeGraph) inputImpact(
 	) + largest.details()
 }
 
-func (graph *deadCodeGraph) sourceFunction(obj *types.Func) *ssa.Function {
+func (graph *deadCodeGraph) sourceBody(obj *types.Func) observe.Body {
 	key := deadCodeObjectKey(obj)
+	decl := graph.candidates[key]
 
-	fn, ok := graph.candidates[key].obj.(*types.Func)
-	if !ok || graph.usesBuildTarget(key) {
-		return nil
+	fn, ok := decl.obj.(*types.Func)
+	if !ok {
+		return observe.Body{}
 	}
 
-	return graph.calls.program.FuncValue(fn)
+	return observe.Body{
+		Function:        graph.calls.program.FuncValue(fn),
+		Info:            decl.pkg.TypesInfo,
+		TargetDependent: graph.usesBuildTarget(key),
+	}
 }
 
 // SSA folds runtime target constants into ordinary literals. Keep those
 // values out of proofs even when reached through a named constant.
 func (graph *deadCodeGraph) usesBuildTarget(key string) bool {
+	if strings.Contains(key, "|const|") && graph.candidates[key].obj == nil {
+		return true
+	}
+
 	if dependent, seen := graph.targetDependent[key]; seen {
 		return dependent
 	}
@@ -565,9 +573,10 @@ func (graph *deadCodeGraph) inputEvidence(
 		return ""
 	}
 
+	lookup := observe.Lookup(graph.sourceBody)
 	probe := observe.Probe{
-		Target:  graph.sourceFunction(obj),
-		Resolve: graph.sourceFunction,
+		Target:  lookup.Stable(obj),
+		Resolve: lookup.Stable,
 		Limit:   root.pkg.MaxStates,
 	}
 
@@ -796,7 +805,7 @@ func identUses(info *types.Info, expr ast.Expr, obj types.Object) bool {
 func (graph *deadCodeGraph) signatureFindings(scan *signatureScan) []Finding {
 	var findings []Finding
 
-	constants := observe.NewConstants(graph.sourceFunction, scan.inputs)
+	constants := observe.NewConstants(graph.sourceBody, scan.inputs)
 
 	for key, sig := range scan.functions {
 		if sig.fixed {
@@ -805,23 +814,23 @@ func (graph *deadCodeGraph) signatureFindings(scan *signatureScan) []Finding {
 
 		decl := graph.candidates[key]
 
-		var fn *ssa.Function
+		var body observe.Body
 		if scan.calls.program != nil {
-			fn = graph.sourceFunction(decl.obj.(*types.Func))
+			body = graph.sourceBody(decl.obj.(*types.Func))
 		}
 
-		findings = append(findings, scan.inputFindings(decl, sig, constants, fn)...)
+		findings = append(findings, scan.inputFindings(decl, sig, constants, body)...)
 
 		for index, use := range sig.slots {
 			kind, detail := use.diagnostic()
 			if use.observed && sig.caller != "" {
-				if value := constants.Fixed(fn, index); value != "" {
+				if value := constants.Fixed(body, index); value != "" {
 					kind = "constant_result"
 					detail = fmt.Sprintf(
 						" is always %s on normal return. Preserve the work and simplify callers including %s",
 						value,
 						sig.caller,
-					)
+					) + constants.ResultConsequence(body.Function, index, sig.calls)
 				}
 			}
 
@@ -844,7 +853,7 @@ func (scan *signatureScan) inputFindings(
 	decl deadCodeDecl,
 	sig *signatureUse,
 	constants *observe.Constants,
-	fn *ssa.Function,
+	body observe.Body,
 ) []Finding {
 	var findings []Finding
 
@@ -861,7 +870,7 @@ func (scan *signatureScan) inputFindings(
 				decl.name,
 				value.Text(),
 				sig.caller,
-			) + constants.Consequence(fn, param, decl.pkg.FSet)
+			) + constants.InputConsequence(body, param, decl.pkg.FSet)
 		case known && value.ZeroOption() && decl.owner == "" && decl.node.(*ast.FuncDecl).Doc == nil:
 			finding.Message = fmt.Sprintf(
 				`private function %q parameter %q is always called with zero value %q`,

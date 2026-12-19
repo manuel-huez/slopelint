@@ -75,16 +75,12 @@ func findDeadCode(pkgs []*Package, program *ssa.Program) []Finding {
 	}
 
 	graph := &deadCodeGraph{
-		calls: callIndex{program: program},
-		targetDependent: map[string]bool{
-			"runtime|const|GOOS":    true,
-			"runtime|const|GOARCH":  true,
-			"strconv|const|IntSize": true,
-		},
-		candidates: make(map[string]deadCodeDecl),
-		rootUses:   make([]deadCodeRootUse, 0),
-		rootKeys:   make(map[string]struct{}),
-		edges:      make(map[string]map[string]struct{}),
+		calls:           callIndex{program: program},
+		targetDependent: make(map[string]bool),
+		candidates:      make(map[string]deadCodeDecl),
+		rootUses:        make([]deadCodeRootUse, 0),
+		rootKeys:        make(map[string]struct{}),
+		edges:           make(map[string]map[string]struct{}),
 	}
 	decls := &funcDeclIndex{
 		packages: make(map[string]*Package),
@@ -394,6 +390,7 @@ type signatureScan struct {
 }
 
 type signatureUse struct {
+	calls  []observe.CallSite
 	params *types.Tuple
 	slots  []resultUse
 	fixed  bool
@@ -413,7 +410,7 @@ func (graph *deadCodeGraph) targetConstant(obj types.Object) bool {
 
 	key := deadCodeObjectKey(obj)
 
-	return graph.candidates[key].obj == nil || graph.usesBuildTarget(key)
+	return key == "" || graph.usesBuildTarget(key)
 }
 
 func (graph *deadCodeGraph) signatureCandidates(
@@ -503,6 +500,15 @@ func (call resultCall) recordSignature(sig *signatureUse) {
 
 	if len(sig.slots) == 0 {
 		return
+	}
+
+	if !site.test {
+		if siteCall, _ := call.scan.calls.lookup(site, call.value); siteCall != nil {
+			sig.calls = append(
+				sig.calls,
+				observe.CallSite{Call: siteCall, Files: site.pkg.FSet, Info: site.pkg.TypesInfo},
+			)
+		}
 	}
 
 	forward := call.scan.forwarded(site, call.parents)

@@ -237,10 +237,18 @@ func TestClosedWorldFollowsConstantResults(t *testing.T) {
 	reader := filepath.Join(dir, "lib", "read.go")
 
 	const source = `package lib
-import "runtime"
+import ("runtime";"math/bits")
 const platform = runtime.GOOS
 func Platform() bool { println("checking");return platform=="darwin" }
 func ForwardPlatform() bool { return Platform() }
+func Width() int { println("word");return bits.UintSize }
+func DifferentWidth() error {if bits.UintSize==32 {return &fault{}};return nil}
+func Emit() (int,error) {
+    show:=func() int{return bits.UintSize}
+    println(show())
+    return bits.UintSize,nil
+}
+func Permit(n int) (int,bool) { println(n);return n+1,true }
 type fault struct{}
 func (*fault) Error() string { return "failed" }
 func Read(n int) (int,error) {
@@ -294,10 +302,15 @@ func main(){
 	println(lib.Started, lib.Cached, lib.GeneratedUse())
 	println(lib.ForwardPlatform())
 	println(unsafe.Sizeof(lib.Unevaluated()))
+    println(lib.Width(),lib.DifferentWidth())
+    _,err:=lib.Emit()
+    if err!=nil{panic(err)}
+    _,ok:=lib.Permit(n)
+    if !ok{panic("denied")}
 }
 `)
 	opts := Options{ClosedWorld: true, CacheEnabled: true, cacheDir: t.TempDir()}
-	check := func(want ...string) {
+	check := func(want ...string) string {
 		t.Helper()
 
 		issues, err := LintRepository(t.Context(), []string{allPackagesPattern}, dir, opts, nil)
@@ -326,15 +339,33 @@ func main(){
 				t.Errorf("missing %q in %q", fragment, got)
 			}
 		}
+
+		return strings.Join(got, "\n")
 	}
 
 	const (
-		grant = `result 1 of "Grant" is always true`
-		start = `result 1 of "start" is always true`
+		grant  = `result 1 of "Grant" is always true`
+		start  = `result 1 of "start" is always true`
+		emit   = `result 2 of "Emit" is always nil`
+		permit = `result 2 of "Permit" is always true`
 	)
-	check(grant, start, `result 2 of "Read" is always nil`, `result 1 of "reconcile" is always nil`)
+
+	messages := check(
+		grant,
+		start,
+		emit,
+		permit,
+		`result 2 of "Read" is always nil`,
+		`result 1 of "reconcile" is always nil`,
+	)
+	for _, loc := range []string{"main.go:11", "main.go:19", "main.go:21"} {
+		if !strings.Contains(messages, "branch body at "+loc+" cannot run") {
+			t.Errorf("expected branch in main at %s, got:\n%s", loc, messages)
+		}
+	}
+
 	writeFile(t, reader, strings.Replace(source, "return n,nil", "return n,&fault{}", 1))
-	check(grant, start)
+	check(grant, start, emit, permit)
 
 	writeFile(
 		t,
@@ -345,32 +376,42 @@ var n int
 var granted = Grant(&n)
 `,
 	)
-	check(start)
+	check(start, emit, permit)
 }
 
 func TestClosedWorldFollowsArgumentsIntoCallerErrors(t *testing.T) {
 	t.Parallel()
 
 	dir := newTestModule(t)
-	writeFile(t, filepath.Join(dir, "lib", "read.go"), `package lib
+	reader := filepath.Join(dir, "lib", "read.go")
+
+	const source = `package lib
 import "errors"
 func Read(limit int) (int,error) {
-    if limit <= 0 {return 0,errors.New("bad limit")}
+    if limit <= 0 || limit > 100 {
+        println("rejected")
+        return 0,badLimit()
+    }
     println(limit)
     return limit+1,nil
 }
+func badLimit()error{return errors.New("bad limit")}
 type text[K any] struct{value string}
 func (s text[K]) empty() bool{return s.value==""}
 type Option struct{text[int]}
 func Apply(opt Option) error {
-    if !opt.empty() {return errors.New("unsupported")}
+    if !opt.empty() && check() {return errors.New("unsupported")}
     return nil
 }
-`)
+func check()bool{return external}
+var external bool
+`
+	writeFile(t, reader, source)
 	writeFile(t, filepath.Join(dir, "main.go"), `package main
 import ("errors";"example.com/sample/lib";"runtime";"unsafe")
 func run(size int) error {
     n,err:=lib.Read(size)
+    if err!=nil || n<1{println(n)}
     if err!=nil {return errors.New("read failed")}
     println(n)
     return nil
@@ -379,7 +420,7 @@ func throughCallback(n int) {println(n)}
 func registered(n int){throughCallback(n)}
 func changed(n int){println(n)}
 func replace(n int){n=counter; changed(n)}
-func flush(final bool){if final{println("done")}}
+func flush(final bool){if final{println("done")}else{panic("unexpected")}}
 var counter int
 func localOS(os string){println(os)}
 func hostOS(os string){println(os)}
@@ -420,7 +461,7 @@ func TestRead(t *testing.T){
 `
 	writeFile(t, test, scenario)
 	opts := Options{ClosedWorld: true, CacheEnabled: true, cacheDir: t.TempDir()}
-	check := func(want ...string) {
+	check := func(want ...string) string {
 		t.Helper()
 
 		issues, err := LintRepository(t.Context(), []string{allPackagesPattern}, dir, opts, nil)
@@ -431,8 +472,10 @@ func TestRead(t *testing.T){
 		var messages []string
 
 		for _, issue := range issues {
-			if issue.Kind == "api_overkill" || issue.Kind == "constant_result" ||
-				issue.Kind == "bool_mode_param" {
+			if slices.Contains(
+				[]string{"api_overkill", "constant_result", "bool_mode_param"},
+				issue.Kind,
+			) {
 				messages = append(messages, issue.Message)
 			}
 		}
@@ -446,33 +489,55 @@ func TestRead(t *testing.T){
 				t.Errorf("missing %q in %q", fragment, messages)
 			}
 		}
+
+		return joinMessages(issues)
 	}
 
-	const (
-		option  = `parameter "opt" of "Apply" always receives Option{}`
-		apply   = `result 1 of "Apply" is always nil`
-		prefix  = `parameter "prefix" of "logValues" always receives ""`
-		changed = `parameter "n" of "replace" always receives 64`
-		mode    = `parameter "final" of "flush" always receives true`
-	)
-	check(
-		option,
-		apply,
-		prefix,
-		changed,
-		mode,
+	common := []string{
+		`parameter "opt" of "Apply" always receives Option{}`,
+		`result 1 of "Apply" is always nil`,
+		`parameter "prefix" of "logValues" always receives ""`,
+		`parameter "n" of "replace" always receives 64`,
+		`parameter "final" of "flush" always receives true`,
+	}
+	fixed := slices.Concat(common, []string{
 		`parameter "size" of "run" always receives 64`,
 		`parameter "limit" of "Read" always receives 64`,
 		`result 2 of "Read" is always nil`,
 		`result 1 of "run" is always nil`,
-	)
+	})
+
+	findings := check(fixed...)
+	for _, loc := range []string{"read.go:5-6", "main.go:6", "read.go:16", "main.go:14"} {
+		if !strings.Contains(findings, "branch body at "+loc+" cannot run") {
+			t.Errorf("wrong branch for %s:\n%s", loc, findings)
+		}
+	}
 
 	// A test changes the input domain in the caller's package. Both
 	// signatures and both error findings must change on cache replay.
 	writeFile(t, test, scenario+`func TestRejectEmptyLimit(t *testing.T){
     if run(0)==nil {t.Fatal("accepted empty limit")}
 }`)
-	check(option, apply, prefix, changed, mode)
+
+	findings = check(common...)
+	if strings.Count(findings, "branch body at ") != 2 {
+		t.Fatalf("caller change left stale branches:\n%s", findings)
+	}
+
+	// Applying a simplification can leave a private helper without a
+	// production caller. The cached follow-up scan must see it.
+	writeFile(t, test, scenario)
+
+	before, _, _ := strings.Cut(source, "    if limit <=")
+	_, after, _ := strings.Cut(source, "    println(limit)")
+	writeFile(t, reader, before+"    println(limit)"+after)
+
+	findings = check(fixed...)
+	if !strings.Contains(findings, `"badLimit" is never used by production code`) ||
+		strings.Contains(findings, "branch body at main.go:5") {
+		t.Fatalf("wrong follow-up after branch removal:\n%s", findings)
+	}
 }
 
 func TestClosedWorldDistinguishesAssertionsFromDiagnostics(t *testing.T) {

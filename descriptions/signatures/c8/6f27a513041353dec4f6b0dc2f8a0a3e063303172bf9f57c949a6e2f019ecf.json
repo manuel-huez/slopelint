@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns parameter uses for elements of a slice composite literal.","flow_signature":"Slice-typed literals resolve each element, assign its slot plus one as position, then deduplicate uses.","boundary_signature":"Non-slice literals return nil."}

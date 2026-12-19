@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Yields composite literal values with their inferred slot indexes.","flow_signature":"Sequential elements receive increasing slots; keyed elements use a nonnegative constant integer key or slot minus one.","boundary_signature":"Yielding false stops iteration immediately."}

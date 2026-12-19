@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns parameter uses found across arguments from a starting index.","flow_signature":"Arguments from the start index are resolved, assigned one-based relative positions, and deduplicated.","boundary_signature":"An index at or beyond argument count returns an empty slice."}

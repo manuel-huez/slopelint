@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Stores certainty or missing causes observed for a branch condition.","flow_signature":"Known branch outcomes mark true or false evidence; unknown outcomes collect condition obstacles.","boundary_signature":"Open analysis replaces unknown input causes with a limited cause."}

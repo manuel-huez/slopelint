@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns zero-value facts for aggregate types or other types.","flow_signature":"Checks the underlying type, marks structs and arrays with zero fields, otherwise records zero input.","boundary_signature":"Structs and arrays receive zero-field facts; other types use zero-input facts."}

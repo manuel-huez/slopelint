@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies whether a reference uses a value as a collection element or whole slice.","flow_signature":"Reference kind and comparison data determine indexed element use or an unrestricted full slice use.","boundary_signature":"Rejects pointer-backed slices unless their address is local."}

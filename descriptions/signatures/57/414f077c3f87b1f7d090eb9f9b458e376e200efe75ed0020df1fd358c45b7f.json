@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a test check with its row, failure position, and call path.","flow_signature":"Root and predicate data initialize the check, then reversed invocation frames append positioned call sites.","boundary_signature":"An empty call path produces no via entries."}

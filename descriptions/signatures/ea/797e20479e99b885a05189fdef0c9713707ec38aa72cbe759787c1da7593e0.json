@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds a known fact for a returned value from bindings or branch guards.","flow_signature":"Return slot lookup checks existing bindings, then eligible dominating branches, and yields a guard fact.","boundary_signature":"Returns an unknown fact when no eligible guard supplies one."}

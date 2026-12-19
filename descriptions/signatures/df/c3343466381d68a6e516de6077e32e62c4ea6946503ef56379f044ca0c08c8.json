@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects writes for one indexed part of a local record","flow_signature":"A child record collects the address, then is stored when it contains a base or nested writes","boundary_signature":"Failed child collection returns false without storing the child"}

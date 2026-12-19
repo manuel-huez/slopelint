@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognizes local allocation uses as captured reads or a bounded slice view.","flow_signature":"An allocation address is required; closure capture reads pass, while a qualifying slice is stored as the view.","boundary_signature":"Non-allocation addresses and other uses return false."}

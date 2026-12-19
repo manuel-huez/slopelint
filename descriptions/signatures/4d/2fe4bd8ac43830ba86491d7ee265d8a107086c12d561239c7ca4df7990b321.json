@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Formats a demand expression with its operator and bound","flow_signature":"An empty query uses the value, len uses its length, and other queries format a strings call","boundary_signature":"Query text is inserted as a strings function name"}

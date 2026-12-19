@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Expands a subtraction into a linear delta for matching integer types.","flow_signature":"Integer operands with identical types expand the first positively and the second negatively into one delta.","boundary_signature":"Noninteger operands or differing types return nil and false."}

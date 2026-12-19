@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates return-fact state with a limit and call resolver.","flow_signature":"Stores the supplied limit and resolver, and initializes empty active-function and return-case maps.","boundary_signature":""}

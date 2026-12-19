@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Selects nested fields along a path and returns the resulting fact.","flow_signature":"Each index traverses a contained slice element or typed part, then selects the corresponding field fact.","boundary_signature":"Missing slice indices or nil part types return an empty fact."}

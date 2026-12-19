@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a selected address part affects a comparison.","flow_signature":"Skips nonmatching field indices, follows indexed or field addresses through loads, otherwise checks unseen data.","boundary_signature":"A nonmatching first field index returns true without inspecting the address."}

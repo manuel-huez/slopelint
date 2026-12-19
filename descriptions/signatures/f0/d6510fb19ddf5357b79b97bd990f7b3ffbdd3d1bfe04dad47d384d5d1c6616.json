@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects a constant-indexed address part or checks whether dynamic indexing is read-only","flow_signature":"A constant index is converted and collected; a non-constant index delegates to the read-only field check","boundary_signature":"A constant index that cannot be converted returns false"}

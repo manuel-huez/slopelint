@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a nil-literal fact when the date text parses with the date-only layout.","flow_signature":"Requires matching date-only layout and byte length; successful parsing returns a nil-literal input fact.","boundary_signature":"Invalid text or a byte-length mismatch returns an empty fact."}

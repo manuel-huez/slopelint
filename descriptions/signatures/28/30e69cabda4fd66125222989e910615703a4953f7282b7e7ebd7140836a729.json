@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the fact selected by a load address path when supported.","flow_signature":"Allocation roots use snapshots; other roots require a nonempty path and slice type before path selection.","boundary_signature":"Nil roots, empty paths, and nonslice roots return an empty fact."}

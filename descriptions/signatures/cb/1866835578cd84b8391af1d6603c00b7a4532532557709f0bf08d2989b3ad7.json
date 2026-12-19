@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the type of a valid struct field or array element.","flow_signature":"Examines the underlying type, checks the index bound, then selects the field or element type.","boundary_signature":"Returns nil for unsupported types and indices outside the struct or array bounds."}

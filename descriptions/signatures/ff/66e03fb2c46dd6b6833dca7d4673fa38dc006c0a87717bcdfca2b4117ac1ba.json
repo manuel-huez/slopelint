@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the stored source and updates for a read along a field path.","flow_signature":"Walks nested writes, checks ambiguity, view identity, and write order, then returns source details.","boundary_signature":"Returns false for ambiguous records, mismatched views, or unordered base writes."}

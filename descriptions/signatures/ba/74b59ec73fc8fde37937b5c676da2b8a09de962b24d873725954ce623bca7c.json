@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Compares facts and returns a truth fact when their values can be compared.","flow_signature":"Nil facts use nil comparison; compatible nonnil constants use the requested operator to produce truth.","boundary_signature":"Absent values or differing constant kinds return an empty fact."}

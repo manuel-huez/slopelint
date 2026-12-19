@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Orders requirements by invocation, predicate, then desired value.","flow_signature":"Compares invocations first; ties use lexical predicate comparison, then lexical desired-value comparison.","boundary_signature":"Returns the first nonzero comparison result, or zero when all fields match."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a value is only read by selected built-in calls","flow_signature":"Length, capacity, copy, and append calls pass checks subject to slice element and destination conditions","boundary_signature":"Nested slices or non-slice values fail the copy and append checks"}

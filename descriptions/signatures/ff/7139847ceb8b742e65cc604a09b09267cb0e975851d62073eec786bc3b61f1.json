@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Merges direct call argument facts into tracked parameter states.","flow_signature":"Each tracked parameter receives its argument fact, resolving empty literals through forwarded inputs or originals.","boundary_signature":"A failed merge deletes that parameter from the joined states."}

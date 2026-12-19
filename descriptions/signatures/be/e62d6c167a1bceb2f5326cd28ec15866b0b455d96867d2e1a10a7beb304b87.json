@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds explanatory text for additional effects and limits of a removal.","flow_signature":"Adds clauses for cascades, unused declarations, test references, and truncation in order.","boundary_signature":"Returns an empty string when no listed effects or truncation are present."}

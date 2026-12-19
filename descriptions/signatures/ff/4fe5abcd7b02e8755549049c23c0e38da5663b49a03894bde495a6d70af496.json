@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a type contains a slice within a bounded recursive search.","flow_signature":"Type structure descends through arrays, struct fields, and tuple variables until a slice or limit is reached.","boundary_signature":"Returns true when the recursion budget drops below zero."}

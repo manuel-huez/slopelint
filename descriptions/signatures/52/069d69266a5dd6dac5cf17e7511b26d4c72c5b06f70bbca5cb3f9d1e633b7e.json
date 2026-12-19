@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns obstacles ordered by standalone count, decisions, then reason.","flow_signature":"Map entries become a slice sorted by descending standalone count, descending decisions, and ascending reason.","boundary_signature":"Equal sort keys have no further specified ordering."}

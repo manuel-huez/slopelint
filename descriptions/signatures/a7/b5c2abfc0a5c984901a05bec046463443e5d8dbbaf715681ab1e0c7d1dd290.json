@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records assertion analysis counts and obstacles when caller paths were visited.","flow_signature":"Predicate and input rows drive caller comparisons; visited paths update report metrics and evaluation status.","boundary_signature":"Returns without recording when no caller path is visited."}

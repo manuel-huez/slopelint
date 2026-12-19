@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the instruction count for the selected successor branch.","flow_signature":"Selects the successor at the given index; a successor matching the joined value’s block has zero cost.","boundary_signature":"A missing join or nonmatching block uses the successor instruction count."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Queues a value's same-block non-phi uses for later propagation.","flow_signature":"Value referrers are checked, then each eligible use in the target block is marked pending.","boundary_signature":"Fails for nil or excessive referrers, phi uses, or uses outside the block."}

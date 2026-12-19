@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Computes a fact for an SSA value using its operation and operands","flow_signature":"Constants and operations use specialized fact rules, while unmatched values become references","boundary_signature":"Calls and tuple extracts share the call-value handling path"}

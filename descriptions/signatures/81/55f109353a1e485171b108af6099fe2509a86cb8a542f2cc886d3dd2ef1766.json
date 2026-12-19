@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns facts about the source of a slice expression.","flow_signature":"Nonpointer sources reuse their fact; pointer-to-array sources produce nonnil length plus one and may snapshot small allocations.","boundary_signature":"Rejects non-arrays and arrays at MaxInt64 length."}

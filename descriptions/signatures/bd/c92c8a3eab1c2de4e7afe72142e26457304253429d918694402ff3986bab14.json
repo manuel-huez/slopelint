@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a comparison demand when an operation has an exact bound.","flow_signature":"Comparison and pass state select an operator; operands may swap before an exact bound defines the demand.","boundary_signature":"Noncomparisons and missing exact bounds return an empty demand."}

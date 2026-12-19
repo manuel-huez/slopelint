@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether an SSA value has a stable result under slice-read rules.","flow_signature":"Nil fails; types without slices pass; otherwise tuple extracts are unwrapped before checking read-only slice use.","boundary_signature":"A nil value always returns false."}

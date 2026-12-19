@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Expands a linear expression into scaled operand contributions","flow_signature":"Addition and subtraction expand both operands; multiplication expands one operand when the other is numeric","boundary_signature":"Unsupported operators or multiplication without a numeric operand return false"}

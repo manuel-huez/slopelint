@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates an operation that returns either a split result string or its found flag.","flow_signature":"The supplied function processes two strings; slot one yields the found flag, while other slots yield the result text.","boundary_signature":"Only slot value one selects the boolean result."}

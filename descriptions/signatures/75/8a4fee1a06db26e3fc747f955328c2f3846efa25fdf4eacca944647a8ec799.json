@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds the condition demand implied by a branch outcome.","flow_signature":"Unwraps logical negation, converts comparisons, or records truth equality and string-call details.","boundary_signature":"Negation reverses the requested outcome before the underlying condition is interpreted."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a fact satisfies a query and comparison bound.","flow_signature":"Query selects the original fact, its size, or a string operation before comparing with the bound.","boundary_signature":"Unknown text or an unsupported query operation returns false with an unknown result flag."}

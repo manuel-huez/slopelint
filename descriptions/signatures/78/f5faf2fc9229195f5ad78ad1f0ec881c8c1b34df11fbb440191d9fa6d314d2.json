@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Applies recorded field updates to a fact and returns the revised fact.","flow_signature":"Updates are processed by sorted field index using each field's type and current fact.","boundary_signature":"No updates preserve the input; an invalid field type returns an empty fact."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reads an unsigned word and reports whether conversion succeeds.","flow_signature":"Constant values are converted directly; other values use the value stored in the algebra map, then convert to a word.","boundary_signature":"A missing map entry supplies its zero value for conversion."}

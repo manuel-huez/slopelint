@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds a fact shared by the normal return paths of a function","flow_signature":"Function blocks are walked through known branches, and return slot facts are combined across reachable returns","boundary_signature":"Recovery or unknown branch behavior disables linear branch handling"}

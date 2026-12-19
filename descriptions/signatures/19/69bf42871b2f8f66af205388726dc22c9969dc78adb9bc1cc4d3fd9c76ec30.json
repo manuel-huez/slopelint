@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records positions of boolean reads unless a use makes the variable untrackable.","flow_signature":"Identifier context excludes calls, accepts boolean reads, and otherwise marks the variable's reads unknown.","boundary_signature":"Stops once prior reads are unknown."}

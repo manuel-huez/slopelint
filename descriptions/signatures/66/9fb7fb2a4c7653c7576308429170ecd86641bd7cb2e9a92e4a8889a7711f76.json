@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the aggregate input parameter behind a chain of field selections.","flow_signature":"Field selections walk toward a parameter, which is returned only when its input fact is aggregate.","boundary_signature":"Non-field values and non-aggregate parameters return nil."}

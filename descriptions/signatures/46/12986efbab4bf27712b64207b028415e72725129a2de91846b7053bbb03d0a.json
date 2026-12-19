@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Initializes nested field facts from a stored element value when address paths match","flow_signature":"Existing fields or missing stores return a header; otherwise a valid address path nests the stored fact","boundary_signature":"Empty paths or paths outside the fact leave only the header"}

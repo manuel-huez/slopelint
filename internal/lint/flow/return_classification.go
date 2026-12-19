@@ -3,18 +3,17 @@ package flow
 import (
 	"go/ast"
 	"slices"
-	"sort"
-	"strconv"
-	"strings"
 )
 
-func (c conditionEval) classifyReturnStates(st state, results []ast.Expr) []returnState {
+// Call summaries describe one result at a time. Classify each result
+// with only the unconditional facts so far. Combining the outcomes of every
+// other result would build 2^n paths for n independent booleans.
+func (c conditionEval) classifyReturn(st state, results []ast.Expr) returnState {
+	ret := returnState{state: st}
 	// A forwarded tuple is not a single nil or boolean result.
 	if len(results) == 0 || len(results) != c.results.Len() || c.q.mixesReturnEffects(results) {
-		return []returnState{{state: st}}
+		return ret
 	}
-
-	current := []returnState{{state: st}}
 
 	for index, expr := range results {
 		// Boxing a typed nil pointer produces a non-nil interface.
@@ -22,28 +21,31 @@ func (c conditionEval) classifyReturnStates(st state, results []ast.Expr) []retu
 			continue
 		}
 
-		next := make([]returnState, 0, len(current))
-		for _, ret := range current {
-			if states, ok := c.classifyBoolReturnStates(ret.state, expr); ok {
-				next = append(next, appendClassifiedReturnStates(ret.kinds, index, states)...)
-				continue
-			}
-
-			if states, ok := c.classifyNilReturnStates(ret.state, expr); ok {
-				next = append(next, appendClassifiedReturnStates(ret.kinds, index, states)...)
-				continue
-			}
-
-			next = append(next, returnState{
-				state: ret.state,
-				kinds: cloneReturnKinds(ret.kinds),
-			})
+		group := c.classifyResult(ret.state, expr)
+		if len(group) == 0 {
+			continue
 		}
 
-		current = dedupeReturnStates(next)
+		if ret.results == nil {
+			ret.results = make(map[int][]classifiedReturn)
+		}
+
+		ret.results[index] = group
+
+		// Keep the guarantees of calls that run on every outcome of a
+		// short-circuit expression, even if the caller ignores this result.
+		ret.state = group[0].state
+		if len(group) > 1 {
+			all := make([]state, len(group))
+			for i, exit := range group {
+				all[i] = exit.state
+			}
+
+			ret.state = mergeStates(all)
+		}
 	}
 
-	return current
+	return ret
 }
 
 // Classification starts after evaluating all results. In return read(p),
@@ -72,140 +74,60 @@ func (q *exprQuery) mixesReturnEffects(results []ast.Expr) bool {
 	return dynamic > 1 && writes
 }
 
-func appendClassifiedReturnStates(
-	baseKinds map[int]returnKind,
-	index int,
-	classified []classifiedReturn,
-) []returnState {
-	out := make([]returnState, 0, len(classified))
-	for _, item := range classified {
-		kinds := cloneReturnKinds(baseKinds)
-		if kinds == nil {
-			kinds = make(map[int]returnKind, 1)
-		}
-
-		kinds[index] = item.kind
-		out = append(out, returnState{
-			state: item.state,
-			kinds: kinds,
-		})
+func (c conditionEval) classifyResult(st state, expr ast.Expr) []classifiedReturn {
+	if c.q.isBoolExpr(expr) {
+		paths := c.partition([]state{st}, expr, nil)
+		return classifiedPaths(paths.yes, paths.no, returnBoolTrue, returnBoolFalse)
 	}
 
-	return out
-}
-
-func dedupeReturnStates(states []returnState) []returnState {
-	if len(states) == 0 {
-		return nil
-	}
-
-	// Keep return evidence stable across runs by preserving first-seen order.
-	seen := make(map[string]struct{}, len(states))
-	out := make([]returnState, 0, len(states))
-
-	for _, st := range states {
-		key := st.state.hash() + "|" + returnKindsHash(st.kinds)
-		if _, ok := seen[key]; ok {
-			continue
-		}
-
-		seen[key] = struct{}{}
-
-		out = append(out, st)
-	}
-
-	return out
-}
-
-func returnKindsHash(kinds map[int]returnKind) string {
-	if len(kinds) == 0 {
-		return ""
-	}
-
-	indices := make([]int, 0, len(kinds))
-	for index := range kinds {
-		indices = append(indices, index)
-	}
-
-	sort.Ints(indices)
-
-	var sb strings.Builder
-	for _, index := range indices {
-		sb.WriteString(strconv.Itoa(index))
-		sb.WriteByte(':')
-		sb.WriteString(strconv.Itoa(int(kinds[index])))
-		sb.WriteByte(';')
-	}
-
-	return sb.String()
-}
-
-func (c conditionEval) classifyBoolReturnStates(
-	st state,
-	expr ast.Expr,
-) ([]classifiedReturn, bool) {
-	if !c.q.isBoolExpr(expr) {
-		return nil, false
-	}
-
-	paths := c.partition([]state{st}, expr, nil)
-
-	out := make([]classifiedReturn, 0, returnStateCapacity)
-	for _, next := range paths.yes {
-		out = append(out, classifiedReturn{state: next, kind: returnBoolTrue})
-	}
-
-	for _, next := range paths.no {
-		out = append(out, classifiedReturn{state: next, kind: returnBoolFalse})
-	}
-
-	return out, true
-}
-
-func (c conditionEval) classifyNilReturnStates(st state, expr ast.Expr) ([]classifiedReturn, bool) {
 	if c.q.info.Types[ast.Unparen(expr)].IsNil() {
-		return []classifiedReturn{{state: st, kind: returnNil}}, true
+		return []classifiedReturn{{state: st, kind: returnNil}}
 	}
 
 	if !isPointerLike(c.q.info.TypeOf(expr)) {
-		return nil, false
+		return nil
 	}
 
 	if exprFact(c.q, expr).nonNil {
-		return []classifiedReturn{{state: st, kind: returnNonNil}}, true
+		return []classifiedReturn{{state: st, kind: returnNonNil}}
 	}
 
 	if sym, ok := c.q.symbolOf(expr); ok {
-		switch known, _ := truthSymbolScalar(st, sym, nilScalar, true); known {
-		case triTrue:
-			return []classifiedReturn{{state: st, kind: returnNil}}, true
-		case triFalse:
-			return []classifiedReturn{{state: st, kind: returnNonNil}}, true
-		case triUnknown:
-			return nil, false
-		}
+		// Returning a variable preserves the relation to that variable on
+		// each edge, including the contracts of a saved error result.
+		return classifiedPaths(
+			refineSymbolScalar(st, sym, nilScalar, true, expr.Pos()),
+			refineSymbolScalar(st, sym, nilScalar, false, expr.Pos()),
+			returnNil, returnNonNil)
 	}
 
 	call, ok := ast.Unparen(expr).(*ast.CallExpr)
 	if !ok {
-		return nil, false
+		return nil
 	}
 
 	summary := c.calls.forCall(call)
 
 	result, ok := summary.Results[0]
 	if !ok {
-		return nil, false
+		return nil
 	}
 
-	out := make([]classifiedReturn, 0, returnStateCapacity)
-	add := func(kind returnKind, contracts []GuardContract) {
-		for _, next := range c.calls.apply(st, call, slices.Concat(summary.Always, contracts)) {
-			out = append(out, classifiedReturn{state: next, kind: kind})
-		}
-	}
-	add(returnNil, result.WhenNil)
-	add(returnNonNil, result.WhenNonNil)
+	return classifiedPaths(
+		c.calls.apply(st, call, slices.Concat(summary.Always, result.WhenNil)),
+		c.calls.apply(st, call, slices.Concat(summary.Always, result.WhenNonNil)),
+		returnNil, returnNonNil)
+}
 
-	return out, true
+func classifiedPaths(yes, no []state, whenTrue, whenFalse returnKind) []classifiedReturn {
+	out := make([]classifiedReturn, 0, len(yes)+len(no))
+	for _, st := range yes {
+		out = append(out, classifiedReturn{state: st, kind: whenTrue})
+	}
+
+	for _, st := range no {
+		out = append(out, classifiedReturn{state: st, kind: whenFalse})
+	}
+
+	return out
 }

@@ -87,23 +87,6 @@ func (a assumptions) common(b assumptions) assumptions {
 	return a[:n]
 }
 
-func (a assumptions) hash(b *strings.Builder) {
-	for _, v := range a {
-		b.WriteByte('|')
-		b.WriteString(strconv.Itoa(v.x.id))
-		b.WriteByte('0' + byte(v.set))
-
-		if v.exactTie {
-			b.WriteByte('!')
-		}
-
-		if v.y != nil {
-			b.WriteByte(':')
-			b.WriteString(strconv.Itoa(v.y.id))
-		}
-	}
-}
-
 func (a assumptions) decide(test comparison) (triState, *assumption) {
 	possible, why := a.possible(test.x, test.y)
 	if possible&test.set == 0 {

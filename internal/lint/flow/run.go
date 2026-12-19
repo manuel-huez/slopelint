@@ -4,7 +4,6 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"maps"
 	"slices"
 	"strings"
 
@@ -71,19 +70,8 @@ const (
 )
 
 type returnState struct {
-	state state
-	kinds map[int]returnKind
-}
-
-func cloneReturnKinds(in map[int]returnKind) map[int]returnKind {
-	if len(in) == 0 {
-		return nil
-	}
-
-	out := make(map[int]returnKind, len(in))
-	maps.Copy(out, in)
-
-	return out
+	state   state
+	results map[int][]classifiedReturn
 }
 
 // Run infers package call summaries and walks all functions in pkg.

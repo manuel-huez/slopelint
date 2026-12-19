@@ -1,10 +1,9 @@
 package flow
 
 import (
+	"cmp"
 	"go/ast"
 	"slices"
-	"sort"
-	"strconv"
 	"strings"
 )
 
@@ -24,39 +23,10 @@ type resultBinding struct {
 	whenNonNil []boundContract
 }
 
-func bindingHash(b resultBinding) string {
-	var sb strings.Builder
-
-	for _, root := range b.roots {
-		sb.WriteString(root)
-		sb.WriteByte(',')
-	}
-
-	sb.WriteByte('|')
-	appendBoundContractsHash(&sb, b.whenTrue)
-	sb.WriteByte('|')
-	appendBoundContractsHash(&sb, b.whenFalse)
-	sb.WriteByte('|')
-	appendBoundContractsHash(&sb, b.whenNil)
-	sb.WriteByte('|')
-	appendBoundContractsHash(&sb, b.whenNonNil)
-
-	return sb.String()
-}
-
-func appendBoundContractsHash(sb *strings.Builder, contracts []boundContract) {
-	for _, contract := range contracts {
-		sb.WriteString(contract.sym.key)
-		sb.WriteByte(':')
-		sb.WriteString(contract.value.key())
-		sb.WriteByte(':')
-		sb.WriteString(strconv.FormatBool(contract.wantEq))
-		sb.WriteByte(':')
-		sb.WriteString(contract.why.text)
-		sb.WriteByte(':')
-		sb.WriteString(strconv.Itoa(int(contract.why.pos)))
-		sb.WriteByte(';')
-	}
+func (b resultBinding) same(other resultBinding) bool {
+	return slices.Equal(b.roots, other.roots) &&
+		slices.Equal(b.whenTrue, other.whenTrue) && slices.Equal(b.whenFalse, other.whenFalse) &&
+		slices.Equal(b.whenNil, other.whenNil) && slices.Equal(b.whenNonNil, other.whenNonNil)
 }
 
 func (b resultBinding) contractsForScalar(value Scalar, wantEq bool) []boundContract {
@@ -137,35 +107,22 @@ func normalizeResultBinding(binding resultBinding) resultBinding {
 }
 
 func normalizeBoundContracts(contracts []boundContract) []boundContract {
-	if len(contracts) == 0 {
-		return nil
-	}
+	slices.SortFunc(contracts, func(a, b boundContract) int {
+		if a.wantEq != b.wantEq {
+			if a.wantEq {
+				return 1
+			}
 
-	sort.Slice(contracts, func(i, j int) bool {
-		return boundContractKey(contracts[i]) < boundContractKey(contracts[j])
-	})
-
-	out := contracts[:0]
-
-	var prev string
-
-	for _, contract := range contracts {
-		key := boundContractKey(contract)
-		if len(out) != 0 && key == prev {
-			continue
+			return -1
 		}
 
-		out = append(out, contract)
-		prev = key
-	}
+		return cmp.Or(strings.Compare(a.sym.key, b.sym.key),
+			cmp.Compare(a.value.Kind, b.value.Kind), strings.Compare(a.value.Text, b.value.Text),
 
-	return out
-}
+			strings.Compare(a.why.text, b.why.text), cmp.Compare(a.why.pos, b.why.pos))
+	})
 
-func boundContractKey(contract boundContract) string {
-	return contract.sym.key + "|" + contract.value.key() + "|" +
-		strconv.FormatBool(contract.wantEq) + "|" + contract.why.text + "|" +
-		strconv.Itoa(int(contract.why.pos))
+	return slices.Compact(contracts)
 }
 
 func (c *callFacts) bindingForCall(

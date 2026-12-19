@@ -108,7 +108,7 @@ func lenTruthFromLowerBound(limit int64, op token.Token) (triState, bool) {
 }
 
 func truthFromNonZeroLenFact(f fact, limit int64, op token.Token) (triState, *evidence) {
-	ev, ok := f.not[Scalar{Kind: ScalarInt, Text: zeroIntText}.key()]
+	ev, ok := f.not[zeroScalar]
 	if !ok {
 		return triUnknown, nil
 	}

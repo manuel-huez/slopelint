@@ -20,7 +20,7 @@ func copiedFields(st state, sym symbol, fields []fieldFact) []fieldFact {
 		}
 
 		for value := range f.not {
-			fields = append(fields, fieldFact{field: name, value: f.notValue(value)})
+			fields = append(fields, fieldFact{field: name, value: value})
 		}
 	}
 

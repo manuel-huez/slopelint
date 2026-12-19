@@ -15,7 +15,7 @@ const timePackage = "time"
 // no term: removing its evaluation could lose a write, a panic or a receive.
 type term struct {
 	termKey
-	id, size int
+	size int
 	// time.Local is mutable. Its value affects the representation
 	// returned by Local and Unix, but never the wall-clock ordering.
 	variableLocation bool
@@ -127,7 +127,7 @@ func (p *pureValues) intern(key termKey) *term {
 		return t
 	}
 
-	t := &term{termKey: key, id: len(p.terms) + 1, size: 1}
+	t := &term{termKey: key, size: 1}
 	for _, child := range []*term{key.x, key.y} {
 		if child != nil {
 			t.size += min(child.size, expressionBudget)

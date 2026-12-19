@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"maps"
 
 	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 )
@@ -284,16 +285,13 @@ func setExact(st state, sym symbol, value Scalar, why evidence) (state, bool) {
 			continue
 		}
 
-		if _, bad := fact.not[value.key()]; bad {
+		if _, bad := fact.not[value]; bad {
 			return state{}, false
 		}
 	}
 
 	for _, key := range keys {
-		f := out.facts[key].clone()
-		f.exact = &exactFact{value: value, why: why}
-		f.not = nil
-		out.facts[key] = f
+		out.facts[key] = fact{exact: &exactFact{value: value, why: why}}
 	}
 
 	switch {
@@ -329,16 +327,17 @@ func addNot(st state, sym symbol, value Scalar, why evidence) (state, bool) {
 	}
 
 	for _, key := range keys {
-		f := out.facts[key].clone()
+		f := out.facts[key]
 		if f.exact != nil {
 			continue
 		}
 
+		f.not = maps.Clone(f.not)
 		if f.not == nil {
-			f.not = make(map[string]evidence)
+			f.not = make(map[Scalar]evidence)
 		}
 
-		f.not[value.key()] = why
+		f.not[value] = why
 		if isBoolType(sym.typ) && value.Kind == ScalarBool {
 			other := Scalar{Kind: ScalarBool, Text: boolTrueText}
 			if value.Text == boolTrueText {

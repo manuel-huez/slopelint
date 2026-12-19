@@ -18,30 +18,18 @@ func TestStateDedupePreservesFirstSeenOrder(t *testing.T) {
 	)
 
 	first := newState()
-	first.facts[firstKey] = fact{not: map[string]evidence{"nil": {text: firstKey}}}
+	first.facts[firstKey] = fact{not: map[Scalar]evidence{nilScalar: {text: firstKey}}}
 	second := newState()
-	second.facts[secondKey] = fact{not: map[string]evidence{"nil": {text: secondKey}}}
+	second.facts[secondKey] = fact{not: map[Scalar]evidence{nilScalar: {text: secondKey}}}
+	repeated := newState()
+	repeated.facts[firstKey] = fact{not: map[Scalar]evidence{nilScalar: {text: "later"}}}
 
-	states := dedupeStateSlice([]state{first, second, first})
-	if len(states) != 2 {
-		t.Fatalf("dedupeStateSlice length = %d, want 2", len(states))
-	}
+	const budget stateBudget = 2
 
-	if states[0].hash() != first.hash() || states[1].hash() != second.hash() {
-		t.Fatalf("dedupeStateSlice reordered first-seen states")
-	}
-
-	returns := dedupeReturnStates([]returnState{
-		{state: first},
-		{state: second},
-		{state: first},
-	})
-	if len(returns) != 2 {
-		t.Fatalf("dedupeReturnStates length = %d, want 2", len(returns))
-	}
-
-	if returns[0].state.hash() != first.hash() || returns[1].state.hash() != second.hash() {
-		t.Fatalf("dedupeReturnStates reordered first-seen states")
+	states := budget.normalize([]state{first, second, repeated})
+	if len(states) != 2 || states[0].facts[firstKey].not[nilScalar].text != firstKey ||
+		!states[1].same(second) {
+		t.Fatalf("first evidence or order lost: %v", states)
 	}
 }
 
@@ -116,21 +104,30 @@ func f(values []int) {
 	}
 }
 
-func TestStateHashIncludesAliasAndBindingsWithoutFacts(t *testing.T) {
+func TestStateJoinKeepsDistinctAliasesAndBindings(t *testing.T) {
 	t.Parallel()
 
 	empty := newState()
-	withAlias := linkAlias(newState(), "pkg:a:1", "pkg:b:2")
-
-	if empty.hash() == withAlias.hash() {
-		t.Fatalf("alias-only state collapsed into empty hash %q", empty.hash())
-	}
-
 	withBinding := newState()
 	withBinding.bindings["pkg:ok:3"] = resultBinding{roots: []string{"pkg:req:4"}}
+	both := linkAlias(withBinding, "pkg:a:1", "pkg:b:2")
+	inputs := []state{both, withBinding, empty}
 
-	if empty.hash() == withBinding.hash() {
-		t.Fatalf("binding-only state collapsed into empty hash %q", empty.hash())
+	const budget stateBudget = 3
+	if states := budget.normalize(inputs); len(states) != len(inputs) {
+		t.Fatalf("distinct states merged: %v", states)
+	}
+
+	merged := (budget - 1).normalize(inputs)
+	if len(merged) != 1 || !merged[0].same(empty) {
+		t.Fatalf("budget retained a one-path fact: %v", merged)
+	}
+
+	after := merged[0].clone()
+
+	after.bindings["pkg:ok:3"] = withBinding.bindings["pkg:ok:3"]
+	if !after.same(withBinding) || !merged[0].same(empty) {
+		t.Fatal("assignment after a join affected the previous state")
 	}
 }
 

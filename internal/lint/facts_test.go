@@ -13,7 +13,14 @@ func TestDetectsRedundantChecksAfterFiltering(t *testing.T) {
 	tmp := newTestModule(t)
 	writeFile(t, filepath.Join(tmp, "sample.go"), `package sample
 
+var alternate bool
+func choice()bool{return alternate}
+func allowed(s string)bool{
+ if choice(){if s=="a,3:b"{return false}}else{if s=="a"||s=="b"{return false}}
+ return true
+}
 func f(s string, p *int) {
+	if allowed(s){if s=="a,3:b"{println("valid")}}
 	if s == "" { return }
 	if s == "" { println("bad") }
 	if p == nil { return }
@@ -24,6 +31,10 @@ func f(s string, p *int) {
 	issues := lintInDir(t, tmp)
 
 	joined := joinMessages(issues)
+	if strings.Contains(joined, `condition "s == \"a,3:b\""`) {
+		t.Fatalf("one excluded string collided with two different exclusions:\n%s", joined)
+	}
+
 	if !strings.Contains(joined, `condition "s == \"\"" is always false here`) {
 		t.Fatalf("expected redundant string check, got:\n%s", joined)
 	}

@@ -236,8 +236,7 @@ func (w *pathWalker) execReturnStmt(stmt *ast.ReturnStmt, states []state) flowRe
 			st = w.inv.forExprSideEffectsOne(st, result)
 		}
 
-		returns := w.cond.classifyReturnStates(st, stmt.Results)
-		out = append(out, returns...)
+		out = append(out, w.cond.classifyReturn(st, stmt.Results))
 	}
 
 	return flowResult{returns: out}

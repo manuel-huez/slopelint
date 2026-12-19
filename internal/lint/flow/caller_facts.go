@@ -647,11 +647,11 @@ func (c *callerFacts) stateFact(st state, arg ast.Expr, out paramFact) paramFact
 		out.nonNil = out.nonNil || value.Kind != ScalarNil
 	}
 
-	if _, ok := f.not[nilScalar.key()]; ok {
+	if _, ok := f.not[nilScalar]; ok {
 		out.nonNil = true
 	}
 
-	if _, ok := st.facts[lenSymbolForBase(sym).key].not[zeroScalar.key()]; ok {
+	if _, ok := st.facts[lenSymbolForBase(sym).key].not[zeroScalar]; ok {
 		out.nonEmpty = true
 		out.nonNil = true
 	}
@@ -914,7 +914,7 @@ func (c *callerFacts) compareTestCalls(t *callerTarget, walker *pathWalker) {
 		return outcome == triUnknown
 	})
 
-	seen := map[string]bool{seed.state.hash(): true}
+	seen := []state{seed.state}
 	for _, example := range t.examples.order {
 		if len(production) == 0 || len(seen) > int(c.calls.budget) {
 			return
@@ -925,12 +925,11 @@ func (c *callerFacts) compareTestCalls(t *callerTarget, walker *pathWalker) {
 			continue
 		}
 
-		key := other.state.hash()
-		if seen[key] {
+		if slices.ContainsFunc(seen, other.state.same) {
 			continue
 		}
 
-		seen[key] = true
+		seen = append(seen, other.state)
 
 		for expr, outcome := range c.decisionsFor(t.body, other.state) {
 			want := production[expr]

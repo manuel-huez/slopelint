@@ -7,7 +7,7 @@ import (
 )
 
 type infersFactsAcrossCallsCase struct {
-	name, source, failure, failure2 string
+	name, source string
 }
 
 func runInfersFactsAcrossCalls(t *testing.T, cases []infersFactsAcrossCallsCase) {
@@ -24,11 +24,11 @@ func runInfersFactsAcrossCalls(t *testing.T, cases []infersFactsAcrossCallsCase)
 			joined := joinMessages(issues)
 
 			if !strings.Contains(joined, `condition "req == nil" is always false here`) {
-				t.Fatalf(test.failure, joined)
+				t.Fatalf("missing inferred nil guard:\n%s", joined)
 			}
 
 			if !strings.Contains(joined, `condition "req.Name == \"\"" is always false here`) {
-				t.Fatalf(test.failure2, joined)
+				t.Fatalf("missing inferred field guard:\n%s", joined)
 			}
 		})
 	}
@@ -55,8 +55,6 @@ func f(req *Req) {
 }
 
 `,
-			failure:  "expected contract-backed nil check, got:\n%s",
-			failure2: "expected contract-backed field check, got:\n%s",
 		},
 		{
 			name: "InfersGuardHelperFactsAcrossCallBoundary",
@@ -64,19 +62,18 @@ func f(req *Req) {
 
 type Req struct { Name string }
 
-func mustReq(req *Req) {
+func mustReq(req *Req) bool {
 	if req == nil { panic("bad") }
 	if req.Name == "" { panic("bad") }
+	return req.Name == "ready"
 }
-
+func ready(req *Req, enabled bool) bool { return mustReq(req) && enabled }
 func f(req *Req) {
-	mustReq(req)
+	ready(req,true)
 	if req == nil { println("bad") }
 	if req.Name == "" { println("bad") }
 }
 `,
-			failure:  "expected inferred helper nil check, got:\n%s",
-			failure2: "expected inferred helper field check, got:\n%s",
 		},
 		{
 			name: "InfersPredicateFactsAcrossCallBoundary",
@@ -96,8 +93,6 @@ func f(req *Req) {
 	if req.Name == "" { println("bad") }
 }
 `,
-			failure:  "expected predicate-backed nil check, got:\n%s",
-			failure2: "expected predicate-backed field check, got:\n%s",
 		},
 	})
 }
@@ -128,30 +123,25 @@ func f(req *Req) {
 	if req.Name == "" { println("bad") }
 }
 `,
-			failure:  "expected multi-hop nil check, got:\n%s",
-			failure2: "expected multi-hop field check, got:\n%s",
 		},
 		{
-			name: "PropagatesPredicateFactsViaBoolVariable",
+			name: "PropagatesOnlyTheSelectedBooleanResult",
 			source: `package sample
 
 type Req struct { Name string }
 
-func valid(req *Req) bool {
-	if req == nil { return false }
-	if req.Name == "" { return false }
-	return true
+func classify(req *Req) (bool, *Req, bool) {
+	return req == nil, req, req != nil && req.Name != ""
 }
 
 func f(req *Req) {
-	ok := valid(req)
-	if !ok { return }
+	_, current, ok := classify(req)
+	if current == nil { return }
 	if req == nil { println("bad") }
+	if !ok { return }
 	if req.Name == "" { println("bad") }
 }
 `,
-			failure:  "expected bool-var nil check, got:\n%s",
-			failure2: "expected bool-var field check, got:\n%s",
 		},
 		{
 			name: "PropagatesPredicateFactsViaCopiedBoolVariable",
@@ -173,8 +163,6 @@ func f(req *Req) {
 	if req.Name == "" { println("bad") }
 }
 `,
-			failure:  "expected copied bool-var nil check, got:\n%s",
-			failure2: "expected copied bool-var field check, got:\n%s",
 		},
 	})
 }
@@ -204,8 +192,6 @@ func f(req *Req) {
 	if req.Name == "" { println("bad") }
 }
 `,
-			failure:  "expected error-var nil check, got:\n%s",
-			failure2: "expected error-var field check, got:\n%s",
 		},
 	})
 }
@@ -293,6 +279,19 @@ func TestSkipsFactsCallsDoNotGuarantee(t *testing.T) {
 		source   string
 		unwanted string
 	}{
+		{
+			name: "signed zero and a path excluding zero",
+			source: `
+//slopelint:ensures n == +0
+func zero(n int) { if n < 0 || n > 0 { panic(n) } }
+func either(n int, b bool) {
+ if b { zero(n); return }
+ if n == 0 { panic(n) }
+}
+func Use(n int, b bool) { either(n,b); if n != 0 { println(n) } }
+`,
+			unwanted: `condition "n != 0"`,
+		},
 		{
 			name: "typed nil pointer returned as an interface",
 			source: `

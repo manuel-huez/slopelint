@@ -254,7 +254,7 @@ func truthSymbolScalar(
 		return triWhy(wantEq == (f.exact.value == value), f.exact.why)
 	}
 
-	if ev, ok := f.not[value.key()]; ok {
+	if ev, ok := f.not[value]; ok {
 		return triWhy(!wantEq, ev)
 	}
 

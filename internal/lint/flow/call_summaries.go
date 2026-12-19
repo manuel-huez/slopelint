@@ -13,11 +13,6 @@ import (
 
 const lenPathSegment = "#len"
 
-const (
-	scalarKeyParts      = 2
-	returnStateCapacity = 2
-)
-
 type ResultSummary struct {
 	WhenTrue   []GuardContract
 	WhenFalse  []GuardContract
@@ -175,7 +170,7 @@ func (w *pathWalker) summarize(fn summarizableFunc) CallSummary {
 	w.cond.results = fn.obj.Signature().Results()
 	res := w.execBlock(fn.decl.Body.List, []state{newState()})
 
-	returns := append([]returnState{}, res.returns...)
+	returns := res.returns
 	for _, st := range res.next {
 		returns = append(returns, returnState{state: st})
 	}
@@ -185,15 +180,15 @@ func (w *pathWalker) summarize(fn summarizableFunc) CallSummary {
 	}
 
 	summary := CallSummary{
-		Always: w.summaryContractsForReturns(returns, fn.bindings, 0, returnUnspecified),
+		Always: summaryContractsForReturns(returns, fn.bindings, 0, returnUnspecified),
 	}
 
 	for index := range w.cond.results.Len() {
 		result := ResultSummary{
-			WhenTrue:   w.summaryContractsForReturns(returns, fn.bindings, index, returnBoolTrue),
-			WhenFalse:  w.summaryContractsForReturns(returns, fn.bindings, index, returnBoolFalse),
-			WhenNil:    w.summaryContractsForReturns(returns, fn.bindings, index, returnNil),
-			WhenNonNil: w.summaryContractsForReturns(returns, fn.bindings, index, returnNonNil),
+			WhenTrue:   summaryContractsForReturns(returns, fn.bindings, index, returnBoolTrue),
+			WhenFalse:  summaryContractsForReturns(returns, fn.bindings, index, returnBoolFalse),
+			WhenNil:    summaryContractsForReturns(returns, fn.bindings, index, returnNil),
+			WhenNonNil: summaryContractsForReturns(returns, fn.bindings, index, returnNonNil),
 		}
 		if resultSummaryEmpty(result) {
 			continue
@@ -203,7 +198,7 @@ func (w *pathWalker) summarize(fn summarizableFunc) CallSummary {
 			summary.Results = make(map[int]ResultSummary)
 		}
 
-		summary.Results[index] = NormalizeResultSummary(result)
+		summary.Results[index] = result
 	}
 
 	return NormalizeCallSummary(summary)
@@ -231,53 +226,54 @@ func functionHasDefer(body *ast.BlockStmt) bool {
 	return found
 }
 
-func (w *pathWalker) summaryContractsForReturns(
+func summaryContractsForReturns(
 	returns []returnState,
 	bindings []summaryBinding,
 	resultIndex int,
 	kind returnKind,
 ) []GuardContract {
 	// A bare return or a forwarded tuple can also produce this result.
-	// Unknown alternatives must participate in the join, or a guard on
-	// just one return path can become a guarantee on every call.
-	states := make([]state, 0, len(returns))
+	// Keep unclassified alternatives in every applicable intersection.
 	matched := kind == returnUnspecified
 
+	states := make([]state, 0, len(returns))
 	for _, ret := range returns {
-		actual := ret.kinds[resultIndex]
-		if kind != returnUnspecified && actual != returnUnspecified && actual != kind {
+		paths := ret.results[resultIndex]
+		if kind == returnUnspecified || len(paths) == 0 {
+			states = append(states, ret.state)
 			continue
 		}
 
-		matched = matched || actual == kind
+		for _, path := range paths {
+			if path.kind == kind {
+				matched = true
 
-		states = append(states, ret.state)
+				states = append(states, path.state)
+			}
+		}
 	}
 
 	if !matched || len(states) == 0 {
 		return nil
 	}
 
-	states = w.budget.normalize(states)
-
 	merged := states[0]
 	if len(states) > 1 {
 		merged = mergeStates(states)
 	}
 
-	return NormalizeGuardContracts(summaryContractsFromState(merged, bindings))
+	return summaryContractsFromState(merged, bindings)
 }
 
 func summaryContractsFromState(st state, bindings []summaryBinding) []GuardContract {
 	out := make([]GuardContract, 0)
 
-	for _, key := range sortedMapKeys(st.facts) {
+	for key, f := range st.facts {
 		target, ok := summaryTargetForKey(key, bindings)
 		if !ok {
 			continue
 		}
 
-		f := st.facts[key]
 		if f.exact != nil {
 			out = append(out, GuardContract{
 				Target: target,
@@ -286,8 +282,7 @@ func summaryContractsFromState(st state, bindings []summaryBinding) []GuardContr
 			})
 		}
 
-		for _, notKey := range sortedMapKeys(f.not) {
-			value := st.facts[key].notValue(notKey)
+		for value := range f.not {
 			out = append(out, GuardContract{
 				Target: target,
 				Value:  value,
@@ -479,19 +474,6 @@ func guardContractsEqual(left, right []GuardContract) bool {
 	}
 
 	return true
-}
-func (f fact) notValue(key string) Scalar {
-	parts := strings.SplitN(key, ":", scalarKeyParts)
-	if len(parts) != scalarKeyParts {
-		return Scalar{}
-	}
-
-	kind, err := strconv.Atoi(parts[0])
-	if err != nil {
-		return Scalar{}
-	}
-
-	return Scalar{Kind: ScalarKind(kind), Text: parts[1]}
 }
 
 func (c *callFacts) forCall(call *ast.CallExpr) CallSummary {

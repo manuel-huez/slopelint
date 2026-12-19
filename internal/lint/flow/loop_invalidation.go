@@ -227,7 +227,7 @@ func (w *writeScan) afterYield(result *flowResult) {
 
 	for i := range result.returns {
 		w.invalidate(&result.returns[i].state)
-		result.returns[i].kinds = nil
+		result.returns[i].results = nil
 	}
 }
 

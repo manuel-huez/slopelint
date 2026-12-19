@@ -172,8 +172,8 @@ func parseContractScalar(text string) (Scalar, bool) {
 		return Scalar{Kind: ScalarString, Text: unquoted}, true
 	}
 
-	if _, err := strconv.ParseInt(text, 10, 64); err == nil {
-		return Scalar{Kind: ScalarInt, Text: text}, true
+	if n, err := strconv.ParseInt(text, 10, 64); err == nil {
+		return Scalar{Kind: ScalarInt, Text: strconv.FormatInt(n, 10)}, true
 	}
 
 	return Scalar{}, false

@@ -1,6 +1,8 @@
 package flow
 
 import (
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -9,12 +11,22 @@ import (
 type stateBudget int
 
 func (b stateBudget) normalize(states []state) []state {
-	out := dedupeStateSlice(states)
-	if len(out) <= int(b) {
-		return out
+	// Compare each state to at most the configured budget. Once it
+	// overflows, every input must participate in the common facts.
+	var out []state
+	for _, st := range states {
+		if slices.ContainsFunc(out, st.same) {
+			continue
+		}
+
+		if len(out) >= int(b) {
+			return []state{mergeStates(states)}
+		}
+
+		out = append(out, st)
 	}
 
-	return []state{mergeStates(out)}
+	return out
 }
 
 func (b stateBudget) normalizeLabeled(in map[string][]state) map[string][]state {
@@ -43,118 +55,82 @@ func (s *state) copyFactsFrom(src state, lhs, rhs symbol) {
 	for key, f := range src.facts {
 		if key == rhs.key || isSameOrChild(key, rhs.key) {
 			newKey := lhs.key + strings.TrimPrefix(key, rhs.key)
-			s.facts[newKey] = f.clone()
+			s.facts[newKey] = f
 		}
 	}
-}
-
-func dedupeStateSlice(states []state) []state {
-	if len(states) == 0 {
-		return nil
-	}
-
-	// Diagnostics retain evidence from the first equivalent state.
-	seen := make(map[string]struct{}, len(states))
-	out := make([]state, 0, len(states))
-
-	for _, st := range states {
-		key := st.hash()
-		if _, ok := seen[key]; ok {
-			continue
-		}
-
-		seen[key] = struct{}{}
-
-		out = append(out, st)
-	}
-
-	return out
 }
 
 // mergeStates needs at least one state.
 func mergeStates(states []state) state {
 	out := states[0].clone()
-	for key, f := range out.facts {
-		merged := f.clone()
-
-		for i := 1; i < len(states); i++ {
-			other, ok := states[i].facts[key]
-			if !ok {
-				merged = fact{}
-				break
-			}
-
-			merged = joinFacts(merged, other)
-			if merged.empty() {
-				break
-			}
-		}
-
-		if merged.empty() {
+	for key := range out.facts {
+		common := commonFact(states, key)
+		if common.empty() {
 			delete(out.facts, key)
 		} else {
-			out.facts[key] = merged
+			out.facts[key] = common
 		}
 	}
 
-	out.aliases = intersectAliases(states)
-	out.bindings = intersectBindings(states)
+	for _, other := range states[1:] {
+		maps.DeleteFunc(out.bindings, func(key string, b resultBinding) bool {
+			next, ok := other.bindings[key]
+			return !ok || !b.same(next)
+		})
 
-	for _, st := range states[1:] {
-		out.order = out.order.common(st.order)
+		for key, peers := range out.aliases {
+			maps.DeleteFunc(peers, func(peer string, _ struct{}) bool {
+				_, ok := other.aliases[key][peer]
+				return !ok
+			})
+
+			if len(peers) == 0 {
+				delete(out.aliases, key)
+			}
+		}
+
+		out.order = out.order.common(other.order)
 	}
 
 	return out
 }
 
-func joinFacts(a, b fact) fact {
-	out := fact{}
+func commonFact(states []state, key string) fact {
+	first := states[0].facts[key]
+	same := true
 
-	if a.exact != nil && b.exact != nil && a.exact.value == b.exact.value {
-		copyExact := *a.exact
-		out.exact = &copyExact
-	}
+	for _, st := range states {
+		f := st.facts[key]
+		if f.exact == nil {
+			// A path that knows only exclusions bounds the set of possible
+			// shared facts. Test its exclusions against every path, including
+			// any that fixed the variable to a different exact value.
+			out := fact{not: maps.Clone(f.not)}
+			maps.DeleteFunc(out.not, func(value Scalar, _ evidence) bool {
+				return slices.ContainsFunc(states, func(st state) bool {
+					return !st.facts[key].excludes(value)
+				})
+			})
 
-	if len(a.not) != 0 && len(b.not) != 0 {
-		out.not = make(map[string]evidence)
-		for k, ev := range a.not {
-			if _, ok := b.not[k]; ok {
-				out.not[k] = ev
-			}
+			return out
 		}
 
-		if len(out.not) == 0 {
-			out.not = nil
-		}
+		same = same && f.exact.value == first.exact.value
 	}
 
-	return out
+	if same {
+		return first
+	}
+
+	return fact{}
 }
 
-func intersectBindings(states []state) map[string]resultBinding {
-	out := make(map[string]resultBinding)
-	first, rest := states[0], states[1:]
-
-	for key, binding := range first.bindings {
-		hash := bindingHash(binding)
-		same := true
-
-		for _, other := range rest {
-			theirs, ok := other.bindings[key]
-			if !ok || bindingHash(theirs) != hash {
-				same = false
-				break
-			}
-		}
-
-		if same {
-			out[key] = binding
-		}
+func (f fact) excludes(value Scalar) bool {
+	if f.exact != nil {
+		return f.exact.value != value
 	}
 
-	if len(out) == 0 {
-		return nil
-	}
+	_, ok := f.not[value]
 
-	return out
+	return ok
 }

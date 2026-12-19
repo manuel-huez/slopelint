@@ -8,7 +8,7 @@ import (
 	"go/token"
 	"go/types"
 	"maps"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -77,23 +77,17 @@ type exactFact struct {
 
 type fact struct {
 	exact *exactFact
-	not   map[string]evidence
+	not   map[Scalar]evidence
 }
 
-func (f fact) clone() fact {
-	out := fact{}
-
-	if f.exact != nil {
-		copyExact := *f.exact
-		out.exact = &copyExact
+// Diagnostics use the first piece of evidence for the same fact.
+func (f fact) same(other fact) bool {
+	if f.exact != other.exact &&
+		(f.exact == nil || other.exact == nil || f.exact.value != other.exact.value) {
+		return false
 	}
 
-	if len(f.not) != 0 {
-		out.not = make(map[string]evidence, len(f.not))
-		maps.Copy(out.not, f.not)
-	}
-
-	return out
+	return maps.EqualFunc(f.not, other.not, func(evidence, evidence) bool { return true })
 }
 
 func (f fact) empty() bool {
@@ -115,6 +109,9 @@ func newState() state {
 	}
 }
 
+// Facts and result bindings are immutable once stored. Each branch owns
+// its maps and the mutable alias edges. Even a join with no common bindings
+// must allow a later assignment to establish a new one.
 func (s state) clone() state {
 	out := state{
 		facts:    make(map[string]fact, len(s.facts)),
@@ -122,123 +119,27 @@ func (s state) clone() state {
 		bindings: make(map[string]resultBinding, len(s.bindings)),
 		order:    s.order,
 	}
-	for k, v := range s.facts {
-		out.facts[k] = v.clone()
-	}
+	maps.Copy(out.facts, s.facts)
+	maps.Copy(out.bindings, s.bindings)
 
 	for key, peers := range s.aliases {
-		outPeers := make(map[string]struct{}, len(peers))
-		for peer := range peers {
-			outPeers[peer] = struct{}{}
-		}
-
-		out.aliases[key] = outPeers
+		out.aliases[key] = maps.Clone(peers)
 	}
-
-	maps.Copy(out.bindings, s.bindings)
 
 	return out
 }
 
-func (s state) hash() string {
-	var b strings.Builder
-
-	if len(s.facts) == 0 {
-		b.WriteString("{}")
-	} else {
-		appendFactsHash(&b, s.facts)
-	}
-
-	if len(s.aliases) != 0 {
-		b.WriteByte('|')
-
-		for _, edge := range sortedAliasEdges(s.aliases) {
-			b.WriteString(edge)
-			b.WriteByte(';')
-		}
-	}
-
-	if len(s.bindings) != 0 {
-		b.WriteByte('|')
-
-		for _, key := range sortedMapKeys(s.bindings) {
-			b.WriteString(key)
-			b.WriteByte(':')
-			b.WriteString(bindingHash(s.bindings[key]))
-			b.WriteByte(';')
-		}
-	}
-
-	s.order.hash(&b)
-
-	return b.String()
-}
-
-func appendFactsHash(b *strings.Builder, facts map[string]fact) {
-	for _, key := range sortedMapKeys(facts) {
-		appendFactHash(b, key, facts[key])
-	}
-}
-
-func sortedMapKeys[Value any](values map[string]Value) []string {
-	keys := make([]string, 0, len(values))
-	for key := range values {
-		keys = append(keys, key)
-	}
-
-	sort.Strings(keys)
-
-	return keys
-}
-
-func appendFactHash(b *strings.Builder, key string, f fact) {
-	b.WriteString(key)
-	b.WriteByte(':')
-
-	if f.exact != nil {
-		b.WriteString("=")
-		b.WriteString(f.exact.value.key())
-	}
-
-	if len(f.not) != 0 {
-		b.WriteByte('!')
-
-		for _, notKey := range sortedMapKeys(f.not) {
-			b.WriteString(notKey)
-			b.WriteByte(',')
-		}
-	}
-
-	b.WriteByte(';')
-}
-
-func sortedAliasEdges(aliases map[string]map[string]struct{}) []string {
-	edges := make([]string, 0)
-	seen := make(map[string]struct{})
-
-	for key, peers := range aliases {
-		for peer := range peers {
-			edge := aliasEdgeName(key, peer)
-			if _, ok := seen[edge]; ok {
-				continue
-			}
-
-			seen[edge] = struct{}{}
-			edges = append(edges, edge)
-		}
-	}
-
-	sort.Strings(edges)
-
-	return edges
-}
-
-func aliasEdgeName(left, right string) string {
-	if left > right {
-		left, right = right, left
-	}
-
-	return left + "=" + right
+// Compare the typed values directly. A delimiter in a string literal
+// must never make that value equal to several different alternatives.
+func (s state) same(other state) bool {
+	return maps.EqualFunc(s.facts, other.facts, fact.same) &&
+		maps.EqualFunc(s.aliases, other.aliases, maps.Equal) &&
+		maps.EqualFunc(s.bindings, other.bindings, resultBinding.same) &&
+		slices.EqualFunc(
+			s.order,
+			other.order,
+			func(a, b assumption) bool { return a.comparison == b.comparison },
+		)
 }
 
 type symbol struct {

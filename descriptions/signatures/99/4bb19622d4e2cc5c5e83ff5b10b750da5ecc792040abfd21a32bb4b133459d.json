@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Obstacle reading identifies the missing cause associated with a unary operation.","flow_signature":"Logical negation recurses; dereference distinguishes field and element addresses before general memory reads.","boundary_signature":"Other unary operators return the operation cause."}

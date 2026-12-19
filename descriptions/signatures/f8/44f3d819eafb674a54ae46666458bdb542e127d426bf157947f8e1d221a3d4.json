@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Replays cached repository analysis issues when available and reports replay validity.","flow_signature":"Options gate branch reports; a loaded cache entry is replayed with the hit hook and source root.","boundary_signature":"Branch reports and cache misses return nil issues and false."}

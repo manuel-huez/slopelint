@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Converts repository dead-code findings into issues and returns them.","flow_signature":"Linter packages, program, and report feed the repository check; each finding maps to an issue.","boundary_signature":""}

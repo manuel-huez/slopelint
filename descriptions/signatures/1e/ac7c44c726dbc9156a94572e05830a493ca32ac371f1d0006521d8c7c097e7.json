@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Binary obstacle analysis returns unknown operand causes or an operation cause.","flow_signature":"Unknown operands contribute recursively found causes; a binary operation with no causes returns operation.","boundary_signature":"Known operands are skipped when collecting obstacle causes."}

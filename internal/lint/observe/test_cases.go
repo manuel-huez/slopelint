@@ -430,9 +430,8 @@ func (c *testCase) expression(expr ast.Expr) *caseTerm {
 		return c.locals[c.info.Uses[x]]
 	case *ast.SelectorExpr:
 		if c.literal != nil {
-			col := tableColumn(c.info, x, c.row)
-			if col != nil {
-				return c.scalar(cellInput(c.info, c.literal, col, c.index.target), col.Type())
+			if col, ok := columnAt(c.info, x, c.row); ok {
+				return c.scalar(col.input(c.info, c.literal, c.index.target), col.typ)
 			}
 		}
 	case *ast.CallExpr:

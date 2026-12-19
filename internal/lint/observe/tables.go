@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"golang.org/x/tools/go/ssa"
+	"golang.org/x/tools/go/types/typeutil"
 )
 
 // Callers contains only functions whose production and test references
@@ -98,7 +99,7 @@ func guaranteedNonNil(info *types.Info, arg ast.Expr, typ types.Type) bool {
 	return ok
 }
 
-// Table recognizes a direct range over a literal slice of records,
+// Table recognizes a direct range over a literal array or slice,
 // including an enclosing loop around a t.Run closure. Keep each row
 // together and never combine values from different cases.
 func (in *Invocation) Table(
@@ -118,7 +119,7 @@ func (in *Invocation) Table(
 			continue
 		}
 
-		table, row := recordTable(info, loop, limit)
+		table, row := rangeTable(info, loop, limit)
 		if table == nil {
 			continue
 		}
@@ -135,7 +136,7 @@ func (in *Invocation) Table(
 	}
 }
 
-func recordTable(
+func rangeTable(
 	info *types.Info,
 	loop *ast.RangeStmt,
 	limit int,
@@ -150,27 +151,42 @@ func recordTable(
 		return nil, nil
 	}
 
-	if _, ok := row.Type().Underlying().(*types.Struct); !ok {
+	switch t := row.Type().Underlying().(type) {
+	case *types.Struct:
+	case *types.Basic:
+		if t.Info()&(types.IsString|types.IsInteger|types.IsBoolean) == 0 {
+			return nil, nil
+		}
+	default:
 		return nil, nil
 	}
 
 	return literalRows(info, loop.X, limit), row
 }
 
-func tableColumn(info *types.Info, expr ast.Expr, row types.Object) *types.Selection {
-	sel, ok := ast.Unparen(expr).(*ast.SelectorExpr)
-	if !ok {
-		return nil
+// A column is either the scalar value of a row or one direct field.
+type column struct {
+	typ   types.Type
+	field *types.Selection
+}
+
+func columnAt(info *types.Info, expr ast.Expr, row types.Object) (column, bool) {
+	switch x := ast.Unparen(expr).(type) {
+	case *ast.Ident:
+		if _, scalar := row.Type().Underlying().(*types.Basic); scalar && info.Uses[x] == row {
+			return column{typ: row.Type()}, true
+		}
+	case *ast.SelectorExpr:
+		id, _ := ast.Unparen(x.X).(*ast.Ident)
+
+		sel := info.Selections[x]
+		if info.Uses[id] == row && sel != nil && sel.Kind() == types.FieldVal &&
+			len(sel.Index()) == 1 {
+			return column{typ: sel.Type(), field: sel}, true
+		}
 	}
 
-	id, _ := ast.Unparen(sel.X).(*ast.Ident)
-
-	col := info.Selections[sel]
-	if info.Uses[id] != row || col == nil || col.Kind() != types.FieldVal || len(col.Index()) != 1 {
-		return nil
-	}
-
-	return col
+	return column{}, false
 }
 
 func literalRows(info *types.Info, expr ast.Expr, limit int) *ast.CompositeLit {
@@ -178,10 +194,22 @@ func literalRows(info *types.Info, expr ast.Expr, limit int) *ast.CompositeLit {
 	if !ok || len(table.Elts) > limit {
 		return nil
 	}
-	// A fixed-size array can visit omitted zero rows.
-	if a, ok := info.TypeOf(table).Underlying().(*types.Array); ok &&
-		a.Len() != int64(len(table.Elts)) {
+	// The source rows must correspond one-to-one with the iterations.
+	// Indexed elements and fixed array bounds can introduce implicit zeroes.
+	switch t := info.TypeOf(table).Underlying().(type) {
+	case *types.Slice:
+	case *types.Array:
+		if t.Len() != int64(len(table.Elts)) {
+			return nil
+		}
+	default:
 		return nil
+	}
+
+	for _, elt := range table.Elts {
+		if _, keyed := elt.(*ast.KeyValueExpr); keyed {
+			return nil
+		}
 	}
 
 	return table
@@ -190,10 +218,10 @@ func literalRows(info *types.Info, expr ast.Expr, limit int) *ast.CompositeLit {
 // Do not attribute a filtered row to a conditional call. Closures
 // require a fresh range variable on every iteration.
 func tablePath(info *types.Info, path []ast.Node, pos token.Pos) bool {
-	for _, n := range path {
+	for i, n := range path {
 		switch x := n.(type) {
 		case *ast.FuncLit:
-			if !perIteration(info, pos) {
+			if !inlineCase(info, path[:i], x) {
 				return false
 			}
 		case *ast.CaseClause, *ast.CommClause, *ast.ForStmt, *ast.RangeStmt:
@@ -212,6 +240,28 @@ func tablePath(info *types.Info, path []ast.Node, pos token.Pos) bool {
 	return true
 }
 
+// Only project rows across a standalone inline registration. Other
+// statements can prevent this callback or a later row from running.
+func inlineCase(info *types.Info, parents []ast.Node, lit *ast.FuncLit) bool {
+	if len(parents) == 0 || !perIteration(info, lit.Pos()) {
+		return false
+	}
+
+	for _, parent := range parents {
+		if block, ok := parent.(*ast.BlockStmt); ok && len(block.List) != 1 {
+			return false
+		}
+	}
+
+	call, ok := parents[len(parents)-1].(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+
+	return call.Fun == lit || len(call.Args) > 0 && call.Args[len(call.Args)-1] == lit &&
+		testingRun(typeutil.StaticCallee(info, call))
+}
+
 func perIteration(info *types.Info, pos token.Pos) bool {
 	for file, v := range info.FileVersions {
 		if file.Pos() <= pos && pos < file.End() {
@@ -222,17 +272,17 @@ func perIteration(info *types.Info, pos token.Pos) bool {
 	return false
 }
 
-func testColumns(info *types.Info, call *ast.CallExpr, row types.Object) map[int]*types.Selection {
-	var columns map[int]*types.Selection
+func testColumns(info *types.Info, call *ast.CallExpr, row types.Object) map[int]column {
+	var columns map[int]column
 
 	for i, expr := range call.Args {
-		s := tableColumn(info, expr, row)
-		if s == nil {
+		s, ok := columnAt(info, expr, row)
+		if !ok {
 			continue
 		}
 
 		if columns == nil {
-			columns = make(map[int]*types.Selection)
+			columns = make(map[int]column)
 		}
 
 		columns[i] = s
@@ -263,14 +313,19 @@ func readOnlyRow(body *ast.BlockStmt, info *types.Info, row types.Object) bool {
 
 		i := len(stack) - 1
 
-		sel, ok := stack[i].(*ast.SelectorExpr)
-		if !ok || info.Selections[sel] == nil || info.Selections[sel].Kind() != types.FieldVal {
-			stable = false
-			return false
+		if _, scalar := row.Type().Underlying().(*types.Basic); !scalar {
+			sel, ok := stack[i].(*ast.SelectorExpr)
+			if !ok || info.Selections[sel] == nil || info.Selections[sel].Kind() != types.FieldVal {
+				stable = false
+				return false
+			}
+
+			i--
 		}
+
 		// Reject addresses, assignments, indirect field access and
 		// method calls that can implicitly take the row's address.
-		switch stack[i-1].(type) {
+		switch stack[i].(type) {
 		case *ast.CallExpr, *ast.BinaryExpr, *ast.SwitchStmt, *ast.IfStmt:
 		default:
 			stable = false
@@ -286,7 +341,7 @@ func (in *Invocation) projectRows(
 	info *types.Info,
 	call *ast.CallExpr,
 	table *ast.CompositeLit,
-	columns map[int]*types.Selection,
+	columns map[int]column,
 	target func(types.Object) bool,
 ) [][]Input {
 	sig, ok := info.TypeOf(call.Fun).Underlying().(*types.Signature)
@@ -296,23 +351,17 @@ func (in *Invocation) projectRows(
 
 	rows := make([][]Input, 0, len(table.Elts))
 	for _, elt := range table.Elts {
-		lit, ok := ast.Unparen(elt).(*ast.CompositeLit)
-		if !ok {
-			return nil
-		}
-
 		values := slices.Clone(in.Args)
 
 		for i, col := range columns {
 			param := sig.Params().At(i).Type()
 			// Going through a field can box a typed nil. Only substitute
 			// the field initializer when the call copies its exact type.
-			if !types.Identical(col.Type(), param) ||
-				!types.Identical(info.TypeOf(lit), col.Recv()) {
+			if !types.Identical(col.typ, param) {
 				continue
 			}
 
-			values[i] = cellInput(info, lit, col, target)
+			values[i] = col.input(info, elt, target)
 		}
 
 		rows = append(rows, values)
@@ -321,17 +370,22 @@ func (in *Invocation) projectRows(
 	return rows
 }
 
-func cellInput(
-	info *types.Info,
-	lit *ast.CompositeLit,
-	col *types.Selection,
-	target func(types.Object) bool,
-) Input {
-	if field := rowValue(lit, col); field != nil {
-		return literalInput(info, ast.Unparen(field), col.Type(), target)
+func (col column) input(info *types.Info, expr ast.Expr, target func(types.Object) bool) Input {
+	expr = ast.Unparen(expr)
+	if col.field == nil {
+		return literalInput(info, expr, col.typ, target)
 	}
 
-	return zeroInput(col.Type())
+	lit, ok := expr.(*ast.CompositeLit)
+	if !ok || !types.Identical(info.TypeOf(lit), col.field.Recv()) {
+		return Input{}
+	}
+
+	if field := rowValue(lit, col.field); field != nil {
+		return literalInput(info, ast.Unparen(field), col.typ, target)
+	}
+
+	return zeroInput(col.typ)
 }
 
 func rowValue(row *ast.CompositeLit, col *types.Selection) ast.Expr {
@@ -378,22 +432,17 @@ func (d Routine) checkRows(c predicate, target func(types.Object) bool) []map[ss
 		return nil
 	}
 
-	fn := c.branch.Parent()
-	if fn != d.Function && !perIteration(d.Info, c.failure) {
-		return nil
-	}
-
 	loop := d.enclosingTable(c)
 	if loop == nil {
 		return nil
 	}
 
-	table, row := recordTable(d.Info, loop, d.Limit)
+	table, row := rangeTable(d.Info, loop, d.Limit)
 	if table == nil || !readOnlyRow(loop.Body, d.Info, row) {
 		return nil
 	}
 
-	cols := columnReads(d.Info, loop.Body, fn, row)
+	cols := columnReads(d.Info, loop.Body, c.branch.Parent(), row, table.Lbrace)
 	if len(cols) == 0 {
 		return nil
 	}
@@ -413,8 +462,10 @@ func (d Routine) enclosingTable(c predicate) *ast.RangeStmt {
 			return false
 		}
 
+		// At the body the stack contains the literal and its registration.
 		_, call := n.(*ast.CallExpr)
-		if fn != d.Function && n != fn.Syntax() || fn == d.Function && !call {
+		if fn != d.Function && (len(stack) == 0 || stack[len(stack)-1] != fn.Syntax()) ||
+			fn == d.Function && !call {
 			return true
 		}
 
@@ -439,31 +490,33 @@ func columnReads(
 	body *ast.BlockStmt,
 	fn *ssa.Function,
 	row types.Object,
-) map[ssa.Value]*types.Selection {
-	positions := make(map[token.Pos]*types.Selection)
-
-	for node := range ast.Preorder(body) {
-		if expr, ok := node.(*ast.SelectorExpr); ok {
-			if s := tableColumn(info, expr, row); s != nil {
-				positions[expr.Sel.Pos()] = s
+	lit token.Pos,
+) map[ssa.Value]column {
+	positions := make(map[token.Pos]column)
+	if _, scalar := row.Type().Underlying().(*types.Basic); scalar {
+		positions[lit] = column{typ: row.Type()}
+		positions[row.Pos()] = positions[lit]
+	} else {
+		for node := range ast.Preorder(body) {
+			if expr, ok := node.(*ast.SelectorExpr); ok {
+				if col, ok := columnAt(info, expr, row); ok {
+					positions[expr.Sel.Pos()] = col
+				}
 			}
 		}
 	}
 
-	cols := make(map[ssa.Value]*types.Selection)
+	cols := make(map[ssa.Value]column)
 
 	for _, block := range fn.Blocks {
 		for _, ins := range block.Instrs {
-			switch op := ins.(type) {
-			case *ssa.Field:
-				if s := positions[op.Pos()]; s != nil {
-					cols[op] = s
-				}
-			case *ssa.UnOp:
-				if a, ok := op.X.(*ssa.FieldAddr); ok && op.Op == token.MUL &&
-					positions[a.Pos()] != nil {
-					cols[op] = positions[a.Pos()]
-				}
+			v, ok := ins.(ssa.Value)
+			if !ok {
+				continue
+			}
+
+			if col, ok := positions[columnPosition(v)]; ok && types.Identical(v.Type(), col.typ) {
+				cols[v] = col
 			}
 		}
 	}
@@ -471,28 +524,42 @@ func columnReads(
 	return cols
 }
 
+// SSA associates a field read with the selector, a range load with the
+// composite literal and a captured scalar with the row declaration.
+func columnPosition(v ssa.Value) token.Pos {
+	switch op := v.(type) {
+	case *ssa.Field:
+		return op.Pos()
+	case *ssa.Index:
+		return op.X.Pos()
+	case *ssa.UnOp:
+		if op.Op != token.MUL {
+			return token.NoPos
+		}
+
+		switch src := op.X.(type) {
+		case *ssa.IndexAddr:
+			return src.X.Pos()
+		case *ssa.FieldAddr, *ssa.FreeVar, *ssa.Alloc:
+			return src.Pos()
+		}
+	}
+
+	return token.NoPos
+}
+
 func bindRows(
 	info *types.Info,
 	table *ast.CompositeLit,
-	cols map[ssa.Value]*types.Selection,
+	cols map[ssa.Value]column,
 	target func(types.Object) bool,
 ) []map[ssa.Value]fact {
 	var rows []map[ssa.Value]fact
 
 	for _, expr := range table.Elts {
-		lit, ok := ast.Unparen(expr).(*ast.CompositeLit)
-		if !ok {
-			return nil
-		}
-
 		row := make(map[ssa.Value]fact, len(cols))
 		for v, col := range cols {
-			if !types.Identical(info.TypeOf(lit), col.Recv()) ||
-				!types.Identical(v.Type(), col.Type()) {
-				return nil
-			}
-
-			row[v] = fact{Input: cellInput(info, lit, col, target)}
+			row[v] = fact{Input: col.input(info, expr, target)}
 		}
 
 		rows = append(rows, row)

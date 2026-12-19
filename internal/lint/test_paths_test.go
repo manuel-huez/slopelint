@@ -258,7 +258,7 @@ func TestClosedWorldChecksTestBranches(t *testing.T) {
 	writeTestMain(
 		t,
 		dir,
-		`println(lib.Window(3,1),lib.First(nil),lib.Price(false),lib.Mode("retry"),lib.More(0),lib.Mutable(0),lib.Unknown(0),lib.Fall("stop"))
+		`println(lib.Window(3,1),lib.First(nil),lib.Price(false),lib.Mode("retry"),lib.More(0),lib.Mutable(0),lib.Sparse(0),lib.Unknown(0),lib.Fall("stop"))
 		o:=lib.Options{Retry:true, Names:[]string{"all"}};println(lib.Send(o),lib.Batch(o),lib.Mutated(o),lib.Escaped(o),lib.Swapped(o))
 		println(lib.Matches(o,[]string{"first"}), lib.Input(true), lib.System(), lib.Report())
 		println(lib.Wrapper(true),lib.Pair(true,false),lib.Pair(false,true),lib.Zero(true),lib.Same(0),lib.Later(2),lib.Mixed(true,false),lib.Copy(false))`,
@@ -301,6 +301,7 @@ func Price(active bool) int {if active{return 1}; return 0}
 func Copy(fast bool) int {if fast{return 1};return 0}
 func Mode(s string) int {switch s{case "retry":return 2; default:return 1}}
 func More(n int) int {if n==0{return 0};return 1}
+func Sparse(n int) int {if n==0{return -1};return n}
 func Mutable(n int) int {if n==0{return 0};return 1}
 var disabled bool
 var tag string
@@ -357,7 +358,9 @@ func TestWindows(t *testing.T){
  for _,tc:=range []struct{lo,hi int}{{0,2},{5,7}}{
   t.Run("window",func(t *testing.T){if width(tc.lo,tc.hi)!=2{t.Fatal("width")}})
  }
- if lib.Price(true)!=1||lib.First([]int{5})!=5||lib.Mode("once")!=1{t.Fatal("price")}
+ if lib.Price(true)!=1||lib.First([]int{5})!=5{t.Fatal("price")}
+ for _,mode:=range []string{"once"}{if lib.Mode(mode)!=1{t.Fatal("mode")}}
+ for _,n:=range []int{1:1}{println(lib.Sparse(n))}
  for _,tc:=range [2]struct{n int}{{1}}{println(lib.More(tc.n))}
  for _,tc:=range []struct{n int}{{1}}{tc.n--;println(lib.Mutable(tc.n))}
  println(lib.Unknown(len(t.Name())),lib.Unknown(1),lib.Fall("next"),lib.Fall("other"))
@@ -834,6 +837,14 @@ func TestFilteredRows(t *testing.T){
  for _,tc:=range []struct{full bool;want int}{{true,5},{false,2}}{
   if tc.full{t.Run("included",func(t *testing.T){if lib.Read(tc.full).Count!=tc.want{t.Fatal("filtered")}})}
  }
+ for _,b:=range []bool{false,true}{
+  child:=func(t *testing.T){if (lib.Visible(b)==2)!=b{t.Fatal("late")}}
+  if b{t.Run("late",child)}
+ }
+ for _,b:=range []bool{true,false}{
+  t.Run("skip",func(t *testing.T){if (lib.Visible(b)==2)!=b{t.Fatal("skipped")}})
+  if b{t.SkipNow()}
+ }
 }
 func TestViaHelper(t *testing.T){verify(t,lib.Read(true),5)}
 func TestBounded(t *testing.T){
@@ -844,8 +855,11 @@ func TestBounded(t *testing.T){
 func TestNested(t *testing.T){n:=lib.Nested(true);if n!=1&&!lib.Flag(){return};if n!=1{t.Fatal("skipped")}}
 func TestSynthetic(t *testing.T){if lib.Loop(nil,[]int{2})!=1{t.Fatal("range")}}
 func TestRegion(t *testing.T){if lib.Region(" #a/-us|x ")!="A-US"{t.Fatal("region")}}
-func TestVersion(t *testing.T){if lib.Region("#a.v/-us|x")!="invalid"{t.Fatal("version")}}
-func TestPrefix(t *testing.T){if lib.Region("#a/us|x")!="invalid"{t.Fatal("prefix")}}
+func TestInvalid(t *testing.T){
+ for _,s:=range []string{"#a.v/-us|x","#a/us|x"}{
+  t.Run(s,func(t *testing.T){if lib.Region(s)!="invalid"{t.Fatal("invalid")}})
+ }
+}
 func TestInnerRows(t *testing.T){runTable(t)}
 func runTable(t *testing.T){
  for _,tc:=range []struct{full bool;want int}{{true,5},{false,2}}{checkRow(t,tc.full,tc.want)}
@@ -887,7 +901,9 @@ func TestCompound(t *testing.T){if lib.Read(true).Count!=5||len(t.Name())==0{t.F
 func TestSkippedHelper(t *testing.T){x:=lib.Read(true);if x.Count!=5{return};verify(t,x,5)}
 func TestBothCalls(t *testing.T){if lib.Read(true).Count==lib.Read(false).Count{t.Fatal("collapsed")}}
 func TestCheck(t *testing.T){if lib.Check(len(t.Name())>0)!=nil{t.Error("check")}}
-func TestVisible(t *testing.T){if lib.Visible(true)!=2||lib.Visible(false)!=1{t.Fatal("selection")}}
+func TestVisible(t *testing.T){
+ for _,b:=range [2]bool{true,false}{if (lib.Visible(b)==2)!=b{t.Fatal("selection")}}
+}
 func TestNeverReached(t *testing.T){if lib.Read(true).Count==5{return};if lib.Read(true).Count!=5{t.Fatal("excluded")}}
 func TestSkipsAfterChange(t *testing.T){if lib.Read(true).Count!=5{return};if lib.Read(true).Count!=5{t.Fatal("excluded")}}
 func TestSameResult(t *testing.T){if lib.Read(true).Count!=lib.Another(true){t.Fatal("equal")}}
@@ -932,13 +948,13 @@ func unused(t *testing.T){if lib.Read(true).Count!=5{t.Fatal("unused")}}
 
 	want := []string{
 		"Check true TestCheck [0] unknown, opposite outcome passes",
-		"Region operand:33 false TestPrefix [0] passes",
+		"Region operand:33 false TestInvalid [2] passes",
 		"Region operand:33 true TestRegion [0] passes",
-		"Region operand:5 false TestVersion [0] passes",
+		"Region operand:5 false TestInvalid [1] passes",
 		"Region operand:5 true TestRegion [0] passes",
-		"Region true TestPrefix [0] passes",
+		"Region true TestInvalid [1] passes",
+		"Region true TestInvalid [2] passes",
 		"Region true TestRegion [0] passes",
-		"Region true TestVersion [0] passes",
 		"Score false TestBothCalls [0] passes",
 		"Score false TestCompound [0] unknown",
 		"Score false TestInnerRows [0 1 0] passes",
@@ -949,8 +965,8 @@ func unused(t *testing.T){if lib.Read(true).Count!=5{t.Fatal("unused")}}
 		"Score true TestBothCalls [0] passes",
 		"Score true TestInnerRows [0 2 0] passes",
 		"Score true TestTable [2] passes",
-		"Visible false TestVisible [0] passes",
-		"Visible true TestVisible [0] passes",
+		"Visible false TestVisible [1] passes",
+		"Visible true TestVisible [2] passes",
 	}
 	if !slices.Equal(got, want) || report.Unasserted != 2 || report.Rejected != 9 ||
 		report.Required != 1 {

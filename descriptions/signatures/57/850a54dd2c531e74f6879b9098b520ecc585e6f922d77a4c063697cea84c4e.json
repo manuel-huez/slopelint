@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a case term for a safe binary expression or returns nil.","flow_signature":"Reject panic-capable operators, evaluate both operands, then intern a term with combined dependency state.","boundary_signature":"Logical AND or OR is rejected if operand evaluation changes the event count."}

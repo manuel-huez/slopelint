@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Intern a typed case term for an input with a known value.","flow_signature":"Input value is checked; present values produce an interned term using the default unaliased type.","boundary_signature":"A nil input value returns nil."}

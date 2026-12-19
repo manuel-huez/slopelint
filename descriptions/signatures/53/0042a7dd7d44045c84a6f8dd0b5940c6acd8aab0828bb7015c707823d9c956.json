@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Convert a supported expression into a case term or return nil.","flow_signature":"Expression input is unparenthesized and classified by value or syntax; supported forms yield terms.","boundary_signature":"Each call decrements the shared limit; a negative remainder returns nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Detects a constant unsigned word complement expression.","flow_signature":"The node must be unary XOR with a constant value whose underlying type is unsigned word-sized.","boundary_signature":"Unsigned means only uint or uintptr; other basic kinds return false."}

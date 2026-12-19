@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Removes a leading parallel-testing call from a statement body.","flow_signature":"Check the first statement for a testing call named Parallel, then return the remaining statements.","boundary_signature":"An empty body or nonmatching first statement returns the original slice."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognizes a valid subtest and records its event shape and literal label.","flow_signature":"A two-argument test call needs a nonempty label, function literal, and valid parameter checks.","boundary_signature":"Loop-row subtests fail when the statement is not per-iteration."}

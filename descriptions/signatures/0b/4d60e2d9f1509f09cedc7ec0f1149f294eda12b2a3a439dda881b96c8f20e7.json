@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether a function body meets the repeatable-call constraints.","flow_signature":"Scalar signature, forward-only block edges, and repeatable instructions yield true.","boundary_signature":"Any backward or same-index edge, or non-repeatable instruction, returns false."}

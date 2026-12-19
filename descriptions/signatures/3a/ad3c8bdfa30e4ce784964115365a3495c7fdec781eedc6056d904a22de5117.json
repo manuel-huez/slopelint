@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Build a row’s case shape and report whether its body is recognized.","flow_signature":"Composite or scalar row input initializes locals; a subtest or accepted checks determine success and shape.","boundary_signature":"Invalid row literals or scalar inputs return false."}

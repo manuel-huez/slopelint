@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Groups changes by shared passing tests and records groups with multiple test names.","flow_signature":"Passing checks map tests to change IDs, then sorted test names form ordered overlap groups.","boundary_signature":"Only original-pass checks count, and groups with one test are omitted."}

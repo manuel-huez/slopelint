@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records declaration identifiers and uses for later analysis.","flow_signature":"Declaration input establishes function context, then visits syntax nodes and records identifiers and eligible uses.","boundary_signature":"Test declarations skip nodes inside detected unevaluated constant calls."}

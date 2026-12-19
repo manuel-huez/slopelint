@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether all references to a value remain unseen through impact analysis.","flow_signature":"Non-nil referrers are passed to each-use checking, which follows every use through impact results.","boundary_signature":"Nil referrers return false."}

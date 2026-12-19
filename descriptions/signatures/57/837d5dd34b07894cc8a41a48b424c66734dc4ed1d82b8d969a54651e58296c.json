@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a fresh map update stores an unused tracked value.","flow_signature":"A fresh map and default slot are required, then the update key scopes the unused-value check.","boundary_signature":"Returns false unless the map is freshly made and the stored value matches."}

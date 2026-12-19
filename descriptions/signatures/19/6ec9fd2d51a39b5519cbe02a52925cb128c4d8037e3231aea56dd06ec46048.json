@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a stored value remains unused in local storage.","flow_signature":"A different stored value succeeds immediately; field addresses adjust the tracked slot before local allocation and unused checks.","boundary_signature":"Nonlocal addresses return false."}

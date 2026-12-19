@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a returned result is unseen by eligible clients.","flow_signature":"Clients for the result slot are checked for target dependence and unseen values, with test mode allowing target-dependent sites.","boundary_signature":"A failed client check makes the result false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks a selected result for every sampled client.","flow_signature":"Each client supplies a call result at the requested slot, which must exist and pass the check.","boundary_signature":"Nil samples, no clients, missing results, or a failed check return false."}

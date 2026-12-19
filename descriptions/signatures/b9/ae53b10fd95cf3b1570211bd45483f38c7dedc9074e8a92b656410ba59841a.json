@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds a supported local storage record for an allocation.","flow_signature":"Cached allocations return immediately; otherwise references must match permitted stores, field addresses, and closures.","boundary_signature":"Any conflicting store or unsupported reference returns nil."}

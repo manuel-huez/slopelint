@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns cached or filtered references for a value.","flow_signature":"Raw references pass through directly without a key; keyed references are cached after filtering map writes.","boundary_signature":"Nil referrers or insufficient budget return nil with false."}

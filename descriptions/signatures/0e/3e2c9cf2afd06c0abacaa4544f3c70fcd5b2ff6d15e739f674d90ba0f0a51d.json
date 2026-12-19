@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a closure binding refers only to read-only fields.","flow_signature":"Closure blocks and binding counts are validated, then matching allocation bindings are checked for read-only field access.","boundary_signature":"Empty blocks or mismatched binding counts return false."}

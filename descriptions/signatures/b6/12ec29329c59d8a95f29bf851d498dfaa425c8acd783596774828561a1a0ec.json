@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a referenced function is unused across all inputs.","flow_signature":"Nonempty inputs and function references are required, then every input must pass the unused check.","boundary_signature":"No inputs or no function references returns false."}

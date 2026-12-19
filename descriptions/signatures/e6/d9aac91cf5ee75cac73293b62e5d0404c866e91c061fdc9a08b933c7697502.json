@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects field-address writes while recording one store per field index.","flow_signature":"The field store and locality are found; missing stores return locality, while repeated field indices clear the stored entry.","boundary_signature":"A nonlocal address without a store returns false."}

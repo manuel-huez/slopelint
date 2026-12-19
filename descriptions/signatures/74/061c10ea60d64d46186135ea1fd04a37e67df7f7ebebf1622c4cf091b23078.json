@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks every distinct reachable use within the analysis budget.","flow_signature":"Active values or exhausted budgets fail; distinct references are checked when the sample says they are used.","boundary_signature":"A failed check or insufficient phi-edge budget returns false."}

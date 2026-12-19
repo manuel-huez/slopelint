@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a declaration is a test, fuzz, or example entry in a test file.","flow_signature":"The function name and source filename determine whether a recognized entry prefix matches.","boundary_signature":"Benchmark names do not qualify."}

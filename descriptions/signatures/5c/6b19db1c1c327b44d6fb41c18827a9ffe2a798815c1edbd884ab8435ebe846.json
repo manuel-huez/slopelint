@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds objects reachable from collected usage roots and returns the stable live set.","flow_signature":"Static and flow-based uses update graph edges until reachable objects stop changing.","boundary_signature":"Flow summaries reset after each changed live set."}

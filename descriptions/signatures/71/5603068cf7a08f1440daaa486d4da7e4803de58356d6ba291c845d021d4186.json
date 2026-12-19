@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects static-use roots and initializes test graph data when program data exists.","flow_signature":"Root uses add static targets to root keys and connect test roots when a test graph exists.","boundary_signature":"A nil program leaves the test graph unset."}

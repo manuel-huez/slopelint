@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the set of graph objects reachable from the supplied roots.","flow_signature":"Roots present in the edge map seed a worklist that follows mapped edges to unseen objects.","boundary_signature":"Roots without edge entries and targets without edge entries are excluded."}

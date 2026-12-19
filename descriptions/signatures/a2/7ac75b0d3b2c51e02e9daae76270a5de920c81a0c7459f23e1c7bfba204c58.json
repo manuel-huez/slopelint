@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns objects reachable from test roots through combined usage and test edges.","flow_signature":"Eligible receiver methods become roots or owner links before graph reachability returns test paths.","boundary_signature":"Unexported methods qualify only when their signatures were recorded."}

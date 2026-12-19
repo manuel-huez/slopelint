@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a reference set for a declaration in the test graph.","flow_signature":"Nil graphs return nil; function declarations establish roots when needed and receive a reference set.","boundary_signature":"Missing functions, initializers, and unresolved keys return the shared roots map."}

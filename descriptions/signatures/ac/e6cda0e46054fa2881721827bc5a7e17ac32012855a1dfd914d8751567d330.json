@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Scans one declaration and records identifier and syntax usage effects.","flow_signature":"The declaration walk tracks unevaluated calls, records identifiers, and visits eligible syntax nodes.","boundary_signature":"Test syntax at or after the unevaluated call end is visited."}

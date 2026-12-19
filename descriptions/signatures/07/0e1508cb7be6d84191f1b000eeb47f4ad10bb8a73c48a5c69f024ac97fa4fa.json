@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds targets to test roots or records them as edges from a main function.","flow_signature":"A non-host main-package main function maps its object key to targets; other targets become roots.","boundary_signature":"Missing or ineligible main declarations copy targets directly into roots."}

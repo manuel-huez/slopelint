@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a function is a receiverless test, benchmark, or fuzz entry.","flow_signature":"The function must have no receiver and its name must match a supported entry prefix.","boundary_signature":"Example functions do not qualify."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the testing package for a matching runnable test function, otherwise nil.","flow_signature":"A body-bearing, receiverless Test function must have one pointer parameter and no results.","boundary_signature":"The parameter must point to the named testing package type T."}

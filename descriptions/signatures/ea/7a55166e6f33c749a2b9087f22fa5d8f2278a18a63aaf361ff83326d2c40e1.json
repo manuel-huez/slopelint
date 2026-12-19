@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies a call site as on a test path or in production.","flow_signature":"Finds the outermost caller, checks its reached, candidate, helper, and live status, then sets two flags.","boundary_signature":"Production is false for test sites, even when the caller is active or not a candidate."}

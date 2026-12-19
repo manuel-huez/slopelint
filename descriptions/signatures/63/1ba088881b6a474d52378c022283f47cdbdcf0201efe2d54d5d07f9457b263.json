@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies switch cases missing outcomes observed in production.","flow_signature":"A tagged switch scans case positions, then adds gaps for non-falling clauses with bodies.","boundary_signature":"Tagless switches return nil; a preceding fallthrough suppresses the next case check."}

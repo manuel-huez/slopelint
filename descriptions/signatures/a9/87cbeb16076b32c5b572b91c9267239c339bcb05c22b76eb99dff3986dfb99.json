@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns an input representing nil or a supported basic type’s zero value.","flow_signature":"Checks nil assignability, then maps boolean, string, or integer basics to their zero input.","boundary_signature":"Other non-basic and unsupported basic types return an empty input."}

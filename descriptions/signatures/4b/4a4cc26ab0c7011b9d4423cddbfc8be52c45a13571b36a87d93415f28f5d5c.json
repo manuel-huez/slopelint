@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records whether a condition takes true, false, or either outcome.","flow_signature":"A condition and known status select either, true, or false flags in the choices map.","boundary_signature":"The choices map is initialized on first use; unknown outcomes replace prior flags with either."}

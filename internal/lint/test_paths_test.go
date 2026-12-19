@@ -592,12 +592,15 @@ println(lib.Shared(true,false)==1,lib.Shared(false,true)>0,lib.Shared(false,fals
 println(lib.Initial(true,true,1),lib.Initial(true,false,2),lib.Initial(false,false,1))
 println(lib.Preferred(true),lib.Preferred(false)>0,lib.Select(1),lib.Select(3))
 for _,a:=range []bool{false,true} {
+ row,ok:=lib.Run(a)
+ println(row.Rows,row.Batches,ok,lib.Captured(a),lib.Total(a),lib.Series(a,2))
  println(lib.Size(a),lib.Plan(a),lib.Label(a),lib.Quota(a),lib.Both(a),lib.Effect(a),lib.Risk(a,1),lib.Forward(a))
  n,ok:=lib.Packet(a);println(n,ok,lib.Inner(true,a),lib.Same(a),lib.Duplicate(a,a),lib.Observed(a));lib.Output(a)
 }`)
 	writeFile(t, filepath.Join(dir, "core", "core.go"), `package core
 func Size(fast bool) int {if fast{return 2};return 1}
 func Limit(fast bool) int {if fast{return 7};return 4}
+func Rows(retry bool)int{ if retry{return 8};return 3 }
 `)
 	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
 import "example.com/sample/core"
@@ -605,6 +608,14 @@ type Failure struct{}
 func(Failure) Error()string{return "bad"}
 type Emitter struct{}
 type Summary struct{Val int}
+type Result struct{Rows, Batches int}
+func Run(retry bool)(Result,bool){
+ n:=core.Rows(retry)
+ return Result{Rows:n,Batches:n+1},true
+}
+func Total(retry bool)int{if retry{return 1};return 4}
+func Captured(retry bool)int{if retry{return 1};return 4}
+func Series(fast bool,n int)int{if fast{return n};return n+1}
 func(Emitter) Finish(err error)(Summary,error){if err!=nil{return Summary{},err};return Summary{},nil}
 func Flush(err error)error{if e:=Original(err); e!=nil{return e};return nil}
 func Original(err error)error{println("called");return err}
@@ -651,6 +662,11 @@ func Output(b bool){
 import("testing"; "example.com/sample/lib")
 func atLeast(x,min int)bool{return x>=min}
 func size(b bool)int{return lib.Size(b)}
+func requireConsistent(t *testing.T, row lib.Result){
+ t.Helper()
+ if row.Batches-row.Rows!=1 { t.Error("missing batch") }
+}
+func alias(x *lib.Result){global=x.Rows}
 var global int
 func TestRun(t *testing.T){
  if lib.Inner(false,true)!=1||lib.Inner(false,false)!=1||lib.Inner(true,false)<1||lib.Inner(true,true)<1{t.Fatal("inner")}
@@ -667,9 +683,22 @@ func TestRun(t *testing.T){
  if lib.Forward(true)!=7||lib.Forward(false)!=4{t.Fatal("limit")}
  if lib.Quota(true)!=4||lib.Quota(false)<0{t.Fatal("quota")}
  if lib.Preferred(true)<=0||lib.Preferred(false)<=0{t.Fatal("preference")}
+ prev:=0
+ for _,tc:=range []struct{fast bool;n int}{{false,2},{true,0}}{
+   n:=lib.Series(tc.fast,tc.n)
+   if prev*n!=0{t.Fatal("previous iteration")}
+   prev=n*(n-1)
+ }
  t.Log(lib.Message(true),lib.Message(false))
  for _,tc:=range []struct{b bool}{{true},{false}} {
   t.Run("plan",func(t *testing.T){
+    row,ok:=lib.Run(tc.b)
+    if !ok{t.Fatal("empty")}
+    requireConsistent(t,row)
+    captured:=lib.Result{Rows:lib.Captured(tc.b)}
+    alias(&captured)
+    both:=lib.Total(tc.b)
+    if both+both!=2&&both+both!=8{t.Fatal("total")}
     if n:=lib.Plan(tc.b);n<3{t.Fatalf("plan %d",n)}
     if len(lib.Label(tc.b))!=2{t.Fatal("label")}
     if n,ok:=lib.Packet(tc.b);!ok||n==0{t.Fatal("packet")}
@@ -742,7 +771,7 @@ func TestRun(t *testing.T){
 			)
 		}
 	}
-	check("Count", "Inner", "Label", "Message", "Packet", "Plan", "Quota", "Size")
+	check("Count", "Inner", "Label", "Message", "Packet", "Plan", "Quota", "Rows", "Size")
 	writeFile(t, testPath, tests+`func TestExact(t *testing.T){
  if n,err:=lib.Count(nil);n!=2||err!=nil{t.Fatal("count")}
  if lib.Inner(true,true)!=2||lib.Inner(true,false)!=1{t.Fatal("inner")}
@@ -751,6 +780,8 @@ func TestRun(t *testing.T){
  if lib.Plan(true)!=3||lib.Label(false)!="cd"{t.Fatal("default")}
  if n,_:=lib.Packet(true);n!=5{t.Fatal("on")}
  if n,_:=lib.Packet(false);n!=6{t.Fatal("off")}
+ if row,_:=lib.Run(true);row.Rows!=8{t.Fatal("retry rows")}
+ if row,_:=lib.Run(false);row.Rows!=3{t.Fatal("fast rows")}
 }`)
 	check()
 }

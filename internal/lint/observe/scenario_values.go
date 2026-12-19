@@ -97,6 +97,7 @@ type bindings struct {
 	locals  map[*ssa.Alloc]*localRecord
 	returns *returnFacts
 	depth   int
+	oneUse  bool // A replacement may apply to only one execution of an instruction.
 }
 
 func newBindings(returns *returnFacts) bindings {
@@ -174,6 +175,13 @@ func constantFact(c *ssa.Const) fact {
 }
 
 func (p bindings) join(phi *ssa.Phi) fact {
+	// A backedge can read the previous iteration's result. The current
+	// replacement cannot describe that result. The forward use walk
+	// binds an incoming value explicitly when it crosses a Phi.
+	if p.oneUse {
+		return fact{}
+	}
+
 	first := p.get(phi.Edges[0])
 	if !first.known() {
 		return fact{}

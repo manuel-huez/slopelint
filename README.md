@@ -259,8 +259,11 @@ Add a test that checks the missing behavior or remove it if unsupported.
 `unasserted_branch` compares the results of a branch on the same inputs.
 For example, a test that checks `size > 0` accepts both 1 and 2. A test
 that checks `size == 2` on the input that selects 2 distinguishes them.
-Slopelint follows returned values and local assignments through callers
-and test helpers. An unknown use, a possible panic or a side effect in a
+Slopelint follows all uses through callers and test helpers. It works
+back from each check to the values it reads, including fields copied
+into local records. If both counts increase by one, checking only their
+difference still accepts the change. It keeps earlier loop iterations
+separate. An unknown use, a possible panic or a side effect in a
 changed arm stops the proof. A test can log a different diagnostic.
 Check the production requirement before removing a branch. Keep any
 effects of evaluating its condition. When the same proof also holds

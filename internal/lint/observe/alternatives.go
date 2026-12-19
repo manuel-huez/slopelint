@@ -395,10 +395,10 @@ func (p *impact) unchanged(paths *paths, a alternative, keep int) bool {
 			}
 
 			if v.join != nil {
-				if !p.unseen(v.join, change, input, paths.Files) {
+				if !p.unseen(v.join, nil, compareInput(v.join, change, input, paths.Files)) {
 					return false
 				}
-			} else if !p.returned(input, v.result, change) {
+			} else if !p.returned(input, v.result, change, nil) {
 				return false
 			}
 		}

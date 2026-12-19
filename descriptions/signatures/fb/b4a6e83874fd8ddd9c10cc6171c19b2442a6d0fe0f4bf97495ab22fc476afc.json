@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies builtin length calls on supported underlying types.","flow_signature":"A call and field selector are checked; builtin len and an accepted underlying type produce true.","boundary_signature":"Types outside map, slice, channel, and basic return false."}

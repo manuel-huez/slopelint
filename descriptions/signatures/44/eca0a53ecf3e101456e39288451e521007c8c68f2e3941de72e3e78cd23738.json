@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Looks up a named sibling type and returns it when it is an interface.","flow_signature":"Resolves the target's named type, looks up the requested package type, then returns its interface type.","boundary_signature":"Missing or non-interface package types return nil."}

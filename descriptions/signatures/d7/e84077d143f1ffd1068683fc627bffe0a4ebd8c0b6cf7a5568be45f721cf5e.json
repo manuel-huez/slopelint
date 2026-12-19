@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects interface method uses for a call and returns their set.","flow_signature":"Uses conversion and parameter target types to add methods for arguments, then returns the set.","boundary_signature":"A nil call returns nil; a call without a signature or parameters returns an empty map."}

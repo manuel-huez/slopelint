@@ -3,7 +3,6 @@ package structure
 import (
 	"go/ast"
 	"go/constant"
-	"go/token"
 	"go/types"
 )
 
@@ -52,19 +51,4 @@ func isNilOrScalarConst(info *types.Info, expr ast.Expr) bool {
 	kind := value.Kind()
 
 	return kind == constant.Bool || kind == constant.String || kind == constant.Int
-}
-
-func reverseOrderedOp(op token.Token) token.Token {
-	opposites := map[token.Token]token.Token{
-		token.GTR: token.LSS,
-		token.GEQ: token.LEQ,
-		token.LSS: token.GTR,
-		token.LEQ: token.GEQ,
-	}
-
-	if reversed, ok := opposites[op]; ok {
-		return reversed
-	}
-
-	return op
 }

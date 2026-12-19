@@ -4,6 +4,8 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 )
 
 type conditionPaths struct {
@@ -190,7 +192,7 @@ func (c conditionEval) refineOrderedComparison(
 			st,
 			sym,
 			value,
-			reverseOrderedOp(expr.Op),
+			astutil.ReverseOrderedOp(expr.Op),
 			wantTrue,
 			expr.Pos(),
 		)

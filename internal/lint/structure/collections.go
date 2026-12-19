@@ -200,7 +200,7 @@ func (r collectionRules) lenGuardSource(
 	}
 
 	if source, limit, ok := r.lenCompareOperand(binary.Y, binary.X); ok {
-		return source, proves(reverseOrderedOp(binary.Op), limit)
+		return source, proves(astutil.ReverseOrderedOp(binary.Op), limit)
 	}
 
 	return "", false

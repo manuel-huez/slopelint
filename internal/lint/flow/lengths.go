@@ -44,23 +44,6 @@ func scalarIntValue(value Scalar) (int64, bool) {
 	return out, true
 }
 
-func reverseOrderedOp(op token.Token) token.Token {
-	// token.Token includes many non-ordered operators irrelevant here.
-	//exhaustive:ignore
-	switch op {
-	case token.GTR:
-		return token.LSS
-	case token.GEQ:
-		return token.LEQ
-	case token.LSS:
-		return token.GTR
-	case token.LEQ:
-		return token.GEQ
-	default:
-		return op
-	}
-}
-
 func lenCompareFromNonNegative(limit int64, op token.Token) (bool, bool) {
 	// token.Token includes many non-ordered operators irrelevant here.
 	//exhaustive:ignore

@@ -542,7 +542,9 @@ func (graph *deadCodeGraph) inputEvidence(
 	// A changed recursive result can affect a later score via an opaque
 	// helper, even if the outer calls appear identical.
 	key := deadCodeObjectKey(obj)
-	if sig := signatures.functions[key]; sig == nil || sig.fixed {
+
+	sig := signatures.functions[key]
+	if sig == nil || sig.fixed {
 		return ""
 	}
 
@@ -557,9 +559,28 @@ func (graph *deadCodeGraph) inputEvidence(
 		Limit:   root.pkg.MaxStates,
 	}
 
-	seen := make(map[*ast.FuncDecl]bool)
+	// Keep the original field scenarios first under the shared limit.
+	var tests []fieldSite
+
 	for _, site := range sites {
-		if !site.test || site.fn == nil || seen[site.fn] || site.use&fieldInput == 0 {
+		if site.test && site.use&fieldInput != 0 {
+			tests = append(tests, site)
+		}
+	}
+
+	graph.checkInputTests(&probe, append(tests, sig.tests...))
+
+	return probe.Evidence(
+		selectorBase(guard),
+		guard.pkg.TypesInfo.Selections[guard.sel],
+		root.pkg.FSet,
+	)
+}
+
+func (graph *deadCodeGraph) checkInputTests(probe *observe.Probe, tests []fieldSite) {
+	seen := make(map[*ast.FuncDecl]bool)
+	for _, site := range tests {
+		if site.fn == nil || seen[site.fn] {
 			continue
 		}
 
@@ -575,12 +596,6 @@ func (graph *deadCodeGraph) inputEvidence(
 
 		probe.CheckTest(graph.calls.program.FuncValue(test), site.pkg.FSet)
 	}
-
-	return probe.Evidence(
-		selectorBase(guard),
-		guard.pkg.TypesInfo.Selections[guard.sel],
-		root.pkg.FSet,
-	)
 }
 
 func (site fieldSite) returnsForZero() bool {

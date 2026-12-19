@@ -192,7 +192,9 @@ func (v shape) capAtOne() shape {
 	lo, hi, ok := v.bounds()
 	switch {
 	case !ok:
-		return shape{}
+		// Even an opaque int is at most one after the cap. A negative
+		// value is still possible.
+		return shape{kind: interval, n: math.MinInt, upper: 1}
 	case lo >= 1:
 		return integer(1)
 	case hi <= 1:

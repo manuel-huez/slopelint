@@ -427,6 +427,7 @@ type signatureScan struct {
 type signatureUse struct {
 	clients []observe.Invocation
 	calls   []observe.CallSite
+	tests   []fieldSite
 	params  *types.Tuple
 	slots   []resultUse
 	fixed   bool
@@ -553,18 +554,38 @@ func (call resultCall) recordSignature(sig *signatureUse) {
 		return
 	}
 
-	if !site.test {
-		if siteCall, _ := call.scan.calls.lookup(site, call.value); siteCall != nil {
-			sig.calls = append(
-				sig.calls,
-				observe.CallSite{Call: siteCall, Files: site.pkg.FSet, Info: site.pkg.TypesInfo},
-			)
-		}
+	if site.test {
+		call.recordTest(sig)
+	} else if siteCall, _ := call.scan.calls.lookup(site, call.value); siteCall != nil {
+		sig.calls = append(
+			sig.calls,
+			observe.CallSite{Call: siteCall, Files: site.pkg.FSet, Info: site.pkg.TypesInfo},
+		)
 	}
 
 	forward := call.scan.forwarded(site, call.parents)
 	for i := range sig.slots {
 		call.record(&sig.slots[i], i, forward)
+	}
+}
+
+// A test can check a score while a helper builds the input. The reference
+// walk visits a declaration's calls together, so keep its first check only.
+func (call resultCall) recordTest(sig *signatureUse) {
+	site := call.site
+
+	n := len(sig.tests)
+	if site.fn == nil || site.unevaluated || n >= site.pkg.MaxStates || len(sig.slots) != 1 {
+		return
+	}
+
+	if n > 0 && sig.tests[n-1].fn == site.fn {
+		return
+	}
+
+	value, _ := call.scan.calls.lookup(site, call.value)
+	if call.scan.lookup.ChecksScore(value) {
+		sig.tests = append(sig.tests, site)
 	}
 }
 

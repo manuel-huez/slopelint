@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	"golang.org/x/tools/go/ssa"
 )
 
@@ -28,6 +29,10 @@ func (uses Uses) TestResult(
 	}
 
 	for check := range resultChecks(v, resolve) {
+		if check.reject == "" && check.want == nil {
+			continue
+		}
+
 		location := fset.PositionFor(check.pos, false)
 		if location.IsValid() {
 			target := fmt.Sprintf(
@@ -70,16 +75,16 @@ func (uses Uses) TestResult(
 // Follow field reads and len, never assume that reaching one condition means
 // the whole test ran or that another condition in the same if was evaluated.
 type resultCheck struct {
-	resolve  func(*types.Func) *ssa.Function
-	origin   ssa.Instruction
-	want     *ssa.Call
-	match    string
-	indices  []int
-	required constant.Value
-	pos      token.Pos
-	field    string
-	length   bool
-	reject   string
+	resolve func(*types.Func) *ssa.Function
+	origin  ssa.Instruction
+	want    *ssa.Call
+	match   string
+	indices []int
+	number  requirement
+	pos     token.Pos
+	field   string
+	length  bool
+	reject  string
 }
 
 func (check resultCheck) descend(st *types.Struct, field int) resultCheck {
@@ -273,6 +278,42 @@ func instructionBefore(first, second ssa.Instruction) bool {
 	return false
 }
 
+// Keep the comparison in the direction "observed value op constant".
+type requirement struct {
+	op    token.Token
+	value int64
+}
+
+func (r requirement) accepts(n int) bool {
+	return constant.Compare(constant.MakeInt64(int64(n)), r.op, constant.MakeInt64(r.value))
+}
+
+// A range can satisfy an equality even when neither endpoint does.
+// For the other comparisons at least one endpoint must satisfy it.
+func (r requirement) rejects(lo, hi int) (int, bool) {
+	if r.op == token.EQL && int64(lo) <= r.value && r.value <= int64(hi) {
+		return 0, false
+	}
+
+	if r.accepts(lo) || r.accepts(hi) {
+		return 0, false
+	}
+
+	if int64(hi) <= r.value {
+		return hi, true
+	}
+
+	return lo, true
+}
+
+// The passing condition is the complement of the test's failure edge.
+// Only integer observations use the ordered comparisons.
+var complement = map[token.Token]token.Token{
+	token.EQL: token.NEQ, token.NEQ: token.EQL,
+	token.GTR: token.LEQ, token.LEQ: token.GTR,
+	token.LSS: token.GEQ, token.GEQ: token.LSS,
+}
+
 // An earlier call gives an independent expected value for this invocation.
 // A helper computed from the result itself cannot establish a requirement.
 func (check *resultCheck) operands(cmp, v ssa.Value) (*ssa.Const, token.Token) {
@@ -290,7 +331,7 @@ func (check *resultCheck) operands(cmp, v ssa.Value) (*ssa.Const, token.Token) {
 		check.match = "instant"
 		left, right = x.Call.Args[0], x.Call.Args[1]
 	case *ssa.BinOp:
-		if x.Op != token.EQL && x.Op != token.NEQ {
+		if _, ok := complement[x.Op]; !ok {
 			return nil, token.ILLEGAL
 		}
 
@@ -303,7 +344,7 @@ func (check *resultCheck) operands(cmp, v ssa.Value) (*ssa.Const, token.Token) {
 	}
 
 	if right == v {
-		return check.expected(left), op
+		return check.expected(left), astutil.ReverseOrderedOp(op)
 	}
 
 	return nil, token.ILLEGAL
@@ -339,28 +380,51 @@ func (check resultCheck) compare(cmp, v ssa.Value, yield func(resultCheck) bool)
 
 		check.pos = pos
 
-		rejectEqual := (op == token.EQL) == fails
+		pass := op
+		if fails {
+			pass = complement[op]
+		}
+
 		if c == nil {
-			if !rejectEqual && !yield(check) {
+			if pass == token.EQL && !yield(check) {
 				return false
 			}
 
 			continue
 		}
 
-		check.reject = rejectedValue(c, rejectEqual)
-
-		check.required = nil
-		if !rejectEqual {
-			check.required = c.Value
-		}
-
-		if check.reject != "" && !yield(check) {
+		if check.require(c, pass) && !yield(check) {
 			return false
 		}
 	}
 
 	return true
+}
+
+// A numeric requirement can reject a whole range of results. For a
+// discarded result, report only a specific value the predicate rejects.
+func (check *resultCheck) require(c *ssa.Const, pass token.Token) bool {
+	check.reject = ""
+	check.number = requirement{}
+
+	if c.Value != nil && c.Value.Kind() == constant.Int {
+		if n, ok := constant.Int64Val(c.Value); ok {
+			check.number = requirement{pass, n}
+		}
+	}
+
+	switch {
+	case pass == token.EQL || pass == token.NEQ:
+		check.reject = rejectedValue(c, pass == token.NEQ)
+	case check.number.op == token.ILLEGAL:
+		return false
+	case !check.number.accepts(0):
+		check.reject = "0"
+	case pass == token.LSS || pass == token.GTR:
+		check.reject = scalarLiteral(c.Value)
+	}
+
+	return check.reject != "" || check.number.op != token.ILLEGAL
 }
 
 func rejectedValue(c *ssa.Const, rejectEqual bool) string {

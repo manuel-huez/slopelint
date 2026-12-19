@@ -4,6 +4,8 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 )
 
 type conditionEval struct {
@@ -218,7 +220,7 @@ func (c conditionEval) truthOrderedCompare(
 		return triUnknown, nil
 	}
 
-	return truthSymbolOrdered(st, sym, val, reverseOrderedOp(op))
+	return truthSymbolOrdered(st, sym, val, astutil.ReverseOrderedOp(op))
 }
 
 func truthSymbolScalar(

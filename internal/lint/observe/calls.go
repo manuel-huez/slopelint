@@ -23,7 +23,9 @@ func (f *frame) call(call *ssa.Call) shape {
 
 	var value shape
 
-	if fn != nil && projects(fn, args) {
+	// The target may short-circuit on an entirely empty argument. Evaluate
+	// the same call for the baseline before attributing a failure to an edit.
+	if fn != nil && (fn == q.target || projects(fn, args)) {
 		pick := q.selector(fn, args)
 
 		value = q.run(fn, args)

@@ -149,3 +149,19 @@ func AddNew[K comparable](set map[K]struct{}, key K) bool {
 
 	return true
 }
+
+var reversedOrder = map[token.Token]token.Token{
+	token.GTR: token.LSS,
+	token.GEQ: token.LEQ,
+	token.LSS: token.GTR,
+	token.LEQ: token.GEQ,
+}
+
+// ReverseOrderedOp preserves a comparison when the operands trade places.
+func ReverseOrderedOp(op token.Token) token.Token {
+	if reversed, ok := reversedOrder[op]; ok {
+		return reversed
+	}
+
+	return op
+}

@@ -289,10 +289,12 @@ uses collections built in the same straight-line sequence as the call.
 Captured values and values from earlier branches stay unknown.
 Both changes keep the work inside the function.
 
-- If returning zero or capping the result at one puts a length outside
-  the range a check accepts, the changed result cannot pass that check
-  when reached. Slopelint skips checks that already contradict the
-  original result.
+- Slopelint checks integer values and collection lengths against the
+  bounds in a test. For example, a test requiring a score of at least two
+  rules out both returning zero and capping the score at one. A test
+  requiring a positive score rules out ONLY zero. Slopelint reports a
+  conflict when every modeled result of the edit fails a check if reached.
+  It skips checks that already contradict the original result.
 - If a helper chooses one item from a list, Slopelint can also check whether
   capping the result at one keeps the same choice. It compares the ordered
   calls, their arguments and the selected item for each possible score

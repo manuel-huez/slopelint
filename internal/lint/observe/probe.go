@@ -2,7 +2,6 @@ package observe
 
 import (
 	"fmt"
-	"go/constant"
 	"go/token"
 	"go/types"
 	"iter"
@@ -118,7 +117,7 @@ func (p *Probe) checkBlock(
 		if child := subtest(call); child != nil {
 			enqueue(child)
 		} else {
-			p.lengthEvidence(&fixture, call, files)
+			p.numericEvidence(&fixture, call, files)
 		}
 
 		fixture.escape(call.Call.Args)
@@ -159,27 +158,34 @@ func (p Probe) newQuery() *query {
 	}
 }
 
-type lengthCheck struct {
+type numericCheck struct {
 	resultCheck
-	slot  int
-	count int64
+	slot int
 }
 
-func (p *Probe) lengthChecks(call *ssa.Call) iter.Seq[lengthCheck] {
-	return func(yield func(lengthCheck) bool) {
+// ChecksScore keeps only direct assertions on the Go int result. Logging
+// or ignoring it must not exhaust the budget for comparing test cases.
+func (lookup Lookup) ChecksScore(call *ssa.Call) bool {
+	if call != nil && call.Type().Underlying() == types.Typ[types.Int] {
+		for range numericChecks(call, lookup.Stable) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func numericChecks(call *ssa.Call, resolve func(*types.Func) *ssa.Function) iter.Seq[numericCheck] {
+	return func(yield func(numericCheck) bool) {
 		for slot := range call.Call.Signature().Results().Len() {
 			v := resultValue(call, slot)
 			if v == nil {
 				continue
 			}
 
-			for check := range resultChecks(v, p.Resolve) {
-				if !check.length || check.required == nil {
-					continue
-				}
-
-				n, ok := constant.Int64Val(check.required)
-				if ok && n > 0 && !yield(lengthCheck{resultCheck: check, slot: slot, count: n}) {
+			for check := range resultChecks(v, resolve) {
+				if check.number.op != token.ILLEGAL &&
+					!yield(numericCheck{resultCheck: check, slot: slot}) {
 					return
 				}
 			}
@@ -187,14 +193,14 @@ func (p *Probe) lengthChecks(call *ssa.Call) iter.Seq[lengthCheck] {
 	}
 }
 
-func (p *Probe) lengthEvidence(f *frame, call *ssa.Call, files *token.FileSet) {
+func (p *Probe) numericEvidence(f *frame, call *ssa.Call, files *token.FileSet) {
 	fn := call.Call.StaticCallee()
 	if fn == nil {
 		return
 	}
 
 	var comparison *projection
-	for check := range p.lengthChecks(call) {
+	for check := range numericChecks(call, p.Resolve) {
 		if comparison == nil {
 			comparison = f.compare(call)
 			if comparison == nil {
@@ -238,7 +244,7 @@ func (f *frame) compare(call *ssa.Call) *projection {
 
 func (p *Probe) compareCheck(
 	output *projection,
-	check lengthCheck,
+	check numericCheck,
 	fn *ssa.Function,
 	loc token.Position,
 ) {
@@ -279,7 +285,7 @@ func (p *Probe) compareCheck(
 	}
 }
 
-func (check lengthCheck) rejects(fn *ssa.Function, output shape) (int, bool) {
+func (check numericCheck) rejects(fn *ssa.Function, output shape) (int, bool) {
 	if fn.Signature.Results().Len() > 1 {
 		output = output.field(check.slot)
 	}
@@ -288,12 +294,16 @@ func (check lengthCheck) rejects(fn *ssa.Function, output shape) (int, bool) {
 		output = output.field(index)
 	}
 
-	lo, hi, ok := output.length().bounds()
-	if ok && int64(lo) > check.count {
-		return lo, true
+	if check.length {
+		output = output.length()
 	}
 
-	return hi, ok && int64(hi) < check.count
+	lo, hi, ok := output.bounds()
+	if !ok {
+		return 0, false
+	}
+
+	return check.number.rejects(lo, hi)
 }
 
 // Each edit sees the same fixture and starts with its own alias facts.
@@ -315,26 +325,42 @@ func (f *frame) project(call *ssa.Call, edit scoreEdit) (shape, *query) {
 	return value, &run
 }
 
-func (check lengthCheck) failure(
+func (check numericCheck) failure(
 	fn *ssa.Function,
 	loc token.Position,
 	edit string,
 	bound int,
 ) string {
-	relation := "limits that length to"
-	if int64(bound) > check.count {
-		relation = "makes that length at least"
+	name, what := fn.Name()+check.field, "value"
+	if fn.Signature.Results().Len() > 1 {
+		name = fmt.Sprintf("result %d of %s", check.slot+1, name)
+	}
+
+	if check.length {
+		name, what = "len("+name+")", "length"
+	}
+
+	wanted := check.number.op.String()
+	if check.number.op == token.EQL {
+		wanted = "="
+	}
+
+	relation := "limits that " + what + " to"
+	if check.number.op == token.NEQ {
+		relation = "makes that " + what + " exactly"
+	} else if int64(bound) > check.number.value || check.number.op == token.LSS {
+		relation = "makes that " + what + " at least"
 	}
 
 	return fmt.Sprintf(
-		"At %s:%d, the check requires len(%s%s) = %d. %s %s %d when reached",
+		"At %s:%d, the check requires %s %s %d. %s %s %d when reached",
 		filepath.Base(
 			loc.Filename,
 		),
 		loc.Line,
-		fn.Name(),
-		check.field,
-		check.count,
+		name,
+		wanted,
+		check.number.value,
 		edit,
 		relation,
 		bound,

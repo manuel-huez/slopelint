@@ -65,6 +65,23 @@ func f(s Status) {
 			failure: "expected unreachable switch case, got:\n%s",
 		},
 		{
+			name: "EachCaseComparesTheSameTag",
+			source: `package sample
+
+func f(ch <-chan bool, other bool) {
+	b := <-ch
+	switch b {
+	case true, false:
+		return
+	case other:
+		panic("unreachable")
+	}
+}
+`,
+			want:    `switch case "other" is unreachable here`,
+			failure: "lost the tag after the first comparison:\n%s",
+		},
+		{
 			name: "SelectDoesNotBlindWholeFunction",
 			source: `package sample
 

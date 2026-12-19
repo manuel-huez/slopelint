@@ -21,6 +21,7 @@ type exprQuery struct {
 	renderCache    map[ast.Node]string
 	localFuncLits  map[types.Object]*ast.FuncLit
 	indirectWrites map[string]struct{}
+	localUses      map[*types.Var]int
 	pure           *pureValues
 	effects        map[ast.Expr]*writeScan
 	caseTests      map[ast.Expr]*ast.BinaryExpr

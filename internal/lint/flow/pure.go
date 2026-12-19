@@ -49,6 +49,7 @@ func newPureValues(q *exprQuery, files []*ast.File) *pureValues {
 		cache:   make(map[ast.Expr]*term),
 	}
 
+	q.localUses = make(map[*types.Var]int)
 	q.indirectWrites = p.collectWrites(files)
 
 	return p
@@ -58,6 +59,12 @@ func newPureValues(q *exprQuery, files []*ast.File) *pureValues {
 // and implicit address taking by method values, even outside a call.
 func (p *pureValues) record(node ast.Node) {
 	switch n := node.(type) {
+	case *ast.Ident:
+		p.countLocalUse(n)
+	case *ast.SwitchStmt:
+		// The tag occurs once in the syntax but is compared again for
+		// each case. Keep its value between comparisons.
+		p.countLocalUse(ast.Unparen(n.Tag))
 	case *ast.AssignStmt:
 		p.assignment(n.Lhs, n.Rhs)
 	case *ast.ValueSpec:
@@ -73,6 +80,13 @@ func (p *pureValues) record(node ast.Node) {
 			p.markWrite(n.Key)
 			p.markWrite(n.Value)
 		}
+	}
+}
+
+func (p *pureValues) countLocalUse(expr ast.Expr) {
+	id, _ := expr.(*ast.Ident)
+	if v, ok := p.q.info.Uses[id].(*types.Var); ok && v.Kind() == types.LocalVar {
+		p.q.localUses[v]++
 	}
 }
 

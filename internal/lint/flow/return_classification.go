@@ -96,8 +96,8 @@ func (c conditionEval) classifyResult(st state, expr ast.Expr) []classifiedRetur
 		// Returning a variable preserves the relation to that variable on
 		// each edge, including the contracts of a saved error result.
 		return classifiedPaths(
-			refineSymbolScalar(st, sym, nilScalar, true, expr.Pos()),
-			refineSymbolScalar(st, sym, nilScalar, false, expr.Pos()),
+			c.refineSymbolScalar(st, expr, sym, nilScalar, true, expr.Pos()),
+			c.refineSymbolScalar(st, expr, sym, nilScalar, false, expr.Pos()),
 			returnNil, returnNonNil)
 	}
 

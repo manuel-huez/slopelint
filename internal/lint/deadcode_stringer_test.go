@@ -99,15 +99,23 @@ func TestRepoDeadCodeDoesNotKeepUnusedFmtStringers(t *testing.T) {
 
 import "fmt"
 
-type digest string
+type digest uint8
+type report struct{ Value digest }
+type failure struct{ Value digest }
+type message struct{ Value digest }
 
 func (digest) String() string {
 	return "digest"
 }
 
+func (failure) Error() string { return "failed" }
+func (message) Format(fmt.State, rune) {}
+
 func Live(value any) string {
-	_ = digest("")
-	return fmt.Sprintf("%v", value)
+	nested := []any{&report{1}}
+	label := fmt.Sprintf("%d %v", []any{digest(6), value}...)
+	return fmt.Sprintf("%v %v %v %v %v %x", label, fmt.Sprint([]any{nested}...),
+		failure{2}, message{3}, struct{ hidden digest }{4}, []digest{5})
 }
 `,
 			want:    `exported method "String" is unreachable from repo entrypoints`,
@@ -308,14 +316,16 @@ func TestRepoDeadCodeKeepsFmtStringerThroughAnyLocals(t *testing.T) {
 
 import "fmt"
 
-type Digest string
+type Digest struct{ value string }
 
-func (Digest) String() string {
-	return "digest"
+func (d Digest) String() string {
+	return d.value
 }
 
 func Live() string {
-	var value any = Digest("x")
+	raw := struct{ value string }{"x"}
+	var digest Digest = raw
+	var value any = digest
 
 	return fmt.Sprint(value)
 }
@@ -608,7 +618,7 @@ func TestRepoDeadCodeKeepsFmtStringerThroughTupleForwarder(t *testing.T) {
 	t.Parallel()
 
 	tmp := newTestModule(t)
-	writeTestMain(t, tmp, `	_ = lib.Unprinted("spare"); println(lib.Live(lib.Digest("x")))`)
+	writeTestMain(t, tmp, `	println(lib.Live(lib.Digest("x")))`)
 
 	lib := `package lib
 
@@ -620,8 +630,14 @@ func (Digest) String() string {
 	return "digest"
 }
 
-type Unprinted string
+type Unprinted int
 func (Unprinted) String() string { return "unused" }
+type Status int
+func (Status) String() string { return "ok" }
+type Source string
+func (Source) String() string { return "source" }
+
+func label(n, status any) string { return fmt.Sprintf("%%v %d %v", []any{n, status}...) }
 
 func unpack[T any](value T) (T, bool) {
 	return value, true
@@ -633,9 +649,9 @@ func afterStatus[T any](value T) (int, T) {
 
 func Live[T any](value T) string {
 	next, _ := unpack(value)
-	_, result := afterStatus(next)
+	status, result := afterStatus(next)
 
-	return fmt.Sprint(result)
+	return fmt.Sprint(result, label(Unprinted(status), Status(status)), []fmt.Stringer{Source("id")})
 }
 `
 	writeFile(t, filepath.Join(tmp, "lib", "lib.go"), lib)
@@ -667,20 +683,51 @@ func (Digest) String() string {
 	return "digest"
 }
 
+type Label struct{}
+func (Label) String() string { return "label" }
+
+type Status int
+func (Status) String() string { return "status" }
+
+type Header []any
+func (Header) String() string { return "header" }
+func lookup() (Header, bool) { return nil, false }
+
+type detail struct{ ByName map[string][]Status }
+type Report struct {
+	detail
+	Children []Report
+}
+
+func labels(values ...any) string {
+	var out string
+	for _, v := range values { out += fmt.Sprintf("%v", v) }
+	return out
+}
+
 func Live() string {
 	var out string
 	for _, value := range []any{Digest("x")} {
 		out = fmt.Sprint(value)
 	}
 
-	return out
+	var tag Label
+	for _, tag = range append([]struct{}(nil), struct{}{}) {
+		out += labels("tag", tag)
+	}
+
+	report := &Report{detail: detail{ByName: map[string][]Status{"done": {1}}}}
+	header, _ := lookup()
+	args := []any{out, report, header}
+	return fmt.Sprint(args...)
 }
 `)
 
 	issues := lintInDir(t, tmp)
 	joined := joinMessages(issues)
 
-	if hasDeadStringer(issues) {
-		t.Fatalf("fmt range Stringer method reported dead, got:\n%s", joined)
+	if hasDeadStringer(issues) ||
+		strings.Contains(joined, `field "Report.Children" is unreachable`) {
+		t.Fatalf("formatting lost a method or field, got:\n%s", joined)
 	}
 }

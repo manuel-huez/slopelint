@@ -169,11 +169,11 @@ func (c conditionEval) refineEquality(
 	}
 
 	if sym, value, ok := c.q.symbolScalar(lhs, rhs); ok {
-		return refineSymbolScalar(st, sym, value, wantEqual, pos)
+		return c.refineSymbolScalar(st, lhs, sym, value, wantEqual, pos)
 	}
 
 	if sym, value, ok := c.q.symbolScalar(rhs, lhs); ok {
-		return refineSymbolScalar(st, sym, value, wantEqual, pos)
+		return c.refineSymbolScalar(st, rhs, sym, value, wantEqual, pos)
 	}
 
 	return []state{st}
@@ -213,7 +213,7 @@ func (c conditionEval) refineBoolSymbol(st state, expr ast.Expr, wantTrue bool) 
 		value.Text = boolTrueText
 	}
 
-	return refineSymbolScalar(st, sym, value, true, expr.Pos())
+	return c.refineSymbolScalar(st, expr, sym, value, true, expr.Pos())
 }
 
 func refineSymbolOrdered(
@@ -252,13 +252,26 @@ func refineSymbolOrdered(
 	return []state{st}
 }
 
-func refineSymbolScalar(
+func (c conditionEval) refineSymbolScalar(
 	st state,
+	expr ast.Expr,
 	sym symbol,
 	value Scalar,
 	wantEq bool,
 	pos token.Pos,
 ) []state {
+	// Do not carry a local's only read into every subsequent branch.
+	// An alias or a saved call result can still refine other variables.
+	if id, ok := ast.Unparen(expr).(*ast.Ident); ok {
+		v, _ := c.q.info.Uses[id].(*types.Var)
+
+		_, bound := st.bindings[sym.key]
+		if c.q.localUses[v] == 1 && !bound && len(st.aliases[sym.key]) == 0 &&
+			st.facts[sym.key].empty() {
+			return []state{st}
+		}
+	}
+
 	test := boundContract{
 		sym: sym, value: value, wantEq: wantEq,
 		why: evidence{pos: pos, text: equalityText(sym, value, wantEq)},

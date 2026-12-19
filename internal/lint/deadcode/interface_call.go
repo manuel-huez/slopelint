@@ -188,28 +188,45 @@ func calledFuncExpr(info *types.Info, expr ast.Expr) *types.Func {
 	}
 }
 
-func fmtStringerArgIndexes(
-	info *types.Info,
-	call *ast.CallExpr,
-	name string,
-) map[int]struct{} {
-	if firstArg, ok := fmtUnformattedFirstArg(name); ok {
-		return argIndexRange(firstArg, len(call.Args))
-	}
+func fmtArguments(info *types.Info, call *ast.CallExpr, name string) []fmtStringerParamUse {
+	first, ok := fmtUnformattedFirstArg(name)
 
-	formatIndex, ok := fmtFormatArgIndex(name)
-	if !ok || formatIndex >= len(call.Args) {
-		return nil
-	}
+	var verbs []byte
 
-	firstValueArg := formatIndex + 1
-
-	format, ok := constantStringValue(info, call.Args[formatIndex])
 	if !ok {
-		return argIndexRange(firstValueArg, len(call.Args))
+		index, formatted := fmtFormatArgIndex(name)
+		if !formatted || index >= len(call.Args) {
+			return nil
+		}
+
+		first = index + 1
+		if format, known := constantStringValue(info, call.Args[index]); known {
+			verbs = fmtStringVerbs(format)
+		}
 	}
 
-	return fmtStringerFormattedArgIndexes(format, firstValueArg, len(call.Args))
+	var uses []fmtStringerParamUse
+
+	for index := first; index < len(call.Args); index++ {
+		use := fmtStringerParamUse{
+			index: index,
+			slice: call.Ellipsis.IsValid() && index == len(call.Args)-1,
+		}
+		if offset := index - first; offset < len(verbs) {
+			switch {
+			case use.slice:
+				use.format.slots = string(verbs[offset:])
+			case verbs[offset] == 0:
+				continue
+			default:
+				use.format.scalar = verbs[offset]
+			}
+		}
+
+		uses = append(uses, use)
+	}
+
+	return uses
 }
 
 func fmtUnformattedFirstArg(name string) (int, bool) {
@@ -243,82 +260,46 @@ func constantStringValue(info *types.Info, expr ast.Expr) (string, bool) {
 	return constant.StringVal(value), true
 }
 
-func fmtStringerFormattedArgIndexes(
-	format string,
-	firstArg int,
-	argCount int,
-) map[int]struct{} {
-	if formatHasExplicitIndexes(format) {
-		return argIndexRange(firstArg, argCount)
-	}
+// A zero byte reserves an operand such as a formatting width without
+// treating it as a use of String. An escaped percent consumes no argument.
+func fmtStringVerbs(format string) []byte {
+	var verbs []byte
 
-	out := make(map[int]struct{})
-	argIndex := firstArg
+	for {
+		_, s, ok := strings.Cut(format, "%")
+		if !ok || s == "" {
+			return verbs
+		}
 
-	for index := 0; index < len(format); {
-		directive, ok := nextFmtDirective(format, &index, argIndex)
-		if !ok {
-			index++
+		if s[0] == '%' {
+			format = s[1:]
 			continue
 		}
 
-		if fmtVerbUsesStringer(directive.verb, directive.sharp) {
-			out[directive.argIndex] = struct{}{}
+		rest := strings.TrimLeft(s, "#+-0 ")
+		sharp := strings.Contains(s[:len(s)-len(rest)], "#")
+
+		i, arg := skipFmtWidthOrPrecision(rest, 0, len(verbs))
+		if i < len(rest) && rest[i] == '.' {
+			i, arg = skipFmtWidthOrPrecision(rest, i+1, arg)
 		}
 
-		argIndex = directive.argIndex + 1
-		index++
-	}
-
-	return out
-}
-
-type fmtDirective struct {
-	verb     byte
-	sharp    bool
-	argIndex int
-}
-
-func nextFmtDirective(format string, index *int, argIndex int) (fmtDirective, bool) {
-	if format[*index] != '%' {
-		return fmtDirective{}, false
-	}
-
-	*index++
-	if *index >= len(format) || format[*index] == '%' {
-		return fmtDirective{}, false
-	}
-
-	sharp := false
-
-	for *index < len(format) && strings.ContainsRune("#+-0 ", rune(format[*index])) {
-		if format[*index] == '#' {
-			sharp = true
+		if i >= len(rest) || strings.IndexByte("[%", rest[i]) >= 0 {
+			// Leave argument positions open for malformed directives,
+			// explicit indexes and a percent with flags or width.
+			return nil
 		}
 
-		*index++
-	}
-
-	*index, argIndex = skipFmtWidthOrPrecision(format, *index, argIndex)
-	if *index < len(format) && format[*index] == '.' {
-		*index, argIndex = skipFmtWidthOrPrecision(format, *index+1, argIndex)
-	}
-
-	if *index >= len(format) {
-		return fmtDirective{}, false
-	}
-
-	return fmtDirective{verb: format[*index], sharp: sharp, argIndex: argIndex}, true
-}
-
-func formatHasExplicitIndexes(format string) bool {
-	for i := range len(format) - 1 {
-		if format[i] == '%' && format[i+1] == '[' {
-			return true
+		for len(verbs) <= arg {
+			verbs = append(verbs, 0)
 		}
-	}
 
-	return false
+		if fmtVerbUsesStringer(rest[i], sharp) {
+			verbs[arg] = rest[i]
+		}
+
+		format = rest[i+1:]
+	}
 }
 
 func skipFmtWidthOrPrecision(format string, index int, argIndex int) (int, int) {
@@ -348,45 +329,214 @@ func fmtVerbUsesStringer(verb byte, sharp bool) bool {
 	}
 }
 
-func argIndexRange(firstArg int, argCount int) map[int]struct{} {
-	out := make(map[int]struct{})
-	for index := firstArg; index < argCount; index++ {
-		out[index] = struct{}{}
-	}
-
-	return out
+// Only a top-level pointer to a compound value is dereferenced. Preserve
+// this distinction for an interface slice printed whole versus expanded.
+type formatOperand struct {
+	origin   *fmtStringerTypes
+	typ      types.Type
+	top      bool
+	embedded bool
 }
 
-func (iface ifaceUses) addStringMethodsForType(
-	l *packageLinter,
+func (iface ifaceUses) addFormattedUses(
 	out map[string]struct{},
-	typ types.Type,
+	value fmtStringerTypes,
+	verb byte,
 ) {
-	if typ == nil {
-		return
+	seen := make(map[formatOperand]bool)
+
+	pending := make([]formatOperand, 0, len(value.values))
+
+	var root *fmtStringerTypes
+	if len(value.slices) > 0 {
+		root = &value
 	}
 
-	if target, ok := types.Unalias(typ).Underlying().(*types.Interface); ok {
-		if !interfaceRequiresStringMethod(target) {
-			return
+	for _, typ := range value.values {
+		pending = append(pending, formatOperand{typ: typ, top: true, origin: root})
+	}
+
+	for len(pending) > 0 {
+		i := len(pending) - 1
+		item := pending[i]
+		pending = pending[:i]
+
+		item.typ = types.Unalias(item.typ)
+		if seen[item] {
+			continue
+		}
+
+		seen[item] = true
+
+		fn := item.method()
+		if fn == nil {
+			pending = item.members(pending, out, verb)
+			continue
+		}
+
+		if !typeIsInterface(item.typ) {
+			out[deadCodeObjectKey(fn)] = struct{}{}
+			continue
 		}
 
 		for _, receiver := range iface.receivers {
-			if types.AssignableTo(receiver, typ) {
-				l.ifaceScan().addStringMethodForType(out, receiver)
+			if types.AssignableTo(receiver, item.typ) {
+				pending = append(
+					pending,
+					formatOperand{typ: receiver, top: item.top, origin: item.origin},
+				)
+			}
+		}
+	}
+}
+
+func (v formatOperand) members(
+	pending []formatOperand,
+	out map[string]struct{},
+	verb byte,
+) []formatOperand {
+	switch t := v.typ.Underlying().(type) {
+	case *types.Pointer:
+		if v.top {
+			switch t.Elem().Underlying().(type) {
+			case *types.Struct, *types.Map, *types.Slice, *types.Array:
+				return append(pending, formatOperand{typ: t.Elem()})
+			}
+		}
+	case *types.Map:
+		return append(pending, formatOperand{typ: t.Key()}, formatOperand{typ: t.Elem()})
+	case *types.Slice:
+		return v.elements(pending, t.Elem(), verb)
+	case *types.Array:
+		if t.Len() != 0 {
+			return v.elements(pending, t.Elem(), verb)
+		}
+	case *types.Struct:
+		return v.fields(pending, out, t)
+	}
+
+	return pending
+}
+
+func (v formatOperand) fields(
+	pending []formatOperand,
+	out map[string]struct{},
+	st *types.Struct,
+) []formatOperand {
+	owner, _ := v.typ.(*types.Named)
+
+	for field := range st.Fields() {
+		if field.Exported() {
+			addStructFieldUse(out, owner, field.Name())
+			pending = append(pending, formatOperand{typ: field.Type()})
+
+			continue
+		}
+		// An embedded struct can expose its exported fields even when
+		// reflection cannot call methods on the embedded value itself.
+		if _, ok := field.Type().Underlying().(*types.Struct); ok && field.Embedded() {
+			pending = append(pending, formatOperand{typ: field.Type(), embedded: true})
+		}
+	}
+
+	return pending
+}
+
+func (v formatOperand) elements(
+	pending []formatOperand,
+	elem types.Type,
+	verb byte,
+) []formatOperand {
+	if v.origin != nil && typeIsInterface(elem) {
+		known := len(v.origin.slices) > 0
+		for _, element := range v.origin.slices {
+			known = known && len(element.value.values) > 0
+			for _, child := range element.value.values {
+				pending = append(pending, formatOperand{typ: child, origin: element.value})
 			}
 		}
 
-		return
+		if known {
+			return pending
+		}
 	}
 
-	l.ifaceScan().addStringMethodForType(out, typ)
+	// The other supported verbs (s, q, x and X) format bytes together.
+	if basic, ok := elem.Underlying().(*types.Basic); ok && basic.Kind() == types.Uint8 &&
+		verb != 'v' {
+		return pending
+	}
+
+	return append(pending, formatOperand{typ: elem})
+}
+
+// For the string verbs, fmt tries Formatter, error, then Stringer.
+// Exact parameter and result types matter for implementing an interface.
+func (v formatOperand) method() *types.Func {
+	typ := v.typ
+	if _, basic := typ.(*types.Basic); basic || v.embedded {
+		return nil
+	}
+
+	for _, name := range []string{"Format", "Error", "String"} {
+		obj, _, _ := types.LookupFieldOrMethod(typ, false, nil, name)
+
+		fn, ok := obj.(*types.Func)
+		if !ok {
+			continue
+		}
+
+		sig := fn.Signature()
+		if name == "Format" {
+			if formatterSignature(sig) {
+				return fn
+			}
+		} else if sig.Params().Len() == 0 && sig.Results().Len() == 1 && types.Identical(sig.Results().At(0).Type(), types.Typ[types.String]) {
+			return fn
+		}
+	}
+
+	return nil
+}
+
+func formatterSignature(sig *types.Signature) bool {
+	if sig.Params().Len() != 2 || sig.Results().Len() != 0 ||
+		!types.Identical(sig.Params().At(1).Type(), types.Typ[types.Rune]) {
+		return false
+	}
+
+	state, ok := types.Unalias(sig.Params().At(0).Type()).(*types.Named)
+
+	return ok && state.Obj().Pkg() != nil && state.Obj().Pkg().Path() == fmtPackagePath &&
+		state.Obj().Name() == "State"
 }
 
 type fmtStringerParamUse struct {
+	position int // One-based position in a literal, zero when unknown.
 	index    int
+	format   formatVerbs
 	variadic bool
 	slice    bool
+}
+
+// A scalar verb applies to every visit, including each iteration of a
+// range loop. Only a variadic expansion consumes verbs by position.
+type formatVerbs struct {
+	scalar byte
+	slots  string
+}
+
+func (v formatVerbs) at(slot int) byte {
+	if v.scalar != 0 {
+		return v.scalar
+	}
+
+	if slot >= 0 && slot < len(v.slots) {
+		return v.slots[slot]
+	}
+	// fmt also prints extra operands with %v. An unknown position must
+	// allow the same methods as unformatted output.
+	return 'v'
 }
 
 type fmtStringerVarRef struct {

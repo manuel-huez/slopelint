@@ -52,13 +52,8 @@ func (params fmtParamFlow) fmtStringerForwardedParamUses(
 	ops := params.fmtStringerBaseParamFlowOps(pkg.TypesInfo, funcsSeen)
 	ops.expr = func(state fmtStringerParamState, node ast.Node) {
 		inspectReflectedCalls(node, func(call *ast.CallExpr) {
-			out = append(out, params.fmtStringerForwardedCallParamUses(
-				pkg.TypesInfo,
-				state.aliases,
-				state.slices,
-				call,
-				funcsSeen,
-			)...)
+			uses := params.formatArguments(pkg.TypesInfo, call, funcsSeen)
+			out = append(out, fmtStringerCallerParamUseList(pkg.TypesInfo, state, call, uses)...)
 		})
 	}
 
@@ -289,10 +284,25 @@ func fmtStringerCallerParamUseList(
 ) []fmtStringerParamUse {
 	out := make([]fmtStringerParamUse, 0, len(uses))
 	for _, use := range uses {
-		out = append(
-			out,
-			fmtStringerCallerParamUses(info, state.aliases, state.slices, call, use)...,
-		)
+		for _, arg := range fmtStringerCallerParamUses(info, state.aliases, state.slices, call, use) {
+			arg.format = use.format
+			// A scalar forwarded into a slice consumes the verb at its own
+			// position. A whole slice forwards all verbs to the next caller.
+			if use.format.slots != "" && !arg.slice && !arg.variadic {
+				verb := use.format.at(arg.position - 1)
+				if verb == 0 {
+					continue
+				}
+
+				arg.format = formatVerbs{scalar: verb}
+			}
+
+			if use.position != 0 {
+				arg.position = use.position
+			}
+
+			out = append(out, arg)
+		}
 	}
 
 	return dedupeComparable(out, fmtStringerDedupeMinLen)
@@ -489,10 +499,10 @@ func identExprs(idents []*ast.Ident) []ast.Expr {
 	return out
 }
 
-func (params fmtParamFlow) fmtStringerForwardedCallParamUses(
+// Resolve direct and forwarded arguments once for both the parameter
+// analysis and the concrete value analysis.
+func (params fmtParamFlow) formatArguments(
 	info *types.Info,
-	aliases map[fmtStringerVarRef][]fmtStringerParamUse,
-	sliceAliases map[fmtStringerVarRef][]fmtStringerParamUse,
 	call *ast.CallExpr,
 	funcsSeen map[string]struct{},
 ) []fmtStringerParamUse {
@@ -501,73 +511,21 @@ func (params fmtParamFlow) fmtStringerForwardedCallParamUses(
 		return nil
 	}
 
-	if fn.Pkg().Path() != fmtPackagePath {
-		return params.fmtStringerDelegatedCallParamUses(
-			info,
-			aliases,
-			sliceAliases,
-			call,
-			fn,
-			funcsSeen,
-		)
+	if fn.Pkg().Path() == fmtPackagePath {
+		return fmtArguments(info, call, fn.Name())
 	}
 
-	out := make([]fmtStringerParamUse, 0, len(call.Args))
-	forEachFmtStringerArg(info, call, fn.Name(), func(arg ast.Expr, ellipsis bool) {
-		if ellipsis {
-			uses := fmtStringerSliceParamUsesForExpr(info, aliases, sliceAliases, arg)
-			if len(uses) > 0 {
-				out = append(out, uses...)
-				return
-			}
-		}
-
-		out = append(out, fmtStringerParamUsesForExpr(info, aliases, arg)...)
-	})
-
-	return dedupeComparable(out, fmtStringerDedupeMinLen)
-}
-
-func forEachFmtStringerArg(
-	info *types.Info,
-	call *ast.CallExpr,
-	fnName string,
-	visit func(ast.Expr, bool),
-) {
-	for argIndex := range fmtStringerArgIndexes(info, call, fnName) {
-		if argIndex < 0 || argIndex >= len(call.Args) {
-			continue
-		}
-
-		ellipsis := call.Ellipsis.IsValid() && argIndex == len(call.Args)-1
-		visit(call.Args[argIndex], ellipsis)
-	}
-}
-
-func (params fmtParamFlow) fmtStringerDelegatedCallParamUses(
-	info *types.Info,
-	aliases map[fmtStringerVarRef][]fmtStringerParamUse,
-	sliceAliases map[fmtStringerVarRef][]fmtStringerParamUse,
-	call *ast.CallExpr,
-	fn *types.Func,
-	funcsSeen map[string]struct{},
-) []fmtStringerParamUse {
-	calleePkg := params.decls.packageForFunc(fn)
-	if calleePkg == nil {
+	pkg := params.decls.packageForFunc(fn)
+	if pkg == nil {
 		return nil
 	}
 
-	decl := params.decls.funcDeclForObject(calleePkg, fn)
+	decl := params.decls.funcDeclForObject(pkg, fn)
 	if decl == nil {
 		return nil
 	}
 
-	return fmtStringerCallerParamUseList(
-		info,
-		fmtStringerParamState{aliases: aliases, slices: sliceAliases},
-		call,
-		params.fmtStringerForwardedParamUses(calleePkg, decl, funcsSeen),
-	)
+	return params.fmtStringerForwardedParamUses(pkg, decl, funcsSeen)
 }
 
 func fmtStringerCallerParamUses(
@@ -627,7 +585,10 @@ func fmtStringerCallerVariadicArgUses(
 ) []fmtStringerParamUse {
 	out := make([]fmtStringerParamUse, 0, len(call.Args)-startIndex)
 	for index := startIndex; index < len(call.Args); index++ {
-		out = append(out, fmtStringerParamUsesForExpr(info, aliases, call.Args[index])...)
+		for _, use := range fmtStringerParamUsesForExpr(info, aliases, call.Args[index]) {
+			use.position = index - startIndex + 1
+			out = append(out, use)
+		}
 	}
 
 	return dedupeComparable(out, fmtStringerDedupeMinLen)
@@ -676,8 +637,11 @@ func fmtStringerCompositeParamUses(
 	}
 
 	out := make([]fmtStringerParamUse, 0, len(lit.Elts))
-	for _, elt := range lit.Elts {
-		out = append(out, fmtStringerParamUsesForExpr(info, aliases, flowElementValue(elt))...)
+	for slot, e := range literalSlots(info, lit) {
+		for _, use := range fmtStringerParamUsesForExpr(info, aliases, e) {
+			use.position = slot + 1
+			out = append(out, use)
+		}
 	}
 
 	return dedupeComparable(out, fmtStringerDedupeMinLen)
@@ -702,6 +666,10 @@ func fmtStringerAppendParamUses(
 			return fmtStringerParamUsesForExpr(info, aliases, expr), true
 		},
 		func(uses []fmtStringerParamUse) []fmtStringerParamUse {
+			for i := range uses {
+				uses[i].position = 0
+			}
+
 			return dedupeComparable(uses, fmtStringerDedupeMinLen)
 		},
 	)
@@ -825,43 +793,4 @@ func fmtStringerAnySliceType(typ types.Type) bool {
 	iface, ok := types.Unalias(slice.Elem()).Underlying().(*types.Interface)
 
 	return ok && iface.NumMethods() == 0
-}
-
-func interfaceRequiresStringMethod(iface *types.Interface) bool {
-	if iface == nil {
-		return false
-	}
-
-	for method := range iface.Methods() {
-		if method != nil && method.Name() == "String" && stringMethodSignature(method) {
-			return true
-		}
-	}
-
-	return false
-}
-
-func (s ifaceScan) addStringMethodForType(
-	out map[string]struct{},
-	typ types.Type,
-) {
-	obj, _, _ := types.LookupFieldOrMethod(typ, false, s.pkg, "String")
-
-	fn, ok := obj.(*types.Func)
-	if !ok || fn == nil || !stringMethodSignature(fn) {
-		return
-	}
-
-	out[deadCodeObjectKey(fn)] = struct{}{}
-}
-
-func stringMethodSignature(fn *types.Func) bool {
-	sig, ok := fn.Type().(*types.Signature)
-	if !ok || sig == nil || tupleLen(sig.Params()) != 0 || tupleLen(sig.Results()) != 1 {
-		return false
-	}
-
-	result, ok := types.Unalias(sig.Results().At(0).Type()).Underlying().(*types.Basic)
-
-	return ok && result.Kind() == types.String
 }

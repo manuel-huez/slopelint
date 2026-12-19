@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks a caller-seeded body and reports findings with applicable context.","flow_signature":"The body runs from the seed state; findings are compared with an unseeded run before reporting.","boundary_signature":"No seeded findings returns immediately without an unseeded check."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns imported objects selected by package path and fixed names.","flow_signature":"Each import path selects names; objects found in its scope are added to the result map.","boundary_signature":"Imports outside the two selected paths add no objects."}

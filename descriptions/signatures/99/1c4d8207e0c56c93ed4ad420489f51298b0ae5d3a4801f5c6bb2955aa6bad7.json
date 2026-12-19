@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps call arguments to known values or direct input facts.","flow_signature":"Each argument uses its bound value unless target-dependent; trailing positions then receive direct input facts.","boundary_signature":"Target-dependent arguments before the direct-input offset remain zero-valued."}

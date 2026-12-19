@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether an expression references any configured target object.","flow_signature":"An empty target set returns false; otherwise identifier uses are checked until one matches or traversal ends.","boundary_signature":"Only identifier uses present in the target map count as matches."}

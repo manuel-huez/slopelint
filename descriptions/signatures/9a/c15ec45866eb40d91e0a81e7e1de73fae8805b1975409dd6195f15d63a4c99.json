@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns cached or computed objects marked as target values.","flow_signature":"Imported targets seed dependency scanning; constant references extend the set before it is returned.","boundary_signature":"A cached set is returned directly, including when it is empty."}

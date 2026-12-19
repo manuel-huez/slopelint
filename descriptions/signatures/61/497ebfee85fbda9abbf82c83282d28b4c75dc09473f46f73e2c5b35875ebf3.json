@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds a supported row variable and its literal table in a range loop","flow_signature":"Checks declared range value, accepts struct or selected basic types, then resolves literal rows","boundary_signature":"Rejects blank, reused, unsupported, or non-struct and non-basic row values"}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether row uses satisfy the accepted read-only pattern","flow_signature":"Walks the body, rejects branches or returns, then checks each row use context","boundary_signature":"Returns false for non-field aggregate uses or contexts outside the listed forms"}

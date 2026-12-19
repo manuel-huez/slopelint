@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies a scalar row value or one-level selected field as a column","flow_signature":"Unparenthesizes expression and verifies row identity, field selection kind, and selector depth","boundary_signature":"Rejects selectors unless their field selection index has length one"}

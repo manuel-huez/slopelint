@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps matching SSA values to columns read from a row","flow_signature":"Finds scalar or selected-field positions, scans instructions, and records values with identical types","boundary_signature":"Returns an empty map when no value matches"}

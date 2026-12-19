@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Converts a table expression into input for a column","flow_signature":"Uses literal conversion for scalar columns; for fields, checks matching struct type and resolves field or zero input","boundary_signature":"Returns empty input when field columns receive a nonmatching struct literal"}

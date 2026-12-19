@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates one map of input facts for each table entry","flow_signature":"Iterates entries and columns, converts each column value, then appends the fact map","boundary_signature":"Returns nil for an empty table because no row maps are appended"}

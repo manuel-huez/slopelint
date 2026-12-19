@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Binds table rows to SSA facts for an eligible test routine","flow_signature":"Checks routine eligibility and loop, resolves table and columns, then returns bound row facts","boundary_signature":"Returns nil when routine syntax, iteration, table, row stability, or columns fail checks"}

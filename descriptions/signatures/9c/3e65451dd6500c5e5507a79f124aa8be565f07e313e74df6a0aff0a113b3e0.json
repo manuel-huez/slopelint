@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps call argument indexes to columns that reference the row","flow_signature":"Checks each argument with column resolution and stores successful matches under their argument indexes","boundary_signature":"Returns nil when no argument resolves to a column"}

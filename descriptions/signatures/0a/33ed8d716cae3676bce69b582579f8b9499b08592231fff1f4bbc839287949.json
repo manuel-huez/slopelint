@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Projects table entries into invocation argument rows","flow_signature":"Checks call signature and arity, clones base arguments, replaces matching typed columns, and appends each row","boundary_signature":"Returns nil for non-signature callees, variadic calls, or mismatched arity"}

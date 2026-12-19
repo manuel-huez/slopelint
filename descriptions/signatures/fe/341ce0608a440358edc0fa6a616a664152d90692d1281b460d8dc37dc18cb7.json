@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds projected rows when a qualifying range loop surrounds the call","flow_signature":"Checks argument count, searches enclosing ranges inward out, validates table and row uses, then stores projected rows","boundary_signature":"Returns without change when no qualifying loop exists"}

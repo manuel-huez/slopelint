@@ -247,6 +247,39 @@ func (graph *deadCodeGraph) liveReferences(live map[string]struct{}) map[string]
 	return refs
 }
 
+// This is a conditional review estimate. Count the largest group starting
+// with an early return controlled by this field. Do not add overlapping
+// estimates or assume that a missing direct assignment rules out a write.
+func (graph *deadCodeGraph) guardedGroup(
+	sites []fieldSite,
+	refs map[string]int,
+	tests map[string]string,
+) (deadCodeGroup, fieldSite) {
+	var (
+		largest deadCodeGroup
+		guard   fieldSite
+	)
+
+	for _, site := range sites {
+		if site.test || site.sel == nil || site.fn == nil || !site.returnsForZero() {
+			continue
+		}
+
+		key := deadCodeObjectKey(site.pkg.TypesInfo.Defs[site.fn.Name])
+		if refs[key] == 0 {
+			continue
+		}
+
+		group := graph.functionGroup(key, refs, tests)
+		if group.lines > largest.lines {
+			largest = group
+			guard = site
+		}
+	}
+
+	return largest, guard
+}
+
 // Count a helper only after all of its production referrers are in the
 // group. This deliberately leaves out mutually recursive dependencies.
 func (graph *deadCodeGraph) functionGroup(

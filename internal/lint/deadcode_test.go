@@ -131,7 +131,7 @@ func testOnlyLeaf(state testOnlyState) int {
 func shared(n int) int { return n }
 func otherRoot() int { return shared(2) }
 
-type plan struct { reads []int }
+type plan struct { reads []int; enabled bool; ids [2]int }
 
 func cost(p plan) int {
 	if len(p.reads) == 0 { return 0 }
@@ -141,7 +141,33 @@ func cost(p plan) int {
 func price(n int) int { return n * 2 }
 func fee() int { return 1 }
 
-func Live() { println(cost(plan{}), auditCost(), fee()) }
+func Live() { println(cost(plan{}), auditCost(), fee()); inspect(plan{}, false) }
+
+func inspect(p plan,debug bool) {
+    if p.enabled || debug {
+        println("debug or enabled")
+        println(p.ids[0])
+        println(p.reads)
+    }
+    if p.enabled { println("enabled") }
+    if debug && p.enabled {
+        println("enabled debug")
+        println(p.ids[1])
+    }
+    if len(p.ids)>0 { println(p.ids[0]) }
+    type plan struct{enabled bool}
+    var unrelated plan=struct{enabled bool}{true}
+    if unrelated.enabled {
+        println("unrelated")
+        println("local")
+        println("type")
+    }
+    if debug { goto report }
+    if !p.enabled { return }
+    println("enabled only")
+report:
+    println("debug or enabled")
+}
 
 func auditedPlan() plan {
 	println("audit")
@@ -159,7 +185,8 @@ import "testing"
 
 func TestCost(t *testing.T) {
 	t.Parallel()
-	p := plan{reads: []int{1}}
+	p := plan{reads: []int{1},enabled:true,ids:[2]int{1,2}}
+    inspect(p,true)
 	if price(p.reads[0]) != 2 { t.Fatal("wrong price") }
 }
 
@@ -186,6 +213,7 @@ func TestTestOnlyEntry(t *testing.T) {
 	}
 
 	for _, want := range []string{
+		"branch body at lib.go:38-39 cannot run if the field is always zero in production",
 		"Test assignments in TestCost. If cost always takes its first return",
 		"2 functions or methods spanning 5 lines. Test code references price in TestCost",
 	} {
@@ -195,6 +223,7 @@ func TestTestOnlyEntry(t *testing.T) {
 	}
 
 	for _, cascade := range []string{
+		"branch body at lib.go:41",
 		`private type "testOnlyState"`,
 		`private field "testOnlyState.value"`,
 		`private function "testOnlyLeaf"`,

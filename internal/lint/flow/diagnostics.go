@@ -198,11 +198,13 @@ func (w *pathWalker) reportTestGuard(
 	excluded := observe.ExcludedBy(target.body, w.q.fset, func(e ast.Expr) (bool, bool) {
 		return production == triTrue, e == expr
 	})
-	if excluded != "" {
-		excluded += " for production calls"
-	}
 
 	w.report(pos, "test_only_guard", fmt.Sprintf(
 		"when reached in %s, %q is %s for production calls and %s for a call in %s",
-		target.name, text, truthText(production), truthText(test), example)+excluded)
+		target.name,
+		text,
+		truthText(production),
+		truthText(test),
+		example,
+	)+excluded.Message(" for production calls"))
 }

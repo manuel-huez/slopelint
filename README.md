@@ -278,6 +278,11 @@ These three warnings identify differences between production and test code.
   an early return, the warning can estimate the lines in that function and the
   helpers that depend on it.
 
+For `test_only_input` and `unassigned_input`, Slopelint also shows the
+largest block it can rule out **if every production read returns the zero
+value**. A range includes intervening comments and blank lines. It is
+NOT a count of lines you can delete. A test can still require the block.
+
 For an integer result guarded by that input, Slopelint can compare two
 changes against a Go test that builds a small collection before its first
 branch. Both changes keep the work inside the function.

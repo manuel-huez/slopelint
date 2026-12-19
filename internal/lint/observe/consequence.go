@@ -213,10 +213,12 @@ func (c *Constants) consequence(
 		first.value,
 	)
 
-	return msg, ExcludedBy(fn.Syntax(), files, func(expr ast.Expr) (bool, bool) {
+	excluded := ExcludedBy(fn.Syntax(), files, func(expr ast.Expr) (bool, bool) {
 		value, ok := facts[conditionPos(expr)]
 		return value, ok
 	})
+
+	return msg, excluded.Message("")
 }
 
 // A closure inherits its declaration's build dependencies. Entry points
@@ -231,40 +233,68 @@ func (lookup Lookup) stableCaller(fn *ssa.Function) bool {
 	return ok && lookup.Stable(obj) == fn
 }
 
-// ExcludedBy reports the first block a proven condition rules out.
-// Keep the condition's effects. A constant operand need not determine
-// the whole expression.
-func ExcludedBy(root ast.Node, files *token.FileSet, known func(ast.Expr) (bool, bool)) string {
-	if root == nil {
+// Exclusion identifies one range of statements skipped under a set of
+// assumptions. The span includes comments and whitespace between them.
+type Exclusion struct {
+	Lines  int
+	detail string
+}
+
+func (e Exclusion) Message(scope string) string {
+	if e.Lines == 0 {
 		return ""
 	}
 
-	var detail string
+	return e.detail + scope
+}
+
+// ExcludedBy reports the largest block a known condition rules out.
+// Keep the condition's effects. A constant operand need not determine
+// the whole expression.
+func ExcludedBy(root ast.Node, files *token.FileSet, known func(ast.Expr) (bool, bool)) Exclusion {
+	if root == nil {
+		return Exclusion{}
+	}
+
+	var largest Exclusion
+
+	tails := make(returnTails)
 
 	ast.PreorderStack(root, nil, func(node ast.Node, path []ast.Node) bool {
-		if detail != "" {
-			return false
-		}
+		var skipped Exclusion
 
 		switch stmt := node.(type) {
 		case *ast.IfStmt:
 			if value, ok := forced(stmt.Cond, known); ok {
-				what, stmts := excludedArm(stmt, path, value)
-				detail = unreachableRange(files, what, stmts)
+				what, stmts := tails.excludedArm(stmt, path, value)
+				skipped = unreachableRange(files, what, stmts)
 			}
 		case *ast.ForStmt:
 			if value, ok := forced(stmt.Cond, known); ok && !value {
-				detail = unreachableRange(files, "loop body", stmt.Body.List)
+				skipped = unreachableRange(files, "loop body", stmt.Body.List)
 			}
 		}
 
-		return detail == ""
+		if skipped.Lines > largest.Lines {
+			largest = skipped
+		}
+
+		return true
 	})
 
-	return detail
+	return largest
 }
 
-func excludedArm(stmt *ast.IfStmt, path []ast.Node, truth bool) (string, []ast.Stmt) {
+// The syntax walk visits guards in source order. The first forced return
+// after the last label excludes the longest remaining tail in its block.
+// Remember the cutoff to avoid rescanning long sequences of guards.
+type returnTails map[*ast.BlockStmt]token.Pos
+
+func (tails returnTails) excludedArm(
+	stmt *ast.IfStmt,
+	path []ast.Node,
+	truth bool,
+) (string, []ast.Stmt) {
 	const branch = "branch body"
 	if !truth {
 		return branch, stmt.Body.List
@@ -272,7 +302,7 @@ func excludedArm(stmt *ast.IfStmt, path []ast.Node, truth bool) (string, []ast.S
 
 	switch other := stmt.Else.(type) {
 	case nil:
-		return "code", afterReturn(stmt, path)
+		return "code", tails.afterReturn(stmt, path)
 	case *ast.BlockStmt:
 		return branch, other.List
 	default:
@@ -282,7 +312,7 @@ func excludedArm(stmt *ast.IfStmt, path []ast.Node, truth bool) (string, []ast.S
 
 // If the taken arm returns, its following siblings cannot run. A label
 // can provide an independent way into that sequence.
-func afterReturn(stmt *ast.IfStmt, path []ast.Node) []ast.Stmt {
+func (tails returnTails) afterReturn(stmt *ast.IfStmt, path []ast.Node) []ast.Stmt {
 	body := stmt.Body.List
 	if len(body) == 0 || len(path) == 0 {
 		return nil
@@ -293,23 +323,28 @@ func afterReturn(stmt *ast.IfStmt, path []ast.Node) []ast.Stmt {
 	}
 
 	block, ok := path[len(path)-1].(*ast.BlockStmt)
-	if !ok {
+	if !ok || stmt.Pos() < tails[block] {
 		return nil
 	}
 
-	tail := block.List[slices.Index(block.List, ast.Stmt(stmt))+1:]
-	for _, s := range tail {
+	for i, s := range slices.Backward(block.List) {
+		if s == stmt {
+			tails[block] = block.End()
+			return block.List[i+1:]
+		}
+
 		if _, label := s.(*ast.LabeledStmt); label {
+			tails[block] = s.End()
 			return nil
 		}
 	}
 
-	return tail
+	return nil
 }
 
-func unreachableRange(fset *token.FileSet, what string, stmts []ast.Stmt) string {
+func unreachableRange(fset *token.FileSet, what string, stmts []ast.Stmt) Exclusion {
 	if len(stmts) == 0 {
-		return ""
+		return Exclusion{}
 	}
 
 	start, end := stmts[0].Pos(), stmts[len(stmts)-1].End()
@@ -321,7 +356,10 @@ func unreachableRange(fset *token.FileSet, what string, stmts []ast.Stmt) string
 		label += fmt.Sprintf("-%d", b.Line)
 	}
 
-	return ". The " + what + " at " + label + " cannot run"
+	return Exclusion{
+		Lines:  b.Line - a.Line + 1,
+		detail: ". The " + what + " at " + label + " cannot run",
+	}
 }
 
 func conditionPos(expr ast.Expr) token.Pos {

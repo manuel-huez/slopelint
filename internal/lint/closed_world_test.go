@@ -755,6 +755,7 @@ func TestResolve(t *testing.T){
     if len(got.Rows)!=2{t.Fatal(got)}
 }`
 	opts := Options{ClosedWorld: true, CacheEnabled: true, cacheDir: t.TempDir()}
+
 	check := func(source string, bound, capSame bool) string {
 		t.Helper()
 		writeFile(t, filepath.Join(dir, "lib", "resolve_test.go"), source)
@@ -776,7 +777,16 @@ func TestResolve(t *testing.T){
 
 		return messages
 	}
-	check(fixture, true, true)
+	if msg := check(
+		fixture,
+		true,
+		true,
+	); !strings.Contains(
+		msg,
+		"code at lib.go:21-25 cannot run if the field is always zero in production",
+	) {
+		t.Fatalf("missing conditional cost range alongside the assertion:\n%s", msg)
+	}
 	// Two misses versus one. Capping the score makes this a tie and
 	// selects the first option, which has too few rows.
 	different := strings.Replace(fixture, "{-1}", "{-1,-2}", 1)

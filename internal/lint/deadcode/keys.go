@@ -85,11 +85,17 @@ func isPackageLevelDeadCodeObject(obj types.Object) bool {
 }
 
 func deadCodeStructFieldKeyFromNamed(named *types.Named, fieldName string) string {
-	if named == nil || named.Obj() == nil || named.Obj().Pkg() == nil {
+	if named == nil {
 		return ""
 	}
 
-	return deadCodeStructFieldKey(named.Obj().Pkg().Path(), named.Obj().Name(), fieldName)
+	// A block-local type can shadow a package type with the same fields.
+	owner := named.Origin().Obj()
+	if !isPackageLevelDeadCodeObject(owner) {
+		return ""
+	}
+
+	return deadCodeStructFieldKey(owner.Pkg().Path(), owner.Name(), fieldName)
 }
 
 func deadCodeStructFieldKey(pkgPath string, typeName string, fieldName string) string {

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	"github.com/manuel-huez/slopelint/internal/lint/observe"
 	"github.com/manuel-huez/slopelint/internal/lint/outline"
 )
@@ -314,7 +315,7 @@ func (graph *deadCodeGraph) fieldFindings(
 				references = graph.liveReferences(live)
 			}
 
-			finding.Message += graph.inputImpact(sites, references, scan)
+			finding.Message += zeroImpact(sites) + graph.inputImpact(sites, references, scan)
 		}
 
 		findings = append(findings, finding)
@@ -457,36 +458,12 @@ func testWriters(sites []fieldSite) string {
 	return fmt.Sprintf("%s and %d more", strings.Join(names[:examples], ", "), len(names)-examples)
 }
 
-// This is a conditional review estimate. Count the largest group starting
-// with an early return controlled by this field. Do not add overlapping
-// estimates or assume that a missing direct assignment rules out a write.
 func (graph *deadCodeGraph) inputImpact(
 	sites []fieldSite,
 	refs map[string]int,
 	scan *usageScan,
 ) string {
-	var (
-		largest deadCodeGroup
-		guard   fieldSite
-	)
-
-	for _, site := range sites {
-		if site.test || site.sel == nil || site.fn == nil || !site.returnsForZero() {
-			continue
-		}
-
-		key := deadCodeObjectKey(site.pkg.TypesInfo.Defs[site.fn.Name])
-		if refs[key] == 0 {
-			continue
-		}
-
-		group := graph.functionGroup(key, refs, scan.testRefs)
-		if group.lines > largest.lines {
-			largest = group
-			guard = site
-		}
-	}
-
+	largest, guard := graph.guardedGroup(sites, refs, scan.testRefs)
 	message := ""
 
 	if writers := testWriters(sites); writers != "" {
@@ -642,36 +619,82 @@ func (site fieldSite) zeroTest(expr ast.Expr) bool {
 	}
 
 	test, ok := expr.(*ast.BinaryExpr)
-	if !ok || test.Op != token.EQL {
-		return false
-	}
 
-	info := site.pkg.TypesInfo
-	if !zeroValue(info, test.Y, info.TypeOf(test.X)) {
-		return false
-	}
-
-	if ast.Unparen(test.X) == site.sel {
-		return true
-	}
-
-	return site.zeroLength(ast.Unparen(test.X))
+	return ok && test.Op == token.EQL &&
+		zeroReads{site.sel: site.pkg.TypesInfo}.comparesZero(test.X, test.Y)
 }
 
-func (site fieldSite) zeroLength(expr ast.Expr) bool {
-	call, ok := expr.(*ast.CallExpr)
-	if !ok || len(call.Args) != 1 || ast.Unparen(call.Args[0]) != site.sel {
+// Evaluate each production body once with just the reads of the named
+// field set to zero. This assumption is conditional even for a field with
+// no direct writes. A decoder or an alias may supply a different value.
+type zeroReads map[*ast.SelectorExpr]*types.Info
+
+func zeroImpact(sites []fieldSite) string {
+	reads := make(zeroReads)
+
+	for _, site := range sites {
+		if !site.test && site.sel != nil && site.use&fieldRead != 0 {
+			reads[site.sel] = site.pkg.TypesInfo
+		}
+	}
+
+	var largest observe.Exclusion
+
+	seen := make(map[*ast.FuncDecl]bool)
+	for _, site := range sites {
+		if site.fn == nil || seen[site.fn] || reads[site.sel] == nil {
+			continue
+		}
+
+		seen[site.fn] = true
+
+		skipped := observe.ExcludedBy(site.fn, site.pkg.FSet, reads.predicate)
+		if skipped.Lines > largest.Lines {
+			largest = skipped
+		}
+	}
+
+	return largest.Message(" if the field is always zero in production")
+}
+
+func (reads zeroReads) predicate(expr ast.Expr) (bool, bool) {
+	if field, ok := expr.(*ast.SelectorExpr); ok {
+		return false, reads[field] != nil
+	}
+
+	test, ok := expr.(*ast.BinaryExpr)
+	if !ok {
+		return false, false
+	}
+	// After splitting && and || the only binary predicates are
+	// comparisons. Both operands must be zero in either order.
+	known := reads.comparesZero(test.X, test.Y) || reads.comparesZero(test.Y, test.X)
+
+	return test.Op == token.EQL || test.Op == token.GEQ || test.Op == token.LEQ, known
+}
+
+func (reads zeroReads) comparesZero(value, other ast.Expr) bool {
+	expr := ast.Unparen(value)
+
+	field, _ := expr.(*ast.SelectorExpr)
+	if call, ok := expr.(*ast.CallExpr); ok && len(call.Args) == 1 {
+		field, _ = ast.Unparen(call.Args[0]).(*ast.SelectorExpr)
+		if info := reads[field]; info == nil || !zeroLength(info, call, field) {
+			return false
+		}
+	}
+
+	info := reads[field]
+
+	return info != nil && zeroValue(info, other, info.TypeOf(value))
+}
+
+func zeroLength(info *types.Info, call *ast.CallExpr, field *ast.SelectorExpr) bool {
+	if astutil.BuiltinName(info, call) != "len" {
 		return false
 	}
 
-	info := site.pkg.TypesInfo
-
-	name, _ := call.Fun.(*ast.Ident)
-	if name == nil || info.Uses[name] != types.Universe.Lookup("len") {
-		return false
-	}
-
-	switch info.TypeOf(site.sel).Underlying().(type) {
+	switch info.TypeOf(field).Underlying().(type) {
 	case *types.Map, *types.Slice, *types.Chan, *types.Basic:
 		return true
 	default:

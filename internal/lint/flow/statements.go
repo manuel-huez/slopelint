@@ -3,6 +3,7 @@ package flow
 import (
 	"go/ast"
 	"go/token"
+	"go/types"
 )
 
 type pathWalker struct {
@@ -311,26 +312,55 @@ func (w *pathWalker) bindCallResults(st *state, call *ast.CallExpr, lhs []ast.Ex
 		}
 
 		binding, ok := w.calls.bindingForCall(call, idx)
-		if ok && inputsHaveNoEffects(w.q, call) && !w.overwritesInput(lhs, binding) {
-			st.bindings[sym.key] = binding
+		if !ok || !w.keepsBinding(call, lhs, idx, sym, binding) {
+			continue
 		}
+
+		st.bindings[sym.key] = binding
+		*st = binding.inferResult(*st, sym, w.q.render(call.Fun))
 	}
 }
 
-// A predicate about the input to a call need not hold for its result,
-// as in x, ok = replace(x).
-func (w *pathWalker) overwritesInput(lhs []ast.Expr, binding resultBinding) bool {
-	for _, dst := range lhs {
+// The assignment must preserve the result type (in particular, a typed
+// nil must not be boxed), its destination and the inputs it refers to.
+func (w *pathWalker) keepsBinding(
+	call *ast.CallExpr,
+	lhs []ast.Expr,
+	idx int,
+	result symbol,
+	binding resultBinding,
+) bool {
+	typ := w.q.info.TypeOf(call)
+	if tuple, ok := typ.(*types.Tuple); ok {
+		typ = tuple.At(idx).Type()
+	}
+
+	if !types.Identical(result.typ, typ) {
+		return false
+	}
+
+	for i, dst := range lhs {
 		if w.q.indirectTarget(dst) {
-			return true
+			return false
 		}
 
-		if sym, ok := w.q.symbolOf(dst); ok && bindingAffectedByPrefix(binding, sym.key) {
-			return true
+		// A promoted field can name an earlier destination through
+		// another spelling. Only an untracked identifier is harmless.
+		sym, ok := w.q.symbolOf(dst)
+		if !ok {
+			if _, simple := ast.Unparen(dst).(*ast.Ident); !simple {
+				return false
+			}
+
+			continue
+		}
+
+		if bindingAffectedByPrefix(binding, sym.key) || i > idx && sym.root == result.root {
+			return false
 		}
 	}
 
-	return false
+	return true
 }
 
 // A declaration with values follows assignment rules. In particular,
@@ -400,8 +430,10 @@ func (w *pathWalker) assignValue(dst state, lhs symbol, rhs ast.Expr, rhsState s
 	if rhsSym, ok := w.q.valueSymbolOf(rhs); ok {
 		dst.copyFactsFrom(rhsState, lhs, rhsSym)
 
-		if binding, ok := rhsState.bindings[rhsSym.key]; ok {
-			dst.bindings[lhs.key] = binding.clone()
+		// Copy only relations that survived the assignment. In p = next
+		// a guarantee about the original p must not attach to its replacement.
+		if binding, ok := dst.bindings[rhsSym.key]; ok {
+			dst.bindings[lhs.key] = binding
 		}
 
 		return linkAlias(dst, lhs.key, rhsSym.key)

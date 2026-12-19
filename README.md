@@ -375,6 +375,12 @@ The CLI follows simple helpers in the packages you scan. Include both the
 caller and the helper for proofs that need the helper's body. The Go
 analyzer can read bodies in its own package and imported summaries.
 
+A caller can also rule out a helper's return value. For example, a helper
+may return a nil pointer ONLY when its input is nil. If the caller first
+rejects nil inputs, a nil check on the returned pointer is redundant.
+Keep the call. A second way for the helper to return nil can make the
+check necessary again.
+
 The checks follow direct calls to private functions and methods. They also
 follow a function literal when its recipient only calls it directly.
 With `-closed-world`, Slopelint also checks direct calls to exported

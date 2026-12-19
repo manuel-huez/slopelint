@@ -179,23 +179,20 @@ func parseContractScalar(text string) (Scalar, bool) {
 	return Scalar{}, false
 }
 
-func (q *exprQuery) contractEvidenceText(
-	sym symbol,
-	contract GuardContract,
-	call *ast.CallExpr,
-) string {
-	op := "!="
-	if contract.WantEq {
-		op = "=="
+func (q *exprQuery) bindContract(call *ast.CallExpr, contract GuardContract) (boundContract, bool) {
+	sym, ok := q.symbolForContractTarget(call, contract.Target)
+	if !ok {
+		return boundContract{}, false
 	}
 
-	return fmt.Sprintf(
-		"%s ensures %s %s %s",
-		q.render(call.Fun),
-		sym.name,
-		op,
-		contract.Value.String(),
-	)
+	condition := equalityText(sym, contract.Value, contract.WantEq)
+
+	return boundContract{
+		sym:    sym,
+		value:  contract.Value,
+		wantEq: contract.WantEq,
+		why:    evidence{pos: call.Pos(), text: q.render(call.Fun) + " ensures " + condition},
+	}, true
 }
 
 // A test can assert what the current implementation returns or guarantees.
@@ -242,7 +239,7 @@ func (q *exprQuery) calledFunc(call *ast.CallExpr) (*types.Func, string, bool) {
 }
 
 // A call that computes the receiver or an argument can change another
-// argument before it is read. In that case use only facts from syntax.
+// argument before it is read.
 func inputsHaveNoEffects(q *exprQuery, call *ast.CallExpr) bool {
 	clean := true
 
@@ -366,29 +363,4 @@ func (q *exprQuery) lookupFieldType(t types.Type, name string) (types.Type, bool
 	}
 
 	return field.Type(), true
-}
-func applyContractSequence[T any](
-	initial state,
-	contracts []T,
-	normalize func([]state) []state,
-	apply func(state, T) []state,
-) []state {
-	if len(contracts) == 0 {
-		return []state{initial}
-	}
-
-	current := []state{initial}
-	for _, contract := range contracts {
-		nextStates := make([]state, 0, len(current))
-		for _, currentState := range current {
-			nextStates = append(nextStates, apply(currentState, contract)...)
-		}
-
-		current = normalize(nextStates)
-		if len(current) == 0 {
-			return nil
-		}
-	}
-
-	return current
 }

@@ -208,24 +208,11 @@ func (c conditionEval) refineBoolSymbol(st state, expr ast.Expr, wantTrue bool) 
 	}
 
 	value := Scalar{Kind: ScalarBool, Text: boolFalseText}
-	resultKind := returnBoolFalse
-
 	if wantTrue {
 		value.Text = boolTrueText
-		resultKind = returnBoolTrue
 	}
 
-	next, ok := setExact(
-		st,
-		sym,
-		value,
-		evidence{pos: expr.Pos(), text: relationText(sym, "==", value)},
-	)
-	if !ok {
-		return nil
-	}
-
-	return applyBindingCondition(next, sym, resultKind)
+	return refineSymbolScalar(st, sym, value, true, expr.Pos())
 }
 
 func refineSymbolOrdered(
@@ -271,26 +258,17 @@ func refineSymbolScalar(
 	wantEq bool,
 	pos token.Pos,
 ) []state {
-	if wantEq {
-		next, ok := setExact(
-			st,
-			sym,
-			value,
-			evidence{pos: pos, text: relationText(sym, "==", value)},
-		)
-		if !ok {
-			return nil
-		}
-
-		return applyBindingForScalar(next, sym, value, true)
+	test := boundContract{
+		sym: sym, value: value, wantEq: wantEq,
+		why: evidence{pos: pos, text: equalityText(sym, value, wantEq)},
 	}
 
-	next, ok := addNot(st, sym, value, evidence{pos: pos, text: relationText(sym, "!=", value)})
+	next, ok := test.refine(st)
 	if !ok {
 		return nil
 	}
 
-	return applyBindingForScalar(next, sym, value, false)
+	return []state{next}
 }
 
 func setExact(st state, sym symbol, value Scalar, why evidence) (state, bool) {

@@ -9,40 +9,19 @@ import (
 )
 
 type boundContract struct {
-	symKey  string
-	symName string
-	value   Scalar
-	wantEq  bool
-	why     evidence
+	sym    symbol
+	value  Scalar
+	wantEq bool
+	why    evidence
 }
 
+// A binding is immutable after normalization. Cloned states share its slices.
 type resultBinding struct {
 	roots      []string
 	whenTrue   []boundContract
 	whenFalse  []boundContract
 	whenNil    []boundContract
 	whenNonNil []boundContract
-}
-
-func (b resultBinding) clone() resultBinding {
-	return resultBinding{
-		roots:      append([]string(nil), b.roots...),
-		whenTrue:   cloneBoundContracts(b.whenTrue),
-		whenFalse:  cloneBoundContracts(b.whenFalse),
-		whenNil:    cloneBoundContracts(b.whenNil),
-		whenNonNil: cloneBoundContracts(b.whenNonNil),
-	}
-}
-
-func cloneBoundContracts(in []boundContract) []boundContract {
-	if len(in) == 0 {
-		return nil
-	}
-
-	out := make([]boundContract, len(in))
-	copy(out, in)
-
-	return out
 }
 
 func bindingHash(b resultBinding) string {
@@ -67,7 +46,7 @@ func bindingHash(b resultBinding) string {
 
 func appendBoundContractsHash(sb *strings.Builder, contracts []boundContract) {
 	for _, contract := range contracts {
-		sb.WriteString(contract.symKey)
+		sb.WriteString(contract.sym.key)
 		sb.WriteByte(':')
 		sb.WriteString(contract.value.key())
 		sb.WriteByte(':')
@@ -80,60 +59,52 @@ func appendBoundContractsHash(sb *strings.Builder, contracts []boundContract) {
 	}
 }
 
-func bindingConditionContracts(binding resultBinding, kind returnKind) []boundContract {
-	switch kind {
-	case returnUnspecified:
-		return nil
-	case returnBoolTrue:
-		return binding.whenTrue
-	case returnBoolFalse:
-		return binding.whenFalse
-	case returnNil:
-		return binding.whenNil
-	case returnNonNil:
-		return binding.whenNonNil
+func (b resultBinding) contractsForScalar(value Scalar, wantEq bool) []boundContract {
+	switch value.Kind {
+	case ScalarBool:
+		if (value.Text == boolTrueText) == wantEq {
+			return b.whenTrue
+		}
+
+		return b.whenFalse
+	case ScalarNil:
+		if wantEq {
+			return b.whenNil
+		}
+
+		return b.whenNonNil
+	case ScalarInvalid, ScalarInt, ScalarString:
+		// Only boolean results and nilness have conditional contracts.
 	}
 
 	return nil
 }
 
-func applyBoundContracts(st state, contracts []boundContract) []state {
-	return applyContractSequence(
-		st,
-		contracts,
-		dedupeStateSlice,
-		func(currentState state, contract boundContract) []state {
-			sym := symbol{
-				key:  contract.symKey,
-				name: contract.symName,
-				root: contract.symKey,
-			}
+func (b boundContract) apply(st state) (state, bool) {
+	if b.wantEq {
+		return setExact(st, b.sym, b.value, b.why)
+	}
 
-			return applyContractFact(
-				currentState,
-				sym,
-				contract.wantEq,
-				contract.value,
-				contract.why,
-			)
-		},
-	)
+	return addNot(st, b.sym, b.value, b.why)
 }
 
-// applyContractFact returns st with sym equal to value when wantEq, else
-// with value ruled out, or no state when st contradicts that.
-func applyContractFact(st state, sym symbol, wantEq bool, value Scalar, why evidence) []state {
-	update := addNot
-	if wantEq {
-		update = setExact
-	}
-
-	next, ok := update(st, sym, value, why)
+// A result established at assignment carries the same guarantees as
+// one established by a later branch.
+func (b boundContract) refine(st state) (state, bool) {
+	next, ok := b.apply(st)
 	if !ok {
-		return nil
+		return state{}, false
 	}
 
-	return []state{next}
+	binding := st.bindings[b.sym.key]
+	for _, implied := range binding.contractsForScalar(b.value, b.wantEq) {
+		next, ok = implied.apply(next)
+		if !ok {
+			return state{}, false
+		}
+	}
+
+	return next, true
 }
 
 func bindingAffectedByPrefix(binding resultBinding, prefix string) bool {
@@ -192,7 +163,7 @@ func normalizeBoundContracts(contracts []boundContract) []boundContract {
 }
 
 func boundContractKey(contract boundContract) string {
-	return contract.symKey + "|" + contract.value.key() + "|" +
+	return contract.sym.key + "|" + contract.value.key() + "|" +
 		strconv.FormatBool(contract.wantEq) + "|" + contract.why.text + "|" +
 		strconv.Itoa(int(contract.why.pos))
 }
@@ -206,70 +177,70 @@ func (c *callFacts) bindingForCall(
 		return resultBinding{}, false
 	}
 
+	// A sibling call may change fields or lengths. Independent local
+	// values survive if bindContract ruled out writes to their roots.
+	clean := inputsHaveNoEffects(c.q, call)
 	binding := resultBinding{}
-	addContracts := func(dst *[]boundContract, contracts []GuardContract) bool {
+	add := func(dst *[]boundContract, contracts []GuardContract) {
 		for _, contract := range contracts {
-			sym, ok := c.q.symbolForContractTarget(call, contract.Target)
-			if !ok {
-				return false
+			bound, ok := c.q.bindContract(call, contract)
+			if !ok || !clean && bound.sym.key != bound.sym.root {
+				continue
 			}
 
-			binding.roots = append(binding.roots, sym.root)
-			*dst = append(*dst, boundContract{
-				symKey:  sym.key,
-				symName: sym.name,
-				value:   contract.Value,
-				wantEq:  contract.WantEq,
-				why: evidence{
-					pos:  call.Pos(),
-					text: c.q.contractEvidenceText(sym, contract, call),
-				},
-			})
+			binding.roots = append(binding.roots, bound.sym.root)
+			*dst = append(*dst, bound)
 		}
-
-		return true
 	}
+	add(&binding.whenTrue, result.WhenTrue)
+	add(&binding.whenFalse, result.WhenFalse)
+	add(&binding.whenNil, result.WhenNil)
+	add(&binding.whenNonNil, result.WhenNonNil)
 
-	if !addContracts(&binding.whenTrue, result.WhenTrue) ||
-		!addContracts(&binding.whenFalse, result.WhenFalse) ||
-		!addContracts(&binding.whenNil, result.WhenNil) ||
-		!addContracts(&binding.whenNonNil, result.WhenNonNil) {
-		return resultBinding{}, false
-	}
-
-	return normalizeResultBinding(binding), true
+	return normalizeResultBinding(binding), len(binding.roots) > 0
 }
 
-func applyBindingCondition(st state, sym symbol, kind returnKind) []state {
-	binding, ok := st.bindings[sym.key]
-	if !ok {
-		return []state{st}
+// If a particular return value requires an input fact that the caller
+// rules out, the opposite result is certain on every normal return.
+// Only reason from the value itself, never the contents of a pointer,
+// a map or a channel that the callee might have changed.
+func (b resultBinding) inferResult(st state, dst symbol, callName string) state {
+	value := nilScalar
+	if isBoolType(dst.typ) {
+		value = Scalar{Kind: ScalarBool, Text: boolTrueText}
 	}
 
-	return applyBoundContracts(st, bindingConditionContracts(binding, kind))
+	for _, equal := range []bool{true, false} {
+		for _, required := range b.contractsForScalar(value, equal) {
+			if required.sym.key != required.sym.root {
+				continue
+			}
+
+			known, _ := truthSymbolScalar(st, required.sym, required.value, required.wantEq)
+			if known != triFalse {
+				continue
+			}
+
+			why := evidence{
+				pos: required.why.pos,
+				text: callName + " gives " + equalityText(dst, value, !equal) +
+					" when " + equalityText(required.sym, required.value, !required.wantEq),
+			}
+
+			result := boundContract{sym: dst, value: value, wantEq: !equal, why: why}
+			if next, ok := result.refine(st); ok {
+				return next
+			}
+		}
+	}
+
+	return st
 }
 
-func applyBindingForScalar(st state, sym symbol, value Scalar, wantEq bool) []state {
-	switch {
-	case value.Kind == ScalarBool && value.Text == boolTrueText:
-		if wantEq {
-			return applyBindingCondition(st, sym, returnBoolTrue)
-		}
-
-		return applyBindingCondition(st, sym, returnBoolFalse)
-	case value.Kind == ScalarBool && value.Text == boolFalseText:
-		if wantEq {
-			return applyBindingCondition(st, sym, returnBoolFalse)
-		}
-
-		return applyBindingCondition(st, sym, returnBoolTrue)
-	case value.Kind == ScalarNil:
-		if wantEq {
-			return applyBindingCondition(st, sym, returnNil)
-		}
-
-		return applyBindingCondition(st, sym, returnNonNil)
-	default:
-		return []state{st}
+func equalityText(sym symbol, value Scalar, equal bool) string {
+	if !equal {
+		return relationText(sym, "!=", value)
 	}
+
+	return relationText(sym, "==", value)
 }

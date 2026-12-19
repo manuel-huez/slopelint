@@ -225,6 +225,17 @@ func f(req Req) {
 	if req.Name == "" { println("ok") }
 }
 
+func replacement(req *Req, enabled bool) *Req {
+	if req == nil || req.Name == "" || !enabled { return nil }
+	return &Req{}
+}
+func Replace(req *Req) {
+	next := replacement(req, true)
+	req = next
+	if req == nil { return }
+	if req.Name == "" { println("new") }
+}
+
 func clearName(v any) { v.(*Req).Name = "" }
 func ThroughInterface(req *Req) {
 	var alias any = req
@@ -477,8 +488,10 @@ func TestCallerConstantsStopAtWrites(t *testing.T) {
 	tmp := newTestModule(t)
 	writeFile(t, filepath.Join(tmp, "sample.go"), `package sample
 
-type Inner struct{ N int }
+type Inner struct{ N int; Flag bool }
 type Outer struct{ Inner }
+
+func pair(p *int) (bool, bool) { if p == nil { return false, false }; return true, false }
 
 func Run() {
 	selectValue(1)
@@ -486,6 +499,9 @@ func Run() {
 	repeat := 1
 	for repeat > 0 && func() bool { repeat=0; return true }() {}
 	var x Outer
+	p := new(int)
+	x.Inner.Flag, x.Flag = pair(p)
+	if !x.Inner.Flag { println("overwritten") }
 	x.N = 1
 	x.Inner.N = 0
 	if x.N > 0 { println(x.N) }
@@ -558,7 +574,7 @@ func Effect(ch chan bool, xs []bool) {
 `)
 
 	joined := joinMessages(lintInDir(t, tmp))
-	for _, expr := range []string{"send > 0", "tag > 0", "x.N > 0", "x.Inner.N > 0", "x.N == 1", "next > 0", "empty > 0", "stop > 0"} {
+	for _, expr := range []string{"send > 0", "tag > 0", "x.N > 0", "x.Inner.N > 0", "x.N == 1", "!x.Inner.Flag", "next > 0", "empty > 0", "stop > 0"} {
 		if strings.Contains(joined, "condition "+strconv.Quote(expr)) {
 			t.Fatalf("stale value after write to %s:\n%s", expr, joined)
 		}

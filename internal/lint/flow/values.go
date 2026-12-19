@@ -41,10 +41,6 @@ func (q *exprQuery) valueSymbolOf(expr ast.Expr) (symbol, bool) {
 
 func (q *exprQuery) scalarOf(expr ast.Expr) (Scalar, bool) {
 	expr = ast.Unparen(expr)
-	if id, ok := expr.(*ast.Ident); ok && id.Name == nilText && !id.Pos().IsValid() {
-		return Scalar{Kind: ScalarNil, Text: nilText}, true
-	}
-
 	if tv, ok := q.info.Types[expr]; ok {
 		if tv.Value != nil {
 			if q.containsRuntimeTargetConstant(expr) {

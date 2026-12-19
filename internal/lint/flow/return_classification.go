@@ -2,6 +2,7 @@ package flow
 
 import (
 	"go/ast"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -162,50 +163,49 @@ func (c conditionEval) classifyBoolReturnStates(
 }
 
 func (c conditionEval) classifyNilReturnStates(st state, expr ast.Expr) ([]classifiedReturn, bool) {
-	if value, ok := c.q.scalarOf(expr); ok && value.Kind == ScalarNil {
+	if c.q.info.Types[ast.Unparen(expr)].IsNil() {
 		return []classifiedReturn{{state: st, kind: returnNil}}, true
 	}
 
-	nilExpr := &ast.Ident{Name: nilText}
-	if tri, _ := c.truthCompare(st, expr, nilExpr, true); tri == triTrue {
-		return []classifiedReturn{{state: st, kind: returnNil}}, true
-	} else if tri == triFalse {
+	if !isPointerLike(c.q.info.TypeOf(expr)) {
+		return nil, false
+	}
+
+	if exprFact(c.q, expr).nonNil {
 		return []classifiedReturn{{state: st, kind: returnNonNil}}, true
 	}
 
-	call, ok := ast.Unparen(expr).(*ast.CallExpr)
-	if ok {
-		if c.q.nonNilConstructor(call) {
+	if sym, ok := c.q.symbolOf(expr); ok {
+		switch known, _ := truthSymbolScalar(st, sym, nilScalar, true); known {
+		case triTrue:
+			return []classifiedReturn{{state: st, kind: returnNil}}, true
+		case triFalse:
 			return []classifiedReturn{{state: st, kind: returnNonNil}}, true
-		}
-
-		summary := c.calls.forCall(call)
-
-		result, ok := summary.Results[0]
-		if !ok {
+		case triUnknown:
 			return nil, false
 		}
-
-		nilContracts := NormalizeGuardContracts(append([]GuardContract{}, summary.Always...))
-		nilContracts = append(nilContracts, result.WhenNil...)
-		nonNilContracts := NormalizeGuardContracts(append([]GuardContract{}, summary.Always...))
-
-		nonNilContracts = append(nonNilContracts, result.WhenNonNil...)
-		if len(nilContracts) == 0 && len(nonNilContracts) == 0 {
-			return nil, false
-		}
-
-		out := make([]classifiedReturn, 0, returnStateCapacity)
-		for _, next := range c.calls.apply(st, call, nilContracts) {
-			out = append(out, classifiedReturn{state: next, kind: returnNil})
-		}
-
-		for _, next := range c.calls.apply(st, call, nonNilContracts) {
-			out = append(out, classifiedReturn{state: next, kind: returnNonNil})
-		}
-
-		return out, true
 	}
 
-	return nil, false
+	call, ok := ast.Unparen(expr).(*ast.CallExpr)
+	if !ok {
+		return nil, false
+	}
+
+	summary := c.calls.forCall(call)
+
+	result, ok := summary.Results[0]
+	if !ok {
+		return nil, false
+	}
+
+	out := make([]classifiedReturn, 0, returnStateCapacity)
+	add := func(kind returnKind, contracts []GuardContract) {
+		for _, next := range c.calls.apply(st, call, slices.Concat(summary.Always, contracts)) {
+			out = append(out, classifiedReturn{state: next, kind: kind})
+		}
+	}
+	add(returnNil, result.WhenNil)
+	add(returnNonNil, result.WhenNonNil)
+
+	return out, true
 }

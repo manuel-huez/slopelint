@@ -148,7 +148,7 @@ func intersectBindings(states []state) map[string]resultBinding {
 		}
 
 		if same {
-			out[key] = binding.clone()
+			out[key] = binding
 		}
 	}
 

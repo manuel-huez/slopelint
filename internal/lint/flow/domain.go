@@ -135,9 +135,7 @@ func (s state) clone() state {
 		out.aliases[key] = outPeers
 	}
 
-	for key, binding := range s.bindings {
-		out.bindings[key] = binding.clone()
-	}
+	maps.Copy(out.bindings, s.bindings)
 
 	return out
 }

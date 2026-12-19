@@ -542,24 +542,19 @@ func (c *callFacts) apply(
 	call *ast.CallExpr,
 	contracts []GuardContract,
 ) []state {
-	return applyContractSequence(
-		st,
-		contracts,
-		c.budget.normalize,
-		func(currentState state, contract GuardContract) []state {
-			sym, ok := c.q.symbolForContractTarget(call, contract.Target)
-			if !ok {
-				return []state{currentState}
-			}
+	for _, contract := range contracts {
+		bound, ok := c.q.bindContract(call, contract)
+		if !ok {
+			continue
+		}
 
-			ev := evidence{
-				pos:  call.Pos(),
-				text: c.q.contractEvidenceText(sym, contract, call),
-			}
+		st, ok = bound.apply(st)
+		if !ok {
+			return nil
+		}
+	}
 
-			return applyContractFact(currentState, sym, contract.WantEq, contract.Value, ev)
-		},
-	)
+	return []state{st}
 }
 
 func (c *callFacts) refineCall(st state, call *ast.CallExpr, wantTrue bool) ([]state, bool) {

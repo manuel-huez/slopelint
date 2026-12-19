@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 	"strings"
 )
 
@@ -98,16 +99,14 @@ func nameFallbackGenericDecodeTypeParamDecodes(
 
 	collectFallbackGenericDecodeParamDecodes(sig, codec, indexes, &out)
 
-	if resultTag, ok := genericDecodeExplicitFallbackTag(fn); ok {
-		for index := range tupleLen(sig.Results()) {
-			collectReflectedTypeParamDecodes(
-				sig.Results().At(index).Type(),
-				reflectedCodecUseForTag(resultTag),
-				indexes,
-				&out,
-				reflectedSettableDecodeContext,
-			)
-		}
+	for index := range tupleLen(sig.Results()) {
+		collectReflectedTypeParamDecodes(
+			sig.Results().At(index).Type(),
+			codec,
+			indexes,
+			&out,
+			reflectedSettableDecodeContext,
+		)
 	}
 
 	out = dedupeComparable(out, reflectedDedupeMinLen)
@@ -255,25 +254,19 @@ func reflectedGenericTargetsForTypeArgs(
 }
 
 func genericDecodeFallbackTag(fn *types.Func) (string, bool) {
-	name, path, ok := genericCodecFallbackNamePath(fn)
-	if !ok {
+	if fn == nil || fn.Pkg() == nil {
 		return "", false
 	}
 
+	name := strings.ToLower(fn.Name())
 	if !strings.Contains(name, "decode") && !strings.Contains(name, "unmarshal") {
 		return "", false
 	}
 
-	if !genericCodecFallbackEvidence(path) {
-		return "", false
-	}
+	path := strings.ToLower(fn.Pkg().Path())
 
-	return genericFallbackTag(name, path), true
-}
-
-func genericDecodeExplicitFallbackTag(fn *types.Func) (string, bool) {
-	name, path, ok := genericCodecFallbackNamePath(fn)
-	if !ok {
+	codecs := []string{"json", "xml", "yaml", "jsoncodec", "xmlcodec", "yamlcodec"}
+	if !slices.Contains(codecs, genericFallbackPathBase(path)) {
 		return "", false
 	}
 
@@ -282,24 +275,9 @@ func genericDecodeExplicitFallbackTag(fn *types.Func) (string, bool) {
 		return reflectedXMLTag, true
 	case strings.Contains(name, "yaml") || strings.Contains(path, "yaml"):
 		return reflectedYAMLTag, true
-	case strings.Contains(name, "json") || strings.Contains(path, "json"):
-		return reflectedJSONTag, true
 	default:
-		return "", false
+		return reflectedJSONTag, true
 	}
-}
-
-func genericCodecFallbackEvidence(path string) bool {
-	codecNames := [...]string{"json", "xml", "yaml", "jsoncodec", "xmlcodec", "yamlcodec"}
-
-	base := genericFallbackPathBase(path)
-	for _, token := range codecNames {
-		if base == token {
-			return true
-		}
-	}
-
-	return false
 }
 
 func genericFallbackPathBase(path string) string {
@@ -308,32 +286,6 @@ func genericFallbackPathBase(path string) string {
 	}
 
 	return path
-}
-
-func genericFallbackTag(name string, path string) string {
-	switch {
-	case strings.Contains(name, "xml") || strings.Contains(path, "xml"):
-		return reflectedXMLTag
-	case strings.Contains(name, "yaml") || strings.Contains(path, "yaml"):
-		return reflectedYAMLTag
-	default:
-		return reflectedJSONTag
-	}
-}
-
-func genericCodecFallbackNamePath(fn *types.Func) (string, string, bool) {
-	if fn == nil {
-		return "", "", false
-	}
-
-	name := strings.ToLower(fn.Name())
-
-	path := ""
-	if fn.Pkg() != nil {
-		path = strings.ToLower(fn.Pkg().Path())
-	}
-
-	return name, path, true
 }
 
 func (typeParams reflectedTypeParams) reflectedDecodeTypeParamDecodes(

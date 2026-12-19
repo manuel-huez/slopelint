@@ -13,8 +13,6 @@ func TestRunAnalysisInvalidatesCacheWhenImportedFactsChange(t *testing.T) {
 	cacheDir := t.TempDir()
 	writeFile(t, filepath.Join(tmp, "guard", "guard.go"), `package guard
 
-import "errors"
-
 type Req struct { Name string }
 
 func Valid(req *Req) bool {
@@ -23,15 +21,32 @@ func Valid(req *Req) bool {
 	return true
 }
 
-func Check(req *Req) error {
-	if req == nil { return errors.New("bad") }
-	if req.Name == "" { return errors.New("bad") }
-	return nil
+func Accepted(r, other *Req, enabled bool) bool {
+	if r == nil { return false }
+	if other == nil || !enabled { panic("missing") }
+	return true
+}
+
+func Prepare(req *Req, version int) (*Req, bool) {
+	if req == nil { return nil, false }
+	next := *req
+	return &next, true
 }
 `)
 	writeFile(t, filepath.Join(tmp, "use", "use.go"), `package use
 
 import "example.com/sample/guard"
+
+func check(r, other *guard.Req, enabled func()bool) {
+	if r == nil {
+		ok := guard.Accepted(r, other, enabled())
+		if ok { println("bad") }
+		return
+	}
+	allowed := guard.Accepted(r, other, enabled())
+	if !allowed { return }
+	if other == nil { println("bad") }
+}
 
 func f(req *guard.Req) {
 	ok := guard.Valid(req)
@@ -39,40 +54,71 @@ func f(req *guard.Req) {
 	if req == nil { println("bad") }
 	if req.Name == "" { println("bad") }
 }
+
+func run(req *guard.Req, version func() int) {
+	if req == nil { return }
+	next, ready := guard.Prepare(req, version())
+	if !ready { panic("not ready") }
+	if next == nil { panic("missing request") }
+}
+
+func reset(req *guard.Req) {
+	if req == nil { return }
+	changed, _ := guard.Prepare(req, func() int { req = nil; return 1 }())
+	if changed == nil { println("reset") }
+}
+
+func box(req *guard.Req) {
+	if req != nil { return }
+	var boxed any
+	boxed, _ = guard.Prepare(req, 0)
+	if boxed != nil { println("typed nil") }
+}
 `)
 
-	pkgs := loadPackagesForTest(t, tmp)
-	guardPkg := mustPackage(t, pkgs, "example.com/sample/guard")
-	usePkg := mustPackage(t, pkgs, "example.com/sample/use")
+	// The importer is unchanged. Each edit to a result guarantee must
+	// invalidate its cached diagnostics.
+	analyze := func() string {
+		t.Helper()
+		pkgs := loadPackagesForTest(t, tmp)
+		guardPkg := mustPackage(t, pkgs, "example.com/sample/guard")
+		usePkg := mustPackage(t, pkgs, "example.com/sample/use")
 
-	guardPass1, guardState1 := newAnalysisTestPass(guardPkg, nil)
-	if _, err := RunAnalysis(guardPass1, Options{
-		MaxStates:    32,
-		CacheEnabled: true,
-		cacheDir:     cacheDir,
-	}); err != nil {
-		t.Fatalf("guard first run: %v", err)
+		guardPass, guardState := newAnalysisTestPass(guardPkg, nil)
+		if _, err := RunAnalysis(guardPass, Options{
+			MaxStates:    32,
+			CacheEnabled: true,
+			cacheDir:     cacheDir,
+		}); err != nil {
+			t.Fatalf("guard: %v", err)
+		}
+
+		usePass, _ := newAnalysisTestPass(usePkg, guardState.exported)
+
+		issues, err := RunAnalysis(usePass, Options{
+			MaxStates:    32,
+			CacheEnabled: true,
+			cacheDir:     cacheDir,
+			CacheHitHook: func(importPath string) {
+				if importPath == usePkg.ImportPath {
+					t.Fatalf("expected imported-fact change to invalidate use cache")
+				}
+			},
+		})
+		if err != nil {
+			t.Fatalf("use: %v", err)
+		}
+
+		return issuesDigest(usePkg.FSet, issues)
 	}
 
-	usePass1, _ := newAnalysisTestPass(usePkg, guardState1.exported)
-
-	issues1, err := RunAnalysis(usePass1, Options{
-		MaxStates:    32,
-		CacheEnabled: true,
-		cacheDir:     cacheDir,
-	})
-	if err != nil {
-		t.Fatalf("use first run: %v", err)
-	}
-
-	firstDigest := issuesDigest(usePkg.FSet, issues1)
-	if !strings.Contains(firstDigest, `condition "req.Name == \"\"" is always false here`) {
-		t.Fatalf("expected name diagnostic in first run:\n%s", firstDigest)
+	firstDigest := analyze()
+	if strings.Contains(firstDigest, `condition "boxed != nil" is always false`) ||
+		strings.Contains(firstDigest, `condition "changed == nil"`) {
+		t.Fatalf("boxing or an argument write can change the result:\n%s", firstDigest)
 	}
 
 	writeFile(t, filepath.Join(tmp, "guard", "guard.go"), `package guard
-
-import "errors"
 
 type Req struct { Name string }
 
@@ -81,47 +127,30 @@ func Valid(req *Req) bool {
 	return true
 }
 
-func Check(req *Req) error {
-	if req == nil { return errors.New("bad") }
-	return nil
+func Accepted(r, other *Req, enabled bool) bool {
+	return enabled && (other == nil || other.Name != "")
+}
+
+func Prepare(req *Req, version int) (*Req, bool) {
+	if req == nil || version < 0 { return nil, false }
+	next := *req
+	return &next, true
 }
 `)
 
-	pkgs = loadPackagesForTest(t, tmp)
-	guardPkg = mustPackage(t, pkgs, "example.com/sample/guard")
-	usePkg = mustPackage(t, pkgs, "example.com/sample/use")
+	secondDigest := analyze()
 
-	guardPass2, guardState2 := newAnalysisTestPass(guardPkg, nil)
-	if _, err := RunAnalysis(guardPass2, Options{
-		MaxStates:    32,
-		CacheEnabled: true,
-		cacheDir:     cacheDir,
-	}); err != nil {
-		t.Fatalf("guard second run: %v", err)
-	}
-
-	usePass2, _ := newAnalysisTestPass(usePkg, guardState2.exported)
-
-	issues2, err := RunAnalysis(usePass2, Options{
-		MaxStates:    32,
-		CacheEnabled: true,
-		cacheDir:     cacheDir,
-		CacheHitHook: func(importPath string) {
-			if importPath == usePkg.ImportPath {
-				t.Fatalf("expected imported-fact change to invalidate use cache")
-			}
-		},
-	})
-	if err != nil {
-		t.Fatalf("use second run: %v", err)
-	}
-
-	secondDigest := issuesDigest(usePkg.FSet, issues2)
-	if strings.Contains(secondDigest, `condition "req.Name == \"\"" is always false here`) {
-		t.Fatalf(
-			"expected cached diagnostics to be invalidated after imported fact change:\n%s",
-			secondDigest,
-		)
+	for _, condition := range []string{`ok`, `!allowed`, `other == nil`, `!ready`, `next == nil`, `req.Name == \"\"`} {
+		prefix := `condition "` + condition + `"`
+		if !strings.Contains(firstDigest, prefix+" is always false") ||
+			strings.Contains(secondDigest, prefix) {
+			t.Fatalf(
+				"expected %s to become undecided after the change:\n%s\nthen:\n%s",
+				prefix,
+				firstDigest,
+				secondDigest,
+			)
+		}
 	}
 
 	if !strings.Contains(secondDigest, `condition "req == nil" is always false here`) {

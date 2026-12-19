@@ -24,11 +24,11 @@ type Probe struct {
 }
 
 // CheckTest compares both changes with the ordinary failure predicates.
-// Keep looking after a weaker example. A later test can reject the cap.
-// Read fixture construction in the entry block only. Earlier calls may change
-// shared data, so their outputs and any escaped elements stay unknown.
+// A later test or subtest can reject a change that earlier cases allow.
+// Give each straight-line setup its own memory. Values from a previous
+// branch or a captured variable stay unknown. All cases share one budget.
 func (p *Probe) CheckTest(test *ssa.Function, files *token.FileSet) {
-	if p.Target == nil || test == nil || len(test.Blocks) == 0 || p.Limit <= 0 {
+	if p.Target == nil || test == nil || p.Limit <= 0 {
 		return
 	}
 
@@ -37,11 +37,69 @@ func (p *Probe) CheckTest(test *ssa.Function, files *token.FileSet) {
 		return
 	}
 
-	q := p.newQuery()
-	q.steps -= len(test.Blocks[0].Instrs)
-	fixture := frame{query: q, values: make(map[ssa.Value]shape)}
+	remaining := instructionBudget
+	pending := []*ssa.Function{test}
+	seen := make(map[*ssa.Function]bool)
+	enqueue := func(child *ssa.Function) {
+		if !seen[child] {
+			seen[child] = true
+			pending = append(pending, child)
+		}
+	}
 
-	for _, ins := range test.Blocks[0].Instrs {
+	for len(pending) > 0 {
+		body := pending[0]
+		pending = pending[1:]
+
+		for _, block := range body.Blocks {
+			remaining -= len(block.Instrs)
+			if remaining < 0 || (p.zero != "" && p.cap != "") {
+				return
+			}
+
+			q := p.newQuery()
+			q.steps = remaining
+			p.checkBlock(block, q, files, enqueue)
+			remaining = q.steps
+		}
+	}
+}
+
+// Merely declaring a closure in test code gives no reason to count checks
+// in that closure. Only follow callbacks supplied directly to t.Run.
+func subtest(call *ssa.Call) *ssa.Function {
+	const runArgs = 3 // receiver, name and callback
+
+	if len(call.Call.Args) != runArgs {
+		return nil
+	}
+
+	fn := staticFunc(call)
+	if fn == nil || fn.Name() != "Run" || fn.FullName() != "(*testing.T).Run" {
+		return nil
+	}
+
+	arg := call.Call.Args[runArgs-1]
+	if closure, ok := arg.(*ssa.MakeClosure); ok {
+		arg = closure.Fn
+	}
+
+	test, _ := arg.(*ssa.Function)
+	if test == nil || test.Parent() != call.Parent() {
+		return nil
+	}
+
+	return test
+}
+
+func (p *Probe) checkBlock(
+	block *ssa.BasicBlock,
+	q *query,
+	files *token.FileSet,
+	enqueue func(*ssa.Function),
+) {
+	fixture := frame{query: q, values: make(map[ssa.Value]shape)}
+	for _, ins := range block.Instrs {
 		if q.steps < 0 {
 			return
 		}
@@ -57,7 +115,12 @@ func (p *Probe) CheckTest(test *ssa.Function, files *token.FileSet) {
 			continue
 		}
 
-		p.lengthEvidence(&fixture, call, files)
+		if child := subtest(call); child != nil {
+			enqueue(child)
+		} else {
+			p.lengthEvidence(&fixture, call, files)
+		}
+
 		fixture.escape(call.Call.Args)
 	}
 }
@@ -81,9 +144,9 @@ func (p *Probe) Evidence(param *types.Var, field *types.Selection, files *token.
 	return ". " + p.zero + p.choice.message() + suffix
 }
 
-func (p Probe) newQuery() *query {
-	const instructionBudget = 65536
+const instructionBudget = 65536
 
+func (p Probe) newQuery() *query {
 	return &query{
 		target:  p.Target,
 		resolve: p.Resolve,

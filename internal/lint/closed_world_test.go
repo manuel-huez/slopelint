@@ -799,6 +799,44 @@ func TestResolve(t *testing.T){
 		t.Fatalf("missed the stronger assertion in the second test:\n%s", msg)
 	}
 
+	// Test cases often start after setup checks or inside a subtest.
+	// Only the callback passed to testing.T.Run supplies evidence.
+	nested := fixture + `
+func TestSubtests(t *testing.T) {
+    for _,name:=range []string{"scores"}{
+        t.Run(name,func(t *testing.T){
+            t.Log(name)
+            t.Run("ties",func` + later + `)
+        })
+    }
+}`
+	check(strings.Replace(nested, `t.Run("ties",func`, `_=(func`, 1), true, true)
+	benchmark := strings.NewReplacer("TestSubtests", "BenchmarkScores", "*testing.T", "*testing.B").
+		Replace(nested[len(fixture):])
+	check(fixture+benchmark, true, true)
+
+	if msg = check(
+		nested,
+		true,
+		false,
+	); !strings.Contains(
+		msg,
+		"Capping cost at 1 limits that length to 1",
+	) {
+		t.Fatalf("missed the stronger assertion in a subtest:\n%s", msg)
+	}
+
+	check(
+		strings.Replace(fixture, "options:=", "if testing.Short(){return};options:=", 1),
+		true,
+		true,
+	)
+	check(
+		strings.Replace(fixture, "got:=", "if testing.Short(){options[0]=options[1]};got:=", 1),
+		false,
+		false,
+	)
+
 	check(strings.Replace(fixture, "Rows:[]int{1}", "Rows:[]int{1,2}", 1), false, false)
 	// The unedited program would already fail this assertion.
 	check(strings.Replace(fixture, "Rows:[]int{2,3}", "Rows:[]int{2,3,4}", 1), false, false)

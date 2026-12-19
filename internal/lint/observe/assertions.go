@@ -420,8 +420,7 @@ func failureCall(block *ssa.BasicBlock) token.Pos {
 		}
 
 		fn := staticFunc(call)
-		if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != "testing" ||
-			fn.Signature().Recv() == nil {
+		if !testingMethod(fn) {
 			return token.NoPos
 		}
 
@@ -525,22 +524,21 @@ func diagnosticArgs(array *ssa.Alloc) bool {
 	return true
 }
 
+func testingMethod(fn *types.Func) bool {
+	return fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "testing" &&
+		fn.Signature().Recv() != nil
+}
+
 // FormatsDiagnostic reports calls to concrete testing methods that format
 // their arguments. Calls through a user implementation of testing.TB do not qualify.
 func FormatsDiagnostic(fn *types.Func) bool {
-	if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != "testing" {
+	if !testingMethod(fn) {
 		return false
 	}
 
 	switch fn.Name() {
 	case "Log", "Logf", "Error", "Errorf", "Fatal", "Fatalf", "Skip", "Skipf":
-		recv := fn.Signature().Recv()
-
-		if recv == nil {
-			return false
-		}
-
-		_, ok := recv.Type().Underlying().(*types.Pointer)
+		_, ok := fn.Signature().Recv().Type().Underlying().(*types.Pointer)
 
 		return ok
 	default:

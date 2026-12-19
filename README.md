@@ -284,8 +284,10 @@ value**. A range includes intervening comments and blank lines. It is
 NOT a count of lines you can delete. A test can still require the block.
 
 For an integer result guarded by that input, Slopelint can compare two
-changes against a Go test that builds a small collection before its first
-branch. Both changes keep the work inside the function.
+changes against a Go test or a callback passed directly to `t.Run`. It
+uses collections built in the same straight-line sequence as the call.
+Captured values and values from earlier branches stay unknown.
+Both changes keep the work inside the function.
 
 - If returning zero or capping the result at one puts a length outside
   the range a check accepts, the changed result cannot pass that check

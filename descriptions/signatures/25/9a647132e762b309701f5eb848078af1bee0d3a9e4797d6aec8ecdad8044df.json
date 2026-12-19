@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds and returns eligible routines from scanned functions and live function candidates.","flow_signature":"Function keys are collected and sorted; valid routines index callbacks before inclusion.","boundary_signature":"Target-dependent routines and routines without a function are omitted."}

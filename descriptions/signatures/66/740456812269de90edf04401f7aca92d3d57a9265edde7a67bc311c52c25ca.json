@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a routine meets the named test entry conditions.","flow_signature":"Entry status, function presence, test name, one parameter, and a valid test parameter must all hold.","boundary_signature":""}

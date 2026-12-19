@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Marks a routine and all reachable downstream routines as partial.","flow_signature":"An already-partial check guards recursion; otherwise the routine is marked and each next-edge target is processed.","boundary_signature":"Already-partial routines return immediately."}

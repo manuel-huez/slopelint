@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Loads a fact from an allocated value or allocated struct field address.","flow_signature":"An allocation read snapshots the whole allocation; a field-address read snapshots that allocated field.","boundary_signature":"Other address forms return an empty fact."}

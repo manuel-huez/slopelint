@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Completes caller facts by recording unseen calls and refining shared facts.","flow_signature":"Unobserved calls are recorded, shared facts refine argument facts, and temporary call data is cleared.","boundary_signature":"Facts are allocated only when absent and shared facts exist."}

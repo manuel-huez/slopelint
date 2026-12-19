@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the fact for a stored value or a selected field at a read.","flow_signature":"Storage writes and base state determine a read snapshot, with updated fields applied as needed.","boundary_signature":"Missing storage or a base written after the read returns an empty fact."}

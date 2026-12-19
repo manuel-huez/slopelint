@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Converts an observed input into a parameter fact.","flow_signature":"Nil inputs become nil scalars; scalar constants become scalar facts, and other values use their non-nil flag.","boundary_signature":"An input marked nil takes precedence over any constant value."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines compatible evidence and returns nil when evidence conflicts.","flow_signature":"Nil inputs or equal evidence pass through; matching callers combine text, while other pairs fail.","boundary_signature":"Matching caller evidence joins text with a literal conjunction separator."}

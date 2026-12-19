@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds and caches whether an allocation has trackable local storage.","flow_signature":"Allocation references are checked for allowed loads, one base store, and field addresses before caching storage.","boundary_signature":"Any unsupported reference or second base store returns nil."}

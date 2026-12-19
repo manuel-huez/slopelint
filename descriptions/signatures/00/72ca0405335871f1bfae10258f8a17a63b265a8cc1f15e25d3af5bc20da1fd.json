@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Marks routines partial when any call site lacks observation.","flow_signature":"Ordered routines are scanned for unobserved calls, and each affected routine is marked partial.","boundary_signature":"Scanning stops at the first unobserved call for each routine."}

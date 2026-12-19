@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a resolved static call site to signature evidence.","flow_signature":"Call lookup resolves the value, then its static callee is required before appending site metadata.","boundary_signature":"Missing value or static callee marks evidence incomplete and adds no call site."}

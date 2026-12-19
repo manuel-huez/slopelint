@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether two facts have equal literal, nil, length, zero-field, and field data.","flow_signature":"Scalar properties compare directly, while field maps compare using recursive fact equality.","boundary_signature":"Map equality does not imply a defined iteration order."}

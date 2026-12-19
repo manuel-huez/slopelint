@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Computes and returns a fact from a supported SSA value.","flow_signature":"Constants and operations are evaluated by kind; unsupported cases use a reference or empty fact.","boundary_signature":"Only dereference and boolean negation receive special unary handling."}

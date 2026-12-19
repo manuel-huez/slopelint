@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Selects the first non-flag argument word after valid flag parsing.","flow_signature":"Argument words accept known long flags and skip value words; the first non-flag word is selected.","boundary_signature":"Returns false for empty words, malformed or unknown flags, or no selectable word."}

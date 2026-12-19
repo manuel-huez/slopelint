@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a full slice view when it is used only by the given call.","flow_signature":"The value must be a slice with unset bounds and one reference equal to the specified call.","boundary_signature":"Returns nil for non-slices, explicit bounds, or a different sole user."}

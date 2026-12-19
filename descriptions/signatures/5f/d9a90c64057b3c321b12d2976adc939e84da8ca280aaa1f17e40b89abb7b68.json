@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies pointers to the named command type from the specified package.","flow_signature":"The type and its element are unaliased; a pointer to a named type must match package path and type name.","boundary_signature":"Aliases are removed before pointer and named-type checks."}

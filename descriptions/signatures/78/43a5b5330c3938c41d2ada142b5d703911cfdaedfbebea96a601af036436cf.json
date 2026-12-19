@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extracts a function value after removing one change-type wrapper or closure wrapper.","flow_signature":"A change-type value yields its input; a closure yields its function; only a function value is returned.","boundary_signature":"Returns nil when the resulting value is not a function."}

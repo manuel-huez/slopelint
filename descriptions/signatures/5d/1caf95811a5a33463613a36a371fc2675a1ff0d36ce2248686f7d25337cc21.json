@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies a call site by test-path, production, and build-target dependence.","flow_signature":"Caller ancestry and object key are compared with inactive tests, reached keys, candidate edges, helper edges, and live keys.","boundary_signature":""}

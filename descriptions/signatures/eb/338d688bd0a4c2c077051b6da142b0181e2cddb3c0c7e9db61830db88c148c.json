@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies a call that loads a field from a root-command result.","flow_signature":"The call value must load a field address whose base is a call recognized as the command's root method.","boundary_signature":"Returns false when the value, address, base call, or method check fails."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps function parameters to the sample's argument facts and returns the bindings.","flow_signature":"Each argument fact is assigned to the parameter at the same index in a new map.","boundary_signature":"Assumes the function has a parameter for every sample argument."}

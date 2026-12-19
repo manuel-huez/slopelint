@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether repository configuration applies to a diagnostic rule.","flow_signature":"Similarity rules are excluded; named dead-code rules and warnings follow the repository option.","boundary_signature":"Rules outside those groups return true."}

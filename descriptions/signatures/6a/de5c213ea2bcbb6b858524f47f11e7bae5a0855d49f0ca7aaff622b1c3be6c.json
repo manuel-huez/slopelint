@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Forwards caller facts to destination samples at a call site.","flow_signature":"Open targets receive no arguments; otherwise argument facts combine with each applicable row.","boundary_signature":"Rows with no entries include one argument set; open destinations receive nil arguments."}

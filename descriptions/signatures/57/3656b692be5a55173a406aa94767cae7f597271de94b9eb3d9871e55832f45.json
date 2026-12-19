@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Connects ordered routines and processes pending work items in the suite.","flow_signature":"Routine connections seed a queue; each accepted item is removed and visited until the queue empties.","boundary_signature":"Open targets skip items whose input is not their first input."}

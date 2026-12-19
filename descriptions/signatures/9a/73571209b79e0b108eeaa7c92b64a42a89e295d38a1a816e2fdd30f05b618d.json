@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the fact associated with a value from a source, constant, or sample literals.","flow_signature":"Source identity wins, then constants are converted; otherwise a nonnil sample supplies its literal fact.","boundary_signature":"Returns an empty fact when no sample is available."}

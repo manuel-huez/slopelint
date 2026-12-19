@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Formats a source position as a filename, line, and column string.","flow_signature":"Position lookup omits adjusted positions; the filename base and numeric coordinates form the result.","boundary_signature":"Uses the filename base, not its full path."}

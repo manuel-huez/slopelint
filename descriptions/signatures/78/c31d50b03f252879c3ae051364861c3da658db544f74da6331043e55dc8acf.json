@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a result change is unseen by every client of an input.","flow_signature":"Input clients resolve a call result slot and test it as unseen; all clients must pass.","boundary_signature":"Nil inputs, no clients, missing results, or any failed check return false."}

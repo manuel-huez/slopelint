@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Projects a fact from one SSA value through a target operation.","flow_signature":"Target operation selects direct reuse, size conversion, binary evaluation, boolean negation, or an empty fact.","boundary_signature":"Unsupported target operations yield an empty fact."}

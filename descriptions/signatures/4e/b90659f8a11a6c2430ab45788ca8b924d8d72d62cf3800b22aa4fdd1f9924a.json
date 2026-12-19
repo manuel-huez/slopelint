@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the final return instruction when a block qualifies as a pure exit.","flow_signature":"A block with no successors and a pure arm yields its final instruction if that instruction is a return.","boundary_signature":"Blocks with successors or impure arms return nil."}

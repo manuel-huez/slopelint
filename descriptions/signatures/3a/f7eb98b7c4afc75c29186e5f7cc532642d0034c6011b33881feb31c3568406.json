@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds and returns a routine populated from a helper site or candidate declaration.","flow_signature":"Helper presence selects its function body and test metadata; otherwise candidate body and package limits apply.","boundary_signature":"Helper routines are marked test-only."}

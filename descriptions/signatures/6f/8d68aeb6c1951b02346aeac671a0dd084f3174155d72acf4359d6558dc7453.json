@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Computes a fact for an SSA value from its operation and available bindings.","flow_signature":"Value kind selects constant, conversion, binary, unary, call, phi, or reference handling, yielding a fact.","boundary_signature":"Unsupported operations yield an empty fact."}

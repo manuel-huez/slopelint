@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decides whether a call result binding remains valid for its assignment targets.","flow_signature":"Result type, left-hand targets, and binding determine whether target effects invalidate retention.","boundary_signature":"Indirect targets, incompatible types, or affected roots return false."}

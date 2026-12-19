@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds reflected type parameter decodes for a generic fallback function.","flow_signature":"Tagged function with encoded input yields collected, deduplicated parameter uses from fallback and result types.","boundary_signature":"Invalid tag or signature, or no collected uses, returns nil."}

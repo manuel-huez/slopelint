@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Converts a constant or nil expression into a scalar when supported.","flow_signature":"Unparenthesized expression yields its constant scalar or nil scalar from type information.","boundary_signature":"Runtime-target constants and expressions without constant or nil values return false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Keeps bindings shared identically across every supplied state.","flow_signature":"First state's bindings survive when every remaining state has the same key and hash.","boundary_signature":"An empty intersection returns nil; an empty input panics on indexing."}

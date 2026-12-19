@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Selects contracts that match a scalar value and requested equality direction.","flow_signature":"Boolean values select true or false contracts; nil selects nil or non-nil contracts by equality direction.","boundary_signature":"Invalid, integer, and string scalar kinds return no contracts."}

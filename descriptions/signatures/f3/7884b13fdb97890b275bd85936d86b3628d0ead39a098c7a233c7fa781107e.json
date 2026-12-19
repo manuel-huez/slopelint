@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Refines a boolean symbol to the requested truth value across states.","flow_signature":"Boolean expression symbol receives a true or false scalar refinement at its source position.","boundary_signature":"Non-symbol or non-boolean expressions preserve the input state."}

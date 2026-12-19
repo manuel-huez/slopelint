@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds and normalizes contracts that describe a selected call result.","flow_signature":"Call and result index select a summary; valid bound contracts populate result conditions and roots.","boundary_signature":"Missing or empty summaries return an empty binding and false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Appends each bound contract's fields to a string builder in sequence.","flow_signature":"Contract fields are written as keys, equality flag, reason, position, and separators.","boundary_signature":""}

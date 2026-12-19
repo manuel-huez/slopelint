@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a string key from a bound contract's identifying fields.","flow_signature":"Symbol key, value key, equality flag, reason text, and position form the returned key.","boundary_signature":""}

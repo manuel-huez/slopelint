@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Applies an equality or inequality condition to a symbol and returns its success state.","flow_signature":"Requested equality sets an exact scalar; otherwise the scalar is added as an exclusion.","boundary_signature":"Returns failure when the selected state update cannot be applied."}

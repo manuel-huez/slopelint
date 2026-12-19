@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Applies bindable guard contracts and returns the resulting state.","flow_signature":"Contracts bind in order and refine the state; successful completion returns one state.","boundary_signature":"An unapplicable bound contract makes the result nil."}

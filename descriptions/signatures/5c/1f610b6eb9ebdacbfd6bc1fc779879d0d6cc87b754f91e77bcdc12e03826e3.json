@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps formatting call arguments to their applicable formatting verbs.","flow_signature":"Call name and known format text select argument positions and verbs, producing parameter uses.","boundary_signature":"Returns nil when no format argument exists or its index is out of range."}

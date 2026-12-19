@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines caller parameter uses with format and position details, then removes duplicates.","flow_signature":"Each use resolves through caller aliases and slices; matching format slots shape the returned uses.","boundary_signature":"Drops scalar uses whose selected format slot has no verb."}

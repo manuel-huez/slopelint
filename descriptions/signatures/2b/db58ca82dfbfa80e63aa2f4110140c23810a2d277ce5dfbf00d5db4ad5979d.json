@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extracts formatting verbs that use string conversion from format text.","flow_signature":"Directive parsing assigns verbs by argument index, leaving zero entries for skipped positions.","boundary_signature":"Explicit argument indexes are not handled specially by this function."}

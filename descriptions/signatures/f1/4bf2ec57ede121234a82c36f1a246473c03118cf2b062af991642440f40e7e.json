@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records concrete type uses for values passed to formatting calls.","flow_signature":"Call arguments and format slots select concrete types, which are added to the output set.","boundary_signature":"Skips uses whose argument index is outside the call arguments."}

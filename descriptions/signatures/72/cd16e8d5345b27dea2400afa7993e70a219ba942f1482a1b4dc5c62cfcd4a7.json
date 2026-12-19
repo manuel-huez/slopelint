@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolves concrete types represented by an expression.","flow_signature":"Expression and tracked state yield known types; tuples omit interface entries, and interface values yield none.","boundary_signature":"Unknown tracked values derive candidate types from the expression's reflected type."}

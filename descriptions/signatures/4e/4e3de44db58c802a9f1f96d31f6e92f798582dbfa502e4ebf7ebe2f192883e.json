@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a method has the required formatter signature.","flow_signature":"Parameter count, result count, rune parameter, and first parameter identity determine a boolean result.","boundary_signature":"Requires exactly two parameters, no results, and the standard formatting state type."}

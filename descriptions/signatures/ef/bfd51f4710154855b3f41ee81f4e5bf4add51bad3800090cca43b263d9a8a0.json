@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Updates tracked concrete types for a formatted variable.","flow_signature":"Variable recognition and current state gate storing the supplied types in pending writes.","boundary_signature":"Unknown tracked variables are left unchanged."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps discovered formatted uses back to caller arguments and removes duplicates.","flow_signature":"Each use is traced through caller aliases and slices, receives its verb, then the results are deduplicated.","boundary_signature":""}

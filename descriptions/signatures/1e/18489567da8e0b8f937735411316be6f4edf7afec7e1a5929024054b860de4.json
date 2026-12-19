@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records formatted concrete operand uses discovered in a call.","flow_signature":"Format argument roles select operands; variadic arguments expand, then formatted uses enter the output map.","boundary_signature":"Out-of-range argument indexes are skipped."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds formatting argument positions and verbs for a call.","flow_signature":"Resolved function selects standard formatting indexes or follows declarations to find forwarded parameter uses.","boundary_signature":"Missing function, package, or declaration returns nil."}

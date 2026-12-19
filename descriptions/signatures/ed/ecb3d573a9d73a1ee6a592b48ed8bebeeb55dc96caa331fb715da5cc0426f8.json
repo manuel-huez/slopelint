@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds a supported formatting or string conversion method.","flow_signature":"Operand type checks Format, Error, then String methods and returns the first matching function.","boundary_signature":"Basic and embedded operands return nil; no matching method also returns nil."}

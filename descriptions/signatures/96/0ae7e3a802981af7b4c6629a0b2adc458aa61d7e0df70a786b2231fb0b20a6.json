@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a formatted element type to pending candidates when its verb qualifies.","flow_signature":"The element’s underlying basic type and verb determine whether it is appended as a candidate.","boundary_signature":"Uint8 elements are skipped for every verb except lowercase v."}

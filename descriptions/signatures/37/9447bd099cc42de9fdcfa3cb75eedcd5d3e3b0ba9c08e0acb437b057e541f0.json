@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects struct field uses and nested field types.","flow_signature":"Exported fields add a use and type; embedded unexported struct fields add only their type.","boundary_signature":""}

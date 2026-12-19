@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns deduplicated concrete types from slice composite elements.","flow_signature":"Slice type check gates element resolution; formatted element types are collected and deduplicated.","boundary_signature":"Non-slice composite literals return nil."}

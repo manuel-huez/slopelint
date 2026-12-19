@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds nested operands that may contribute formatted uses.","flow_signature":"Operand shape selects pointer targets, map keys and values, slice elements, or struct fields for traversal.","boundary_signature":"Zero-length arrays add no element operand."}

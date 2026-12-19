@@ -110,8 +110,8 @@ import "unsafe"
 type handlers struct { read, change func() }
 func makeHandlers() *handlers {
 	return &handlers{
-		read: func(){read()},
-		change: func(){update()},
+		read: read,
+		change: update,
 	}
 }
 func (h *handlers) run(key string) {
@@ -140,7 +140,7 @@ func Run(key string) {
 }
 func call(key string,fn func()){if key=="change"{fn()}}
 func runMap(m map[string]func(), key string){m[key]()}
-func Preview(){ call("read",func(){update()}) }
+func Preview(){ call("read",update) }
 type options struct { tag byte; key string }
 func OtherUses(){
 	h:=&handlers{change:func(){viaPointer()}}
@@ -178,6 +178,7 @@ func TestRun(t *testing.T){
 	actions:=map[string]func(){
 		"read":func(){exercise("read")},
 		"change":func(){exercise("change");lib.Write()},
+		"write":lib.Write,
 	}
 	_ = len([1]func(){lib.Write})
 	actions["read"]()
@@ -213,6 +214,20 @@ func TestRun(t *testing.T){
 		"untested_path notify",
 		"untested_path update",
 	)
+
+	for _, body := range []string{
+		`actions["write"]()`,
+		`t.Cleanup(lib.Write)`,
+		`for range func(yield func() bool) { yield() } { t.Cleanup(lib.Write) }`,
+	} {
+		check(body,
+			"untested_branch record",
+			"untested_branch run",
+			"untested_path afterChange",
+			"untested_path notify",
+			"untested_path update",
+		)
+	}
 
 	for _, body := range []string{
 		`lib.Operations()["change"]()`,

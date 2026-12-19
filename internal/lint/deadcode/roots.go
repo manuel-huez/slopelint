@@ -246,22 +246,44 @@ func (graph *deadCodeGraph) testEdges(scan *usageScan) deadCodeEdges {
 	return edges
 }
 
-// Remove only the uses inside an unselected literal. Preserve registration,
-// other references from the same declaration and the production graph.
-func (graph *deadCodeGraph) restrictCallbacks(
-	scan *signatureScan,
-	closures []*ssa.Function,
-	edges deadCodeEdges,
+// Only group references that belong to one SSA body. Go also gives
+// iterator loop bodies their own function, just like explicit closures.
+func (scan *signatureScan) noteCallback(
+	site fieldSite,
+	fn *types.Func,
+	id *ast.Ident,
+	stack []ast.Node,
 ) {
-	owners := make(map[string]ast.Node)
-
-	for _, closure := range closures {
-		graph.tests.inactive[closure.Syntax()] = true
-		parent := closure.Parent()
-		owners[deadCodeObjectKey(parent.Object())] = parent.Syntax()
+	if scan.calls.program == nil || site.fn == nil || site.unevaluated ||
+		fn.Signature().Recv() != nil || fn.Signature().TypeParams().Len() != 0 {
+		return
 	}
 
-	for key, node := range owners {
+	scan.calls.index(site)
+
+	for _, n := range stack {
+		if scan.calls.nested[n] {
+			return
+		}
+	}
+
+	scan.callbacks[site.fn] = append(scan.callbacks[site.fn], id)
+}
+
+// Remove only the excluded function literals and references. Preserve other
+// uses in the same declaration and leave the production graph unchanged.
+func (graph *deadCodeGraph) restrictCallbacks(
+	scan *signatureScan,
+	excluded map[*ssa.Function][]ast.Node,
+	edges deadCodeEdges,
+) {
+	for owner, refs := range excluded {
+		for _, ref := range refs {
+			graph.tests.inactive[ref] = true
+		}
+
+		key, node := deadCodeObjectKey(owner.Object()), owner.Syntax()
+
 		site := fieldSite{pkg: graph.candidates[key].pkg}
 		if sig := scan.functions[key]; sig != nil && sig.helper != nil {
 			site = *sig.helper
@@ -370,12 +392,12 @@ func (graph *deadCodeGraph) testPaths(
 			return reached, cases
 		}
 
-		closures := cases.InactiveCallbacks(graph.tests.inactive)
-		if len(closures) == 0 {
+		excluded := cases.InactiveCallbacks(graph.tests.inactive)
+		if len(excluded) == 0 {
 			return reached, cases
 		}
 
-		graph.restrictCallbacks(scan.signatures, closures, edges)
+		graph.restrictCallbacks(scan.signatures, excluded, edges)
 	}
 }
 
@@ -401,6 +423,9 @@ func (graph *deadCodeGraph) routines(
 		if r.Function == nil || r.TargetDependent {
 			continue
 		}
+
+		decl, _ := r.Function.Syntax().(*ast.FuncDecl)
+		r.IndexCallbacks(scan.callbacks[decl])
 
 		routines = append(routines, r)
 	}

@@ -12,12 +12,13 @@ import (
 // An unindexed caller is an open entry point, never an empty set of inputs.
 type Routine struct {
 	Body
-	Callers  Callers
-	Files    *token.FileSet
-	Calls    []CallSite
-	TestOnly bool
-	Limit    int
-	Reported []int // Result slots already reported on the signature.
+	callbacks []callback
+	Callers   Callers
+	Files     *token.FileSet
+	Calls     []CallSite
+	TestOnly  bool
+	Limit     int
+	Reported  []int // Result slots already reported on the signature.
 }
 
 // Gap describes a specific difference between production and test paths.

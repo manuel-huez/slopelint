@@ -358,6 +358,7 @@ type resultUse struct {
 
 type signatureScan struct {
 	lookup    observe.Lookup
+	callbacks map[*ast.FuncDecl][]*ast.Ident
 	dependent map[string]bool
 	modes     map[*types.Var]int
 	inputs    observe.Arguments
@@ -403,6 +404,7 @@ func (graph *deadCodeGraph) signatureCandidates(
 ) *signatureScan {
 	scan := &signatureScan{
 		lookup:    graph.sourceBody,
+		callbacks: make(map[*ast.FuncDecl][]*ast.Ident),
 		dependent: graph.targetDependent,
 		modes:     make(map[*types.Var]int),
 		calls:     &graph.calls,
@@ -490,11 +492,15 @@ func (scan *usageScan) recordIdent(
 	}
 
 	sig := signatures.functions[deadCodeObjectKey(fn)]
-	if sig == nil || sig.fixed {
+	if sig == nil {
 		return
 	}
 
 	value, parents := directCallResult(id, stack)
+	if value == nil {
+		signatures.noteCallback(site, fn, id, stack)
+	}
+
 	call := resultCall{scan: signatures, site: site, value: value, parents: parents}
 	call.recordSignature(sig)
 }
@@ -514,6 +520,10 @@ func (scan *signatureScan) noteTarget(site fieldSite, obj types.Object) {
 // Every reference must allow the signature to change. Function values
 // and generated code may impose a fixed signature.
 func (call resultCall) recordSignature(sig *signatureUse) {
+	if sig.fixed {
+		return
+	}
+
 	site := call.site
 	if call.value == nil || site.fixedSignature {
 		sig.fixed = true
@@ -744,6 +754,7 @@ type callIndex struct {
 	program *ssa.Program
 	decl    *ast.FuncDecl
 	calls   map[token.Pos]*ssa.Call
+	nested  map[ast.Node]bool
 	uses    observe.Uses
 }
 
@@ -753,17 +764,22 @@ func (idx *callIndex) lookup(site fieldSite, expr ast.Expr) (*ssa.Call, observe.
 		return nil, nil
 	}
 
+	idx.index(site)
+
+	return idx.calls[call.Lparen], idx.uses
+}
+
+func (idx *callIndex) index(site fieldSite) {
 	if idx.decl != site.fn {
 		idx.decl = site.fn
 		idx.calls = make(map[token.Pos]*ssa.Call)
+		idx.nested = make(map[ast.Node]bool)
 		idx.uses = make(observe.Uses)
 
 		if fn, ok := site.pkg.TypesInfo.Defs[site.fn.Name].(*types.Func); ok {
 			idx.add(idx.program.FuncValue(fn))
 		}
 	}
-
-	return idx.calls[call.Lparen], idx.uses
 }
 
 func (idx *callIndex) add(fn *ssa.Function) {
@@ -780,6 +796,7 @@ func (idx *callIndex) add(fn *ssa.Function) {
 	}
 
 	for _, child := range fn.AnonFuncs {
+		idx.nested[child.Syntax()] = true
 		idx.add(child)
 	}
 }

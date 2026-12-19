@@ -4,34 +4,100 @@ import (
 	"go/ast"
 	"go/constant"
 	"go/token"
+	"go/types"
 
 	"golang.org/x/tools/go/ssa"
 )
 
-// InactiveCallbacks finds function literals that cannot run on any test
-// input. A literal has a complete list of local uses. Named functions,
-// including methods, can be referenced from outside the declaration.
-func (s Scenarios) InactiveCallbacks(excluded map[ast.Node]bool) []*ssa.Function {
-	var inactive []*ssa.Function
+// Keep each callback's source references together with the instructions
+// that consume it in one function. A use elsewhere remains a separate edge.
+type callback struct {
+	fn    *ssa.Function
+	nodes []ast.Node
+	refs  []ssa.Instruction
+}
 
-	for _, d := range s.decls {
-		owner := d.Function
-		if len(owner.AnonFuncs) == 0 || owner.TypeParams().Len() != 0 ||
-			owner.Signature.RecvTypeParams().Len() != 0 {
+// IndexCallbacks uses SSA's local reference lists for function literals.
+// Package-level functions have no such list. Index their operands once
+// per containing function, including any direct calls to the same value.
+func (d *Routine) IndexCallbacks(names []*ast.Ident) {
+	owner := d.Function
+	if owner.TypeParams().Len() != 0 || owner.Signature.RecvTypeParams().Len() != 0 {
+		return
+	}
+
+	for _, fn := range owner.AnonFuncs {
+		if node, ok := fn.Syntax().(*ast.FuncLit); ok && fn.Referrers() != nil {
+			d.callbacks = append(d.callbacks, callback{
+				fn: fn, nodes: []ast.Node{node}, refs: *fn.Referrers(),
+			})
+		}
+	}
+
+	if len(names) != 0 {
+		d.indexNamedCallbacks(names)
+	}
+}
+
+func (d *Routine) indexNamedCallbacks(names []*ast.Ident) {
+	indices := make(map[*ssa.Function]int)
+
+	for _, id := range names {
+		obj, ok := d.Info.Uses[id].(*types.Func)
+		if !ok {
 			continue
 		}
+
+		fn := d.Function.Prog.FuncValue(obj)
+		if fn == nil {
+			continue
+		}
+
+		i, ok := indices[fn]
+		if !ok {
+			i = len(d.callbacks)
+			indices[fn] = i
+			d.callbacks = append(d.callbacks, callback{fn: fn})
+		}
+
+		d.callbacks[i].nodes = append(d.callbacks[i].nodes, id)
+	}
+
+	var buf [8]*ssa.Value
+
+	for _, block := range d.Function.Blocks {
+		for _, ins := range block.Instrs {
+			for _, operand := range ins.Operands(buf[:0]) {
+				fn, _ := (*operand).(*ssa.Function)
+				if i, ok := indices[fn]; ok {
+					d.callbacks[i].refs = append(d.callbacks[i].refs, ins)
+				}
+			}
+		}
+	}
+}
+
+// InactiveCallbacks finds references that cannot invoke their callbacks
+// on any test input. Other references to the same function stay live.
+func (s Scenarios) InactiveCallbacks(excluded map[ast.Node]bool) map[*ssa.Function][]ast.Node {
+	inactive := make(map[*ssa.Function][]ast.Node)
+
+	for _, d := range s.decls {
+		if len(d.callbacks) == 0 {
+			continue
+		}
+
 		// In an open caller every block is possible. Literal map keys
 		// and direct calls with known arguments can still decide a use.
 		inputs := []*sample{nil}
-		if r := s.suite[owner]; r != nil {
+		if r := s.suite[d.Function]; r != nil {
 			inputs = r.tests.inputs
 		}
 
 		p := callbackTrace{useTrace: s.trace()}
-		for _, fn := range owner.AnonFuncs {
-			if node, ok := fn.Syntax().(*ast.FuncLit); ok && !excluded[node] &&
-				p.excluded(fn, inputs) {
-				inactive = append(inactive, fn)
+		for _, c := range d.callbacks {
+			if !excluded[c.nodes[0]] && p.excluded(c, inputs) {
+				inactive[d.Function] = append(inactive[d.Function], c.nodes...)
 			}
 		}
 	}
@@ -44,13 +110,13 @@ type callbackTrace struct {
 	reads map[ssa.Value][]ssa.Instruction
 }
 
-func (p *callbackTrace) excluded(fn *ssa.Function, inputs []*sample) bool {
-	if len(inputs) == 0 || fn.Referrers() == nil || len(*fn.Referrers()) == 0 {
+func (p *callbackTrace) excluded(c callback, inputs []*sample) bool {
+	if len(inputs) == 0 || len(c.refs) == 0 {
 		return false
 	}
 
 	for _, in := range inputs {
-		if !p.unused(fn, callbackSlot{}, in) {
+		if !p.unusedBy(c.fn, callbackSlot{}, in, c.refs) {
 			return false
 		}
 	}
@@ -67,10 +133,15 @@ type callbackSlot struct {
 
 func (p *callbackTrace) unused(v ssa.Value, at callbackSlot, in *sample) bool {
 	refs, ok := p.references(v, at)
-	if !ok {
-		return false
-	}
+	return ok && p.unusedBy(v, at, in, refs)
+}
 
+func (p *callbackTrace) unusedBy(
+	v ssa.Value,
+	at callbackSlot,
+	in *sample,
+	refs []ssa.Instruction,
+) bool {
 	return p.eachUse(v, refs, in, func(ref ssa.Instruction) bool {
 		switch x := ref.(type) {
 		case *ssa.Call:

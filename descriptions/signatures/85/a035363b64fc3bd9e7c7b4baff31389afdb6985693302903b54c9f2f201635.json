@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps selected syntax positions to the source guards that control them.","flow_signature":"A function syntax tree yields case and simple if guards; logical conjunctions and disjunctions are skipped.","boundary_signature":"Functions without syntax return an empty index."}

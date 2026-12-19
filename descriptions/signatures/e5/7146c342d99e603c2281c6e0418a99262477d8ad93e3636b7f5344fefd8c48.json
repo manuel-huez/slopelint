@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns ordered source ranges for relevant references within a function body.","flow_signature":"A function AST supplies uses filtered by graph edges, then unique ranges are sorted by first position.","boundary_signature":"The receiver and formatting-related keys are removed from the result."}

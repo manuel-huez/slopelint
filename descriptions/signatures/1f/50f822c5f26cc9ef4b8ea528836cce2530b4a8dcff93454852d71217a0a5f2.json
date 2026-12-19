@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Write an analysis summary or unavailable message and return the writer error.","flow_signature":"A report selects unavailable text or formatted counts, then sends the completed summary to the writer.","boundary_signature":"With no removals, the output omits the removal summary."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the token position associated with supported expression forms.","flow_signature":"Selects an identifier, selector, index, call, or binary expression position by expression type.","boundary_signature":"Returns token.NoPos for expression forms outside the listed cases."}

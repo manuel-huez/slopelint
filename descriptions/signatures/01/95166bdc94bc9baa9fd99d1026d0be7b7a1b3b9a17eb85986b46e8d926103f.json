@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks package bodies and returns caller targets used during body analysis.","flow_signature":"Collected callers walk pure bodies, compare test calls, and check seeded bodies or execute unseeded bodies.","boundary_signature":"Unseeded bodies execute from a new state."}

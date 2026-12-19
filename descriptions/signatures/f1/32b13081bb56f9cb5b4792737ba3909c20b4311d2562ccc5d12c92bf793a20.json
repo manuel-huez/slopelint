@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects interface method uses associated with supported syntax nodes.","flow_signature":"A syntax node selects its matching interface-use scan, returning discovered keys or nil.","boundary_signature":"Unsupported node types return nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects static uses from root declarations and records test graph roots when enabled.","flow_signature":"A program creates test graph state; each root adds its static targets to root keys.","boundary_signature":"Without a program, test graph state is not initialized."}

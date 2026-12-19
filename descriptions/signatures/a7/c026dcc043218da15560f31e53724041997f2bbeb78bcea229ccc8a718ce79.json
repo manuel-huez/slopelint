@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a gap describing a redundant branch while preserving results and condition work.","flow_signature":"Chooses an action from return and value comparisons, then sets the guard position and keep direction.","boundary_signature":""}

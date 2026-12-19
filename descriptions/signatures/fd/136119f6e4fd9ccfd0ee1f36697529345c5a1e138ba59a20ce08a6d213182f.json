@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Append removal messages to matching issues at matching source positions.","flow_signature":"An empty impact map exits; otherwise position and kind matches append each removal message.","boundary_signature":"Issues remain unchanged unless both position and kind match."}

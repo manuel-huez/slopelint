@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the excluded range with the greatest line count found under a syntax root.","flow_signature":"Known branch decisions yield skipped ranges; only a strictly larger line count replaces the result.","boundary_signature":"No qualifying range returns the zero exclusion."}

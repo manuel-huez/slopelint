@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return a decision function that evaluates expressions using known results.","flow_signature":"The supplied known-result function is captured, then each expression delegates to the forced decision routine.","boundary_signature":""}

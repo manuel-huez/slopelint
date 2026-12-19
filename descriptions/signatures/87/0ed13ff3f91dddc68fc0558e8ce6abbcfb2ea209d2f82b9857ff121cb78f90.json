@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Yields exclusions with positive line counts for expressions in a function declaration.","flow_signature":"Known expression metadata feeds exclusion scanning, then each positive-line exclusion is yielded with its arm.","boundary_signature":"Exclusions with zero or fewer lines are omitted."}

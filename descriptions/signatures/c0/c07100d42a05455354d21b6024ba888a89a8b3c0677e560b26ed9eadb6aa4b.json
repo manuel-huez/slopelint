@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Converts dead-code findings into issues and returns the deletion simulator.","flow_signature":"Linters become packages, repository analysis returns findings, and each finding maps to an issue.","boundary_signature":"The returned simulator is the one produced by repository analysis."}

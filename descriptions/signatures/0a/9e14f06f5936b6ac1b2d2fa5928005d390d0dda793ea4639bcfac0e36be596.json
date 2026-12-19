@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records test-use references for both referenced and required keys at a site.","flow_signature":"Reference keys and required keys each pass to the test-use recorder with the same site.","boundary_signature":"Keys present in both maps are recorded once per map iteration."}

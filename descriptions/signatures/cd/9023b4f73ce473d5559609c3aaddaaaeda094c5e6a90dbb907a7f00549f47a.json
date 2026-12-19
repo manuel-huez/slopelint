@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds reverse dependency links after adjusting field and method dependencies.","flow_signature":"Removes field dependencies, adds receiver links for methods, reverses dependencies, then links root methods.","boundary_signature":""}

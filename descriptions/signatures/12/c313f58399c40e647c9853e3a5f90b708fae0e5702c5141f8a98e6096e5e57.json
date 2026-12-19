@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Describe the source range of unreachable statements as an exclusion.","flow_signature":"A nonempty statement list supplies endpoint positions, line span, and a file-based detail label.","boundary_signature":"An empty list returns an empty exclusion."}

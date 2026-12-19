@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports a condition as always true or false and records its observed branch result.","flow_signature":"Renders the expression, adds evidence text when provided, then records and reports the condition.","boundary_signature":"Evidence text is omitted when the evidence pointer is nil."}

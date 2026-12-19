@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Derives guard contracts from return states matching a result condition.","flow_signature":"Selects matching paths, merges their states, then extracts contracts for the supplied bindings.","boundary_signature":"Returns nil when no path matches or no states are available."}

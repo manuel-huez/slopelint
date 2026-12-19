@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Removes duplicate states and merges inputs when the state budget is exceeded.","flow_signature":"Distinct states accumulate up to the budget; overflow returns one state merged from every input.","boundary_signature":"Nil or empty input returns nil; zero budget merges any nonempty input."}

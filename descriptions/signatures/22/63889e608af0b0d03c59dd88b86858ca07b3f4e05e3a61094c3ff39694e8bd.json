@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether two result bindings contain equal roots and condition lists.","flow_signature":"Compares roots and each true, false, nil, and non-nil list using slice equality.","boundary_signature":""}

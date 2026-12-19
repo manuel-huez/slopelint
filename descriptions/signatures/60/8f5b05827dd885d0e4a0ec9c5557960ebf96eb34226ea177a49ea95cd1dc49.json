@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a state copy with independent maps for facts, aliases, and bindings.","flow_signature":"Copies facts and bindings, clones each alias peer map, and preserves the order value.","boundary_signature":"Fact and binding values are copied directly; nested values are not cloned here."}

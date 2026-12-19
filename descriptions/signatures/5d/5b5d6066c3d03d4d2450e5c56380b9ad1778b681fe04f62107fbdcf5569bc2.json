@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Orders bound contracts consistently and removes duplicate entries.","flow_signature":"Sorts by equality preference, symbol, scalar, and evidence fields, then compacts the contracts.","boundary_signature":""}

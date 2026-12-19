@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds guard contracts for bound targets from exact and excluded values.","flow_signature":"Each state fact is mapped to a summary target; exact values and exclusions append equality contracts.","boundary_signature":"Facts without a matching summary target are skipped."}

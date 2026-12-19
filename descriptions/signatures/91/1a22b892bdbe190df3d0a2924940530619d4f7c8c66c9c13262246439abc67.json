@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects and deduplicates known field facts for a symbol.","flow_signature":"Selects direct child facts, appends exact and excluded values, then sorts and compacts the field list.","boundary_signature":"Ignores keys without exactly one field separator after the symbol prefix."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Labels states from two path groups with their corresponding return kinds.","flow_signature":"States in the first group receive the true kind; states in the second receive the false kind.","boundary_signature":"Empty groups produce an empty slice."}

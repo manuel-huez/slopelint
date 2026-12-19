@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether two states have equal facts, aliases, bindings, and ordered comparisons.","flow_signature":"Compares each map by its value rules and compares assumption sequences by comparison fields.","boundary_signature":"Assumption fields other than comparison do not affect equality."}

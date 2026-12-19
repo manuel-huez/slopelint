@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds known argument facts to a parameter fact record.","flow_signature":"A symbolic argument retrieves exact, nil, length, or struct field facts from state and ordering data.","boundary_signature":"Arguments without a symbol leave the supplied record unchanged."}

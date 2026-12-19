@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Applies writes after yield to continuing and labeled control-flow states.","flow_signature":"When writes exist, updates next, break, and continue states, then invalidates return states and clears their results.","boundary_signature":"With no writes, the flow result remains unchanged."}

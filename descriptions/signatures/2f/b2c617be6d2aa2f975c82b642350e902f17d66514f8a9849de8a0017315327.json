@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a known scalar fact proves equality or inequality.","flow_signature":"Looks up the symbol fact, checks its exact value or excluded values, then returns truth with evidence.","boundary_signature":"Returns unknown when the symbol or matching evidence is absent."}

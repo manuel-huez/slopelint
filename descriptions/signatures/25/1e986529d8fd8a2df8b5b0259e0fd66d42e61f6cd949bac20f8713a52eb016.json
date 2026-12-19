@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether two facts have matching exact values and excluded keys.","flow_signature":"Exact values must agree when present; exclusion maps must have equal keys, regardless of evidence.","boundary_signature":"Evidence values do not affect equality."}

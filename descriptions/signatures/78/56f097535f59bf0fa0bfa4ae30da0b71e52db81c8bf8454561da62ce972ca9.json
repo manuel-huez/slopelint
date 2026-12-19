@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a call has an integer result with a numeric check.","flow_signature":"Non-nil integer-typed calls are scanned; finding one numeric check returns true.","boundary_signature":"Returns false for nil calls, non-integer results, or no numeric checks."}

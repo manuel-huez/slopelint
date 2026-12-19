@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a qualifying test call site to the signature's recorded tests.","flow_signature":"Site eligibility and score checks gate appending; repeated adjacent function sites are skipped.","boundary_signature":"Skips nil, unevaluated, over-limit, multi-slot, and adjacent duplicate function sites."}

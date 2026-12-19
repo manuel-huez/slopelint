@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Yields numeric checks associated with each available call result.","flow_signature":"Call result slots are inspected in order; absent values and illegal numeric operations are skipped.","boundary_signature":"Stops immediately when the consumer declines a yielded numeric check."}

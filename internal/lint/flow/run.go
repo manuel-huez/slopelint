@@ -23,6 +23,7 @@ const (
 // Package holds the parsed and type-checked inputs for path analysis.
 type Package struct {
 	Callers   observe.Callers
+	Arms      observe.FixedArms
 	TestOnly  bool
 	Files     []*ast.File
 	FSet      *token.FileSet
@@ -245,6 +246,7 @@ func (src Sources) Check(
 func checkBodies(pkg *Package, calls *callFacts, imported Callbacks, report reportFunc) Callbacks {
 	q := calls.q
 	walker := newPathWalker(q, calls, report)
+	walker.arms = pkg.Arms
 	callers := collectCallerTargets(pkg, calls)
 	walker.inv.callers = callers
 	walker.cond.callers = callers

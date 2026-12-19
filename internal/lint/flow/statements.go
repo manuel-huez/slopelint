@@ -1,12 +1,14 @@
 package flow
 
 import (
+	"github.com/manuel-huez/slopelint/internal/lint/observe"
 	"go/ast"
 	"go/token"
 	"go/types"
 )
 
 type pathWalker struct {
+	arms    observe.FixedArms
 	q       *exprQuery
 	cond    conditionEval
 	inv     invalidator

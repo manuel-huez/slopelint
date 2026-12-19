@@ -243,8 +243,9 @@ func (lookup Lookup) stableCaller(fn *ssa.Function) bool {
 // Exclusion identifies one range of statements skipped under a set of
 // assumptions. The span includes comments and whitespace between them.
 type Exclusion struct {
-	Lines  int
-	detail string
+	Start, End token.Pos
+	Lines      int
+	detail     string
 }
 
 func (e Exclusion) Message(scope string) string {
@@ -261,13 +262,22 @@ func (e Exclusion) Message(scope string) string {
 func ExcludedBy(root ast.Node, files *token.FileSet, known func(ast.Expr) (bool, bool)) Exclusion {
 	var largest Exclusion
 
-	exclusions(root, files, known, func(_ token.Pos, _ ast.Expr, _ bool, skipped Exclusion) {
-		if skipped.Lines > largest.Lines {
-			largest = skipped
-		}
-	})
+	exclusions(
+		root,
+		files,
+		decisions(known),
+		func(_ token.Pos, _ ast.Expr, _ bool, skipped Exclusion) {
+			if skipped.Lines > largest.Lines {
+				largest = skipped
+			}
+		},
+	)
 
 	return largest
+}
+
+func decisions(known func(ast.Expr) (bool, bool)) func(ast.Expr) (bool, bool) {
+	return func(expr ast.Expr) (bool, bool) { return forced(expr, known) }
 }
 
 func exclusions(
@@ -285,12 +295,12 @@ func exclusions(
 	ast.PreorderStack(root, nil, func(node ast.Node, path []ast.Node) bool {
 		switch stmt := node.(type) {
 		case *ast.IfStmt:
-			if value, ok := forced(stmt.Cond, known); ok {
+			if value, ok := known(stmt.Cond); ok {
 				what, stmts := tails.excludedArm(stmt, path, value)
 				yield(stmt.Pos(), stmt.Cond, value, unreachableRange(files, what, stmts))
 			}
 		case *ast.ForStmt:
-			if value, ok := forced(stmt.Cond, known); ok && !value {
+			if value, ok := known(stmt.Cond); ok && !value {
 				yield(
 					stmt.Pos(),
 					stmt.Cond,
@@ -376,6 +386,7 @@ func unreachableRange(fset *token.FileSet, what string, stmts []ast.Stmt) Exclus
 	}
 
 	return Exclusion{
+		Start: start, End: end,
 		Lines:  b.Line - a.Line + 1,
 		detail: ". The " + what + " at " + label + " cannot run",
 	}
@@ -387,6 +398,8 @@ func conditionPos(expr ast.Expr) token.Pos {
 		return x.Pos()
 	case *ast.SelectorExpr:
 		return x.Sel.Pos()
+	case *ast.IndexExpr:
+		return x.Lbrack
 	case *ast.CallExpr:
 		return x.Lparen
 	case *ast.BinaryExpr:
@@ -423,4 +436,46 @@ func forced(expr ast.Expr, known func(ast.Expr) (bool, bool)) (bool, bool) {
 	}
 
 	return known(ast.Unparen(expr))
+}
+
+// FixedArms records the source decisions proved by the production
+// analyses. A test-only exclusion cannot justify a production deletion.
+type FixedArms map[ast.Expr]Arm
+
+type Arm struct {
+	Pos  token.Pos
+	Kind string
+	Keep bool
+}
+
+// Record retains the actual proof site, not a reconstruction from a
+// diagnostic message. Conflicting decisions cannot justify either cut.
+func (a FixedArms) Record(expr ast.Expr, pos token.Pos, kind string, keep bool) {
+	if a == nil || expr == nil {
+		return
+	}
+
+	if before, found := a[expr]; found {
+		if before.Keep != keep {
+			a[expr] = Arm{}
+		}
+
+		return
+	}
+
+	a[expr] = Arm{Pos: pos, Kind: kind, Keep: keep}
+}
+
+// Excluded visits only the statements that can be skipped. The init
+// clause and the condition itself still execute.
+func (a FixedArms) Excluded(fn *ast.FuncDecl, files *token.FileSet, yield func(Arm, Exclusion)) {
+	known := func(expr ast.Expr) (bool, bool) {
+		arm := a[expr]
+		return arm.Keep, arm.Pos.IsValid()
+	}
+	exclusions(fn, files, known, func(_ token.Pos, expr ast.Expr, _ bool, skip Exclusion) {
+		if skip.Lines > 0 {
+			yield(a[expr], skip)
+		}
+	})
 }

@@ -208,6 +208,10 @@ func (s suite) comparisons(d Routine, edits changes) []Gap {
 
 		gap := s.simplification(d, a, pair)
 		if gap.Pos.IsValid() {
+			if gap.Kind == redundantBranch {
+				d.Arms.Record(a.guard.cond, gap.Pos, gap.Kind, gap.keep)
+			}
+
 			out = append(out, gap)
 		}
 	}
@@ -253,6 +257,7 @@ func (s suite) simplification(d Routine, a alternative, edits *choices) Gap {
 // one edge is not permission to remove the entire source condition.
 // Record only single decisions and track which arm takes the true edge.
 type sourceGuard struct {
+	cond       ast.Expr
 	pos        token.Pos
 	negated    bool
 	switchCase bool
@@ -317,8 +322,12 @@ func guardPositions(fn *ssa.Function) guardIndex {
 				continue
 			}
 
-			guard := sourceGuard{pos: stmt.If, negated: negated}
-			positions[conditionPos(expr)] = guard
+			guard := sourceGuard{pos: stmt.If, negated: negated, cond: stmt.Cond}
+			// A synthetic loop decision can have no source position.
+			// Never match it to an unsupported source expression.
+			if pos := conditionPos(expr); pos.IsValid() {
+				positions[pos] = guard
+			}
 
 			if len(stmt.Body.List) == 1 {
 				if ret, ok := stmt.Body.List[0].(*ast.ReturnStmt); ok {
@@ -352,6 +361,7 @@ func (d Routine) equalResults(a alternative, keep int) Gap {
 	return Gap{
 		Files: d.Files,
 		Pos:   a.guard.pos,
+		keep:  (keep == 0) != a.guard.negated,
 		Kind:  redundantBranch,
 		Message: fmt.Sprintf(
 			"in %q, %s. This preserves every result. Keep any work done by the condition",
@@ -477,6 +487,7 @@ func (r *routine) changeGap(a alternative, keep int, evidence string, equivalent
 
 	return Gap{
 		Pos:   a.guard.pos,
+		keep:  (keep == 0) != a.guard.negated,
 		Files: r.Files,
 		Kind:  kind,
 		Message: fmt.Sprintf(

@@ -180,7 +180,7 @@ func (r *routine) gaps() []Gap {
 	exclusions(
 		body,
 		r.Files,
-		tested.known,
+		decisions(tested.known),
 		func(pos token.Pos, cond ast.Expr, v bool, skip Exclusion) {
 			if skip.Lines == 0 {
 				return

@@ -793,7 +793,7 @@ func TestClosedWorldFindsRejectingChecks(t *testing.T) {
 	writeTestMain(
 		t,
 		dir,
-		`for _,v:=range []bool{false,true}{row:=lib.Read(v);println(row.Count,row.Code,lib.Check(v),lib.Visible(v))}`,
+		`for _,v:=range []bool{false,true}{row:=lib.Read(v);println(row.Count,row.Code,lib.Check(v),lib.Visible(v),lib.Loop(nil,[]int{1}))}`,
 	)
 	writeFile(t, filepath.Join(dir, "core", "core.go"), `package core
 func Score(full bool)int{if full{return 4};return 1}
@@ -805,6 +805,7 @@ type Row struct{Count int;Code string}
 func Read(b bool)Row{return Row{Count:core.Score(b)+1,Code:core.Note(b)}}
 func Check(b bool)error{if !b{return fmt.Errorf("invalid")};return nil}
 func Visible(active bool)int{n:=1;if active{n=2};return n}
+func Loop(flags map[int]bool,values []int)int{for _,x:=range values{if flags[x]{println(x)};return 1};return 2}
 `)
 	writeFile(t, filepath.Join(dir, "lib", "workflow_test.go"), `package lib_test
 import("testing";"example.com/sample/lib")
@@ -820,6 +821,7 @@ func TestFilteredRows(t *testing.T){
  }
 }
 func TestViaHelper(t *testing.T){verify(t,lib.Read(true),5)}
+func TestSynthetic(t *testing.T){if lib.Loop(nil,[]int{2})!=1{t.Fatal("range")}}
 func TestInnerRows(t *testing.T){runTable(t)}
 func runTable(t *testing.T){
  for _,tc:=range []struct{full bool;want int}{{true,5},{false,2}}{checkRow(t,tc.full,tc.want)}

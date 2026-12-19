@@ -32,17 +32,23 @@ func (l *packageLinter) constantCall(n ast.Node) bool {
 func (uses *useCollector) staticUses(l *packageLinter, node ast.Node) map[string]struct{} {
 	out := make(map[string]struct{})
 
-	for n := range ast.Preorder(node) {
-		uses.addUse(l, out, n)
-	}
+	ast.PreorderStack(node, nil, func(n ast.Node, stack []ast.Node) bool {
+		uses.addUse(l, out, n, stack)
+		return true
+	})
 
 	return out
 }
 
-func (uses *useCollector) addUse(l *packageLinter, out map[string]struct{}, node ast.Node) {
+func (uses *useCollector) addUse(
+	l *packageLinter,
+	out map[string]struct{},
+	node ast.Node,
+	stack []ast.Node,
+) {
 	ident, ok := node.(*ast.Ident)
 	if !ok {
-		uses.addNonIdentUses(l, out, node)
+		uses.addNonIdentUses(l, out, node, stack)
 		return
 	}
 
@@ -62,9 +68,9 @@ func (uses *useCollector) addUse(l *packageLinter, out map[string]struct{}, node
 func (uses *useCollector) addNonIdentUses(
 	l *packageLinter,
 	out map[string]struct{},
-	node ast.Node,
+	node ast.Node, stack []ast.Node,
 ) {
-	for key := range uses.iface.interfaceMethodUses(l, node) {
+	for key := range uses.iface.interfaceMethodUses(l, node, stack) {
 		out[key] = struct{}{}
 	}
 
@@ -622,7 +628,7 @@ func (scan *usageScan) addWholeUses(site fieldSite, n ast.Node, stack []ast.Node
 		}
 	default:
 		scan.addComparisons(info, n)
-		scan.addImplicitConversions(info, n, stack)
+		implicitConversions(info, n, stack, scan.convert)
 	}
 }
 
@@ -656,56 +662,7 @@ func (scan *usageScan) addAssign(site fieldSite, assign *ast.AssignStmt) {
 	}
 
 	if assign.Tok == token.ASSIGN || assign.Tok == token.DEFINE {
-		scan.convertAll(targets, exprTypes(info, assign.Rhs))
-	}
-}
-
-func (scan *usageScan) addImplicitConversions(info *types.Info, n ast.Node, stack []ast.Node) {
-	switch n := n.(type) {
-	case *ast.ValueSpec:
-		if n.Type != nil {
-			targets := slices.Repeat([]types.Type{info.TypeOf(n.Type)}, len(n.Names))
-			scan.convertAll(targets, exprTypes(info, n.Values))
-		}
-	case *ast.ReturnStmt:
-		scan.convertAll(enclosingResults(info, stack), exprTypes(info, n.Results))
-	case *ast.SendStmt:
-		if ch, ok := types.Unalias(info.TypeOf(n.Chan)).Underlying().(*types.Chan); ok {
-			scan.convert(ch.Elem(), info.TypeOf(n.Value))
-		}
-	case *ast.CompositeLit:
-		scan.addElementConversions(info, n)
-	}
-}
-
-func (scan *usageScan) addElementConversions(info *types.Info, lit *ast.CompositeLit) {
-	typ := dereferenceDeadCodeType(info.TypeOf(lit))
-	if typ == nil {
-		return
-	}
-
-	switch typ := typ.Underlying().(type) {
-	case *types.Struct:
-		forEachCompositeLitStructField(lit, typ, func(value ast.Expr, field *types.Var, _ string) {
-			if field != nil {
-				scan.convert(field.Type(), info.TypeOf(value))
-			}
-		})
-	case *types.Map:
-		for _, elt := range lit.Elts {
-			if pair, ok := elt.(*ast.KeyValueExpr); ok {
-				scan.convert(typ.Key(), info.TypeOf(pair.Key))
-				scan.convert(typ.Elem(), info.TypeOf(pair.Value))
-			}
-		}
-	case interface{ Elem() types.Type }: // slice or array
-		for _, elt := range lit.Elts {
-			if pair, ok := elt.(*ast.KeyValueExpr); ok {
-				elt = pair.Value
-			}
-
-			scan.convert(typ.Elem(), info.TypeOf(elt))
-		}
+		convertAll(targets, exprTypes(info, assign.Rhs), scan.convert)
 	}
 }
 
@@ -731,13 +688,7 @@ func enclosingResults(info *types.Info, stack []ast.Node) []types.Type {
 		return nil
 	}
 
-	return slices.Collect(func(yield func(types.Type) bool) {
-		for result := range sig.Results().Variables() {
-			if !yield(result.Type()) {
-				return
-			}
-		}
-	})
+	return tupleTypes(sig.Results())
 }
 
 // exprTypes returns the types of the values exprs give, with the results
@@ -745,13 +696,7 @@ func enclosingResults(info *types.Info, stack []ast.Node) []types.Type {
 func exprTypes(info *types.Info, exprs []ast.Expr) []types.Type {
 	if len(exprs) == 1 {
 		if tuple, ok := info.TypeOf(exprs[0]).(*types.Tuple); ok {
-			return slices.Collect(func(yield func(types.Type) bool) {
-				for value := range tuple.Variables() {
-					if !yield(value.Type()) {
-						return
-					}
-				}
-			})
+			return tupleTypes(tuple)
 		}
 	}
 
@@ -763,13 +708,13 @@ func exprTypes(info *types.Info, exprs []ast.Expr) []types.Type {
 	return values
 }
 
-func (scan *usageScan) convertAll(targets []types.Type, sources []types.Type) {
+func convertAll(targets []types.Type, sources []types.Type, convert func(types.Type, types.Type)) {
 	if len(targets) != len(sources) {
 		return
 	}
 
 	for index, source := range sources {
-		scan.convert(targets[index], source)
+		convert(targets[index], source)
 	}
 }
 

@@ -138,6 +138,7 @@ func (w *pathWalker) reportCondition(expr ast.Expr, alwaysTrue bool, because *ev
 		msg += "; " + w.q.becauseText(*because)
 	}
 
+	w.arms.Record(expr, expr.Pos(), "redundant_condition", alwaysTrue)
 	w.report(expr.Pos(), "redundant_condition", msg)
 }
 

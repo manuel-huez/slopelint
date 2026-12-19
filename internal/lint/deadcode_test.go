@@ -509,6 +509,21 @@ func TestRepoDeadCodeKeepsInterfaceMethods(t *testing.T) {
 	writeTestMain(t, tmp, `	lib.Facts()`)
 	writeFile(t, filepath.Join(tmp, "lib", "lib.go"), `package lib
 
+import "io"
+
+type posted struct{}
+func(posted) Close()error{return nil}
+type mapped struct{}
+func(mapped) Close()error{return nil}
+type indexed struct{}
+func(indexed) Close()error{return nil}
+type compared struct{}
+func(compared) Close()error{return nil}
+type selected struct{}
+func(selected) Close()error{return nil}
+
+func post[C ~chan io.Closer|~chan<- io.Closer](ch C){ch<-posted{}}
+
 type Fact interface {
 	AFact()
 }
@@ -520,12 +535,18 @@ func (*callSummaryFact) AFact() {}
 func (*callSummaryFact) unusedPrivate() {}
 
 func Facts() []Fact {
+ post(make(chan io.Closer,1))
+ seen:=map[io.Closer]int{mapped{}:1}
+ _=seen[indexed{}]
+ var item io.Closer
+ _=item==compared{}
+ switch item{case selected{}:}
 	return []Fact{new(callSummaryFact)}
 }
 `)
 
 	requireDeadCode(t, tmp, []string{
-		`method "AFact"`,
+		`method "AFact"`, `method "Close"`,
 	}, []string{
 		wantUnusedPrivateMethod,
 	})

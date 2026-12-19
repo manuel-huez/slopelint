@@ -15,6 +15,7 @@ type Routine struct {
 	Body
 	callbacks []callback
 	Callers   Callers
+	Arms      FixedArms
 	Files     *token.FileSet
 	Calls     []CallSite
 	TestOnly  bool
@@ -25,6 +26,7 @@ type Routine struct {
 
 // Gap describes a specific difference between production and test paths.
 type Gap struct {
+	keep    bool
 	Pos     token.Pos
 	Files   *token.FileSet
 	Kind    string

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	deadcodecheck "github.com/manuel-huez/slopelint/internal/lint/deadcode"
 	flowcheck "github.com/manuel-huez/slopelint/internal/lint/flow"
 	"github.com/manuel-huez/slopelint/internal/lint/observe"
 	smellcheck "github.com/manuel-huez/slopelint/internal/lint/smells"
@@ -498,8 +499,10 @@ func repoBehaviorIssues(
 	// The closed-world walk accounts for every reference to exported
 	// functions. Reuse its direct calls in the ordinary guard analysis.
 	var issues []Issue
+
+	var simulate deadcodecheck.Deletions
 	if opts.repoDeadCode {
-		issues = repoDeadCodeIssues(linters, program, opts.BranchReport)
+		issues, simulate = repoDeadCodeIssues(linters, program, opts.BranchReport)
 	}
 
 	if err := checkRepoFlows(levels, byPath, sources, summaries); err != nil {
@@ -508,6 +511,10 @@ func repoBehaviorIssues(
 
 	for _, l := range linters {
 		issues = append(issues, l.issues()...)
+	}
+
+	if simulate != nil {
+		applyDeletions(issues, simulate())
 	}
 
 	storeRepoBehaviorCache(cache, files, issues)

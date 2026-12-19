@@ -380,6 +380,13 @@ func writeBranchReport(out io.Writer, report *observe.Report) error {
 		report.Edits-report.Equivalent-report.Unasserted-report.Rejected-report.Required,
 	)
 
+	if len(report.Removals) > 0 {
+		largest := report.Removals[0]
+		fmt.Fprintf(&b,
+			"  Simulated %d removals independently. Largest spans %d source lines at %s\n",
+			len(report.Removals), largest.Lines, largest.Position)
+	}
+
 	for _, row := range report.Obstacles {
 		fmt.Fprintf(
 			&b,

@@ -25,6 +25,7 @@ type Finding struct {
 // Package contains the package data needed by dead-code reachability.
 type Package struct {
 	Callers         observe.Callers
+	Arms            observe.FixedArms
 	MaxStates       int
 	Files           []*ast.File
 	ImportPath      string

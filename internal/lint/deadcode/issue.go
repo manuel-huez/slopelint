@@ -303,8 +303,6 @@ func (graph *deadCodeGraph) fieldFindings(
 	live map[string]struct{},
 	mode deadCodeMode,
 ) []Finding {
-	var references map[string]int
-
 	findings := make([]Finding, 0)
 
 	for key, decl := range graph.candidates {
@@ -320,11 +318,7 @@ func (graph *deadCodeGraph) fieldFindings(
 		}
 
 		if finding.Kind == testInputKind || finding.Kind == "unassigned_input" {
-			if references == nil {
-				references = graph.liveReferences(live)
-			}
-
-			finding.Message += zeroImpact(sites) + graph.inputImpact(sites, references, scan)
+			finding.Message += zeroImpact(sites) + graph.inputImpact(sites, scan)
 		}
 
 		findings = append(findings, finding)
@@ -469,10 +463,9 @@ func testWriters(sites []fieldSite) string {
 
 func (graph *deadCodeGraph) inputImpact(
 	sites []fieldSite,
-	refs map[string]int,
 	scan *usageScan,
 ) string {
-	largest, guard := graph.guardedGroup(sites, refs, scan.testRefs)
+	largest, guard := graph.guardedGroup(sites, scan.testRefs)
 	message := ""
 
 	if writers := testWriters(sites); writers != "" {

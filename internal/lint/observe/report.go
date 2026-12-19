@@ -2,6 +2,7 @@ package observe
 
 import (
 	"cmp"
+	"fmt"
 	"go/token"
 	"slices"
 	"strings"
@@ -27,7 +28,50 @@ type Report struct {
 	Unasserted  int        `json:"unasserted"`
 	Rejected    int        `json:"rejected"`
 	Required    int        `json:"required"`
+	Removals    []Removal  `json:"removals,omitempty"`
 	Changes     []Change   `json:"changes,omitempty"`
+}
+
+// Removal measures one edit in isolation. Lines is the union of the
+// skipped statements and declarations that lose their last reference.
+type Removal struct {
+	Position   string `json:"position"`
+	Kind       string `json:"kind"`
+	Keep       bool   `json:"keep"`
+	Lines      int    `json:"lines"`
+	Statements Span   `json:"statements"`
+	Unused     []Span `json:"unused,omitempty"`
+	TestOnly   []Span `json:"testOnly,omitempty"`
+}
+
+// Message extends an existing diagnostic only for additional declarations.
+func (r Removal) Message() string {
+	var text string
+	if len(r.Unused) > 0 {
+		text = fmt.Sprintf(
+			". Skipping these statements also leaves %d declarations unused, including %q (%d source lines in all)",
+			len(r.Unused),
+			r.Unused[0].Name,
+			r.Lines,
+		)
+	}
+
+	if len(r.TestOnly) > 0 {
+		text += fmt.Sprintf(
+			". Test code can still reference %d declarations, including %q",
+			len(r.TestOnly),
+			r.TestOnly[0].Name,
+		)
+	}
+
+	return text
+}
+
+// Span includes the source lines between its first and last token.
+type Span struct {
+	Name     string `json:"name,omitempty"`
+	Position string `json:"position"`
+	Lines    int    `json:"lines"`
 }
 
 // Change describes a redirect of one conditional edge. Keep names the

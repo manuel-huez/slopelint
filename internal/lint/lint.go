@@ -64,9 +64,14 @@ func newLinter(pkg *LoadedPackage, opts Options) *linter {
 		opts.MaxStates = defaultMaxStates
 	}
 
-	var callers observe.Callers
+	var (
+		callers observe.Callers
+		arms    observe.FixedArms
+	)
+
 	if opts.repoDeadCode && !pkg.testOnly {
 		callers = make(observe.Callers)
+		arms = make(observe.FixedArms)
 	}
 
 	return &linter{
@@ -75,6 +80,7 @@ func newLinter(pkg *LoadedPackage, opts Options) *linter {
 			Files:     pkg.Files,
 			TestOnly:  pkg.testOnly,
 			Callers:   callers,
+			Arms:      arms,
 			FSet:      pkg.FSet,
 			TypesPkg:  pkg.TypesPkg,
 			TypesInfo: pkg.TypesInfo,
@@ -151,13 +157,17 @@ type LoadedPackage struct {
 	trimmedDirs map[string]string
 }
 
-func repoDeadCodeIssues(linters []*linter, program *ssa.Program, report *observe.Report) []Issue {
+func repoDeadCodeIssues(
+	linters []*linter,
+	program *ssa.Program,
+	report *observe.Report,
+) ([]Issue, deadcodecheck.Deletions) {
 	pkgs := make([]*deadcodecheck.Package, len(linters))
 	for i, l := range linters {
 		pkgs[i] = l.deadCodePackage()
 	}
 
-	findings := deadcodecheck.Repo(pkgs, program, report)
+	findings, simulate := deadcodecheck.Repo(pkgs, program, report)
 	issues := make([]Issue, 0, len(findings))
 
 	for _, finding := range findings {
@@ -169,7 +179,19 @@ func repoDeadCodeIssues(linters []*linter, program *ssa.Program, report *observe
 		})
 	}
 
-	return issues
+	return issues, simulate
+}
+
+func applyDeletions(issues []Issue, impacts map[token.Position]observe.Removal) {
+	if len(impacts) == 0 {
+		return
+	}
+
+	for i, issue := range issues {
+		if hit, ok := impacts[issueFilePosition(issue)]; ok && hit.Kind == issue.Kind {
+			issues[i].Message += hit.Message()
+		}
+	}
 }
 
 // deadCodePackage also passes the compiled files that Files leaves out, such
@@ -200,6 +222,7 @@ func (l *linter) deadCodePackage() *deadcodecheck.Package {
 
 	return &deadcodecheck.Package{
 		Callers:         l.flow.Callers,
+		Arms:            l.flow.Arms,
 		MaxStates:       l.maxStates,
 		Files:           l.index.files,
 		ImportPath:      l.pkg.ImportPath,

@@ -80,6 +80,7 @@ func (w *pathWalker) checkReturns(taken []state, guard *ast.IfStmt, early, next 
 		w.covered[expr] = true
 	}
 
+	w.arms.Record(guard.Cond, guard.If, "redundant_guard", false)
 	w.report(guard.If, "redundant_guard", fmt.Sprintf(
 		"when %q holds, %q already gives the same result as %q",
 		w.q.render(guard.Cond), w.q.render(next), w.q.render(early),
@@ -170,6 +171,7 @@ func (w *pathWalker) checkAssignment(
 
 	switch {
 	case w.equalResults(taken, typ, old, value):
+		w.arms.Record(guard.Cond, guard.If, "redundant_guard", false)
 		w.report(guard.If, "redundant_guard", fmt.Sprintf(
 			"when %q holds, %q leaves the local copy unchanged",
 			w.q.render(guard.Cond), w.q.render(assign),

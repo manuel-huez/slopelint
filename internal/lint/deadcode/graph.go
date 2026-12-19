@@ -30,6 +30,10 @@ type deadCodeDecl struct {
 }
 
 type deadCodeGraph struct {
+	dependencies    deadCodeEdges
+	rootOwner       map[string]ast.Node
+	live            map[string]struct{}
+	reverse         deadCodeEdges
 	calls           callIndex
 	targetDependent map[string]bool
 	candidates      map[string]deadCodeDecl
@@ -61,15 +65,13 @@ func (index *funcDeclIndex) forEachPackage(fn func(*Package)) {
 
 // Private reports production-dead private declarations within one package.
 func Private(pkg *Package) []Finding {
-	return findDeadCode([]*Package{pkg}, nil, nil)
+	findings, _ := Repo([]*Package{pkg}, nil, nil)
+	return findings
 }
 
-// Repo reports declarations unreachable from repository entrypoints.
-func Repo(pkgs []*Package, program *ssa.Program, report *observe.Report) []Finding {
-	return findDeadCode(pkgs, program, report)
-}
-
-func findDeadCode(pkgs []*Package, program *ssa.Program, report *observe.Report) []Finding {
+// Repo analyzes declaration reachability and returns a second pass for
+// the branch edits proved by the cross-package guard analysis.
+func Repo(pkgs []*Package, program *ssa.Program, report *observe.Report) ([]Finding, Deletions) {
 	mode := deadCodePrivate
 	if program != nil {
 		mode = deadCodeRepo
@@ -139,6 +141,7 @@ func findDeadCode(pkgs []*Package, program *ssa.Program, report *observe.Report)
 	}
 
 	live := graph.liveObjects(uses)
+	graph.live = live
 
 	scan := graph.scanUses(pkgs, mode, live)
 	scan.signatures.propagate(graph)
@@ -146,105 +149,22 @@ func findDeadCode(pkgs []*Package, program *ssa.Program, report *observe.Report)
 	findings := graph.findings(live, scan.testRefs)
 
 	signatures := graph.signatureFindings(scan.signatures)
+
+	var simulate Deletions
+
 	if mode == deadCodeRepo {
 		findings = append(findings, graph.testFindings(live, scan, report)...)
+		graph.tests.references = scan.testRefs
+		simulate = func() map[token.Position]observe.Removal { return graph.simulateAll(pkgs, report) }
 	}
 
 	findings = append(findings, graph.fieldFindings(scan, live, mode)...)
 
-	return append(findings, signatures...)
+	return append(findings, signatures...), simulate
 }
 
 func (graph *deadCodeGraph) addCandidate(key string, decl deadCodeDecl) {
 	graph.candidates[key] = decl
-}
-
-// Count live referrers once. A root reference keeps a helper live even
-// if all of its other callers disappear. Self-recursion adds no caller.
-func (graph *deadCodeGraph) liveReferences(live map[string]struct{}) map[string]int {
-	refs := make(map[string]int, len(live))
-	for key := range live {
-		if _, root := graph.roots[key]; root {
-			refs[key]++
-		}
-
-		for target := range graph.edges[key] {
-			if _, found := live[target]; found && target != key {
-				refs[target]++
-			}
-		}
-	}
-
-	return refs
-}
-
-// This is a conditional review estimate. Count the largest group starting
-// with an early return controlled by this field. Do not add overlapping
-// estimates or assume that a missing direct assignment rules out a write.
-func (graph *deadCodeGraph) guardedGroup(
-	sites []fieldSite,
-	refs map[string]int,
-	tests map[string]string,
-) (deadCodeGroup, fieldSite) {
-	var (
-		largest deadCodeGroup
-		guard   fieldSite
-	)
-
-	for _, site := range sites {
-		if site.test || site.sel == nil || site.fn == nil || !site.returnsForZero() {
-			continue
-		}
-
-		key := deadCodeObjectKey(site.pkg.TypesInfo.Defs[site.fn.Name])
-		if refs[key] == 0 {
-			continue
-		}
-
-		group := graph.functionGroup(key, refs, tests)
-		if group.lines > largest.lines {
-			largest = group
-			guard = site
-		}
-	}
-
-	return largest, guard
-}
-
-// Count a helper only after all of its production referrers are in the
-// group. This deliberately leaves out mutually recursive dependencies.
-func (graph *deadCodeGraph) functionGroup(
-	key string,
-	refs map[string]int,
-	tests map[string]string,
-) deadCodeGroup {
-	group := deadCodeGroup{root: graph.candidates[key]}
-	dropped := make(map[string]int)
-	work := []string{key}
-
-	for len(work) > 0 {
-		from := work[len(work)-1]
-		work = work[:len(work)-1]
-
-		group.include(graph.candidates[from], tests[from])
-
-		for target := range graph.edges[from] {
-			if target == key || target == from || refs[target] == 0 {
-				continue
-			}
-
-			if _, fn := graph.candidates[target].node.(*ast.FuncDecl); !fn {
-				continue
-			}
-
-			dropped[target]++
-			if dropped[target] == refs[target] {
-				work = append(work, target)
-			}
-		}
-	}
-
-	return group
 }
 
 // Inspect production and test references in one walk. Whole-value use
@@ -313,10 +233,15 @@ func (graph *deadCodeGraph) scanUses(
 func (scan *usageScan) visitDecl(site fieldSite, decl ast.Decl, tests *testGraph) {
 	site.fn, _ = decl.(*ast.FuncDecl)
 	_, generated := site.pkg.GeneratedDecls[decl]
-	refs := tests.declaration(site)
+
+	var refs, required map[string]struct{}
 
 	l := newPackageLinter(site.pkg)
-	if refs != nil {
+
+	if tests != nil {
+		refs = make(map[string]struct{})
+		required = make(map[string]struct{})
+
 		maps.Copy(refs, tests.uses.fmt.fmtStringerFlowUses(l, decl))
 	}
 
@@ -339,12 +264,31 @@ func (scan *usageScan) visitDecl(site fieldSite, decl ast.Decl, tests *testGraph
 			scan.visit(site, n, stack)
 
 			if refs != nil {
-				tests.uses.addUse(l, refs, n)
+				tests.uses.addUse(l, refs, n, stack)
 			}
+		} else if tests != nil {
+			tests.uses.addUse(l, required, n, stack)
 		}
 
 		return true
 	})
+
+	if tests != nil {
+		tests.declaration(site, refs)
+		scan.testReferences(site, refs, required)
+	}
+}
+
+// An interface conversion or formatting call can require a method
+// without naming it. Unevaluated operands still have to type-check.
+func (scan *usageScan) testReferences(site fieldSite, refs, required map[string]struct{}) {
+	for key := range refs {
+		scan.recordTestUse(key, site)
+	}
+
+	for key := range required {
+		scan.recordTestUse(key, site)
+	}
 }
 
 // Each position in a tuple has its own consumers. A result used only
@@ -997,4 +941,43 @@ func (use *resultUse) inherit(parent *resultUse) bool {
 	}
 
 	return use.test.merge(parent.test) || changed
+}
+
+// This is a conditional review estimate. Count the largest group starting
+// with an early return controlled by this field. Do not add overlapping
+// estimates or assume that a missing direct assignment rules out a write.
+func (graph *deadCodeGraph) guardedGroup(
+	sites []fieldSite,
+	tests map[string]string,
+) (deadCodeGroup, fieldSite) {
+	var (
+		largest deadCodeGroup
+		guard   fieldSite
+	)
+
+	for _, site := range sites {
+		if site.test || site.sel == nil || site.fn == nil || !site.returnsForZero() {
+			continue
+		}
+
+		key := deadCodeObjectKey(site.pkg.TypesInfo.Defs[site.fn.Name])
+		if _, live := graph.live[key]; !live {
+			continue
+		}
+
+		group := deadCodeGroup{root: graph.candidates[key]}
+		group.include(group.root, tests[key])
+
+		changed, _ := graph.newlyUnused(key, graph.edges[key])
+		for _, decl := range changed {
+			group.include(decl, tests[deadCodeObjectKey(decl.obj)])
+		}
+
+		if group.lines > largest.lines {
+			largest = group
+			guard = site
+		}
+	}
+
+	return largest, guard
 }

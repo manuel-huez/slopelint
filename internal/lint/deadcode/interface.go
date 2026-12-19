@@ -13,7 +13,7 @@ type ifaceUses struct {
 
 func (iface ifaceUses) interfaceMethodUses(
 	l *packageLinter,
-	node ast.Node,
+	node ast.Node, stack []ast.Node,
 ) map[string]struct{} {
 	scan := l.ifaceScan()
 
@@ -24,16 +24,30 @@ func (iface ifaceUses) interfaceMethodUses(
 		return iface.typeSwitchInterfaceMethodUses(l, node)
 	case *ast.TypeAssertExpr:
 		return iface.typeAssertInterfaceMethodUses(l, node)
-	case *ast.FuncDecl:
-		return scan.funcDeclReturnInterfaceMethodUses(node)
-	case *ast.FuncLit:
-		return scan.funcLitReturnInterfaceMethodUses(node)
 	case *ast.AssignStmt:
 		return scan.assignInterfaceMethodUses(node)
-	case *ast.ValueSpec:
-		return scan.valueSpecInterfaceMethodUses(node)
-	case *ast.CompositeLit:
-		return scan.compositeLitInterfaceMethodUses(node)
+	case *ast.ValueSpec,
+		*ast.CompositeLit,
+		*ast.SendStmt,
+		*ast.ReturnStmt,
+		*ast.IndexExpr,
+		*ast.BinaryExpr,
+		*ast.CaseClause:
+		var out map[string]struct{}
+
+		implicitConversions(scan.info, node, stack, func(target, source types.Type) {
+			if target == nil || !types.IsInterface(target) {
+				return
+			}
+
+			if out == nil {
+				out = make(map[string]struct{})
+			}
+
+			scan.addInterfaceMethodsForType(out, source, target)
+		})
+
+		return out
 	default:
 		return nil
 	}
@@ -173,83 +187,6 @@ func (s ifaceScan) assignInterfaceMethodUses(
 
 		s.addInterfaceMethodsForValue(out, rhs, s.info.TypeOf(assign.Lhs[index]))
 	}
-
-	return out
-}
-
-func (s ifaceScan) funcDeclReturnInterfaceMethodUses(
-	fn *ast.FuncDecl,
-) map[string]struct{} {
-	if fn == nil || fn.Body == nil {
-		return nil
-	}
-
-	if fn.Name == nil {
-		return nil
-	}
-
-	obj, ok := s.info.Defs[fn.Name].(*types.Func)
-	if !ok || obj == nil {
-		return nil
-	}
-
-	sig, ok := obj.Type().(*types.Signature)
-	if !ok || sig == nil {
-		return nil
-	}
-
-	return s.returnInterfaceMethodUses(fn.Body, sig)
-}
-
-func (s ifaceScan) funcLitReturnInterfaceMethodUses(
-	lit *ast.FuncLit,
-) map[string]struct{} {
-	if lit == nil || lit.Body == nil {
-		return nil
-	}
-
-	sig, ok := s.info.TypeOf(lit).(*types.Signature)
-	if !ok || sig == nil {
-		return nil
-	}
-
-	return s.returnInterfaceMethodUses(lit.Body, sig)
-}
-
-func (s ifaceScan) returnInterfaceMethodUses(
-	body *ast.BlockStmt,
-	sig *types.Signature,
-) map[string]struct{} {
-	results := sig.Results()
-	if body == nil || results == nil || results.Len() == 0 {
-		return nil
-	}
-
-	out := make(map[string]struct{})
-	targets := tupleTypes(results)
-
-	ast.Inspect(body, func(n ast.Node) bool {
-		switch node := n.(type) {
-		case *ast.FuncLit:
-			return false
-		case *ast.ReturnStmt:
-			if len(node.Results) == 1 && len(targets) > 1 {
-				s.addInterfaceMethodsForValueTargets(out, node.Results[0], targets)
-
-				return true
-			}
-
-			for index, result := range node.Results {
-				if index >= len(targets) {
-					continue
-				}
-
-				s.addInterfaceMethodsForValue(out, result, targets[index])
-			}
-		}
-
-		return true
-	})
 
 	return out
 }

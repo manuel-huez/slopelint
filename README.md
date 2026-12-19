@@ -254,6 +254,18 @@ an analysis limit does NOT establish that an edit is safe.
 The report reuses package results, recomputes cross-package facts and
 does NOT affect lint severity or run the tests.
 
+`branches.removals` lists individual production edits, largest first.
+For each proved redundant arm, Slopelint preserves the condition and
+rechecks which functions, methods or types lose their last reference.
+This can uncover a group of recursive helpers. It reports declarations
+that test code can still reference separately in `testOnly`.
+The estimate keeps every method of a surviving type. An interface or
+reflection can use a method without a direct call in the source.
+The line count covers the skipped statements and newly unused declarations,
+including comments and blank lines inside those spans. Each source line
+counts once per edit. Do NOT add different edits together. Apply a change
+and rerun the linter to see what else it makes redundant.
+
 A test that calls `handlers["read"]()` can leave a separate `"write"`
 handler untested. Slopelint follows function literals and named functions
 through direct calls, return values, struct fields and map lookups.

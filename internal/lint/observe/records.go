@@ -3,6 +3,7 @@ package observe
 import (
 	"go/types"
 	"maps"
+	"slices"
 
 	"golang.org/x/tools/go/ssa"
 )
@@ -137,7 +138,9 @@ func (p bindings) snapshot(a *ssa.Alloc, read *ssa.UnOp, field int) fact {
 		value.fields = make(map[int]fact, len(r.writes))
 	}
 
-	for i := range r.writes {
+	// Reading a field may request a nested call. Visit fields in a
+	// stable order even if the bounded comparison runs out of work.
+	for _, i := range slices.Sorted(maps.Keys(r.writes)) {
 		value.fields[i] = r.updated(p, i, read)
 	}
 

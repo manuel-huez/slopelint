@@ -362,6 +362,23 @@ func writeBranchReport(out io.Writer, report *observe.Report) error {
 		report.Both,
 		report.Unknown,
 	)
+	fmt.Fprintf(
+		&b,
+		"  Resolved %d of %d Go test failure predicates for at least one input\n",
+		report.Evaluated,
+		report.Assertions,
+	)
+	fmt.Fprintf(
+		&b,
+		"  Compared %d of %d candidate edits, %d equivalent, %d preserve test outcomes\n"+
+			"  If reached, %d change a passing check, %d force failure with unknown baseline, %d unresolved\n",
+		report.Edits, report.Candidates,
+		report.Equivalent,
+		report.Unasserted,
+		report.Rejected,
+		report.Required,
+		report.Edits-report.Equivalent-report.Unasserted-report.Rejected-report.Required,
+	)
 
 	for _, row := range report.Obstacles {
 		fmt.Fprintf(

@@ -629,13 +629,9 @@ func (q *exprQuery) nonNilConstructor(call *ast.CallExpr) bool {
 		return true
 	}
 
-	fn, ok := q.info.ObjectOf(calleeIdent(call.Fun)).(*types.Func)
-	if !ok || fn.Pkg() == nil {
-		return false
-	}
+	fn, _ := q.info.ObjectOf(calleeIdent(call.Fun)).(*types.Func)
 
-	return (fn.Pkg().Path() == "errors" && fn.Name() == "New") ||
-		(fn.Pkg().Path() == "fmt" && fn.Name() == "Errorf")
+	return observe.ErrorConstructor(fn)
 }
 
 func (c *callerFacts) stateFact(st state, arg ast.Expr, out paramFact) paramFact {

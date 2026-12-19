@@ -19,6 +19,49 @@ type Report struct {
 	Both        int        `json:"both"`
 	Unknown     int        `json:"unknown"`
 	Obstacles   []Obstacle `json:"obstacles,omitempty"`
+	Assertions  int        `json:"assertions"`
+	Evaluated   int        `json:"evaluated"`
+	Candidates  int        `json:"candidates"`
+	Edits       int        `json:"edits"`
+	Equivalent  int        `json:"equivalent"`
+	Unasserted  int        `json:"unasserted"`
+	Rejected    int        `json:"rejected"`
+	Required    int        `json:"required"`
+	Changes     []Change   `json:"changes,omitempty"`
+}
+
+// Change describes a redirect of one conditional edge. Keep names the
+// source condition's outcome, after evaluating the condition as before.
+type Change struct {
+	Function string      `json:"function"`
+	Position string      `json:"position"`
+	Keep     bool        `json:"keep"`
+	Proof    string      `json:"proof"`
+	Checks   []Rejection `json:"checks,omitempty"`
+}
+
+// Rejection identifies a failing check if reached after the edit.
+// Baseline states whether the original predicate was known to pass.
+type Rejection struct {
+	Test     string     `json:"test"`
+	Check    string     `json:"check"`
+	Via      []TestCall `json:"via,omitempty"`
+	Row      int        `json:"row,omitempty"`
+	Baseline string     `json:"baseline"`
+}
+
+// TestCall records a call to a test helper and, for literal tables,
+// the one-based row that supplied its arguments.
+type TestCall struct {
+	Call string `json:"call"`
+	Row  int    `json:"row,omitempty"`
+}
+
+func compareChecks(a, b Rejection) int {
+	return cmp.Or(strings.Compare(a.Test, b.Test), strings.Compare(a.Check, b.Check),
+		cmp.Compare(a.Row, b.Row), slices.CompareFunc(a.Via, b.Via, func(x, y TestCall) int {
+			return cmp.Or(strings.Compare(x.Call, y.Call), cmp.Compare(x.Row, y.Row))
+		}), strings.Compare(a.Baseline, b.Baseline))
 }
 
 // Obstacle counts a decision once per cause, even across many test inputs.
@@ -232,4 +275,90 @@ func (o observation) count(counts map[causes]*Obstacle, example string) {
 			item.Example = example
 		}
 	}
+}
+
+// Only retain the witness search index while an explanation is requested.
+type changes map[*ssa.If]*choices
+type choices [branchArms]Change
+
+func (edits changes) add(d Routine, a alternative) *choices {
+	if edits == nil || a.guard.switchCase {
+		return nil
+	}
+
+	c := new(choices)
+	for i := range c {
+		c[i] = Change{
+			Position: d.Files.PositionFor(a.guard.pos, false).String(),
+			Function: d.Function.String(),
+			Keep:     (i == 0) != a.guard.negated,
+		}
+	}
+
+	edits[a.branch] = c
+
+	return c
+}
+
+const (
+	equivalentProof = "equivalent"
+	unassertedProof = "test outcomes unchanged"
+	rejectedProof   = "check rejects change"
+	requiredProof   = "forces failure if checked"
+	unknownProof    = "unresolved"
+)
+
+func (c *choices) record(keep int, proof string) {
+	if c != nil {
+		c[keep].Proof = proof
+	}
+}
+
+func (r *Report) collectChanges(edits changes) {
+	r.Candidates = len(edits) * len(choices{})
+	for _, pair := range edits {
+		for _, change := range pair {
+			if change.Proof == "" {
+				continue
+			}
+
+			r.Edits++
+
+			switch change.Proof {
+			case equivalentProof:
+				r.Equivalent++
+			case unassertedProof:
+				r.Unasserted++
+			case rejectedProof:
+				r.Rejected++
+			case requiredProof:
+				r.Required++
+			default:
+				continue
+			}
+
+			slices.SortFunc(change.Checks, compareChecks)
+			change.Checks = slices.CompactFunc(
+				change.Checks,
+				func(a, b Rejection) bool { return compareChecks(a, b) == 0 },
+			)
+			r.Changes = append(r.Changes, change)
+		}
+	}
+
+	slices.SortFunc(r.Changes, func(a, b Change) int {
+		if a.Position != b.Position {
+			return strings.Compare(a.Position, b.Position)
+		}
+
+		if a.Keep == b.Keep {
+			return strings.Compare(a.Function, b.Function)
+		}
+
+		if a.Keep {
+			return -1
+		}
+
+		return 1
+	})
 }

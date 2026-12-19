@@ -1,6 +1,7 @@
 package observe
 
 import (
+	"go/ast"
 	"go/token"
 	"go/types"
 	"slices"
@@ -17,6 +18,7 @@ type Routine struct {
 	Files     *token.FileSet
 	Calls     []CallSite
 	TestOnly  bool
+	TestEntry bool
 	Limit     int
 	Reported  []int // Result slots already reported on the signature.
 }
@@ -65,6 +67,7 @@ type Scenarios struct {
 	ordered []*routine
 	decls   []Routine
 	report  *Report
+	lookup  Lookup
 }
 
 // TraceCalls propagates arguments across the given graph. An exclusion
@@ -102,12 +105,16 @@ func TraceCalls(decls []Routine, lookup Lookup, report *Report) Scenarios {
 		s.run(ordered, lookup)
 	}
 
-	return Scenarios{suite: s, ordered: ordered, decls: decls, report: report}
+	return Scenarios{suite: s, ordered: ordered, decls: decls, report: report, lookup: lookup}
 }
 
 // Branches compares two over-approximations of the same program.
 // Test support functions propagate their inputs but never receive findings.
-func (s Scenarios) Branches(fixed Arguments) []Gap {
+func (s Scenarios) Branches(
+	fixed Arguments,
+	inactive map[ast.Node]bool,
+	target func(types.Object) bool,
+) []Gap {
 	s.requireAllSites(s.ordered)
 
 	counts := make(map[causes]*Obstacle)
@@ -126,14 +133,22 @@ func (s Scenarios) Branches(fixed Arguments) []Gap {
 		}
 	}
 
+	var edits changes
+
 	if s.report != nil {
 		s.report.rankObstacles(counts)
+
+		edits = make(changes)
 	}
 
 	for _, d := range s.decls {
 		if !d.TestOnly && d.Function != nil && !d.TargetDependent {
-			out = append(out, s.comparisons(d)...)
+			out = append(out, s.comparisons(d, edits)...)
 		}
+	}
+
+	if s.report != nil {
+		s.checkAssertions(edits, inactive, target)
 	}
 
 	return out
@@ -394,14 +409,17 @@ func (q *worklist) forward(edge transfer, values bindings, caller *sample) {
 	for _, row := range site.Rows {
 		joined := slices.Clone(args)
 
-		offset := len(args) - len(row)
-		for i, x := range row {
-			if x.Value != nil || x.NonNil || x.IsNil() {
-				joined[offset+i] = fact{Input: x}
-			}
-		}
-
+		joined.overlay(row)
 		q.include(dest, joined, from)
+	}
+}
+
+func (args arguments) overlay(row []Input) {
+	offset := len(args) - len(row)
+	for i, x := range row {
+		if x.Value != nil || x.NonNil || x.IsNil() {
+			args[offset+i] = fact{Input: x}
+		}
 	}
 }
 
@@ -435,7 +453,7 @@ func (q *worklist) visit(w work) {
 	p := w.target
 	values := w.input.args.bind(p.Function, q.returns)
 
-	seen := walkBlocks(p.Function, func(last ssa.Instruction) (bool, bool) {
+	seen := walkBlocks(p.Function, nil, func(last ssa.Instruction) (bool, bool) {
 		branch, ok := last.(*ssa.If)
 		if !ok {
 			return false, false

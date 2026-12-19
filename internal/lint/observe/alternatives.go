@@ -13,17 +13,22 @@ import (
 )
 
 // An edit redirects one edge after its condition has been evaluated.
+const (
+	redundantBranch = "redundant_branch"
+	branchArms      = 2
+)
+
 // The paths must return immediately or meet at the same program point.
 // In the latter case the only values that can differ are the join's Phis.
 type alternative struct {
 	guard   sourceGuard
 	branch  *ssa.If
 	values  []branchValue
-	returns [2]token.Pos
+	returns [branchArms]token.Pos
 }
 
 type branchValue struct {
-	sides  [2]ssa.Value
+	sides  [branchArms]ssa.Value
 	result int
 	join   *ssa.Phi
 }
@@ -35,11 +40,11 @@ func compareArms(branch *ssa.If) alternative {
 
 	x, y := pureExit(left), pureExit(right)
 	if x != nil && y != nil {
-		a.returns = [2]token.Pos{x.Pos(), y.Pos()}
+		a.returns = [branchArms]token.Pos{x.Pos(), y.Pos()}
 		for i, v := range x.Results {
 			a.values = append(
 				a.values,
-				branchValue{sides: [2]ssa.Value{v, y.Results[i]}, result: i},
+				branchValue{sides: [branchArms]ssa.Value{v, y.Results[i]}, result: i},
 			)
 		}
 
@@ -59,7 +64,7 @@ func compareArms(branch *ssa.If) alternative {
 
 		l, r := phi.Edges[first], phi.Edges[1-first]
 		if l != r {
-			a.values = append(a.values, branchValue{sides: [2]ssa.Value{l, r}, join: phi})
+			a.values = append(a.values, branchValue{sides: [branchArms]ssa.Value{l, r}, join: phi})
 		}
 	}
 
@@ -106,7 +111,7 @@ func mergePoint(origin, left, right *ssa.BasicBlock) (*ssa.BasicBlock, int) {
 		return nil, 0
 	}
 
-	if join == origin || len(join.Preds) != 2 {
+	if join == origin || len(join.Preds) != branchArms {
 		return nil, 0
 	}
 
@@ -165,7 +170,7 @@ func nilValue(v ssa.Value) bool {
 	return ok && c.IsNil()
 }
 
-func (s suite) comparisons(d Routine) []Gap {
+func (s suite) comparisons(d Routine, edits changes) []Gap {
 	var (
 		out    []Gap
 		guards guardIndex
@@ -178,9 +183,11 @@ func (s suite) comparisons(d Routine) []Gap {
 		}
 
 		a := compareArms(branch)
-		if !slices.ContainsFunc(a.values, func(v branchValue) bool {
+
+		useful := slices.ContainsFunc(a.values, func(v branchValue) bool {
 			return v.join != nil || !slices.Contains(d.Reported, v.result)
-		}) {
+		})
+		if !useful && edits == nil {
 			continue
 		}
 
@@ -193,7 +200,13 @@ func (s suite) comparisons(d Routine) []Gap {
 			continue
 		}
 
-		gap := s.simplification(d, a)
+		pair := edits.add(d, a)
+
+		if !useful {
+			continue
+		}
+
+		gap := s.simplification(d, a, pair)
 		if gap.Pos.IsValid() {
 			out = append(out, gap)
 		}
@@ -202,25 +215,35 @@ func (s suite) comparisons(d Routine) []Gap {
 	d.Reported = nil
 	for _, nested := range d.Function.AnonFuncs {
 		d.Function = nested
-		out = append(out, s.comparisons(d)...)
+		out = append(out, s.comparisons(d, edits)...)
 	}
 
 	return out
 }
 
-func (s suite) simplification(d Routine, a alternative) Gap {
-	for keep := range 2 {
+func (s suite) simplification(d Routine, a alternative, edits *choices) Gap {
+	var equal Gap
+
+	for keep := range branchArms {
 		if !slices.ContainsFunc(
 			a.values,
 			func(v branchValue) bool { return !a.equalOnChange(v, keep) },
 		) {
-			return d.equalResults(a, keep)
+			edits.record(keep, equivalentProof)
+
+			if !equal.Pos.IsValid() {
+				equal = d.equalResults(a, keep)
+			}
 		}
+	}
+
+	if equal.Pos.IsValid() {
+		return equal
 	}
 
 	if r := s[d.Function]; r != nil && r.tests.choices[a.branch] == either &&
 		r.production.choices[a.branch] != 0 {
-		return r.bestChange(s, a)
+		return r.bestChange(s, a, edits)
 	}
 
 	return Gap{}
@@ -329,7 +352,7 @@ func (d Routine) equalResults(a alternative, keep int) Gap {
 	return Gap{
 		Files: d.Files,
 		Pos:   a.guard.pos,
-		Kind:  "redundant_branch",
+		Kind:  redundantBranch,
 		Message: fmt.Sprintf(
 			"in %q, %s. This preserves every result. Keep any work done by the condition",
 			d.Function.Name(),
@@ -340,7 +363,7 @@ func (d Routine) equalResults(a alternative, keep int) Gap {
 
 // Test both directions. One change may preserve only the test outcomes
 // while keeping the other result also preserves production behavior.
-func (r *routine) bestChange(s suite, a alternative) Gap {
+func (r *routine) bestChange(s suite, a alternative, edits *choices) Gap {
 	var best Gap
 
 	for keep := 1; keep >= 0; keep-- {
@@ -349,6 +372,8 @@ func (r *routine) bestChange(s suite, a alternative) Gap {
 		if a.returns[1-keep].IsValid() && len(a.branch.Block().Succs[1-keep].Preds) > 1 {
 			continue
 		}
+
+		edits.record(keep, unknownProof)
 
 		proof := impact{useTrace: s.trace(), tests: true}
 		if !proof.unchanged(&r.tests, a, keep) {
@@ -359,11 +384,17 @@ func (r *routine) bestChange(s suite, a alternative) Gap {
 		proof.tests = false
 
 		equivalent := proof.unchanged(&r.production, a, keep)
-		if equivalent || !best.Pos.IsValid() {
+		if equivalent {
+			edits.record(keep, equivalentProof)
+		} else {
+			edits.record(keep, unassertedProof)
+		}
+
+		if !best.Pos.IsValid() || equivalent && best.Kind != redundantBranch {
 			best = r.changeGap(a, keep, evidence, equivalent)
 		}
 
-		if equivalent {
+		if equivalent && edits == nil {
 			break
 		}
 	}
@@ -440,7 +471,7 @@ func (r *routine) changeGap(a alternative, keep int, evidence string, equivalent
 	detail := "cannot change the analyzed Go test outcomes. " + evidence + "Add a test that distinguishes the results or simplify the branch if unsupported."
 
 	if equivalent {
-		kind = "redundant_branch"
+		kind = redundantBranch
 		detail = "preserves the results observed by all analyzed production and test callers. Simplify the branch."
 	}
 

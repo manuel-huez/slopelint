@@ -38,7 +38,7 @@ func (c *Constants) normalExits(fn *ssa.Function) *exits {
 	c.exits[fn] = nil
 	out := &exits{}
 
-	walkBlocks(fn, func(last ssa.Instruction) (bool, bool) {
+	walkBlocks(fn, nil, func(last ssa.Instruction) (bool, bool) {
 		switch x := last.(type) {
 		case *ssa.Return:
 			out.returns = append(out.returns, x)
@@ -59,7 +59,11 @@ func (c *Constants) normalExits(fn *ssa.Function) *exits {
 
 // A block needs one visit when all facts depend on the incoming function
 // arguments, not on the route through the function. Unknown keeps both arms.
-func walkBlocks(fn *ssa.Function, decide func(ssa.Instruction) (bool, bool)) []bool {
+func walkBlocks(
+	fn *ssa.Function,
+	stop *ssa.BasicBlock,
+	decide func(ssa.Instruction) (bool, bool),
+) []bool {
 	seen := make([]bool, len(fn.Blocks))
 
 	pending := []*ssa.BasicBlock{fn.Blocks[0]}
@@ -76,6 +80,9 @@ func walkBlocks(fn *ssa.Function, decide func(ssa.Instruction) (bool, bool)) []b
 		}
 
 		seen[block.Index] = true
+		if block == stop {
+			break
+		}
 
 		next := block.Succs
 		if take, known := decide(block.Instrs[len(block.Instrs)-1]); known {

@@ -1,6 +1,7 @@
 package lint
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -784,4 +785,104 @@ func TestRun(t *testing.T){
  if row,_:=lib.Run(false);row.Rows!=3{t.Fatal("fast rows")}
 }`)
 	check()
+}
+
+func TestClosedWorldFindsRejectingChecks(t *testing.T) {
+	t.Parallel()
+	dir := newTestModule(t)
+	writeTestMain(
+		t,
+		dir,
+		`for _,v:=range []bool{false,true}{row:=lib.Read(v);println(row.Count,row.Code,lib.Check(v),lib.Visible(v))}`,
+	)
+	writeFile(t, filepath.Join(dir, "core", "core.go"), `package core
+func Score(full bool)int{if full{return 4};return 1}
+func Note(full bool)string{if full{return "abc"};return "bcd"}
+`)
+	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
+import("fmt";"example.com/sample/core")
+type Row struct{Count int;Code string}
+func Read(b bool)Row{return Row{Count:core.Score(b)+1,Code:core.Note(b)}}
+func Check(b bool)error{if !b{return fmt.Errorf("invalid")};return nil}
+func Visible(active bool)int{n:=1;if active{n=2};return n}
+`)
+	writeFile(t, filepath.Join(dir, "lib", "workflow_test.go"), `package lib_test
+import("testing";"example.com/sample/lib")
+func TestTable(t *testing.T){
+ for _,tc:=range []struct{name string;full bool;want int}{{"fast",true,5},{"cold",false,2}}{
+  t.Run(tc.name,func(t *testing.T){if n:=lib.Read(tc.full).Count;n!=tc.want{t.Errorf("count %d",n)}})
+ }
+}
+func verify(t *testing.T,r lib.Row,want int) {t.Helper();if r.Count!=want||len(r.Code)!=3{t.Error("wrong row")}}
+func TestFilteredRows(t *testing.T){
+ for _,tc:=range []struct{full bool;want int}{{true,5},{false,2}}{
+  if tc.full{t.Run("included",func(t *testing.T){if lib.Read(tc.full).Count!=tc.want{t.Fatal("filtered")}})}
+ }
+}
+func TestViaHelper(t *testing.T){verify(t,lib.Read(true),5)}
+func TestInnerRows(t *testing.T){runTable(t)}
+func runTable(t *testing.T){
+ for _,tc:=range []struct{full bool;want int}{{true,5},{false,2}}{checkRow(t,tc.full,tc.want)}
+}
+func checkRow(t *testing.T,full bool,want int){if lib.Read(full).Count!=want{t.Fatal("row")}}
+func TestReadTwice(t *testing.T){x:=lib.Read(true).Count; if x<0{return};if x!=5{t.Fatal("score")}}
+func TestSkippedHelper(t *testing.T){x:=lib.Read(true);if x.Count!=5{return};verify(t,x,5)}
+func TestBothCalls(t *testing.T){if lib.Read(true).Count==lib.Read(false).Count{t.Fatal("collapsed")}}
+func TestCheck(t *testing.T){if lib.Check(len(t.Name())>0)!=nil{t.Error("check")}}
+func TestVisible(t *testing.T){if lib.Visible(true)!=2||lib.Visible(false)!=1{t.Fatal("selection")}}
+func TestNeverReached(t *testing.T){if lib.Read(true).Count==5{return};if lib.Read(true).Count!=5{t.Fatal("excluded")}}
+func TestSkipsAfterChange(t *testing.T){if lib.Read(true).Count!=5{return};if lib.Read(true).Count!=5{t.Fatal("excluded")}}
+func TestSameResult(t *testing.T){if lib.Read(true).Count!=lib.Read(true).Count{t.Fatal("equal")}}
+func unused(t *testing.T){if lib.Read(true).Count!=5{t.Fatal("unused")}}
+`)
+
+	report := new(observe.Report)
+
+	opts := Options{ClosedWorld: true, BranchReport: report}
+	if _, err := LintRepository(t.Context(), nil, dir, opts, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	var got []string
+
+	for _, edit := range report.Changes {
+		name := edit.Function[strings.LastIndexByte(edit.Function, '.')+1:]
+		for _, w := range edit.Checks {
+			test := w.Test[strings.LastIndexByte(w.Test, '.')+1:]
+			if w.Check == "" {
+				t.Fatal("missing failure location")
+			}
+
+			var rows []int
+			for _, frame := range w.Via {
+				rows = append(rows, frame.Row)
+			}
+
+			rows = append(rows, w.Row)
+			got = append(
+				got,
+				fmt.Sprintf("%s %t %s %v %s", name, edit.Keep, test, rows, w.Baseline),
+			)
+		}
+	}
+
+	slices.Sort(got)
+
+	want := []string{
+		"Check true TestCheck [0] unknown, opposite outcome passes",
+		"Score false TestBothCalls [0] passes",
+		"Score false TestInnerRows [0 1 0] passes",
+		"Score false TestReadTwice [0] passes",
+		"Score false TestTable [1] passes",
+		"Score false TestViaHelper [0 0] passes",
+		"Score true TestBothCalls [0] passes",
+		"Score true TestInnerRows [0 2 0] passes",
+		"Score true TestTable [2] passes",
+		"Visible false TestVisible [0] passes",
+		"Visible true TestVisible [0] passes",
+	}
+	if !slices.Equal(got, want) || report.Unasserted != 2 || report.Rejected != 4 ||
+		report.Required != 1 {
+		t.Fatalf("checks %v, want %v. Report %+v", got, want, report)
+	}
 }

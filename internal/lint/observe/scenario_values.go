@@ -54,6 +54,45 @@ func (v fact) equal(other fact, remaining *int) bool {
 		)
 }
 
+// A disagreement in one result field must not hide an independent
+// guarantee on another. Missing fields are implicit zeroes only when
+// both incoming records have that guarantee.
+func (v fact) common(other fact) fact {
+	if v.same(other) {
+		return v
+	}
+
+	out := fact{
+		NonNil:     v.NonNil && other.NonNil,
+		zeroFields: v.zeroFields && other.zeroFields,
+	}
+	if v.length == other.length {
+		out.length = v.length
+	}
+
+	if len(v.fields)+len(other.fields) > 0 {
+		out.fields = make(map[int]fact)
+		if out.zeroFields {
+			for i := range other.fields {
+				out.fields[i] = fact{}
+			}
+		}
+
+		// A large nested value must not consume a sibling's allowance
+		// depending on the iteration order of this map.
+		for i, x := range v.fields {
+			remaining := instructionBudget / len(v.fields)
+			if x.known() && x.equal(other.fields[i], &remaining) {
+				out.fields[i] = x
+			} else if out.zeroFields {
+				out.fields[i] = fact{}
+			}
+		}
+	}
+
+	return out
+}
+
 func (v fact) boolean() (bool, bool) {
 	if v.Value == nil || v.Value.Kind() != constant.Bool {
 		return false, false
@@ -182,18 +221,59 @@ func (p bindings) join(phi *ssa.Phi) fact {
 		return fact{}
 	}
 
-	first := p.get(phi.Edges[0])
-	if !first.known() {
-		return fact{}
-	}
+	var value fact
 
-	for _, edge := range phi.Edges[1:] {
-		if !first.same(p.get(edge)) {
-			return fact{}
+	first := true
+
+	for i, v := range phi.Edges {
+		if !p.possibleEdge(phi.Block().Preds[i], phi.Block()) {
+			continue
+		}
+
+		if first {
+			value = p.get(v)
+			first = false
+		} else {
+			value = value.common(p.get(v))
+		}
+
+		if !value.known() {
+			break
 		}
 	}
 
-	return first
+	return value
+}
+
+// A short-circuit expression often has more than two incoming values.
+// Only exclude an edge contradicted by a known decision on every path
+// into it. Stop at a merge. Unclassified and cyclic paths remain possible.
+func (p bindings) possibleEdge(from, to *ssa.BasicBlock) bool {
+	for range len(from.Parent().Blocks) {
+		if b, ok := from.Instrs[len(from.Instrs)-1].(*ssa.If); ok {
+			take, known := p.decide(b)
+			if known && from.Succs[0] != from.Succs[1] && take != (from.Succs[0] == to) {
+				return false
+			}
+		}
+
+		if len(from.Preds) != 1 {
+			break
+		}
+
+		from, to = from.Preds[0], from
+	}
+
+	return true
+}
+
+func (p bindings) decide(b *ssa.If) (bool, bool) {
+	v, known := p.get(b.Cond).boolean()
+	if p.returns != nil && p.returns.replay != nil {
+		return p.returns.replay.decision(b, v, known)
+	}
+
+	return v, known
 }
 
 func (p bindings) reference(v ssa.Value) fact {

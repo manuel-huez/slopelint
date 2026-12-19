@@ -1,6 +1,25 @@
 package observe
 
-import "golang.org/x/tools/go/ssa"
+import (
+	"go/types"
+
+	"golang.org/x/tools/go/ssa"
+)
+
+// ErrorConstructor identifies standard calls that return a non-nil
+// error on every normal exit. The arguments and the call can have effects.
+func ErrorConstructor(fn *types.Func) bool {
+	if fn == nil || fn.Pkg() == nil || fn.Signature().Recv() != nil {
+		return false
+	}
+
+	switch fn.FullName() {
+	case "errors.New", "fmt.Errorf":
+		return true
+	}
+
+	return false
+}
 
 // A direct call can decide a later branch without being safe to remove.
 // These facts concern normal return values only. Never use them to treat
@@ -10,6 +29,7 @@ type returnFacts struct {
 	limit  int
 	active map[*ssa.Function]bool
 	known  map[*ssa.Function][]returnCase
+	replay *replay
 }
 
 type returnCase struct {
@@ -52,6 +72,10 @@ func (p bindings) result(v ssa.Value) fact {
 		return p.get(x).size()
 	}
 
+	if ErrorConstructor(staticFunc(call)) {
+		return fact{NonNil: true}
+	}
+
 	if p.returns == nil {
 		return fact{}
 	}
@@ -90,7 +114,8 @@ func (cache *returnFacts) read(fn *ssa.Function, args arguments, slot int) fact 
 		}
 	}
 
-	if cache.active[fn] || len(cache.active) >= cache.limit || len(cases) >= cache.limit {
+	if cache.active[fn] || len(cache.active) >= cache.limit || len(cases) >= cache.limit ||
+		cache.replay != nil && !cache.replay.spend(len(fn.Blocks)) {
 		return fact{}
 	}
 
@@ -109,16 +134,16 @@ func (p bindings) normalReturns(fn *ssa.Function) []fact {
 	out := make([]fact, fn.Signature.Results().Len())
 	first := true
 
-	walkBlocks(fn, func(last ssa.Instruction) (bool, bool) {
+	walkBlocks(fn, nil, func(last ssa.Instruction) (bool, bool) {
 		switch x := last.(type) {
 		case *ssa.If:
-			return p.get(x.Cond).boolean()
+			return p.decide(x)
 		case *ssa.Return:
 			for i, v := range x.Results {
 				if first {
 					out[i] = p.get(v)
-				} else if out[i].known() && !out[i].same(p.get(v)) {
-					out[i] = fact{}
+				} else if out[i].known() {
+					out[i] = out[i].common(p.get(v))
 				}
 			}
 

@@ -233,8 +233,26 @@ Each unresolved decision counts once per observed cause. The report
 ranks causes by the number of decisions with that cause alone.
 Fixing a cause can expose another one.
 
-With `-json`, see `branches`. The report reuses package results and
-recomputes cross-package facts. It does NOT affect lint severity.
+With `-json`, see `branches.changes`. For each simple `if`, Slopelint
+can ask what happens if every evaluation keeps the true arm or the false
+arm. It preserves evaluation of the condition. It works back from Go
+test failure checks through direct calls, helpers and literal table rows.
+The report lists the test, the failing call and any helper calls.
+Rows start at 1. Short-circuit checks can have several decisions.
+
+- `equivalent` preserves the result and effects for all inputs.
+- `test outcomes unchanged` preserves the observed results for the
+  analyzed tests. A production caller can still need that behavior.
+- `check rejects change` means a passing predicate becomes a failure
+  on the same input if both versions reach it.
+- `forces failure if checked` means the changed predicate must fail if
+  reached. The original result is unknown. The report says when forcing
+  the other outcome would make the same check pass.
+
+An unlisted edit has NO proof. A skipped check, an unknown return or
+an analysis limit does NOT establish that an edit is safe.
+The report reuses package results, recomputes cross-package facts and
+does NOT affect lint severity or run the tests.
 
 A test that calls `handlers["read"]()` can leave a separate `"write"`
 handler untested. Slopelint follows function literals and named functions

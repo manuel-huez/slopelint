@@ -343,7 +343,7 @@ func (graph *deadCodeGraph) testFindings(
 		})
 	}
 
-	for _, gap := range cases.Branches(scan.signatures.inputs) {
+	for _, gap := range cases.Branches(scan.signatures.inputs, graph.tests.inactive, scan.signatures.target) {
 		out = append(
 			out,
 			Finding{Kind: gap.Kind, Pos: gap.Pos, FSet: gap.Files, Message: gap.Message},
@@ -453,6 +453,7 @@ func (graph *deadCodeGraph) routine(key string, sig *signatureUse) observe.Routi
 		r.Body = observe.Body{Function: graph.calls.program.FuncValue(fn), Info: site.pkg.TypesInfo}
 		r.TargetDependent = graph.usesBuildTarget(key)
 		r.TestOnly = true
+		r.TestEntry = site.testEntry()
 		r.Files, r.Limit = site.pkg.FSet, site.pkg.MaxStates
 	} else {
 		decl := graph.candidates[key]

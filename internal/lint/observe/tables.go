@@ -7,6 +7,8 @@ import (
 	"go/types"
 	"go/version"
 	"slices"
+
+	"golang.org/x/tools/go/ssa"
 )
 
 // Callers contains only functions whose production and test references
@@ -112,21 +114,14 @@ func (in *Invocation) Table(
 
 	for i, node := range slices.Backward(stack) {
 		loop, ok := node.(*ast.RangeStmt)
-		if !ok || loop.Tok != token.DEFINE {
+		if !ok {
 			continue
 		}
 
-		id, ok := loop.Value.(*ast.Ident)
-		if !ok || id.Name == "_" {
-			continue
-		}
-
-		table := literalRows(info, loop.X, limit)
+		table, row := recordTable(info, loop, limit)
 		if table == nil {
 			continue
 		}
-
-		row := info.Defs[id]
 
 		columns := testColumns(info, call, row)
 		if len(columns) == 0 || !tablePath(info, stack[i+1:], call.Pos()) ||
@@ -138,6 +133,44 @@ func (in *Invocation) Table(
 
 		return
 	}
+}
+
+func recordTable(
+	info *types.Info,
+	loop *ast.RangeStmt,
+	limit int,
+) (*ast.CompositeLit, types.Object) {
+	id, ok := loop.Value.(*ast.Ident)
+	if !ok || id.Name == "_" || loop.Tok != token.DEFINE {
+		return nil, nil
+	}
+
+	row := info.Defs[id]
+	if row == nil {
+		return nil, nil
+	}
+
+	if _, ok := row.Type().Underlying().(*types.Struct); !ok {
+		return nil, nil
+	}
+
+	return literalRows(info, loop.X, limit), row
+}
+
+func tableColumn(info *types.Info, expr ast.Expr, row types.Object) *types.Selection {
+	sel, ok := ast.Unparen(expr).(*ast.SelectorExpr)
+	if !ok {
+		return nil
+	}
+
+	id, _ := ast.Unparen(sel.X).(*ast.Ident)
+
+	col := info.Selections[sel]
+	if info.Uses[id] != row || col == nil || col.Kind() != types.FieldVal || len(col.Index()) != 1 {
+		return nil
+	}
+
+	return col
 }
 
 func literalRows(info *types.Info, expr ast.Expr, limit int) *ast.CompositeLit {
@@ -190,26 +223,11 @@ func perIteration(info *types.Info, pos token.Pos) bool {
 }
 
 func testColumns(info *types.Info, call *ast.CallExpr, row types.Object) map[int]*types.Selection {
-	if row == nil {
-		return nil
-	}
-
-	if _, ok := row.Type().Underlying().(*types.Struct); !ok {
-		return nil
-	}
-
 	var columns map[int]*types.Selection
 
 	for i, expr := range call.Args {
-		sel, ok := ast.Unparen(expr).(*ast.SelectorExpr)
-		if !ok {
-			continue
-		}
-
-		id, _ := ast.Unparen(sel.X).(*ast.Ident)
-
-		s := info.Selections[sel]
-		if info.Uses[id] != row || s == nil || s.Kind() != types.FieldVal || len(s.Index()) != 1 {
+		s := tableColumn(info, expr, row)
+		if s == nil {
 			continue
 		}
 
@@ -294,17 +312,26 @@ func (in *Invocation) projectRows(
 				continue
 			}
 
-			if field := rowValue(lit, col); field != nil {
-				values[i] = literalInput(info, ast.Unparen(field), param, target)
-			} else {
-				values[i] = zeroInput(param)
-			}
+			values[i] = cellInput(info, lit, col, target)
 		}
 
 		rows = append(rows, values)
 	}
 
 	return rows
+}
+
+func cellInput(
+	info *types.Info,
+	lit *ast.CompositeLit,
+	col *types.Selection,
+	target func(types.Object) bool,
+) Input {
+	if field := rowValue(lit, col); field != nil {
+		return literalInput(info, ast.Unparen(field), col.Type(), target)
+	}
+
+	return zeroInput(col.Type())
 }
 
 func rowValue(row *ast.CompositeLit, col *types.Selection) ast.Expr {
@@ -341,4 +368,135 @@ func zeroInput(typ types.Type) Input {
 	}
 
 	return Input{}
+}
+
+// Bind the table columns read by the test as well as those passed to
+// production. Always select the input and expectation from the same
+// immutable row. A nested test callback must capture a fresh row.
+func (d Routine) checkRows(c predicate, target func(types.Object) bool) []map[ssa.Value]fact {
+	if !d.TestOnly || d.Function.Syntax() == nil {
+		return nil
+	}
+
+	fn := c.branch.Parent()
+	if fn != d.Function && !perIteration(d.Info, c.failure) {
+		return nil
+	}
+
+	loop := d.enclosingTable(c)
+	if loop == nil {
+		return nil
+	}
+
+	table, row := recordTable(d.Info, loop, d.Limit)
+	if table == nil || !readOnlyRow(loop.Body, d.Info, row) {
+		return nil
+	}
+
+	cols := columnReads(d.Info, loop.Body, fn, row)
+	if len(cols) == 0 {
+		return nil
+	}
+
+	return bindRows(d.Info, table, cols, target)
+}
+
+// Check the path up to a callback registration here. Replay can only
+// evaluate earlier guards in the function that contains the check.
+func (d Routine) enclosingTable(c predicate) *ast.RangeStmt {
+	var selected *ast.RangeStmt
+
+	fn := c.branch.Parent()
+
+	ast.PreorderStack(d.Function.Syntax(), nil, func(n ast.Node, stack []ast.Node) bool {
+		if c.failure < n.Pos() || c.failure > n.End() {
+			return false
+		}
+
+		_, call := n.(*ast.CallExpr)
+		if fn != d.Function && n != fn.Syntax() || fn == d.Function && !call {
+			return true
+		}
+
+		for i, node := range slices.Backward(stack) {
+			if loop, ok := node.(*ast.RangeStmt); ok {
+				if fn == d.Function || tablePath(d.Info, stack[i+1:], n.Pos()) {
+					selected = loop
+				}
+
+				break
+			}
+		}
+
+		return false
+	})
+
+	return selected
+}
+
+func columnReads(
+	info *types.Info,
+	body *ast.BlockStmt,
+	fn *ssa.Function,
+	row types.Object,
+) map[ssa.Value]*types.Selection {
+	positions := make(map[token.Pos]*types.Selection)
+
+	for node := range ast.Preorder(body) {
+		if expr, ok := node.(*ast.SelectorExpr); ok {
+			if s := tableColumn(info, expr, row); s != nil {
+				positions[expr.Sel.Pos()] = s
+			}
+		}
+	}
+
+	cols := make(map[ssa.Value]*types.Selection)
+
+	for _, block := range fn.Blocks {
+		for _, ins := range block.Instrs {
+			switch op := ins.(type) {
+			case *ssa.Field:
+				if s := positions[op.Pos()]; s != nil {
+					cols[op] = s
+				}
+			case *ssa.UnOp:
+				if a, ok := op.X.(*ssa.FieldAddr); ok && op.Op == token.MUL &&
+					positions[a.Pos()] != nil {
+					cols[op] = positions[a.Pos()]
+				}
+			}
+		}
+	}
+
+	return cols
+}
+
+func bindRows(
+	info *types.Info,
+	table *ast.CompositeLit,
+	cols map[ssa.Value]*types.Selection,
+	target func(types.Object) bool,
+) []map[ssa.Value]fact {
+	var rows []map[ssa.Value]fact
+
+	for _, expr := range table.Elts {
+		lit, ok := ast.Unparen(expr).(*ast.CompositeLit)
+		if !ok {
+			return nil
+		}
+
+		row := make(map[ssa.Value]fact, len(cols))
+		for v, col := range cols {
+			if !types.Identical(info.TypeOf(lit), col.Recv()) ||
+				!types.Identical(v.Type(), col.Type()) {
+				return nil
+			}
+
+			row[v] = fact{Input: cellInput(info, lit, col, target)}
+		}
+
+		rows = append(rows, row)
+	}
+
+	return rows
 }

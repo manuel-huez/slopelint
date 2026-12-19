@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Initializes test graph state when available and collects static uses for each root.","flow_signature":"Program availability creates graph maps; each root contributes static targets to root keys and test handling.","boundary_signature":"Without a program, test graph initialization is skipped."}

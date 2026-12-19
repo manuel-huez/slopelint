@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects and returns the static object uses found within an AST node.","flow_signature":"Each node in the preorder traversal is added to a new reference set, which is returned.","boundary_signature":"The returned map is newly allocated, including when no uses are found."}

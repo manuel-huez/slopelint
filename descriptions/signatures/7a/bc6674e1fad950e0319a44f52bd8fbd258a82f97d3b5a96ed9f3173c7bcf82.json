@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"test","boundary_signature":"","contract_signature":"Formatting a ranged value keeps its String method from being reported dead.","scenario_signature":"A value with a String method enters formatting through a slice range variable.","oracle_signature":"Lint the package and confirm the String method is not reported dead."}

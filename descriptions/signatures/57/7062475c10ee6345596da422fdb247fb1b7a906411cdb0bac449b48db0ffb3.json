@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns objects reachable from collected roots after repeatedly updating use edges.","flow_signature":"Root and candidate uses form edges; reachability is recomputed until two successive live maps are equal.","boundary_signature":"Format-string summaries reset between unequal iterations."}

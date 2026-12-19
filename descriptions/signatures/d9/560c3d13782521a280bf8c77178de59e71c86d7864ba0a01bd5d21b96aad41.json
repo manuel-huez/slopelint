@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a declaration is a test or fuzz entry in a test file.","flow_signature":"The declaration file must end with the test-file suffix and its name must match either entry prefix.","boundary_signature":"Other files and unmatched function names return false."}

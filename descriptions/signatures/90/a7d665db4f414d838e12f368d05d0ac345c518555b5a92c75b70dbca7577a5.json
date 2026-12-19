@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds targets to a test edge set for an eligible main function or to test roots.","flow_signature":"A qualifying main declaration gets an edge map; all other root uses are copied into roots.","boundary_signature":"The edge path requires an unexported host entry and a nonempty object key."}

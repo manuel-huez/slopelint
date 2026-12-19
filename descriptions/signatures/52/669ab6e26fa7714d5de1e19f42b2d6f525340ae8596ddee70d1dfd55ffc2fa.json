@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Calls a supplied callback for forced conditions that exclude a code range.","flow_signature":"An AST root is traversed; forced if and false loop conditions yield their excluded ranges.","boundary_signature":"A nil root returns without calling the callback."}

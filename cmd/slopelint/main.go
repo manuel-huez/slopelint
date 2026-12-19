@@ -20,6 +20,7 @@ import (
 
 	"github.com/manuel-huez/slopelint"
 	"github.com/manuel-huez/slopelint/internal/lint"
+	"github.com/manuel-huez/slopelint/internal/lint/observe"
 	"golang.org/x/tools/go/analysis/singlechecker"
 )
 
@@ -130,6 +131,11 @@ func runStandalone(ctx context.Context, args []string, stdout, stderr io.Writer)
 	)
 	jsonOutput := flags.Bool("json", false, "emit repository-aware JSON diagnostics")
 	cacheEnabled := flags.Bool("cache", true, "reuse cached analysis for unchanged packages")
+	explain := flags.Bool(
+		"explain-branches",
+		false,
+		"explain how Go tests constrain decisions and rank unresolved causes (implies -closed-world)",
+	)
 	closedWorld := flags.Bool(
 		"closed-world",
 		false,
@@ -152,7 +158,9 @@ func runStandalone(ctx context.Context, args []string, stdout, stderr io.Writer)
 	}
 
 	patterns := flags.Args()
-	if message := standaloneUsageError(patterns, *closedWorld); message != "" {
+
+	wholeProgram := *closedWorld || *explain
+	if message := standaloneUsageError(patterns, wholeProgram); message != "" {
 		if _, err := fmt.Fprintln(stderr, message); err != nil {
 			return exitFailure
 		}
@@ -161,10 +169,14 @@ func runStandalone(ctx context.Context, args []string, stdout, stderr io.Writer)
 	}
 
 	cacheActive := *cacheEnabled && lint.CacheEnabledFromEnv()
+
 	options := lint.Options{
 		MaxStates:    *maxStates,
 		CacheEnabled: cacheActive,
-		ClosedWorld:  *closedWorld,
+		ClosedWorld:  wholeProgram,
+	}
+	if *explain {
+		options.BranchReport = new(observe.Report)
 	}
 
 	similarityOptions, err := similarityOptionsFromEnv(cacheActive)
@@ -177,10 +189,23 @@ func runStandalone(ctx context.Context, args []string, stdout, stderr io.Writer)
 		return reportStandaloneError(stderr, err)
 	}
 
-	if *jsonOutput {
-		err = writeJSONIssues(stdout, issues)
+	return writeResults(stdout, stderr, *jsonOutput, issues, options.BranchReport)
+}
+
+func writeResults(
+	stdout, stderr io.Writer,
+	asJSON bool,
+	issues []lint.Issue,
+	report *observe.Report,
+) int {
+	var err error
+	if asJSON {
+		err = writeJSONIssues(stdout, issues, report)
 	} else {
 		err = writeStandaloneIssues(stderr, issues)
+		if err == nil && report != nil {
+			err = writeBranchReport(stderr, report)
+		}
 	}
 
 	if err != nil {
@@ -317,6 +342,43 @@ func writeStandaloneIssues(stderr io.Writer, issues []lint.Issue) error {
 	return err
 }
 
+func writeBranchReport(out io.Writer, report *observe.Report) error {
+	if report.Unavailable != "" {
+		_, err := fmt.Fprintln(out, report.Unavailable)
+		return err
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(
+		&b,
+		"Go test input analysis examined %d decisions in %d functions\n",
+		report.Decisions,
+		report.Functions,
+	)
+	fmt.Fprintf(
+		&b,
+		"  One outcome %d, both outcomes %d, unresolved %d\n",
+		report.Fixed,
+		report.Both,
+		report.Unknown,
+	)
+
+	for _, row := range report.Obstacles {
+		fmt.Fprintf(
+			&b,
+			"  %d with %s (%d as sole cause)  %s\n",
+			row.Decisions,
+			row.Reason,
+			row.Alone,
+			row.Example,
+		)
+	}
+
+	_, err := io.WriteString(out, b.String())
+
+	return err
+}
+
 func similarityModeFromEnv() (similarityMode, error) {
 	// Explicit override keeps local reproductions possible inside CI environments.
 	value := strings.ToLower(strings.TrimSpace(os.Getenv("SLOPELINT_SIMILARITY")))
@@ -361,13 +423,15 @@ type standaloneJSONRule struct {
 
 // writeJSONIssues adds the guide of each reported rule once, as text output
 // does.
-func writeJSONIssues(out io.Writer, issues []lint.Issue) error {
+func writeJSONIssues(out io.Writer, issues []lint.Issue, report *observe.Report) error {
 	encoded := struct {
-		Issues []standaloneJSONIssue         `json:"issues"`
-		Rules  map[string]standaloneJSONRule `json:"rules"`
+		Issues   []standaloneJSONIssue         `json:"issues"`
+		Rules    map[string]standaloneJSONRule `json:"rules"`
+		Branches *observe.Report               `json:"branches,omitempty"`
 	}{
-		Issues: make([]standaloneJSONIssue, 0, len(issues)),
-		Rules:  make(map[string]standaloneJSONRule),
+		Branches: report,
+		Issues:   make([]standaloneJSONIssue, 0, len(issues)),
+		Rules:    make(map[string]standaloneJSONRule),
 	}
 
 	for _, issue := range issues {

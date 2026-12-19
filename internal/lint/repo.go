@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	flowcheck "github.com/manuel-huez/slopelint/internal/lint/flow"
+	"github.com/manuel-huez/slopelint/internal/lint/observe"
 	smellcheck "github.com/manuel-huez/slopelint/internal/lint/smells"
 )
 
@@ -25,8 +26,12 @@ func LintRepository(
 	opts Options,
 	similarity *SimilarityOptions,
 ) ([]Issue, error) {
+	if opts.BranchReport != nil {
+		*opts.BranchReport = observe.Report{}
+	}
+
 	cache, _ := newRepoAnalysisCache(patterns, dir, opts, similarity)
-	if issues, ok := cache.replay(opts.CacheHitHook); ok {
+	if issues, ok := cache.replay(opts); ok {
 		return issues, nil
 	}
 
@@ -40,7 +45,7 @@ func LintRepository(
 
 	defer func() { opts.shared.flush(ctx, replaceAnalysis, similarity.pushesCache()) }()
 
-	if issues, ok := cache.withShared(opts.shared).replay(opts.CacheHitHook); ok {
+	if issues, ok := cache.withShared(opts.shared).replay(opts); ok {
 		return issues, nil
 	}
 
@@ -112,6 +117,10 @@ func analyzeRepository(
 		slices.ContainsFunc(scan.targets, func(pkg *packageMeta) bool {
 			return pkg.Name == mainPkgName && !pkg.testOnly
 		})
+	if opts.BranchReport != nil && !opts.repoDeadCode {
+		opts.BranchReport.Unavailable = "branch analysis requires a whole module with a production main package"
+	}
+
 	packageIssues, err := lintPackageTargets(scan.targets, scan.byImportPath, opts)
 	scriptIssues, scriptErr := lintScriptFiles(scan.scripts, scan.scriptRoot, opts)
 	wideDirIssues, wideDirErr := checkWideDirectories(scan, dir)
@@ -490,7 +499,7 @@ func repoBehaviorIssues(
 	// functions. Reuse its direct calls in the ordinary guard analysis.
 	var issues []Issue
 	if opts.repoDeadCode {
-		issues = repoDeadCodeIssues(linters, program)
+		issues = repoDeadCodeIssues(linters, program, opts.BranchReport)
 	}
 
 	if err := checkRepoFlows(levels, byPath, sources, summaries); err != nil {
@@ -511,6 +520,10 @@ func cachedBehaviorIssues(
 	files []analysisCacheSourceFile,
 	opts Options,
 ) ([]Issue, bool) {
+	if opts.BranchReport != nil {
+		return nil, false
+	}
+
 	entry, ok := cache.load()
 	if !ok {
 		return nil, false

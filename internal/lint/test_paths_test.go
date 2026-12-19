@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/manuel-huez/slopelint/internal/lint/observe"
 )
 
 func TestClosedWorldRequiresTestPaths(t *testing.T) {
@@ -299,7 +301,13 @@ func Copy(fast bool) int {if fast{return 1};return 0}
 func Mode(s string) int {switch s{case "retry":return 2; default:return 1}}
 func More(n int) int {if n==0{return 0};return 1}
 func Mutable(n int) int {if n==0{return 0};return 1}
-func Unknown(n int) int {if n==0{return 0};return 1}
+var disabled bool
+func Unknown(n int) int {
+ if disabled{return -1}
+ if -n < -1{return -2}
+ if n==0{return 0}
+ return 1
+}
 type Options struct{ Retry bool; Trace bool; Names []string }
 func Send(o Options) int {return attempt(o)}
 func attempt(o Options) int {if o.Retry{return 2};return 1}
@@ -417,9 +425,17 @@ func TestPortable(t *testing.T){if portable(true)!=1{t.Fatal("literal")}}
 		"attempt",
 	)
 
+	// Replaying only the cached findings would lose the explanation.
 	opts.MaxStates = 1
 
 	check(true, "Batch", "First", "Later", "Mode", "Price", "Zero", "attempt")
+
+	report := new(observe.Report)
+	opts.BranchReport = report
+
+	check(true, "Batch", "First", "Later", "Mode", "Price", "Zero", "attempt")
+
+	checkBranchReport(t, report, true)
 
 	opts.MaxStates = 0
 
@@ -430,6 +446,27 @@ func TestPortable(t *testing.T){if portable(true)!=1{t.Fatal("literal")}}
  if lib.Window(7,4)!=-1||lib.Price(false)!=0||lib.Mode("retry")!=2||lib.First(nil)!=-1{t.Fatal("fallback")}
 }`)
 	check(false)
+	checkBranchReport(t, report, false)
+}
+
+func checkBranchReport(t *testing.T, report *observe.Report, widened bool) {
+	t.Helper()
+	// Widening Unknown's parameter does not cause the global read or
+	// the unsupported negation. Count the read once across both calls.
+	if !slices.ContainsFunc(report.Obstacles, func(o observe.Obstacle) bool {
+		return o.Reason == "memory read" && o.Decisions == 1 && o.Alone == 1
+	}) {
+		t.Fatalf("misclassified memory reads: %+v", report.Obstacles)
+	}
+
+	limited := slices.ContainsFunc(report.Obstacles, func(o observe.Obstacle) bool {
+		return o.Reason == "input limit" && o.Decisions > 0 && o.Example != ""
+	})
+	if limited != widened || report.Fixed == 0 || report.Unknown == 0 ||
+		!widened &&
+			report.Both == 0 || report.Decisions != report.Fixed+report.Both+report.Unknown {
+		t.Fatalf("wrong branch report (widened=%v): %+v", widened, report)
+	}
 }
 
 func TestClosedWorldFollowsRequestsThroughReturnedValues(t *testing.T) {

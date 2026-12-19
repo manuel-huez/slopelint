@@ -61,15 +61,15 @@ func (index *funcDeclIndex) forEachPackage(fn func(*Package)) {
 
 // Private reports production-dead private declarations within one package.
 func Private(pkg *Package) []Finding {
-	return findDeadCode([]*Package{pkg}, nil)
+	return findDeadCode([]*Package{pkg}, nil, nil)
 }
 
 // Repo reports declarations unreachable from repository entrypoints.
-func Repo(pkgs []*Package, program *ssa.Program) []Finding {
-	return findDeadCode(pkgs, program)
+func Repo(pkgs []*Package, program *ssa.Program, report *observe.Report) []Finding {
+	return findDeadCode(pkgs, program, report)
 }
 
-func findDeadCode(pkgs []*Package, program *ssa.Program) []Finding {
+func findDeadCode(pkgs []*Package, program *ssa.Program, report *observe.Report) []Finding {
 	mode := deadCodePrivate
 	if program != nil {
 		mode = deadCodeRepo
@@ -147,7 +147,7 @@ func findDeadCode(pkgs []*Package, program *ssa.Program) []Finding {
 
 	signatures := graph.signatureFindings(scan.signatures)
 	if mode == deadCodeRepo {
-		findings = append(findings, graph.testFindings(live, scan)...)
+		findings = append(findings, graph.testFindings(live, scan, report)...)
 	}
 
 	findings = append(findings, graph.fieldFindings(scan, live, mode)...)

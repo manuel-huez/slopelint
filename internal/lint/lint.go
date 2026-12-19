@@ -39,6 +39,7 @@ type Options struct {
 	shared          *sharedCache
 	CacheHitHook    func(string)
 	ClosedWorld     bool
+	BranchReport    *observe.Report
 	repoDeadCode    bool
 	deferRepoChecks bool
 }
@@ -150,13 +151,13 @@ type LoadedPackage struct {
 	trimmedDirs map[string]string
 }
 
-func repoDeadCodeIssues(linters []*linter, program *ssa.Program) []Issue {
+func repoDeadCodeIssues(linters []*linter, program *ssa.Program, report *observe.Report) []Issue {
 	pkgs := make([]*deadcodecheck.Package, len(linters))
 	for i, l := range linters {
 		pkgs[i] = l.deadCodePackage()
 	}
 
-	findings := deadcodecheck.Repo(pkgs, program)
+	findings := deadcodecheck.Repo(pkgs, program, report)
 	issues := make([]Issue, 0, len(findings))
 
 	for _, finding := range findings {

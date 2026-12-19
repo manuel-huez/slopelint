@@ -307,8 +307,12 @@ func (graph *deadCodeGraph) restrictCallbacks(
 	}
 }
 
-func (graph *deadCodeGraph) testFindings(live map[string]struct{}, scan *usageScan) []Finding {
-	reached, cases := graph.testPaths(live, scan)
+func (graph *deadCodeGraph) testFindings(
+	live map[string]struct{},
+	scan *usageScan,
+	report *observe.Report,
+) []Finding {
+	reached, cases := graph.testPaths(live, scan, report)
 
 	missing := make(map[string]deadCodeDecl)
 
@@ -373,6 +377,7 @@ func (call resultCall) recordSite(sig *signatureUse, invocation observe.Invocati
 func (graph *deadCodeGraph) testPaths(
 	live map[string]struct{},
 	scan *usageScan,
+	report *observe.Report,
 ) (map[string]struct{}, observe.Scenarios) {
 	edges := graph.testEdges(scan)
 	routines := graph.routines(scan.signatures, live)
@@ -387,7 +392,7 @@ func (graph *deadCodeGraph) testPaths(
 			}
 		}
 
-		cases := observe.TraceCalls(routines, scan.signatures.lookup)
+		cases := observe.TraceCalls(routines, scan.signatures.lookup, report)
 		if len(routines) == 0 || pass >= routines[0].Limit {
 			return reached, cases
 		}

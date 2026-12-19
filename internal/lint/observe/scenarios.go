@@ -39,10 +39,11 @@ const (
 
 type paths struct {
 	*Routine
-	next    []transfer
-	inputs  []*sample
-	open    bool
-	choices map[*ssa.If]outcome
+	next         []transfer
+	inputs       []*sample
+	open         bool
+	choices      map[*ssa.If]outcome
+	observations map[*ssa.If]observation
 }
 
 type routine struct {
@@ -63,11 +64,12 @@ type Scenarios struct {
 	suite
 	ordered []*routine
 	decls   []Routine
+	report  *Report
 }
 
 // TraceCalls propagates arguments across the given graph. An exclusion
 // can change the graph, so observations belong to this pass alone.
-func TraceCalls(decls []Routine, lookup Lookup) Scenarios {
+func TraceCalls(decls []Routine, lookup Lookup, report *Report) Scenarios {
 	s := make(suite, len(decls))
 
 	ordered := make([]*routine, 0, len(decls))
@@ -78,7 +80,12 @@ func TraceCalls(decls []Routine, lookup Lookup) Scenarios {
 		}
 
 		r := &routine{Routine: d}
+
 		r.tests.Routine = &r.Routine
+		if report != nil && !d.TestOnly {
+			r.tests.observations = make(map[*ssa.If]observation)
+		}
+
 		r.production.Routine = &r.Routine
 
 		s[f] = r
@@ -95,7 +102,7 @@ func TraceCalls(decls []Routine, lookup Lookup) Scenarios {
 		s.run(ordered, lookup)
 	}
 
-	return Scenarios{suite: s, ordered: ordered, decls: decls}
+	return Scenarios{suite: s, ordered: ordered, decls: decls, report: report}
 }
 
 // Branches compares two over-approximations of the same program.
@@ -103,14 +110,24 @@ func TraceCalls(decls []Routine, lookup Lookup) Scenarios {
 func (s Scenarios) Branches(fixed Arguments) []Gap {
 	s.requireAllSites(s.ordered)
 
+	counts := make(map[causes]*Obstacle)
+
 	var out []Gap
 
 	for _, r := range s.ordered {
 		r.shareInputs(fixed)
 
 		if !r.TestOnly && len(r.tests.inputs) > 0 {
+			if s.report != nil {
+				r.tests.summarize(s.report, counts)
+			}
+
 			out = append(out, r.gaps()...)
 		}
+	}
+
+	if s.report != nil {
+		s.report.rankObstacles(counts)
 	}
 
 	for _, d := range s.decls {
@@ -426,6 +443,10 @@ func (q *worklist) visit(w work) {
 
 		v, known := values.get(branch.Cond).boolean()
 		p.record(branch, v, known)
+
+		if p.observations != nil {
+			p.observe(branch, v, known, values)
+		}
 
 		return v, known
 	})

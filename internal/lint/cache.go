@@ -250,13 +250,19 @@ func (cache *repoAnalysisCache) withShared(shared *sharedCache) *repoAnalysisCac
 	return cache
 }
 
-func (cache *repoAnalysisCache) replay(hit func(string)) ([]Issue, bool) {
+func (cache *repoAnalysisCache) replay(opts Options) ([]Issue, bool) {
+	// A report needs the live decisions. Still store the diagnostics so
+	// the next ordinary scan can replay them, including from the Git ref.
+	if opts.BranchReport != nil {
+		return nil, false
+	}
+
 	entry, ok := cache.load()
 	if !ok {
 		return nil, false
 	}
 
-	return replayRepoAnalysisCache(entry, hit, cache.sourceRoot)
+	return replayRepoAnalysisCache(entry, opts.CacheHitHook, cache.sourceRoot)
 }
 
 func loadAnalysisCacheEntry(shared *sharedCache, path string) (*analysisCacheEntry, bool) {

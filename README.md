@@ -26,6 +26,7 @@ slopelint ./...
 | --- | --- |
 | `-json` | Emit `issues` and `rules`. Each issue has `position`, `kind`, `message` and `severity` (`error` or `warning`) |
 | `-closed-world` | Check dead code, inputs and return values with the module's `main` packages as all production entrypoints. Use `./...` from the module root |
+| `-explain-branches` | Show what Go test inputs determine and rank the reasons for uncertainty. Includes `-closed-world` |
 | `-cache=false` | Ignore cached results |
 | `-max-states=N` | Symbolic states before widening (default 32) |
 | `-version` | Print version |
@@ -221,6 +222,19 @@ examples, fuzz targets and initializers through helpers and callbacks.
 It groups dependent helpers under the first finding. A separate process
 can still run the code. Add a test that checks the outcome or remove the
 path if it is unsupported.
+
+Run `slopelint -explain-branches ./...` in a module with a production
+`main` package to inspect the analysis.
+The report counts decisions in production functions with tracked test
+inputs. Short-circuit expressions can contain several decisions.
+An input can force one outcome, different inputs can force both, or
+the outcome can remain unknown. These counts do NOT measure execution.
+Each unresolved decision counts once per observed cause. The report
+ranks causes by the number of decisions with that cause alone.
+Fixing a cause can expose another one.
+
+With `-json`, see `branches`. The report reuses package results and
+recomputes cross-package facts. It does NOT affect lint severity.
 
 A test that calls `handlers["read"]()` can leave a separate `"write"`
 handler untested. Slopelint follows function literals and named functions

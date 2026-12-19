@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Initializes pure-value tracking and prepares local-use and indirect-write analysis.","flow_signature":"Creates tracking maps, resets local-use counts, collects writes from files, and returns the tracker.","boundary_signature":""}

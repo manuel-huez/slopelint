@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Refines a Boolean symbol to the requested truth value when its type is Boolean.","flow_signature":"A typed Boolean symbol maps the requested truth choice to a scalar fact and refines its state.","boundary_signature":"Missing symbols and non-Boolean types preserve the input state."}

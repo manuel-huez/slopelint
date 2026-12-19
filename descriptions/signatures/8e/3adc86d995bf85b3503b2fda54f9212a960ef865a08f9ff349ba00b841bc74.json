@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps call argument positions to direct fields of a struct row.","flow_signature":"Struct row identity and selected direct field accesses determine the returned argument-to-field map.","boundary_signature":"Nil or non-struct rows return nil; no matching fields also returns nil."}

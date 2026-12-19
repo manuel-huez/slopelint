@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns statements after an if whose final body statement returns.","flow_signature":"The enclosing block is located, then following statements are returned unless a label occurs.","boundary_signature":"Empty bodies, non-return endings, or labeled tail statements return nil."}

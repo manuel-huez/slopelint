@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds a row expression matching a selected struct field.","flow_signature":"Row elements are checked by keyed field identity or positional field index, then the expression is returned.","boundary_signature":"No matching element returns nil."}

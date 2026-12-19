@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the source position associated with selected expression forms.","flow_signature":"Returns an identifier position, call opening parenthesis position, or binary operator position by expression kind.","boundary_signature":"Other expression forms return token.NoPos."}

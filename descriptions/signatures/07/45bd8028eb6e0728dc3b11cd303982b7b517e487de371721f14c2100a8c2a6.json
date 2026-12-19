@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether an expression has a forced boolean value.","flow_signature":"Parentheses are removed; negation and short-circuit operators combine known operand values.","boundary_signature":"Unknown operands remain unknown unless the other short-circuit operand determines the result."}

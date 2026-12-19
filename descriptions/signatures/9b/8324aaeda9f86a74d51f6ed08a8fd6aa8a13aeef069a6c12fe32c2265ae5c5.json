@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a caller target with merged argument facts and ordered test examples.","flow_signature":"Invocation arguments become facts; test rows add named examples, then facts merge into the target.","boundary_signature":"Examples are nil when no test examples were collected."}

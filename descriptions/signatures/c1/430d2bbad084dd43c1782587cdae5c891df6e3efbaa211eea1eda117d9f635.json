@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a source position uses Go version 1.22 or later.","flow_signature":"File version entries are searched for the containing position, then compared with Go 1.22.","boundary_signature":"Positions outside all file ranges return false."}

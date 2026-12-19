@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the first source range made unreachable by a forced condition.","flow_signature":"A syntax tree is scanned for forced if or for conditions, then the unreachable body range is returned.","boundary_signature":"A nil root or no qualifying condition returns an empty string."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports when a guard differs between production calls and a test call.","flow_signature":"A guard expression is rendered, checked for excluded production code, then reported with both truth states.","boundary_signature":"An excluded range adds production-call context to the report text."}

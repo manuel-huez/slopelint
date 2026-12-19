@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Formats the source location of statements that cannot run.","flow_signature":"Statement bounds become file and line positions, with an ending line added only when different.","boundary_signature":"An empty statement list returns an empty string."}

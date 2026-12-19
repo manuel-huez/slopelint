@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates return facts adjusted for an owner function and its callers.","flow_signature":"Caller links are traversed from the owner, then a cache records affected functions and shared facts.","boundary_signature":""}

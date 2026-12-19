@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a value's result is stable and returns the result.","flow_signature":"Nil fails; types without slices pass; otherwise tuple extracts use their tuple and slice reads are checked.","boundary_signature":"Slice-containing values pass only when the slice read-only check succeeds."}

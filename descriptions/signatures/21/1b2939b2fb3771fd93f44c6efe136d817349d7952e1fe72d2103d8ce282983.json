@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects reachable return instructions while processing conditional exits.","flow_signature":"Block traversal records returns outside skipped spans and delegates conditional exits to edge handling.","boundary_signature":"Returns positioned inside skipped spans are omitted."}

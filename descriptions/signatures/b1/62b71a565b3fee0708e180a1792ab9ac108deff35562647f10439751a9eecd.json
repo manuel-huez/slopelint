@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a string operation that returns either a found flag or transformed text.","flow_signature":"The supplied function processes two strings; slot one yields its found flag, while other slots yield text.","boundary_signature":"Only slot value one returns the boolean fact."}

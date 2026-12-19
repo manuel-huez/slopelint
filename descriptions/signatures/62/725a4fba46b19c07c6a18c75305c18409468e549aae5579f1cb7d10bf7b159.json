@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a demand requirement and returns its branch redirects.","flow_signature":"Predicate and demand details form a requirement; traced edges add selected redirects before it is reported.","boundary_signature":"The report is appended even when demand tracing returns no edges."}

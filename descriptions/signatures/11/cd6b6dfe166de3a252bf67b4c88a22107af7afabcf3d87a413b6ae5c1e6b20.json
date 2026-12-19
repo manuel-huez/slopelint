@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds a return reached by following a recognized string range branch.","flow_signature":"A branch with a string iterator over known text copies bindings, then follows the range.","boundary_signature":"Unrecognized branch, iterator, or unknown text returns empty bindings and nil."}

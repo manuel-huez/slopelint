@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether an address component affects a comparison.","flow_signature":"Field paths are matched by index; address kinds select load analysis, read-only checks, or unseen-address analysis.","boundary_signature":"A mismatched field index returns true for non-address values."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds a known fact for one returned value when possible.","flow_signature":"A return slot uses its known fact first, then checks eligible single-predecessor branches for a guard value.","boundary_signature":"Unknown values return an empty fact; replay-forced branches are skipped."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolves an address to its root value and field or index path.","flow_signature":"Field and known index addresses build a path, which is reversed when the root is reached.","boundary_signature":"Unknown indices or collection limit exhaustion return nil values."}

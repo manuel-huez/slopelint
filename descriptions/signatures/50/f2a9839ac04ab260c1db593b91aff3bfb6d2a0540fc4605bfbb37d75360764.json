@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether two return statements produce matching values without a delta.","flow_signature":"Each original result is compared with the sourced alternate result; all zero deltas mean a match.","boundary_signature":"Returns false when any result delta is unavailable or nonempty."}

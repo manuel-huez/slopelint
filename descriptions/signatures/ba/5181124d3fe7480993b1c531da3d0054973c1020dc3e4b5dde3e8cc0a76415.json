@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns bindings for a function using cached frames when available.","flow_signature":"A frame cache supplies or creates an environment, then starts it with the current return facts.","boundary_signature":"Without a frame map, creates fresh bindings directly from the cache."}

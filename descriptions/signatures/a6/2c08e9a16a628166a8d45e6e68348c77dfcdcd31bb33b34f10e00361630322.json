@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates bindings with one-use mode and supplied facts for a value and its inputs.","flow_signature":"A fresh binding set enables one-use mode, copies input facts, then assigns the value fact.","boundary_signature":"The value assignment replaces any copied fact for the same key."}

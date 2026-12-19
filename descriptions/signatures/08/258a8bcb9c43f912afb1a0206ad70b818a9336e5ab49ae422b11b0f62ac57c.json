@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines equivalent result formulas or merges their value facts.","flow_signature":"Equal nonnil formulas preserve the current result; otherwise the two value facts are combined.","boundary_signature":"Formula equality is checked only when the current formula is nonnil."}

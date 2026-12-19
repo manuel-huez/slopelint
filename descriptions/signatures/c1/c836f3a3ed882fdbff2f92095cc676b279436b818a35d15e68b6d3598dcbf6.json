@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extracts a call and result slot from a value.","flow_signature":"An extract supplies its tuple and index; the tuple is type-checked as a call, then the call and slot are returned.","boundary_signature":"Non-extract values use slot zero; non-call values return a nil call."}

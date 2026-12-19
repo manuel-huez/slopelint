@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a stored element fact to output facts when its path is valid.","flow_signature":"Zero-field output with no fields resolves the first element store and builds nested facts along its path.","boundary_signature":"Missing stores, existing fields, or invalid paths return header-only facts."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps skipped decisions to matching branch instructions and their outcomes.","flow_signature":"Exclusions and function branches are matched by valid decision position, using guard read positions when needed.","boundary_signature":"Returns nil when no exclusions are supplied."}

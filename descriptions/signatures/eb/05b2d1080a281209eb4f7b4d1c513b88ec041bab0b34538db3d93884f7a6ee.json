@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a comparison of single-use facts before and after a modification.","flow_signature":"Uses sample literals when present, computes both single-use facts, then stores inputs and file positions.","boundary_signature":"A nil sample supplies no literal facts."}

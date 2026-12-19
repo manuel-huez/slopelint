@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines the exact result size of a two-argument copy or append call.","flow_signature":"Two operands provide destination and source sizes; copy returns their minimum, otherwise append fields are analyzed.","boundary_signature":"Wrong argument count or unknown sizes returns an empty fact."}

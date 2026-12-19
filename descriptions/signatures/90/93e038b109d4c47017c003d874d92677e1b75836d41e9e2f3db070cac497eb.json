@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a linear difference between two values when their integer types match exactly.","flow_signature":"Matching integer operands expand into a shared form, adding the first and subtracting the second.","boundary_signature":"Type mismatch or failed expansion returns false."}

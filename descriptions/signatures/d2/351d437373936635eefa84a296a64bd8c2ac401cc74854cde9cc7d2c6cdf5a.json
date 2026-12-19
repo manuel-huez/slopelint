@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines a path outcome from replay limits and known branch facts.","flow_signature":"Each instruction spends budget, checks stop position, then returns a chosen, evaluated, or either outcome.","boundary_signature":"Returns zero when budget is spent or replay stops before the instruction."}

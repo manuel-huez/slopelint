@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds resolvable call input states and reports whether the arguments changed.","flow_signature":"Unfixed parameters absent from current inputs receive states that resolve through current or original arguments.","boundary_signature":"Existing original or current inputs remain unchanged."}

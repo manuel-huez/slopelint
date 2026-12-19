@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Computes a field fact after applying ordered writes to a stored value.","flow_signature":"Ambiguous or unordered base writes fail; otherwise the base value and writes are applied to the read.","boundary_signature":"An ambiguous record or failed write ordering returns an empty fact."}

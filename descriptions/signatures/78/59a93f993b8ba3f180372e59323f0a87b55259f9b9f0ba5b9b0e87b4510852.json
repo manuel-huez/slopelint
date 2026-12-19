@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the source object bound to a value, if one is identifiable.","flow_signature":"Parameters return their object; call results map through assignment position and result slot to a definition.","boundary_signature":"Missing call, out-of-range slot, or non-identifier assignment returns nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Computes a fact for a value from its operation and related values.","flow_signature":"Constants, conversions, operations, fields, indexes, calls, extracts, and joins use specialized fact paths; other values use reference facts.","boundary_signature":""}

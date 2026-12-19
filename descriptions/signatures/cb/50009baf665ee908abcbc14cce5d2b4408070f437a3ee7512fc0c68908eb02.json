@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether an alternative has observable results.","flow_signature":"A valid early position decides first; otherwise values qualify when joined or absent from reported results.","boundary_signature":"A non-nil early value returns only whether its position is valid."}

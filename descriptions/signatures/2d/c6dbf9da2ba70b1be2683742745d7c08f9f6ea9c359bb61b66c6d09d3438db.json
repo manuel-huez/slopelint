@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the block that precedes a loop selecting rows from a table.","flow_signature":"Blocks with one predecessor are checked for a less-than branch and a row selection using its left operand.","boundary_signature":"Returns nil when no matching predecessor branch and row selection are found."}

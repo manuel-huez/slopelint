@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Derives a fact about a value from a branch condition and its taken state.","flow_signature":"Direct conditions yield truth facts; equality comparisons inspect the other operand for nil or constants.","boundary_signature":"Unsupported comparisons, operands, or states return an empty fact."}

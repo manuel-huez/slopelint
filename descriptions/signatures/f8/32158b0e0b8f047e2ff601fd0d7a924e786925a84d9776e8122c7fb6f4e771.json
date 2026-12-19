@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the source position of a branch condition or its failure position.","flow_signature":"A valid condition position is selected, otherwise the failure position is formatted through file data.","boundary_signature":"Uses the failure position only when the condition position is invalid."}

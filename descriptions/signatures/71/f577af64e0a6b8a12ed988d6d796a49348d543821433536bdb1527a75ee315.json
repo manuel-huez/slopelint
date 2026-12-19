@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a proposed branch cut overlaps a previously skipped span.","flow_signature":"Prior spans for the same function are checked against the new arm position or contained skip span.","boundary_signature":"Arm positions use inclusive start and exclusive end bounds."}

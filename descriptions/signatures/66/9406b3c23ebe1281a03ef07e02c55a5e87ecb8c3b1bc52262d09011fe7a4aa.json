@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Rechecks changed branch owners and updates results after refinements propagate.","flow_signature":"Dirty owners are sorted by key, refined, and enqueue targets of calls that remain.","boundary_signature":"Unused owners and owners that do not refine are skipped."}

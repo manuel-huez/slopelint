@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the enclosing range statement associated with a source position.","flow_signature":"The source position filters syntax nodes, then call and function context selects an enclosing range.","boundary_signature":"Positions outside node bounds are skipped; no qualifying range returns nil."}

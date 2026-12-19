@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Walks function blocks from entry and optional recovery block until a stop block.","flow_signature":"Entry and recovery blocks seed traversal, then the supplied decision function guides the walk.","boundary_signature":"Recovery block is added only when present."}

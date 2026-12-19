@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Converts a value to a word-sized number and returns the number with validity.","flow_signature":"Constants supply their contained value; other SSA values use the value recorded in the algebra map.","boundary_signature":""}

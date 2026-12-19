@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a parent syntax node reads a column at the given position.","flow_signature":"Node kind selects the result; assignments compare token position, and unary expressions exclude address-taking.","boundary_signature":"Unlisted node kinds return false."}

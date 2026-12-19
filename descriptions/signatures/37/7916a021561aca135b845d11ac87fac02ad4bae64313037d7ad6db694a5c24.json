@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Converts a single constant linear term into a portable integer fact.","flow_signature":"A linear delta with only a constant term becomes an unsigned or signed integer fact based on type.","boundary_signature":"Multiple terms or any nonconstant term produce an unknown fact."}

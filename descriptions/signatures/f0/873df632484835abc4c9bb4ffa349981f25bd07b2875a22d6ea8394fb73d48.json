@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a bound constant map key only for strings or integers.","flow_signature":"Optional sample arguments bind an owner’s values; the selected value is returned only for string or integer constants.","boundary_signature":"Nil samples and other constant kinds produce nil."}

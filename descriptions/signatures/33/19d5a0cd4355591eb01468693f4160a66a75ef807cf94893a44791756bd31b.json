@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds storage access using binding getters, locals, and available return state.","flow_signature":"Getter and locals are copied; non-nil return state supplies resolver and replay fields.","boundary_signature":"A nil return state leaves resolver and replay unset."}

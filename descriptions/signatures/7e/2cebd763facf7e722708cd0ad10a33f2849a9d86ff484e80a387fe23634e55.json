@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a redundant-branch recommendation while preserving the function’s result.","flow_signature":"Branch details select an action message; guard state and file positions populate the returned diagnostic.","boundary_signature":"The recommendation keeps work performed by the condition."}

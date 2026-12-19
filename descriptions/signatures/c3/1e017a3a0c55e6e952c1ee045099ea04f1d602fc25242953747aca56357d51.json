@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the value common to reachable normal returns.","flow_signature":"Return-slot facts follow known branches, combine returned values, and stop after unresolved later paths.","boundary_signature":"Recovery disables linear range-return handling; an impossible given value rejects that path."}

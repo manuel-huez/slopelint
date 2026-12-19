@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks active function branches and their anonymous functions for inputs.","flow_signature":"Each active function block’s final conditional is checked when its failure position is valid.","boundary_signature":"Nil or inactive functions are skipped."}

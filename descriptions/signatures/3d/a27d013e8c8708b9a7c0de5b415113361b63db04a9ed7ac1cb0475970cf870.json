@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Tracks indexed collection parts and full slice uses through an impact analysis.","flow_signature":"An index or address selects a collection part; a full slice passes through as an unseen use.","boundary_signature":"Rejects pointer-based slices unless their source is a local address."}

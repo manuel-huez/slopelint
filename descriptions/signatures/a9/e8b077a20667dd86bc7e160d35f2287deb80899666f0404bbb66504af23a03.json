@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether every return rebuilds both guarded tuple alternatives.","flow_signature":"Return instructions are matched against left and right tuples; the first mismatch fails, and at least one return is required.","boundary_signature":"Functions with no return instructions return false."}

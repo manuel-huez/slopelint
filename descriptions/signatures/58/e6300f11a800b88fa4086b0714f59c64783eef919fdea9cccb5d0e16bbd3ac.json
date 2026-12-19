@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether an alternative preserves values across a chosen branch outcome.","flow_signature":"Branch relation deltas must exist for all value pairs and converge at their join blocks.","boundary_signature":"Returns false for unknown deltas or changed values without a join."}

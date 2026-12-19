@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a forwarded parameter source when one can be found.","flow_signature":"Call position and argument count locate a source; success appends it and returns true.","boundary_signature":"A missing source returns false without appending."}

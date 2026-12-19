@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Selects a nested field or slice element fact along an integer path.","flow_signature":"Each path index advances the type and selected fact; a complete path returns the final fact.","boundary_signature":"A slice index absent from the fact or a missing field type returns unknown."}

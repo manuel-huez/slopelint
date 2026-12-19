@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a value path remains stable and returns the result.","flow_signature":"Each path component advances its type; encountering a slice delegates stability to the original value's result.","boundary_signature":"Returns false for nil values or invalid component types."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Includes an input by merging its literal or forwarding an identifier argument.","flow_signature":"Nonempty literals merge directly; otherwise an identifier and lookup enable forwarding by index and count.","boundary_signature":"Non-identifiers or missing lookup return false."}

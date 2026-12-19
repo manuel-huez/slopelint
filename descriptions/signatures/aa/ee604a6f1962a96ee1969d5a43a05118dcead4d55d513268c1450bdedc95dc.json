@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a constants state with supplied lookup and inputs and empty result and exit maps.","flow_signature":"The lookup and arguments are stored, and result and function-exit maps are initialized empty.","boundary_signature":""}

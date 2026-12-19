@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Chooses a simplification gap and records redundant branches.","flow_signature":"Operand guards yield an empty gap; forwarded tuples take priority, otherwise redirects may be recorded.","boundary_signature":"A redundant-branch gap records the condition, position, kind, and keep value."}

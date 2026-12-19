@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a store locally accounts for a value’s later loads.","flow_signature":"Store address paths must reach an unambiguous local allocation whose recorded write matches the store.","boundary_signature":"Heap allocations without views, ambiguous writes, or nonlocal roots fail."}

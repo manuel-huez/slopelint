@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a table row is reachable and returns that result.","flow_signature":"Rows after the first replay earlier row bindings through the loop test; successful walks preserve reachability.","boundary_signature":"Missing headers and rows at most one return true without replay."}

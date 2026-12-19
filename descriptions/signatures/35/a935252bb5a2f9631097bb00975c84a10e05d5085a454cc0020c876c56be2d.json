@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a common constant value shared by reachable phi edges.","flow_signature":"Phi edges from eligible predecessors are evaluated; differing or empty values yield an empty result.","boundary_signature":"Unvisited or omitted predecessors are ignored; cached joins are returned directly."}

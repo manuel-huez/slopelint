@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Detects slices within a type under a recursion budget.","flow_signature":"Type structure descends through arrays, structs, and tuples; slices, type parameters, or exhausted budget return true.","boundary_signature":"Each visit decrements the budget; negative remaining budget returns true."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the argument of a supported length builtin call.","flow_signature":"The callee must be the length builtin; its first argument is returned only when its underlying type is a slice or basic type.","boundary_signature":"Other callees and unsupported underlying types return nil."}

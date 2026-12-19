@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Updates joined argument states using direct values supplied at a call site.","flow_signature":"Pairs direct values with parameters, merges literals or forwards other values, then removes failed states.","boundary_signature":"Skips parameters whose joined state is nil."}

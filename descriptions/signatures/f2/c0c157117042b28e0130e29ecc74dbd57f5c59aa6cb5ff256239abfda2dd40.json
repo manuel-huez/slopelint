@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Expands supported arithmetic operations into a scaled linear delta.","flow_signature":"Additive operations expand both operands; multiplication expands one operand when the other is a known number.","boundary_signature":"Unsupported operations or nonconstant multiplication return false."}

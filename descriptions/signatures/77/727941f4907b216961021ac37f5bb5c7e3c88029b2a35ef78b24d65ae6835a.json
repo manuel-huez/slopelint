@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records skipped ranges and reports whether they remove tracked references.","flow_signature":"A cut selects reference ranges, records its skipped range, then stores dropped references under a tracked edge key or empty key.","boundary_signature":"Returns false when no references are dropped."}

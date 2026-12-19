@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines facts shared by reachable inputs to a branch merge.","flow_signature":"Possible incoming edges contribute facts; their common fact is returned while it remains known.","boundary_signature":"Returns unknown immediately when single-use mode or a supplied fact is active."}

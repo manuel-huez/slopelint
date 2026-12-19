@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Applies recorded field updates to a value and returns the revised fact.","flow_signature":"A record source supplies updates; valid field types produce copied fields with updated facts.","boundary_signature":"An invalid field type produces an empty fact; no updates preserve the input fact."}

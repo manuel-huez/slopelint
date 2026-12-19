@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns an array index when the indexed value has an in-range constant index.","flow_signature":"Underlying array type and index fact are checked; success requires the index below array length.","boundary_signature":"Non-array types, unknown indices, and negative indices return false."}

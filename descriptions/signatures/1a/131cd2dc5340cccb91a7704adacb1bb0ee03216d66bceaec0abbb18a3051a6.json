@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the sole initializer expression from a supported assignment or value declaration.","flow_signature":"A single left and right assignment, or single name and value declaration, returns its value expression.","boundary_signature":"Multiple or missing expressions return nil."}

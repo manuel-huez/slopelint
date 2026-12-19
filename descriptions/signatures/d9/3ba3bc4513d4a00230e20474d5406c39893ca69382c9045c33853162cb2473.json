@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Caches collected records for allocations that fit the instruction budget.","flow_signature":"Existing allocation entries return directly; new entries are collected and cached only on success.","boundary_signature":"Failed collection leaves a nil cache entry and returns nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Evaluates a predicate through invocation frames and returns its value with certainty.","flow_signature":"The last frame binds arguments and results, then evaluates earlier frames before reachability checks adjust certainty.","boundary_signature":"With no frames, returns the outcome directly."}

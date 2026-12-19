@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects references to an address and reports whether they can be handled.","flow_signature":"Reference count reduces the budget; each reference updates stored state or must pass a local-use check.","boundary_signature":"Negative budget or any unsupported reference returns false."}

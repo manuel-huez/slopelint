@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a known text argument as a string query on the demand.","flow_signature":"Supported two-argument string calls set query, argument, and subject when the second value has known text.","boundary_signature":"Unsupported functions, wrong arity, or unknown text leave the demand unchanged."}

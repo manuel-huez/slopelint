@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Writes a labeled obstacle section with one formatted line per obstacle.","flow_signature":"Nonempty obstacle rows produce a label followed by decision, reason, cause, and example fields.","boundary_signature":"Empty rows write nothing."}

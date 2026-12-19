@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Describes branch exits and differing values produced by the two arms.","flow_signature":"Reads both successor blocks, records paired return values or a single early exit, otherwise examines merge values.","boundary_signature":"Returns the branch unchanged when no merge point exists."}

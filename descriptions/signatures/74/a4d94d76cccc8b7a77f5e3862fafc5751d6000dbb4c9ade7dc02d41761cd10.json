@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects tuple-producing calls guarded by relevant control-flow branches.","flow_signature":"Dominating blocks are checked for distinct successors and stop conditions; qualifying tuple guards map calls to guard data.","boundary_signature":"Returns nil when no qualifying guard exists."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Copies fact fields within budget while summarizing slices.","flow_signature":"Type and field count choose header-only copying or cloned fields with recursively copied parts.","boundary_signature":"A missing part type returns the partially copied fact as a header."}

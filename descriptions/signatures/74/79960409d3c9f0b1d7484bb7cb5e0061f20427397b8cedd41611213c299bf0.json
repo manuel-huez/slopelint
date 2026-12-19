@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates the next constants state with inputs and skipped declarations.","flow_signature":"A new constants value uses the existing lookup and supplied inputs, then links prior state and exclusions.","boundary_signature":""}

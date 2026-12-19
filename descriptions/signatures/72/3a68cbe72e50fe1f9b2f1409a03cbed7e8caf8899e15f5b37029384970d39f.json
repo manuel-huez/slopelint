@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a slice is read-only and records replay results.","flow_signature":"A replay cache is consulted; otherwise slice uses are checked and the result is stored if budget permits.","boundary_signature":"Replay budget exhaustion returns false, even when the slice-use check succeeded."}

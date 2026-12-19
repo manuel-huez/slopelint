@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Marks eligible outgoing calls as removed and their targets as dirty.","flow_signature":"Calls within the valid skipped span, or all calls when its start is invalid, update both maps.","boundary_signature":"The skipped span includes its start and excludes its end."}

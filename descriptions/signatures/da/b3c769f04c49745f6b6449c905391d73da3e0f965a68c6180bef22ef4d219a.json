@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates and returns bindings with empty value, formula, and local maps.","flow_signature":"The return facts are stored alongside newly initialized maps for values, formulas, and local allocations.","boundary_signature":""}

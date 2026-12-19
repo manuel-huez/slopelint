@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Evaluates whether a demand projects to a known boolean.","flow_signature":"Missing subjects, nil bounds, or boolean bounds without a query are rejected; other demands project the subject and return its boolean fact.","boundary_signature":"Rejected demands return false and unknown."}

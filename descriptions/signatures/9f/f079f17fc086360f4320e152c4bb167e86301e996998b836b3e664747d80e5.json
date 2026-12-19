@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Evaluates a predicate through recorded invocations using replay state.","flow_signature":"Replay inherits stop and readonly settings, selects redirected returns for a forced branch, then evaluates.","boundary_signature":""}

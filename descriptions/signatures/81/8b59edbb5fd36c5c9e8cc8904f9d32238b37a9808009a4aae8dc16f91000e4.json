@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds branch outcomes and tracks each branch at its first observed depth.","flow_signature":"Initializes depth levels for unseen branches, records the branch, then combines its outcome bits.","boundary_signature":"Adds a branch to its depth level only when its prior edge value is zero."}

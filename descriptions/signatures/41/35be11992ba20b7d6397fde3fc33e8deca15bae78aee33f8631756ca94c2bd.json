@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records condition reads while preserving a variable association.","flow_signature":"Variable uses append condition positions for guards and invalidate recorded reads for other parent expressions.","boundary_signature":"Calls, returns, and equality comparisons leave the association unchanged."}

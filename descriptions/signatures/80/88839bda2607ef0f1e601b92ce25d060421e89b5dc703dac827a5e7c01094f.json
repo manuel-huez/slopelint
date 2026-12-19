@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether an instruction indexes a given table position with a given value.","flow_signature":"Index and index-address instructions compare both table position and index against the supplied values.","boundary_signature":"Other instruction kinds return false."}

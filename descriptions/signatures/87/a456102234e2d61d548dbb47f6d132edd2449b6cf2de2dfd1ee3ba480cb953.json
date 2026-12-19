@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolves a value to a stable source and its field or index path.","flow_signature":"Field, known index, and pointer-load steps build a path until a stable source is reached.","boundary_signature":"Unstable paths, invalid indices, non-pointer loads, or limit exhaustion return nil values."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a fact satisfies a demand comparison and reports whether it is known.","flow_signature":"Demand selects size, text operation, or unchanged fact before comparison with the bound.","boundary_signature":"Unknown text or query text yields false with an unknown status."}

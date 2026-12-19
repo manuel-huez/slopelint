@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Orders rejection records by test, check, row, call path, and baseline.","flow_signature":"Fields compare in sequence; the first nonzero comparison determines the returned ordering.","boundary_signature":"Call paths compare each call and row in sequence."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a call is a recognized non-nil constructor.","flow_signature":"Builtin names are checked first; otherwise the resolved function is tested as an error constructor.","boundary_signature":"The builtins new and make return true directly."}

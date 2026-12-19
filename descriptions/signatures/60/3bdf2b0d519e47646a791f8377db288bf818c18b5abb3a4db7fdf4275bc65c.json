@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Summarizes recognized edits and their checks in sorted report fields.","flow_signature":"Edit pairs supply proof-tagged changes; known proofs update counts, compact sorted checks, and append sorted changes.","boundary_signature":"Empty proofs and unknown proof values do not append a change."}

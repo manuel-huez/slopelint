@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies package-level functions named errors.New or fmt.Errorf.","flow_signature":"Nil functions, missing packages, and receiver methods fail; the full function name selects the true result.","boundary_signature":"Only the two exact full names return true."}

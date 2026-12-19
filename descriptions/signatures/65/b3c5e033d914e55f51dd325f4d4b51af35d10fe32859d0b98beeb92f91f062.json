@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds an input from a composite literal field or the type's zero value.","flow_signature":"A matching row field is unparenthesized and converted using its column type; otherwise a zero input is returned.","boundary_signature":"Missing row fields select the zero input."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps selected row-field reads to their corresponding SSA values.","flow_signature":"AST selectors matching the row identify positions; matching SSA field reads and dereferences populate the result map.","boundary_signature":"Unmatched selectors and instructions are omitted."}

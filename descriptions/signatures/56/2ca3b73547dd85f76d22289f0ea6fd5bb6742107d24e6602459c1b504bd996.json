@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds row bindings for eligible test predicates, or returns nil when checks fail.","flow_signature":"Predicate context must pass routine, loop, table, and read-only checks; mapped columns then bind rows against the target.","boundary_signature":"Empty column mappings return nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns argument positions mapped to table column selections for a test call.","flow_signature":"Arguments are checked for matching table columns; matching positions are stored in a map.","boundary_signature":"Returns nil when no argument matches a table column."}

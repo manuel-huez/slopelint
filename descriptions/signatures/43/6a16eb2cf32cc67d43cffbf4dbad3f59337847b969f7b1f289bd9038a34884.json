@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates and stores branch change choices for an editable routine alternative.","flow_signature":"An editable non-switch branch produces positioned choices whose keep values account for guard negation.","boundary_signature":"Nil edits or switch cases return nil without storing choices."}

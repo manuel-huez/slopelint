@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds assertion gaps across selected declarations and updates optional report data.","flow_signature":"Declarations are inspected with query context, then findings and sorted report summaries are returned.","boundary_signature":"Non-test declarations are skipped when no report is requested."}

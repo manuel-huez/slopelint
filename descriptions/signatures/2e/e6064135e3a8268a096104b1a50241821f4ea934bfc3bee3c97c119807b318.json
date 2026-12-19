@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Marks named types and nested field types as read by comparison.","flow_signature":"Deduplicates types, unwraps aliases, records named types, then recursively visits pointer, array, and struct contents.","boundary_signature":"Ignores nil types and types already visited."}

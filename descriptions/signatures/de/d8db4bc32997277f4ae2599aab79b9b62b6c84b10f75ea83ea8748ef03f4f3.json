@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the input value passed to selected reader constructors, or nil for other calls.","flow_signature":"Recognized strings and bytes constructors return argument zero; the HTTP test request returns argument two.","boundary_signature":"Unrecognized calls return nil."}

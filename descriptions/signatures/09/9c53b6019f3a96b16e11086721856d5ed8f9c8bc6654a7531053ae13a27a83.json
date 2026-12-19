@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the call that supplies a non-nil error result at a return slot.","flow_signature":"A block's final instruction must be a return with a non-nil slot before its result is traced to a call.","boundary_signature":"A non-return instruction or nil result returns nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a branch removal and rechecks affected call and dependency owners","flow_signature":"Cut position and skipped span form a removal, then calls and edges update dependents","boundary_signature":"Dependent analysis runs only when dropping the cut edges changes them"}

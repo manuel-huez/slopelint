@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether two binary operations have equivalent operands.","flow_signature":"Operators must match; operands may agree in order or in reversed order for listed commutative operators.","boundary_signature":"Reversed operands qualify only for the explicit commutative operator set."}

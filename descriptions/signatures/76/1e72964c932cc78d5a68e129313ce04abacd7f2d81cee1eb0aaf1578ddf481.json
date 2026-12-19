@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds reachable test entries and helpers to a removal report","flow_signature":"Test-only keys seed reachable sources, whose function spans are classified by entry status","boundary_signature":"Returns immediately when no test-only keys exist"}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether one linear delta is a scalar multiple of another.","flow_signature":"Equal term counts and maps pass directly; otherwise a factor is derived and every term is compared.","boundary_signature":"Different lengths or any absent or mismatched term returns false."}

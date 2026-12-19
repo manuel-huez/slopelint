@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a gap describing a production parameter value and a differing test call value.","flow_signature":"The test input is labeled by nil status or production equality, then included with call location in the gap.","boundary_signature":"A non-nil test input is described as a non-nil value."}

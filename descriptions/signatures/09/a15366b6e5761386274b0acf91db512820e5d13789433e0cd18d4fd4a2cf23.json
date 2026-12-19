@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Find the initialized source and store for a limited reader allocation.","flow_signature":"Allocation references must be field addresses with valid stores; field zero must have one prior store.","boundary_signature":"Invalid references or missing initialization return nil values."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Trace a value to its reader source and originating instruction.","flow_signature":"Interface, conversion, call, load, and allocation forms dispatch to source-specific tracing.","boundary_signature":"Only string-to-byte-slice conversion is accepted among conversion values."}

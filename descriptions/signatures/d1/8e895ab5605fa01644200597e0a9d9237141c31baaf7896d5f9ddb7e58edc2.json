@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a closure has exactly one reference and that reference is a defer.","flow_signature":"The closure reference list must contain one entry, which is checked for defer type.","boundary_signature":"Nil reference lists and lists with any other count return false."}

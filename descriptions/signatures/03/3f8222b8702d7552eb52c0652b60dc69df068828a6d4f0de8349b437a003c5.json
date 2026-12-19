@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects static uses from root nodes and records test roots when enabled.","flow_signature":"Program availability initializes test state; each root contributes static targets and may record them.","boundary_signature":"Without a program, test state and root-owner storage are not initialized."}

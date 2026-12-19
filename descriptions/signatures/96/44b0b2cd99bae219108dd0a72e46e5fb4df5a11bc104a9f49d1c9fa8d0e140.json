@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records storage roots affected by a left-hand expression.","flow_signature":"Ignores nil, marks indirect targets, stores a resolved symbol, or records roots found in the expression.","boundary_signature":"A resolved symbol ends processing before expression roots are examined."}

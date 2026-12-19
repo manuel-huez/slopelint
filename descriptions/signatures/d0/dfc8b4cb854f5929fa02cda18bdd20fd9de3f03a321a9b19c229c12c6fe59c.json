@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolves a direct parameter field into a child symbol","flow_signature":"Field lookup succeeds only for a variable field with one index and no indirection","boundary_signature":"Returns false for non-fields, indirect access, or embedded field paths"}

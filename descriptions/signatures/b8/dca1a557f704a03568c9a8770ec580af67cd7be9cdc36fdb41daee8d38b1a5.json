@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds a reachable test call site through caller links.","flow_signature":"A bounded breadth-first walk checks client sites and queues callers, returning the first test site.","boundary_signature":"Returns nil when the instruction budget ends or no test site is reached."}

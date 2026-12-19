@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Formats a signature change as a quoted function and kind with a slot label.","flow_signature":"Name falls back to index when blank or underscore; a nonempty value is appended before formatting.","boundary_signature":"Replaces underscores in the kind with spaces."}

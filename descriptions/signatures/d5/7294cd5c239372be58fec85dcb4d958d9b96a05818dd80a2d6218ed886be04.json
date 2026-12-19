@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether keeping one branch leaves all analyzed inputs unchanged.","flow_signature":"Inputs reaching the branch are compared; known matching choices skip comparison, and any changed result returns false.","boundary_signature":"Inputs that do not reach the branch are skipped."}

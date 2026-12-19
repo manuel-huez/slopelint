@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a block can be entered while tracking aliases and total instructions.","flow_signature":"The predecessor edge selects phi inputs; remaining instructions must be total to permit entry.","boundary_signature":"A missing predecessor edge or non-total instruction returns false."}

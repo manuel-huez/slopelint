@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Assembles routine observation data from signature, helper, or candidate declaration","flow_signature":"Signature flags set use and call data, then helper or declaration supplies body and limits","boundary_signature":"Calls are omitted for roots, fixed signatures, and incomplete signatures"}

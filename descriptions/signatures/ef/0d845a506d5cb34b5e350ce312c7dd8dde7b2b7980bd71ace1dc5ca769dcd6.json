@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Describes branch return positions, differing values, or a direct exit.","flow_signature":"Branch successors are checked for exits; otherwise a merge point supplies differing phi values.","boundary_signature":"Without exits or a merge point, returns the branch with no collected alternatives."}

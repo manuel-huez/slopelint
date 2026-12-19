@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decides whether a repository rule is enabled under the current options.","flow_signature":"Special and listed rules take explicit paths; warning severity uses the repository option, otherwise the rule passes.","boundary_signature":"The similarity issue kind always returns false."}

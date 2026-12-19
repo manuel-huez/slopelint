@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether two supported scalar values use the same calculation.","flow_signature":"Total scalar and type checks precede operator-specific comparisons of operands and conversions.","boundary_signature":"Unsupported value forms or failed checks return false."}

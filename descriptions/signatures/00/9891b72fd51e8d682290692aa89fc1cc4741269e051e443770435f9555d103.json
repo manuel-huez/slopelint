@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report parameter and result changes caused by cascading edits.","flow_signature":"Affected routines are sorted, then unused or fixed parameters and results become signature changes.","boundary_signature":"Fixed inputs and results are reported only when their stored values are nonempty."}

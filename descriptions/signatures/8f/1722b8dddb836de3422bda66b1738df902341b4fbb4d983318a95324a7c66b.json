@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decide whether an SSA instruction has a total result.","flow_signature":"Instruction kinds use emptiness, nil lookup, tuple facts, or total-operation checks to decide.","boundary_signature":"An empty range gives its next operation a false-result fact."}

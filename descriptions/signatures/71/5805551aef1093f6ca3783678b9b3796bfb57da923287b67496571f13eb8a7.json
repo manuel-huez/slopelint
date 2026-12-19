@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Trace a loaded value to a request body or captured source.","flow_signature":"Pointer loads inspect field addresses or allocations, then return the matching source and instruction.","boundary_signature":"Non-pointer loads and non-body request fields return nil values."}

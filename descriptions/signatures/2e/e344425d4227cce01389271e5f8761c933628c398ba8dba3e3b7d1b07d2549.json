@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates and stores change choices for a branch when edits are enabled.","flow_signature":"Enabled edits and non-switch cases produce two position-based choices stored under the branch.","boundary_signature":"Nil edits or a switch case returns nil without storing choices."}

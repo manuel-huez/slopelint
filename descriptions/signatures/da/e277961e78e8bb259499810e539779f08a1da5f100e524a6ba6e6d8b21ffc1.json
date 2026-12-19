@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Projects literal table rows into call inputs when the call signature matches.","flow_signature":"A fixed-arity signature gates row processing; matching column types replace cloned input values.","boundary_signature":"Invalid, variadic, or wrong-arity signatures return nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether a call observes only its direct value or unused extracts.","flow_signature":"The call itself succeeds; otherwise every referrer must be an extract with no further referrers.","boundary_signature":"Any non-extract referrer or used extract returns false."}

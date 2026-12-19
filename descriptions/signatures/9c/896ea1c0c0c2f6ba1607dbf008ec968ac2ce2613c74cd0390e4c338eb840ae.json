@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports newly fixed result positions and redundant conditions across normal exits.","flow_signature":"Compares current and prior exit facts, yields qualifying conditions, then lists newly fixed result indexes.","boundary_signature":"Returns nil when either normal-exit set is unavailable."}

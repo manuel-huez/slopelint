@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds one fact map for each literal table row.","flow_signature":"For every row, maps each column value to its input fact using the supplied target check.","boundary_signature":"Returns nil when the table contains no rows."}

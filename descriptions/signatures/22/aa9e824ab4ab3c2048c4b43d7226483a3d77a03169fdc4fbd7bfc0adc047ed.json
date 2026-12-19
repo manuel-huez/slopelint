@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records types used in equality, switch tags, and map keys.","flow_signature":"Equality operands, nonempty switch tags, and map key types are passed to comparison tracking.","boundary_signature":"Equality comparisons are skipped when either operand has a nil type."}

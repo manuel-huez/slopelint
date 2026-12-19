@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Create a comparison of one value before and after modification.","flow_signature":"Optional input literals feed single-use analysis for original and modified results, then populate comparison fields.","boundary_signature":"Absent input leaves the literal fact map unset."}

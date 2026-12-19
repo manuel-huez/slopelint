@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds newly unused nodes and associated tests after dependency losses.","flow_signature":"Dependencies are indexed if needed; downstream regions are checked for survivors, unreferenced nodes, and field types until stable.","boundary_signature":"An empty downstream region returns nil results."}

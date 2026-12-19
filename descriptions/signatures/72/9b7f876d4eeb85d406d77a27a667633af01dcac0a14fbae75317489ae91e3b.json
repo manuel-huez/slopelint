@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a comparison has a result fixed by its operands.","flow_signature":"Comparison operators check equal operands first, then qualifying length calls against a zero constant.","boundary_signature":"Unrecognized comparisons and nonzero or missing constants return unknown."}

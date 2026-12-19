@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a signature change record for a result slot.","flow_signature":"Uses the routine position and slot details to fill function, position, kind, index, name, and value fields.","boundary_signature":"Converts the slot position with adjusted positions disabled."}

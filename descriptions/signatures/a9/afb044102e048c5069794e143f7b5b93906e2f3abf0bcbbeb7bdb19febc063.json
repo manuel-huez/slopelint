@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Associates a value with another value's source and facts.","flow_signature":"Initializes the alias map, resolves the source value, stores the alias, and assumes its facts.","boundary_signature":"Creates the alias map only when it is nil."}

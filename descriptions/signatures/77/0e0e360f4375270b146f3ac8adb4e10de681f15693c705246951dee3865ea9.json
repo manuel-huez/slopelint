@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records zero-value facts for fields accessed only through loads.","flow_signature":"Matching field addresses must have only loads; their reads receive zero facts before a nonempty result is returned.","boundary_signature":"Any matching address with a non-load use returns false immediately."}

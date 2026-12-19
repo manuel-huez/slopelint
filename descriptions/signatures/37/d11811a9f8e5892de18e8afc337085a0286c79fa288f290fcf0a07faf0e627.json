@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether two values have an accepted linear difference.","flow_signature":"Normalizes sources, checks equivalence, subtracts values, then accepts equation multiples or returns the difference.","boundary_signature":"Returns false only when subtraction fails after equivalence checks."}

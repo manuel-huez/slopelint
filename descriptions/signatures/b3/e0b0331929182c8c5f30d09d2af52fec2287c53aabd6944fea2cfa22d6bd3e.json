@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects symbols whose storage may be written across syntax trees.","flow_signature":"Inspects each file, marks addressed writes, tracks called literals, and adds writes from uncalled literals.","boundary_signature":"Returns an empty map when no writes are found."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a value has a pointer to the named type in the specified package.","flow_signature":"Underlying pointer type and unaliased named element are checked against package path and type name.","boundary_signature":"Non-pointer, unnamed element, or missing package returns false."}

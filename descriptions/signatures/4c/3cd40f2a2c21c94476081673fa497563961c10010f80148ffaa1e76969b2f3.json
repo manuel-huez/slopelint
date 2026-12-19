@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds a rejection when decoded target data lacks a matching source field.","flow_signature":"Scans eligible calls, decodes source objects, checks missing fields, and returns the first hit.","boundary_signature":"Returns an empty rejection when no checked call produces a hit."}

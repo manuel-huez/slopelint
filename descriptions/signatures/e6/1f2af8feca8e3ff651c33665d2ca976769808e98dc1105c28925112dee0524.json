@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Marks observed results unused when their values are discarded by callers.","flow_signature":"Scans signature slots, skips unobserved or protected results, and marks discarded results unused.","boundary_signature":"Returns false when no result changes its unused status."}

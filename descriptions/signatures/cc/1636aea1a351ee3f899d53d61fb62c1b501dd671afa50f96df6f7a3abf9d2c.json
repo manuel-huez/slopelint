@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a branch alternative has an observable result.","flow_signature":"A direct operation is observable only at a valid position; otherwise any joined or unreported result makes it observable.","boundary_signature":"A direct operation overrides checks of branch values."}

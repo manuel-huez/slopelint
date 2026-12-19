@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a relation copy with cloned value and alias maps.","flow_signature":"Value storage and aliases are cloned; the copied algebra points to the cloned value map.","boundary_signature":""}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects reachable return instructions while processing branch edges in a function.","flow_signature":"Walked block endings add non-skipped returns or process conditional edges, then visited blocks are stored.","boundary_signature":"Skipped returns are omitted from the collected exits."}

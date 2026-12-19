@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether concatenation sizes stay bounded across all paths.","flow_signature":"Each path's operand sizes are checked for zero, known integer values, and an int32 addition bound.","boundary_signature":"Returns false for unknown sizes, overflow, or no paths."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records call-site evidence for a function signature and its result slots.","flow_signature":"Marks fixed cases, records caller and inputs, tracks evaluated sites, then records tests and forwarded results.","boundary_signature":"Stops immediately for an already fixed signature."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Provides a term and display string for a bound argument reference.","flow_signature":"A valid scalar constant becomes a literal term and string; otherwise the parameter field is resolved.","boundary_signature":"Nonconstant references use the indexed call parameter and field."}

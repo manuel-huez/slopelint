@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extracts map literal values as rows when every key is a constant string","flow_signature":"Each keyed element must have a string constant key before its value is appended","boundary_signature":"Returns nil for unkeyed elements, missing constants, or non-string constant keys"}

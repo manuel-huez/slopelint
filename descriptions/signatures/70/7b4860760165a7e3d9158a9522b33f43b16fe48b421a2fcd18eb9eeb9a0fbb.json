@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Compares eligible scenario inputs and returns parameter refinement gaps","flow_signature":"Ordered scenarios skip incomplete, test-only, or compile-only cases, then refine parameters","boundary_signature":"Requires all ordered sites before filtering scenarios"}

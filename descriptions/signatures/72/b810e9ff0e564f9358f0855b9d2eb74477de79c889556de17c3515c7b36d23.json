@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether any return exists and whether all returns have non-nil errors","flow_signature":"Walked branches use bindings, while each return updates the aggregate error result","boundary_signature":"The second result is false when no return is seen or any return error is nil"}

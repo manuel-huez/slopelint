@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects scenario gaps, obstacle rankings, comparisons, and assertion checks","flow_signature":"Ordered scenarios share fixed inputs, then eligible tests and declarations add gaps","boundary_signature":"Only non-test declarations with functions and no target dependence are compared"}

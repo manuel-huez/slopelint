@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns rows whose bound source values contain valid JSON objects","flow_signature":"Each table row binds values, parses source text, and appends non-null JSON objects","boundary_signature":"An empty table still checks one unbound row; invalid or non-object JSON is skipped"}

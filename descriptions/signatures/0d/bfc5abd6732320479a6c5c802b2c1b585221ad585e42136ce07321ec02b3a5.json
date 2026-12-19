@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Build dependency edges and roots for test-referenced declarations.","flow_signature":"Test sources, candidates, and dynamic methods update cloned edges and test roots.","boundary_signature":"Methods without receivers are skipped when checking test source roots."}

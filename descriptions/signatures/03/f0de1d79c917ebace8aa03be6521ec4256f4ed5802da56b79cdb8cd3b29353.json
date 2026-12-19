@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Expands a scaled value into a linear delta within a work budget","flow_signature":"Source values resolve to numbers, call terms, linear operations, negation, or residual terms","boundary_signature":"Returns false when expansion exceeds the remaining work budget"}

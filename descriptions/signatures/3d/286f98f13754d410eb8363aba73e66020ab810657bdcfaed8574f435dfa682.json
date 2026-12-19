@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates case proofs for each supported row of a range loop.","flow_signature":"A defined value-only loop over literal rows proves each body row and returns their case proofs.","boundary_signature":"Any failed row proof, missing row binding, or unsupported loop shape returns nil."}

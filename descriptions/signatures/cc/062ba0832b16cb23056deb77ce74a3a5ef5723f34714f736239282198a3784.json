@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return observation data for a candidate function declaration.","flow_signature":"Object key lookup verifies a function, then returns its program value and package metadata.","boundary_signature":"A missing or non-function candidate returns an empty body."}

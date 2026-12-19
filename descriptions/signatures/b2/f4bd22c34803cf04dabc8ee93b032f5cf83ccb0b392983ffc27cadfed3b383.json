@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether two SSA values qualify as equal operands.","flow_signature":"Distinct calls qualify when their length operands match; identical values qualify by selected underlying type.","boundary_signature":"Identical aggregate values and distinct non-call values return false."}

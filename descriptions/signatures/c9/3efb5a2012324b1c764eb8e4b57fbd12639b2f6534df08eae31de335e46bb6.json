@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Propagates value changes through supported arithmetic and equality operations.","flow_signature":"Negation and additive scaling build deltas; equality compares deltas, while other binary operations scale.","boundary_signature":"Unsupported operators or value forms return nil and false."}

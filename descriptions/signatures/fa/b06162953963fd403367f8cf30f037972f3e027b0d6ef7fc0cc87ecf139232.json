@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether a result becomes discarded after edits.","flow_signature":"Call sites compare returned values before and after edits, checking whether destination results are unused.","boundary_signature":"Unknown post-edit flow or any used destination returns false."}

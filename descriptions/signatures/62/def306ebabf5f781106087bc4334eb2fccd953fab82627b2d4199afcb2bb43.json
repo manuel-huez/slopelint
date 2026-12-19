@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a single untagged field has no recorded reads, tests, writes, or overwrites.","flow_signature":"Field shape and tag are checked first, then four owner records determine independence.","boundary_signature":"Multiple field names or any tag return false."}

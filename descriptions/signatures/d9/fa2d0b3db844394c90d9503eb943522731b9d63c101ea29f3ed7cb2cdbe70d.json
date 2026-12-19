@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Infers an exact zero size for nil maps, channels, or slices.","flow_signature":"Length or capacity builtins with supported nil arguments gain an exact zero fact and return true.","boundary_signature":"Other builtins, types, or nonnil arguments return false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Selects the largest live candidate group guarded by a qualifying field site.","flow_signature":"Filters sites, builds each candidate group with newly unused children, then keeps the group with most lines.","boundary_signature":"Equal-sized groups do not replace the first selected group."}

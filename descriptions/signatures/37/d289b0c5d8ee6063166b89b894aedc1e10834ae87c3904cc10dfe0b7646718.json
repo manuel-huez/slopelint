@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Index source positions where routine parameters are used.","flow_signature":"Initialize each parameter entry, then record positions of body identifiers resolving to tracked parameters.","boundary_signature":"Identifiers with no matching parameter object are ignored."}

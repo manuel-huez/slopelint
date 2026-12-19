@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a diagnostic when an error-only case cannot reach a relevant return point","flow_signature":"Predicate and routine resolve to a bounded body, then evidence yields a formatted diagnostic","boundary_signature":"Returns empty when resolution, body eligibility, or evidence checks fail"}

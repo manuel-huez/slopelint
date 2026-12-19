@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether an instruction is safe for a pure execution step.","flow_signature":"Scalar binary operations and listed value instructions pass; other instructions use the memory safety check.","boundary_signature":"Unknown instruction kinds depend on the safe-memory result."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return comparison results for a value, carrying its root difference when applicable.","flow_signature":"Retrieve original and modified results; attach the stored difference only when the value is the root.","boundary_signature":"Non-root values keep the result difference unset."}

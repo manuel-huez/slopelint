@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extracts eligible literal rows from slice, array, or map expressions","flow_signature":"Unparenthesized composite literals pass size and type checks before row validation","boundary_signature":"Rejects oversized literals, mismatched arrays, unsupported types, and unkeyed map rows"}

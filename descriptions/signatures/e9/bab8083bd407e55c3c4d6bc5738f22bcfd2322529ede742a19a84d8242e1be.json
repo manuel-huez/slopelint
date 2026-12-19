@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether a call resolves to a specified package function.","flow_signature":"Resolve the static function, then compare its package path and function name with requested strings.","boundary_signature":"Nil function or package returns false."}

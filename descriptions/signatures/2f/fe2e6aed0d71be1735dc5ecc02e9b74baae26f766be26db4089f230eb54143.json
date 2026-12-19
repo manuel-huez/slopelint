@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns sorted declaration keys in a region that are absent from production.","flow_signature":"Region keys skip live entries and certain affected fields, then sort by declaration comparison.","boundary_signature":"An affected field is omitted when its owner is absent from production."}

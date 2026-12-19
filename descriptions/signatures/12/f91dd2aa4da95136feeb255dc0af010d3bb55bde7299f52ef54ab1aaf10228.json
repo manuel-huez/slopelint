@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a dependency key uses a build target.","flow_signature":"Recognizes objectless constants, reuses cached status, then checks references for unsafe or target-dependent constants.","boundary_signature":"Caches false before traversal and true on the first qualifying reference."}

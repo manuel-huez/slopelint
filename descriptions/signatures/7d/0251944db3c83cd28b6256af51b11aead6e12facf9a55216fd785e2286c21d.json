@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the declared object bound to a decision source, if its syntax matches.","flow_signature":"Parameter sources return their object; extracted call results search assignments for the indexed destination.","boundary_signature":"Unsupported sources or unmatched assignment syntax return nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records known decision values for valid boolean reads and returns the first position.","flow_signature":"A source binding is found, all its uses are checked for boolean reads, then facts are recorded.","boundary_signature":"Missing syntax or binding, invalid reads, or zero uses return NoPos."}

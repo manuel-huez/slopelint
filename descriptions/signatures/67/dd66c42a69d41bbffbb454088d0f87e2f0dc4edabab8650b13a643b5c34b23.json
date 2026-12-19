@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a function's top-level caller is stable in the lookup.","flow_signature":"Walks to the root function, obtains its function object, then compares it with the stable lookup result.","boundary_signature":"Returns false when the root function object is not a function."}

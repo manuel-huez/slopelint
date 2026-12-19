@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether an AST parent reads an expression as a boolean.","flow_signature":"If statements always pass; unary negation and logical AND or OR pass by operator.","boundary_signature":"All other AST parent types and unary or binary operators return false."}

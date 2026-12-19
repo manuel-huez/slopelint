@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Stores a decision under its source value for later lookup.","flow_signature":"A non-nil source initializes the decision map when needed, then appends the decision.","boundary_signature":"Decisions with nil sources are ignored."}

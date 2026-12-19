@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports parameters whose call values or boolean use patterns support signature simplification.","flow_signature":"Checks each parameter for a fixed value and boolean mode, then appends matching findings.","boundary_signature":"Returns nil when no parameter meets a finding condition."}

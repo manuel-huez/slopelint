@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds dead code and returns findings across the supplied packages.","flow_signature":"Package inputs and optional program build indexes, scan uses, propagate signatures, then produce findings.","boundary_signature":"A nil program selects private mode; non-nil selects repository mode."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a detail string for the first unreachable arm supported by known facts.","flow_signature":"Function syntax is scanned for condition facts, then the unreachable arm range becomes detail.","boundary_signature":"Missing syntax or no qualifying arm returns an empty string."}

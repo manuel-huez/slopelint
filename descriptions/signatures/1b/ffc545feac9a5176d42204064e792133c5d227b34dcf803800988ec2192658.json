@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates constant-analysis state with lookup, inputs, and empty result caches.","flow_signature":"Stores the supplied lookup and arguments, then initializes maps for results, joins, and exits.","boundary_signature":"The initialized maps are non-nil and contain no entries."}

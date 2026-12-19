@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether an object counts as a build target constant.","flow_signature":"Nil or package-less objects fail; non-constants pass only for unsafe, while constants check use.","boundary_signature":"A constant passes when its key is empty or build-target use is found."}

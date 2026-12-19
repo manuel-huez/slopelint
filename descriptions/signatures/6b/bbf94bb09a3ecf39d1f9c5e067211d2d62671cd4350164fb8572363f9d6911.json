@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Runs routine work propagation until no pending work remains.","flow_signature":"Connects ordered routines, drains pending work, skips stale inputs for open targets, and visits.","boundary_signature":"Open targets skip pending work items whose input is not the first input."}

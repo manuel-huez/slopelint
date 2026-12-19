@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Summarizes result facts shared by normal returns from a function.","flow_signature":"Walks blocks, records first return facts, and clears results that later differ.","boundary_signature":"Results remain unknown when returned facts disagree."}

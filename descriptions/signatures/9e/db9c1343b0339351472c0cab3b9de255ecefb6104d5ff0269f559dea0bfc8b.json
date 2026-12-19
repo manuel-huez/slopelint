@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reads a call result fact for a selected result slot when it can resolve the call.","flow_signature":"Selects tuple slot, handles length operands, resolves the function, binds arguments, then reads.","boundary_signature":"Returns an unknown fact for unresolved calls or invalid result slots."}

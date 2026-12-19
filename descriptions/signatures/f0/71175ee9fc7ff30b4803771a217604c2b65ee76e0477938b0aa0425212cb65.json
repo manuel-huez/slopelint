@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Links a transfer edge to source paths or forwards it from empty bindings.","flow_signature":"For nil source, forwards with fresh bindings; otherwise appends the edge to source paths.","boundary_signature":"A nil source triggers forwarding immediately."}

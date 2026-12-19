@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Binds argument facts to function parameters and returns the resulting bindings.","flow_signature":"Creates an environment, assigns each argument fact to its corresponding parameter, then returns it.","boundary_signature":"Assumes argument count fits the function parameter list."}

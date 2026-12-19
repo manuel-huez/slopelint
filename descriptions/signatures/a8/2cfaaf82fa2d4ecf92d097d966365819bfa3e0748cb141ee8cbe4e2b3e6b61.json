@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates return fact storage with a resolver for indexed or stable functions.","flow_signature":"Builds lookup closure that checks indexed callees first, then stable function lookup.","boundary_signature":"Static function objects that cannot be found resolve to nil."}

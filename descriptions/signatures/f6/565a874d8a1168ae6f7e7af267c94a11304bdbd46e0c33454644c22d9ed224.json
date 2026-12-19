@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Visits one work item, records branch facts, and forwards reachable calls.","flow_signature":"Binds input arguments, walks branch conditions, stores reached blocks, then forwards edges.","boundary_signature":"Forwards only edges whose call sites the input reaches."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns shared argument summaries for non-fixed parameters across production and test inputs.","flow_signature":"Combines both input groups, summarizes each parameter slot, and stores qualifying summaries.","boundary_signature":"Returns nil when no parameter summary qualifies for inclusion."}

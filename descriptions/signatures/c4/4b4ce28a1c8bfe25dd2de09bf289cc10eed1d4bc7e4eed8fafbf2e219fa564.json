@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds test branch gaps and comparisons among direct routines with test inputs.","flow_signature":"Builds a suite from direct routines, runs propagation, then gathers gaps and comparisons.","boundary_signature":"Returns nil when no direct routines are supplied."}

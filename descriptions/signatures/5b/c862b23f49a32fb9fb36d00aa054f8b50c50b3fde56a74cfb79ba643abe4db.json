@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolves a call to a function only when its structure and signature qualify.","flow_signature":"Looks up the function, checks recovery, blocks, parameters, and type parameters, then returns it.","boundary_signature":"Returns nil for recovered, empty, arity-mismatched, or generic functions."}

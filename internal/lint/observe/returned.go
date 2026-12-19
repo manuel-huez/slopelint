@@ -3,6 +3,8 @@ package observe
 import (
 	"go/constant"
 	"go/types"
+	"maps"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -180,27 +182,196 @@ func (cache *returnFacts) read(fn *ssa.Function, args arguments, slot int) fact 
 func (p bindings) normalReturns(fn *ssa.Function) []fact {
 	out := make([]fact, fn.Signature.Results().Len())
 	first := true
+	linear := fn.Recover == nil
 
 	walkBlocks(fn, nil, func(last ssa.Instruction) outcome {
+		values := p
+
+		var ret *ssa.Return
+
 		switch x := last.(type) {
 		case *ssa.If:
-			return branchOutcome(p.decide(x))
-		case *ssa.Return:
-			for i, v := range x.Results {
-				if first {
-					out[i] = p.get(v)
-				} else if out[i].known() {
-					out[i] = out[i].common(p.get(v))
-				}
+			if linear {
+				values, ret = p.rangeReturn(x)
 			}
 
-			first = false
+			if ret == nil {
+				take, known := p.decide(x)
+				linear = linear && known
+
+				return branchOutcome(take, known)
+			}
+		case *ssa.Return:
+			ret = x
+		default:
+			return either
 		}
 
-		return either
+		for i, v := range ret.Results {
+			if first {
+				out[i] = values.get(v)
+			} else if out[i].known() {
+				out[i] = out[i].common(values.get(v))
+			}
+		}
+
+		first = false
+
+		return 0
 	})
 
 	return out
+}
+
+// String ranges have a finite sequence of immutable index and rune values.
+// Keep a single set of facts only while every successor is determined.
+// On a merge we cannot resolve, leave both paths to the ordinary join.
+func (p bindings) rangeReturn(branch *ssa.If) (bindings, *ssa.Return) {
+	okField, ok := branch.Cond.(*ssa.Extract)
+	if !ok || okField.Index != 0 {
+		return bindings{}, nil
+	}
+
+	next, ok := okField.Tuple.(*ssa.Next)
+	if !ok || !next.IsString || next.Block() != branch.Block() {
+		return bindings{}, nil
+	}
+
+	iter, ok := next.Iter.(*ssa.Range)
+	if !ok {
+		return bindings{}, nil
+	}
+
+	text, known := p.get(iter.X).text()
+	if !known {
+		return bindings{}, nil
+	}
+
+	loop := stringLoop{next: next, text: text, remaining: instructionBudget}
+	values := newBindings(p.returns)
+	maps.Copy(values.values, p.values)
+
+	return values, values.followRange(&loop, iter.Block(), branch.Block())
+}
+
+type stringLoop struct {
+	next      *ssa.Next
+	text      string
+	index     int
+	row       [3]fact
+	parallel  []fact
+	remaining int
+}
+
+func (p bindings) followRange(loop *stringLoop, prev, block *ssa.BasicBlock) *ssa.Return {
+	// If the body always returns, SSA can put Range and Next in one
+	// block. The prefix has already been analyzed up to the iterator.
+	if prev == block {
+		prev = nil
+	}
+
+	for p.enterRange(loop, prev, block) {
+		prev = block
+		switch x := block.Instrs[len(block.Instrs)-1].(type) {
+		case *ssa.Return:
+			return x
+		case *ssa.Jump:
+			block = block.Succs[0]
+		case *ssa.If:
+			take, known := p.decide(x)
+			if !known {
+				return nil
+			}
+
+			block = block.Succs[0]
+			if !take {
+				block = prev.Succs[1]
+			}
+		default:
+			return nil
+		}
+		// An unrelated cycle has no bound from the string.
+		if block != loop.next.Block() && block.Dominates(prev) {
+			return nil
+		}
+	}
+
+	return nil
+}
+
+// Phi assignments are simultaneous. Read every incoming edge before
+// replacing any of the previous iteration's values (including a,b=b,a).
+func (p bindings) enterRange(loop *stringLoop, prev, b *ssa.BasicBlock) bool {
+	cost := len(b.Instrs) + len(b.Preds)
+
+	loop.remaining -= cost
+	if loop.remaining < 0 || p.returns.replay != nil && !p.returns.replay.spend(cost) {
+		return false
+	}
+
+	var start int
+	if prev == nil {
+		start = slices.Index(b.Instrs, ssa.Instruction(loop.next))
+	} else {
+		edge := slices.Index(b.Preds, prev)
+		if edge < 0 {
+			return false
+		}
+
+		loop.parallel = loop.parallel[:0]
+
+		for _, ins := range b.Instrs {
+			phi, ok := ins.(*ssa.Phi)
+			if !ok {
+				break
+			}
+
+			loop.parallel = append(loop.parallel, p.get(phi.Edges[edge]))
+		}
+
+		for i, f := range loop.parallel {
+			p.values[b.Instrs[i].(*ssa.Phi)] = f
+		}
+
+		start = len(loop.parallel)
+	}
+
+	for _, ins := range b.Instrs[start:] {
+		if v, ok := ins.(ssa.Value); ok && !p.refreshRange(loop, v) {
+			return false
+		}
+	}
+
+	return true
+}
+
+// Keep storage proofs with the ordinary load analysis. A store has to
+// be unique and dominate its load even when the block is reached again.
+func (p bindings) refreshRange(loop *stringLoop, v ssa.Value) bool {
+	delete(p.values, v)
+
+	switch x := v.(type) {
+	case *ssa.Range:
+		return false
+	case *ssa.Next:
+		if x != loop.next {
+			return false
+		}
+
+		r, n := utf8.DecodeRuneInString(loop.text[loop.index:])
+		loop.row = [3]fact{
+			truth(n > 0),
+			exactFact(constant.MakeInt64(int64(loop.index))),
+			exactFact(constant.MakeInt64(int64(r))),
+		}
+		loop.index += n
+	case *ssa.Extract:
+		if x.Tuple == loop.next {
+			p.values[x] = loop.row[x.Index]
+		}
+	}
+
+	return true
 }
 
 // Only match direct calls to these standard library functions. A value

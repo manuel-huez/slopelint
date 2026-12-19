@@ -213,6 +213,8 @@ func (p bindings) obstacles(v ssa.Value, remaining *int) causes {
 		return elementRead
 	case *ssa.ChangeType:
 		return p.obstacles(x.X, remaining)
+	case *ssa.Convert:
+		return p.operandObstacles([]ssa.Value{x.X}, remaining)
 	case *ssa.UnOp:
 		return p.readObstacle(x, remaining)
 	case *ssa.BinOp:
@@ -239,8 +241,8 @@ func (p bindings) operandObstacles(args []ssa.Value, remaining *int) causes {
 }
 
 func (p bindings) readObstacle(x *ssa.UnOp, remaining *int) causes {
-	if x.Op == token.NOT {
-		return p.obstacles(x.X, remaining)
+	if x.Op == token.NOT || x.Op == token.SUB {
+		return p.operandObstacles([]ssa.Value{x.X}, remaining)
 	}
 
 	if x.Op != token.MUL {

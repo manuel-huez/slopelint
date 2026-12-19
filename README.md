@@ -235,8 +235,12 @@ ranks causes by the number of decisions with that cause alone.
 Fixing a cause can expose another one.
 
 With `-json`, see `branches.changes`. Slopelint works back from Go failure
-checks through direct calls, helpers and literal table rows. It can follow
-exact strings through slices, concatenation and common `strings` calls.
+checks through direct calls, helpers and literal table rows. Rows can
+contain a single value or a struct. Slopelint follows known strings
+through slices, concatenation and common `strings` calls. In a `range`
+loop over a known string it can trace byte offsets, runes and running
+totals while each decision is known and the analysis stays within budget.
+Integer operations must fit the result type on both 32-bit and 64-bit Go.
 Case conversion, case folding and trimming whitespace require ASCII input.
 The report lists the test, the failing call and any helper calls. Rows
 start at 1.

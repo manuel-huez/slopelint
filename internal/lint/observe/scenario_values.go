@@ -219,6 +219,8 @@ func (p bindings) compute(v ssa.Value) fact {
 		return constantFact(x)
 	case *ssa.ChangeType:
 		return p.get(x.X)
+	case *ssa.Convert:
+		return portableInteger(p.get(x.X).Value, x.Type())
 	case *ssa.BinOp:
 		return evaluateBinary(x, p.get(x.X), p.get(x.Y))
 	case *ssa.Field:
@@ -239,6 +241,12 @@ func (p bindings) compute(v ssa.Value) fact {
 func (p bindings) unary(x *ssa.UnOp) fact {
 	if x.Op == token.MUL {
 		return p.load(x)
+	}
+
+	if x.Op == token.SUB {
+		if v := p.get(x.X).Value; v != nil && v.Kind() == constant.Int {
+			return portableInteger(constant.UnaryOp(token.SUB, v, 0), x.Type())
+		}
 	}
 
 	if x.Op == token.NOT {
@@ -445,19 +453,53 @@ func nilComparison(op token.Token, a, b fact) fact {
 	return fact{}
 }
 
-// Restrict arithmetic to int results that fit on every supported Go
-// target. Never substitute unbounded constant math for wrapping Go math.
+// Fold integer arithmetic and conversions only when the exact result
+// fits the destination on every Go target. Truncation and overflow lose
+// precision instead of silently adopting the analyzer's word size.
 func intArithmetic(x *ssa.BinOp, a, b fact) fact {
-	if x.Type().Underlying() != types.Typ[types.Int] {
+	op := x.Op
+	if a.Value.Kind() != constant.Int || op == token.SHL || op == token.SHR {
 		return fact{}
 	}
 
-	if x.Op == token.ADD || x.Op == token.SUB || x.Op == token.MUL {
-		v := constant.BinaryOp(a.Value, x.Op, b.Value)
-		if n, ok := constant.Int64Val(v); ok && math.MinInt32 <= n && n <= math.MaxInt32 {
-			return exactFact(v)
+	if op == token.QUO || op == token.REM {
+		if constant.Sign(b.Value) == 0 {
+			return fact{}
+		}
+
+		if op == token.QUO {
+			op = token.QUO_ASSIGN
 		}
 	}
 
-	return fact{}
+	return portableInteger(constant.BinaryOp(a.Value, op, b.Value), x.Type())
+}
+
+var narrowWords = types.SizesFor("gc", "386")
+
+func portableInteger(value constant.Value, typ types.Type) fact {
+	b, ok := typ.Underlying().(*types.Basic)
+	if !ok || b.Info()&types.IsInteger == 0 || value == nil || value.Kind() != constant.Int {
+		return fact{}
+	}
+
+	const bitsPerByte = 8
+
+	bits := int(narrowWords.Sizeof(b)) * bitsPerByte
+	magnitude := value
+
+	if b.Info()&types.IsUnsigned == 0 {
+		bits--
+		// A negative signed value fits when its complement fits in the
+		// remaining bits. This includes the smallest signed value.
+		if constant.Sign(value) < 0 {
+			magnitude = constant.UnaryOp(token.XOR, value, 0)
+		}
+	}
+
+	if constant.Sign(magnitude) < 0 || constant.BitLen(magnitude) > bits {
+		return fact{}
+	}
+
+	return exactFact(value)
 }

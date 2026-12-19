@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/manuel-huez/slopelint/internal/lint/observe"
 )
 
 func TestRepoDeadCodeRequiresClosedWorld(t *testing.T) {
@@ -812,4 +814,97 @@ func TestFiltered(t *testing.T){for _,n:=range []int{1,1}{if n==1{check(t,n,2)}}
 	changed = strings.Replace(changed, "[]int{8,8}", "[]int{8}", 1)
 	changed = strings.Replace(changed, `"v:a","v:a"`, `"v:a","v:aa"`, 1)
 	check(strings.Replace(changed, `"second",3,6`, `"second",5,10`, 1), 0)
+}
+
+func TestClosedWorldFollowsStringRanges(t *testing.T) {
+	t.Parallel()
+	dir := newTestModule(t)
+	writeTestMain(t, dir, `for _,s:=range []string{"","é#","26"}{
+ println(lib.Ready(s),lib.Starts(s),lib.Weight(s,true),lib.Weight(s,false),lib.Swap(s),lib.Mutable(s),lib.Narrow(len(s)))
+}`)
+	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
+func find(s string)int{for i,c:=range s{if c=='#'{return i}};return -1}
+func Ready(s string)int{if find(s)==2{return 1};return 0}
+func first(s string)int{for _,c:=range s{return int(c)};return -1}
+func Starts(s string)int{if first(s)=='é'{return 1};return 0}
+type options struct{wide bool;base,rounds int}
+func weight(s string,cfg options)int{
+ n:=1
+ if cfg.wide{n=2}
+ for i,c:=range s{
+  cfg.rounds++
+  v:=int(c-'0')
+  if i%2==1{v*=2}
+  n+=v/10+v%10
+ }
+ return n+cfg.base
+}
+func Weight(s string,wide bool)int{if weight(s,options{wide:wide,base:3})==10{return 1};return 0}
+func Swap(s string)int{
+ a,b:=1,2
+ for _,c:=range s{
+  if c=='-'{continue}
+  if c=='!'{break}
+  a,b=b,a
+ }
+ if a==1{return 7}
+ return 8
+}
+func Mutable(s string)int{
+ var cfg options
+ for range s{cfg.base++}
+ if cfg.base>1{return 1}
+ return 0
+}
+func Narrow(n int)int{if int8(n)==0{return 1};return 0}
+`)
+	writeFile(t, filepath.Join(dir, "lib", "workflow_test.go"), `package lib_test
+import("testing";"example.com/sample/lib")
+func TestOffset(t *testing.T){for _,s:=range []string{"é#","az#"}{if lib.Ready(s)!=1{t.Fatal("byte offset")}}}
+func TestStart(t *testing.T){if lib.Starts("é")!=1||lib.Starts("")!=0{t.Fatal("initial")}}
+func TestSeed(t *testing.T){if lib.Weight("26",true)!=1||lib.Weight("26",false)!=0{t.Fatal("weight")}}
+func TestPair(t *testing.T){if lib.Swap("-é!a")!=8||lib.Swap("ab")!=7{t.Fatal("swap")}}
+func TestUnknown(t *testing.T){
+ if lib.Mutable("ab")!=1{t.Error("written field")}
+ if lib.Narrow(256)!=1{t.Error("truncation")}
+}
+`)
+
+	report := new(observe.Report)
+
+	issues, err := LintRepository(
+		t.Context(),
+		nil,
+		dir,
+		Options{ClosedWorld: true, BranchReport: report},
+		nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var gaps, tests []string
+
+	for _, issue := range issues {
+		if issue.Kind == untestedBranchKind {
+			gaps = append(gaps, strings.Split(issue.Message, "\"")[1])
+		}
+	}
+
+	for _, edit := range report.Changes {
+		for _, check := range edit.Checks {
+			if check.Baseline == "passes" {
+				tests = append(tests, check.Test[strings.LastIndexByte(check.Test, '.')+1:])
+			}
+		}
+	}
+
+	slices.Sort(tests)
+
+	tests = slices.Compact(tests)
+	// Neither check in TestUnknown has a proved baseline.
+	if report.Assertions-report.Evaluated != 2 || !slices.Equal(gaps, []string{"Ready"}) ||
+		!slices.Equal(tests, []string{"TestOffset", "TestPair", "TestSeed", "TestStart"}) {
+		t.Fatalf("untested %v, rejecting tests %v, report %+v", gaps, tests, report)
+	}
 }

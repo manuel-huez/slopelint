@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a call resolver that caches resolutions by call pointer.","flow_signature":"Each call pointer is checked in the cache first; a miss resolves it through the suite index and stores the result.","boundary_signature":"Caches nil resolutions as well as resolved functions."}

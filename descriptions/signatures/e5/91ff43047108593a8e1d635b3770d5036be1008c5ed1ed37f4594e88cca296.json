@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates return-fact storage with a resolver and computation limit.","flow_signature":"The supplied limit and resolver initialize storage alongside empty active-function and known-case maps.","boundary_signature":""}

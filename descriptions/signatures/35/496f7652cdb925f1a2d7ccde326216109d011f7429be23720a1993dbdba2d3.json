@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Provides a reusable binding frame for a function.","flow_signature":"Without a frame map it creates a fresh binding; otherwise it creates or clears a stored frame and attaches return facts.","boundary_signature":"Clears stored value and local maps before reuse."}

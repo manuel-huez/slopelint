@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Runs Go package listing and returns decoded package metadata or an error.","flow_signature":"Patterns and directory configure a Go command; decoded records accumulate until output ends successfully.","boundary_signature":"Returns nil on setup, decoding, reported package, or command failure."}

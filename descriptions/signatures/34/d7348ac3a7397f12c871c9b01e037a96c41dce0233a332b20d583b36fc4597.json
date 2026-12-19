@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolves a relative filename through a trimmed directory mapping when available.","flow_signature":"Empty or absolute filenames pass through; otherwise the parent directory is mapped before joining the basename.","boundary_signature":"An unmapped relative path is returned unchanged."}

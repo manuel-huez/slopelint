@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the checked package scope for one architecture, or nil when type checking fails.","flow_signature":"A path, file set, and architecture configure type checking; successful checks return the package scope.","boundary_signature":"Any type-check error returns nil."}

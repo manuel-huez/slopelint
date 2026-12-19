@@ -317,6 +317,10 @@ type Issue struct {
 }
 
 const (
+	untestedBranchKind   = "untested_branch"
+	unassertedBranchKind = "unasserted_branch"
+	redundantBranchKind  = "redundant_branch"
+
 	SeverityError   = "error"
 	SeverityWarning = "warning"
 )
@@ -330,6 +334,35 @@ func RuleSeverity(kind string) string {
 	}
 
 	return SeverityError
+}
+
+// Combine package, flow and repository findings at the exact same guard,
+// including replayed positions. Never ask for a test of a redundant branch.
+func preferBranchProofs(issues []Issue) []Issue {
+	stronger := make(map[token.Position]string)
+
+	for _, issue := range issues {
+		switch issue.Kind {
+		case "control_flow_merge", "redundant_guard":
+			stronger[issueFilePosition(issue)] = issue.Kind
+		case redundantBranchKind:
+			pos := issueFilePosition(issue)
+			if stronger[pos] == "" {
+				stronger[pos] = issue.Kind
+			}
+		}
+	}
+
+	return slices.DeleteFunc(issues, func(issue Issue) bool {
+		if issue.Kind != untestedBranchKind && issue.Kind != unassertedBranchKind &&
+			issue.Kind != redundantBranchKind {
+			return false
+		}
+
+		kind := stronger[issueFilePosition(issue)]
+
+		return kind != "" && kind != issue.Kind
+	})
 }
 
 func sortIssues(issues []Issue) {

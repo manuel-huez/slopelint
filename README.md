@@ -138,7 +138,7 @@ than the typed Go rules.
 | `untested_path` | A production path with no in-process route from Go tests | ✅ | – | – |
 | `untested_branch` | A production branch that the inputs from Go tests rule out | ✅ | – | – |
 | `unasserted_branch` | A branch where picking one result instead of the other cannot change an analyzed Go test outcome | ✅ | – | – |
-| `redundant_branch` | A branch where the same choice also preserves what production callers observe | ✅ | – | – |
+| `redundant_branch` | Both paths give the same result or one choice preserves what production and test callers observe | ✅ | – | – |
 | `unused_result` | A Go return value discarded by all callers, including tests and callers that forward results | ✅ | – | – |
 | `constant_result` | A Go result that always has the same value on normal return | ✅ | – | – |
 | `unasserted_result` | A result discarded by production whose test uses end in diagnostics or discarded calculations | ✅ | – | – |
@@ -250,6 +250,10 @@ changed arm stops the proof. A test can log a different diagnostic.
 Check the production requirement before removing a branch. Keep any
 effects of evaluating its condition. When the same proof also holds
 for production callers, `redundant_branch` asks for simplification.
+It can also prove that both paths give the same result without knowing
+the callers. For example, `if err != nil { return err }; return nil`
+can return `err` directly. Other results must also match. Keep the call
+that produced `err`.
 
 These checks use source for the current build. They never run tests. An
 unknown condition keeps both paths open. If a function exceeds the

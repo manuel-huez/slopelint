@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-const untestedBranchKind = "untested_branch"
-
 func TestClosedWorldRequiresTestPaths(t *testing.T) {
 	t.Parallel()
 	dir := newTestModule(t)
@@ -510,7 +508,7 @@ func TestPublish(t *testing.T){
 
 		for _, issue := range issues {
 			switch issue.Kind {
-			case untestedBranchKind, "unasserted_branch", "redundant_branch":
+			case untestedBranchKind, unassertedBranchKind, redundantBranchKind:
 				got = append(got, issue.Kind+" "+strings.Split(issue.Message, "\"")[1])
 			}
 		}
@@ -545,7 +543,18 @@ func TestClosedWorldComparesBranchResults(t *testing.T) {
 	t.Parallel()
 
 	dir := newTestModule(t)
-	writeTestMain(t, dir, `println(lib.Preferred(true),lib.Preferred(false)>0)
+	writeTestMain(t, dir, `for i,err:=range []error{nil,lib.Failure{}}{
+ result,finish:=lib.Emitter{}.Finish(err)
+ original:=lib.Original(err)
+ println(lib.Flush(err),result.Val,finish,lib.Record(err),lib.Distinct(float64(i)),lib.Decide(err),lib.Compound(i!=0,err),lib.Saved(err),lib.Emit()(err))
+ n,e:=lib.Alter(original)
+ m,f:=lib.Count(original)
+ println(n,e,m,f)
+}
+println(lib.Box(nil),lib.Box(&lib.Failure{}),lib.NilOnly(nil),lib.NilOnly(new(int)))
+println(lib.Shared(true,false)==1,lib.Shared(false,true)>0,lib.Shared(false,false)==2)
+println(lib.Initial(true,true,1),lib.Initial(true,false,2),lib.Initial(false,false,1))
+println(lib.Preferred(true),lib.Preferred(false)>0,lib.Select(1),lib.Select(3))
 for _,a:=range []bool{false,true} {
  println(lib.Size(a),lib.Plan(a),lib.Label(a),lib.Quota(a),lib.Both(a),lib.Effect(a),lib.Risk(a,1),lib.Forward(a))
  n,ok:=lib.Packet(a);println(n,ok,lib.Inner(true,a),lib.Same(a),lib.Duplicate(a,a),lib.Observed(a));lib.Output(a)
@@ -556,9 +565,28 @@ func Limit(fast bool) int {if fast{return 7};return 4}
 `)
 	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
 import "example.com/sample/core"
+type Failure struct{}
+func(Failure) Error()string{return "bad"}
+type Emitter struct{}
+type Summary struct{Val int}
+func(Emitter) Finish(err error)(Summary,error){if err!=nil{return Summary{},err};return Summary{},nil}
+func Flush(err error)error{if e:=Original(err); e!=nil{return e};return nil}
+func Original(err error)error{println("called");return err}
+func Record(err error)error{if err!=nil{return err};println("complete");return nil}
+func Alter(err error)(int,error){if err!=nil{return 0,err};return 1,nil}
+func Box(err *Failure)error{if err==nil{return nil};return err}
+func Distinct(x float64)float64{if x==0{return 0};return x}
+func Count(err error)(int,error){if err!=nil{return 1,err};return 2,nil}
+func Decide(err error)error{if !(err!=nil){err=nil};return err}
+func Compound(enabled bool,err error)error{if enabled&&err!=nil{return err};return nil}
+func Saved(err error)error{bad:=err!=nil;println(bad);if !bad{err=nil};return err}
+func NilOnly(p *int)*int{if p!=nil{return p};return nil}
+func Shared(a,b bool)int{if a||b{return 1};return 2}
+func Initial(active,b bool,n int)int{if !active{return 9};if t:=b;t{return n};return n}
+func Emit()func(error)error{return func(err error)error{if err!=nil{return err};return nil}}
 func Size(b bool)int{return core.Size(b)+1}
 func Forward(b bool)int{return core.Limit(b)}
-func Plan(b bool)int{n:=1;if b {n=2};return n+2}
+func Plan(b bool)int{n:=1;if !(b) {n=2};return n+2}
 func Label(b bool)string{if b{return "ab"};return "cd"}
 func Quota(b bool)int{if b{return 4};return 1}
 func Packet(b bool)(int,bool){if b{return 5,true};return 6,true}
@@ -568,6 +596,7 @@ func Risk(b bool,n int)int{if b{return 4/n};return 1}
 func Inner(active,b bool)int{if !active{return 1};if b{return 2};return 1}
 func Duplicate(active,b bool)int{const n=2; if !active{return 9};if b{return n};return 2}
 func Preferred(b bool)int{if b{return 2};return 1}
+func Select(n int)bool{switch n{case 0:return true;case 1,2:return false};return false}
 func Same(b bool)int{if b{return 1};return 1}
 func Observed(b bool)int{if b{return 7};return 9}
 `)
@@ -589,8 +618,14 @@ func size(b bool)int{return lib.Size(b)}
 var global int
 func TestRun(t *testing.T){
  if lib.Inner(false,true)!=1||lib.Inner(false,false)!=1||lib.Inner(true,false)<1||lib.Inner(true,true)<1{t.Fatal("inner")}
+ if lib.NilOnly(nil)!=nil{t.Fatal("nil")}
+ if lib.Shared(true,false)!=1||lib.Shared(false,true)<1||lib.Shared(false,false)!=2{t.Fatal("shared")}
+ if lib.Initial(true,true,1)!=1||lib.Initial(true,false,2)!=2||lib.Initial(false,false,1)!=9{t.Fatal("init")}
  if lib.Duplicate(true,true)!=2||lib.Duplicate(true,false)!=2||lib.Duplicate(false,false)!=9||lib.Same(true)!=lib.Same(false){t.Fatal("duplicate")}
  global=lib.Observed(true)
+ for _,err:=range []error{nil,lib.Failure{}} {
+  if n,got:=lib.Count(err);n<1||got!=err{t.Fatal("count")}
+ }
  if global==lib.Observed(false){t.Fatal("escaped")}
  if size(false)!=2 || !atLeast(size(true),1){t.Fatal("size")}
  if lib.Forward(true)!=7||lib.Forward(false)!=4{t.Fatal("limit")}
@@ -618,14 +653,25 @@ func TestRun(t *testing.T){
 			t.Fatal(err)
 		}
 
-		var got, redundant []string
+		var (
+			got, redundant []string
+			duplicate      bool
+		)
 
 		for _, issue := range issues {
-			if issue.Kind == "redundant_branch" {
+			if issue.Kind == untestedBranchKind {
+				t.Errorf("an equivalent branch should not require a test: %v", issue)
+			}
+
+			if issue.Kind == "redundant_guard" && strings.Contains(issue.Message, `"return n"`) {
+				duplicate = true
+			}
+
+			if issue.Kind == redundantBranchKind {
 				redundant = append(redundant, strings.Split(issue.Message, "\"")[1])
 			}
 
-			if issue.Kind != "unasserted_branch" {
+			if issue.Kind != unassertedBranchKind {
 				continue
 			}
 
@@ -640,17 +686,33 @@ func TestRun(t *testing.T){
 
 		slices.Sort(redundant)
 
-		if !slices.Equal(redundant, []string{"Duplicate", "Preferred"}) ||
-			!slices.Equal(got, want) {
-			t.Fatalf("unasserted branches %v, want %v:\n%s", got, want, joinMessages(issues))
+		wantRedundant := []string{
+			"Decide",
+			"Emit$1",
+			"Finish",
+			"Flush",
+			"Initial",
+			"NilOnly",
+			"Preferred",
+			"Select",
+		}
+		if !duplicate || !slices.Equal(redundant, wantRedundant) || !slices.Equal(got, want) {
+			t.Fatalf(
+				"redundant branches %v, unasserted %v, want unasserted %v:\n%s",
+				redundant,
+				got,
+				want,
+				joinMessages(issues),
+			)
 		}
 	}
-	check("Inner", "Label", "Message", "Packet", "Plan", "Quota", "Size")
+	check("Count", "Inner", "Label", "Message", "Packet", "Plan", "Quota", "Size")
 	writeFile(t, testPath, tests+`func TestExact(t *testing.T){
+ if n,err:=lib.Count(nil);n!=2||err!=nil{t.Fatal("count")}
  if lib.Inner(true,true)!=2||lib.Inner(true,false)!=1{t.Fatal("inner")}
  if lib.Message(true)!=10||lib.Message(false)!=11{t.Fatal("message")}
- if size(true)!=3||lib.Plan(true)!=4||lib.Label(true)!="ab"||lib.Quota(false)!=1{t.Fatal("retry")}
- if lib.Plan(false)!=3||lib.Label(false)!="cd"{t.Fatal("default")}
+ if size(true)!=3||lib.Plan(false)!=4||lib.Label(true)!="ab"||lib.Quota(false)!=1{t.Fatal("retry")}
+ if lib.Plan(true)!=3||lib.Label(false)!="cd"{t.Fatal("default")}
  if n,_:=lib.Packet(true);n!=5{t.Fatal("on")}
  if n,_:=lib.Packet(false);n!=6{t.Fatal("off")}
 }`)

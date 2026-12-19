@@ -2,7 +2,10 @@ package observe
 
 import (
 	"fmt"
+	"go/ast"
+	"go/constant"
 	"go/token"
+	"go/types"
 	"path/filepath"
 	"slices"
 
@@ -13,6 +16,7 @@ import (
 // The paths must return immediately or meet at the same program point.
 // In the latter case the only values that can differ are the join's Phis.
 type alternative struct {
+	guard   sourceGuard
 	branch  *ssa.If
 	values  []branchValue
 	returns [2]token.Pos
@@ -33,12 +37,10 @@ func compareArms(branch *ssa.If) alternative {
 	if x != nil && y != nil {
 		a.returns = [2]token.Pos{x.Pos(), y.Pos()}
 		for i, v := range x.Results {
-			if v != y.Results[i] {
-				a.values = append(
-					a.values,
-					branchValue{sides: [2]ssa.Value{v, y.Results[i]}, result: i},
-				)
-			}
+			a.values = append(
+				a.values,
+				branchValue{sides: [2]ssa.Value{v, y.Results[i]}, result: i},
+			)
 		}
 
 		return a
@@ -65,7 +67,9 @@ func compareArms(branch *ssa.If) alternative {
 }
 
 func pureExit(b *ssa.BasicBlock) *ssa.Return {
-	if len(b.Succs) != 0 || !pureArm(b) {
+	// A shared return can be reached from several guards. Redirect
+	// only the current edge, and never reuse a predecessor-specific Phi.
+	if len(b.Succs) != 0 || len(b.Instrs) > 1 && !pureArm(b) {
 		return nil
 	}
 
@@ -113,28 +117,225 @@ func jumpsTo(b, target *ssa.BasicBlock) bool {
 	return len(b.Succs) == 1 && b.Succs[0] == target && pureArm(b)
 }
 
-func (r *routine) comparisons(s suite) []Gap {
-	var out []Gap
+// A single SSA value is already evaluated. Distinct constant nodes may
+// also denote the same literal, including the zero value of a struct.
+func sameValue(x, y ssa.Value) bool {
+	if x == y {
+		return true
+	}
 
-	for _, block := range r.Function.Blocks {
+	a, ok := x.(*ssa.Const)
+
+	b, bok := y.(*ssa.Const)
+	if !ok || !bok || !types.Identical(a.Type(), b.Type()) {
+		return false
+	}
+
+	if a.Value == nil || b.Value == nil {
+		return a.Value == b.Value
+	}
+
+	return a.Value.Kind() == b.Value.Kind() && constant.Compare(a.Value, token.EQL, b.Value)
+}
+
+// A comparison with nil identifies an exact value on one edge, even
+// for an opaque call result. On that edge replacing nil with the tested
+// value (or vice versa) cannot change that result slot. Boxing a typed
+// nil is a different instruction and must not match.
+func (a alternative) equalOnChange(v branchValue, keep int) bool {
+	if sameValue(v.sides[0], v.sides[1]) {
+		return true
+	}
+
+	cmp, ok := a.branch.Cond.(*ssa.BinOp)
+	if !ok || ((cmp.Op != token.NEQ || keep != 0) && (cmp.Op != token.EQL || keep != 1)) {
+		return false
+	}
+
+	if !nilValue(cmp.X) && !nilValue(cmp.Y) {
+		return false
+	}
+
+	return sameValue(cmp.X, v.sides[0]) && sameValue(cmp.Y, v.sides[1]) ||
+		sameValue(cmp.X, v.sides[1]) && sameValue(cmp.Y, v.sides[0])
+}
+
+func nilValue(v ssa.Value) bool {
+	c, ok := v.(*ssa.Const)
+	return ok && c.IsNil()
+}
+
+func (s suite) comparisons(d Routine) []Gap {
+	var (
+		out    []Gap
+		guards guardIndex
+	)
+
+	for _, block := range d.Function.Blocks {
 		branch, ok := block.Instrs[len(block.Instrs)-1].(*ssa.If)
-		if !ok || r.tests.choices[branch] != either || r.production.choices[branch] == 0 {
+		if !ok {
 			continue
 		}
 
 		a := compareArms(branch)
 		if !slices.ContainsFunc(a.values, func(v branchValue) bool {
-			return v.join != nil || !slices.Contains(r.Reported, v.result)
+			return v.join != nil || !slices.Contains(d.Reported, v.result)
 		}) {
 			continue
 		}
 
-		if gap := r.bestChange(s, a); gap.Pos.IsValid() {
+		if guards == nil {
+			guards = guardPositions(d.Function)
+		}
+
+		a.guard = guards.locate(a, d.Info)
+		if !a.guard.pos.IsValid() {
+			continue
+		}
+
+		gap := s.simplification(d, a)
+		if gap.Pos.IsValid() {
 			out = append(out, gap)
 		}
 	}
 
+	d.Reported = nil
+	for _, nested := range d.Function.AnonFuncs {
+		d.Function = nested
+		out = append(out, s.comparisons(d)...)
+	}
+
 	return out
+}
+
+func (s suite) simplification(d Routine, a alternative) Gap {
+	for keep := range 2 {
+		if !slices.ContainsFunc(
+			a.values,
+			func(v branchValue) bool { return !a.equalOnChange(v, keep) },
+		) {
+			return d.equalResults(a, keep)
+		}
+	}
+
+	if r := s[d.Function]; r != nil && r.tests.choices[a.branch] == either &&
+		r.production.choices[a.branch] != 0 {
+		return r.bestChange(s, a)
+	}
+
+	return Gap{}
+}
+
+// A short-circuit expression generates multiple SSA decisions. Changing
+// one edge is not permission to remove the entire source condition.
+// Record only single decisions and track which arm takes the true edge.
+type sourceGuard struct {
+	pos        token.Pos
+	negated    bool
+	switchCase bool
+}
+
+type guardIndex map[token.Pos]sourceGuard
+
+func (guards guardIndex) locate(a alternative, info *types.Info) sourceGuard {
+	cond := a.branch.Cond
+
+	g := guards[cond.Pos()]
+	if g.switchCase {
+		// A case can be entered through several labels. Require identical
+		// returns independent of which label matched.
+		if !a.returns[0].IsValid() ||
+			slices.ContainsFunc(
+				a.values,
+				func(v branchValue) bool { return !sameValue(v.sides[0], v.sides[1]) },
+			) {
+			return sourceGuard{}
+		}
+	}
+
+	if g.pos.IsValid() {
+		return g
+	}
+
+	for i, exit := range a.returns {
+		if exit.IsValid() && len(a.branch.Block().Succs[i].Preds) == 1 &&
+			guards[exit].pos.IsValid() {
+			return guards[exit]
+		}
+	}
+
+	if _, ok := cond.(*ssa.Parameter); ok {
+		if list := (decision{source: cond}).positions(info); len(list) == 1 {
+			return guards[list[0]]
+		}
+	}
+
+	return sourceGuard{}
+}
+
+func guardPositions(fn *ssa.Function) guardIndex {
+	positions := make(guardIndex)
+	if fn.Syntax() == nil {
+		return positions
+	}
+
+	for node := range ast.Preorder(fn.Syntax()) {
+		switch stmt := node.(type) {
+		case *ast.CaseClause:
+			if len(stmt.List) != 0 {
+				positions[stmt.List[len(stmt.List)-1].Pos()] = sourceGuard{
+					pos:        stmt.Case,
+					switchCase: true,
+				}
+			}
+		case *ast.IfStmt:
+			expr, negated := unnegated(stmt.Cond)
+			if op, ok := expr.(*ast.BinaryExpr); ok && (op.Op == token.LAND || op.Op == token.LOR) {
+				continue
+			}
+
+			guard := sourceGuard{pos: stmt.If, negated: negated}
+			positions[conditionPos(expr)] = guard
+
+			if len(stmt.Body.List) == 1 {
+				if ret, ok := stmt.Body.List[0].(*ast.ReturnStmt); ok {
+					positions[ret.Return] = guard
+				}
+			}
+		}
+	}
+
+	return positions
+}
+
+func (d Routine) equalResults(a alternative, keep int) Gap {
+	action := "the same assignments can serve both outcomes of this check"
+
+	switch {
+	case a.guard.switchCase:
+		action = fmt.Sprintf("this case and the fallback at %s can share one return",
+			sourcePoint(d.Files, a.returns[1]))
+	case a.returns[keep].IsValid():
+		action = fmt.Sprintf(
+			"use the return at %s for both outcomes of this check",
+			sourcePoint(d.Files, a.returns[keep]),
+		)
+	case len(a.values) == 1 && nilValue(a.values[0].sides[keep]):
+		action = "use nil for both outcomes of this check"
+	case len(a.values) == 1 && !sameValue(a.values[0].sides[0], a.values[0].sides[1]):
+		action = "keep the checked value, including when it is nil"
+	}
+
+	return Gap{
+		Files: d.Files,
+		Pos:   a.guard.pos,
+		Kind:  "redundant_branch",
+		Message: fmt.Sprintf(
+			"in %q, %s. This preserves every result. Keep any work done by the condition",
+			d.Function.Name(),
+			action,
+		),
+	}
 }
 
 // Test both directions. One change may preserve only the test outcomes
@@ -143,6 +344,12 @@ func (r *routine) bestChange(s suite, a alternative) Gap {
 	var best Gap
 
 	for keep := 1; keep >= 0; keep-- {
+		// A caller proof applies to this edge only. Replacing a shared
+		// return would also change paths that bypass this branch.
+		if a.returns[1-keep].IsValid() && len(a.branch.Block().Succs[1-keep].Preds) > 1 {
+			continue
+		}
+
 		proof := impact{
 			suite:  s,
 			tests:  true,
@@ -183,6 +390,10 @@ func (p *impact) unchanged(paths *paths, a alternative, keep int) bool {
 		}
 
 		for _, v := range a.values {
+			if a.equalOnChange(v, keep) {
+				continue
+			}
+
 			change := results{values.get(v.sides[1-keep]), values.get(v.sides[keep])}
 			if change.identical() {
 				continue
@@ -209,27 +420,21 @@ func (d results) identical() bool {
 }
 
 func (r *routine) changeGap(a alternative, keep int, evidence string, equivalent bool) Gap {
-	pos := a.branch.Cond.Pos()
-	if _, ok := a.branch.Cond.(*ssa.Parameter); ok {
-		pos = token.NoPos
-		if list := (decision{source: a.branch.Cond}).positions(r.Info); len(list) == 1 {
-			pos = list[0]
-		}
-	}
-
 	var action string
 
 	switch {
 	case a.returns[keep].IsValid():
 		before, after := a.returns[1-keep], a.returns[keep]
-		pos = before
 		action = fmt.Sprintf(
 			"using the return at %s instead of %s",
 			sourcePoint(r.Files, after),
 			sourcePoint(r.Files, before),
 		)
 	default:
-		action = fmt.Sprintf("always taking the %t edge of this decision", keep == 0)
+		action = fmt.Sprintf(
+			"using the value selected when this condition is %t",
+			(keep == 0) != a.guard.negated,
+		)
 	}
 
 	if label := a.description(keep); label != "" {
@@ -245,7 +450,7 @@ func (r *routine) changeGap(a alternative, keep int, evidence string, equivalent
 	}
 
 	return Gap{
-		Pos:   pos,
+		Pos:   a.guard.pos,
 		Files: r.Files,
 		Kind:  kind,
 		Message: fmt.Sprintf(

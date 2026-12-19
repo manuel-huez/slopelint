@@ -646,7 +646,7 @@ func (result ResultSummary) contractsForScalar(
 
 		return result.WhenNonNil, true
 	case ScalarInvalid, ScalarString, ScalarInt:
-		return nil, false
+		// These values have no boolean or nil contracts.
 	}
 
 	return nil, false

@@ -396,17 +396,19 @@ func (graph *deadCodeGraph) branchFindings(
 ) []Finding {
 	var routines []observe.Routine
 
-	for _, key := range slices.Sorted(maps.Keys(scan.functions)) {
-		sig := scan.functions[key]
-		if sig.fixed || sig.incomplete || len(sig.calls) == 0 {
-			continue
+	// A local equivalence needs no caller assumptions. Include methods
+	// reached through interfaces and bodies whose callers cannot be enumerated.
+	keys := slices.Collect(maps.Keys(scan.functions))
+	for key := range live {
+		if _, ok := graph.candidates[key].obj.(*types.Func); ok && scan.functions[key] == nil {
+			keys = append(keys, key)
 		}
+	}
 
-		if _, root := graph.tests.roots[key]; root {
-			continue
-		}
+	slices.Sort(keys)
 
-		r := graph.routine(key, sig)
+	for _, key := range keys {
+		r := graph.routine(key, scan.functions[key])
 		if r.Function == nil || r.TargetDependent {
 			continue
 		}
@@ -430,8 +432,16 @@ func (graph *deadCodeGraph) branchFindings(
 }
 
 func (graph *deadCodeGraph) routine(key string, sig *signatureUse) observe.Routine {
-	r := observe.Routine{Calls: sig.calls, Reported: sig.reported}
-	if site := sig.helper; site != nil {
+	var r observe.Routine
+	if sig != nil {
+		r.Reported = sig.reported
+		if _, root := graph.tests.roots[key]; !root && !sig.fixed && !sig.incomplete {
+			r.Calls = sig.calls
+		}
+	}
+
+	if sig != nil && sig.helper != nil {
+		site := sig.helper
 		fn, _ := site.pkg.TypesInfo.Defs[site.fn.Name].(*types.Func)
 		r.Body = observe.Body{Function: graph.calls.program.FuncValue(fn), Info: site.pkg.TypesInfo}
 		r.TargetDependent = graph.usesBuildTarget(key)

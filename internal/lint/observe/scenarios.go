@@ -8,7 +8,7 @@ import (
 	"golang.org/x/tools/go/ssa"
 )
 
-// Routine has a complete list of direct calls in the current build.
+// Routine has a complete list of direct calls, or no caller information.
 // An unindexed caller is an open entry point, never an empty set of inputs.
 type Routine struct {
 	Body
@@ -81,12 +81,10 @@ func TestBranches(decls []Routine, fixed Arguments, lookup Lookup) []Gap {
 		ordered = append(ordered, r)
 	}
 
-	if len(ordered) == 0 {
-		return nil
+	if len(ordered) > 0 {
+		s.run(ordered, lookup)
+		s.requireAllSites(ordered)
 	}
-
-	s.run(ordered, lookup)
-	s.requireAllSites(ordered)
 
 	var out []Gap
 
@@ -95,7 +93,12 @@ func TestBranches(decls []Routine, fixed Arguments, lookup Lookup) []Gap {
 
 		if !r.TestOnly && len(r.tests.inputs) > 0 {
 			out = append(out, r.gaps()...)
-			out = append(out, r.comparisons(s)...)
+		}
+	}
+
+	for _, d := range decls {
+		if !d.TestOnly && d.Function != nil && !d.TargetDependent {
+			out = append(out, s.comparisons(d)...)
 		}
 	}
 
@@ -104,7 +107,7 @@ func TestBranches(decls []Routine, fixed Arguments, lookup Lookup) []Gap {
 
 func (d Routine) direct() bool {
 	f := d.Function
-	if f == nil || len(f.Blocks) == 0 || d.TargetDependent ||
+	if len(d.Calls) == 0 || f == nil || len(f.Blocks) == 0 || d.TargetDependent ||
 		f.TypeParams().Len() != 0 || f.Signature.RecvTypeParams().Len() != 0 {
 		return false
 	}

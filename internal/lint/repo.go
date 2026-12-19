@@ -154,7 +154,7 @@ func (opts Options) checksRepoRule(rule string) bool {
 
 	switch rule {
 	case "unused_result", "unasserted_result", "constant_result", "unassigned_input",
-		"untested_path", "untested_branch", "unasserted_branch", "redundant_branch":
+		"untested_path", untestedBranchKind, unassertedBranchKind, redundantBranchKind:
 		return opts.repoDeadCode
 	}
 
@@ -422,6 +422,9 @@ func lintRepoPackageInputs(
 	}
 
 	issues = append(issues, behaviorIssues...)
+	if opts.repoDeadCode {
+		issues = preferBranchProofs(issues)
+	}
 
 	sortIssues(issues)
 

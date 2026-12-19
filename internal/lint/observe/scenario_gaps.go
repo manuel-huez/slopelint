@@ -128,7 +128,9 @@ func (p *paths) bindReturns(info *types.Info, facts outcomes) {
 	}
 }
 
-func directBoolean(e ast.Expr) *ast.Ident {
+func unnegated(e ast.Expr) (ast.Expr, bool) {
+	negated := false
+
 	e = ast.Unparen(e)
 	for {
 		op, ok := e.(*ast.UnaryExpr)
@@ -136,9 +138,15 @@ func directBoolean(e ast.Expr) *ast.Ident {
 			break
 		}
 
+		negated = !negated
 		e = ast.Unparen(op.X)
 	}
 
+	return e, negated
+}
+
+func directBoolean(e ast.Expr) *ast.Ident {
+	e, _ = unnegated(e)
 	id, _ := e.(*ast.Ident)
 
 	return id
@@ -169,22 +177,27 @@ func (r *routine) gaps() []Gap {
 
 	var out []Gap
 
-	exclusions(body, r.Files, tested.known, func(cond ast.Expr, v bool, skip Exclusion) {
-		if skip.Lines == 0 {
-			return
-		}
+	exclusions(
+		body,
+		r.Files,
+		tested.known,
+		func(pos token.Pos, cond ast.Expr, v bool, skip Exclusion) {
+			if skip.Lines == 0 {
+				return
+			}
 
-		if !prod.permitsOther(cond, v) {
-			return
-		}
+			if !prod.permitsOther(cond, v) {
+				return
+			}
 
-		detail := fmt.Sprintf(
-			"the condition in %q is always %t when reached from the analyzed Go tests",
-			r.Function.Name(),
-			v,
-		)
-		out = append(out, r.gap(cond.Pos(), detail, skip))
-	})
+			detail := fmt.Sprintf(
+				"the condition in %q is always %t when reached from the analyzed Go tests",
+				r.Function.Name(),
+				v,
+			)
+			out = append(out, r.gap(pos, detail, skip))
+		},
+	)
 
 	for node := range ast.Preorder(body) {
 		if sw, ok := node.(*ast.SwitchStmt); ok {

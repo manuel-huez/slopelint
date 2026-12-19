@@ -261,7 +261,7 @@ func (e Exclusion) Message(scope string) string {
 func ExcludedBy(root ast.Node, files *token.FileSet, known func(ast.Expr) (bool, bool)) Exclusion {
 	var largest Exclusion
 
-	exclusions(root, files, known, func(_ ast.Expr, _ bool, skipped Exclusion) {
+	exclusions(root, files, known, func(_ token.Pos, _ ast.Expr, _ bool, skipped Exclusion) {
 		if skipped.Lines > largest.Lines {
 			largest = skipped
 		}
@@ -274,7 +274,7 @@ func exclusions(
 	root ast.Node,
 	files *token.FileSet,
 	known func(ast.Expr) (bool, bool),
-	yield func(ast.Expr, bool, Exclusion),
+	yield func(token.Pos, ast.Expr, bool, Exclusion),
 ) {
 	if root == nil {
 		return
@@ -287,11 +287,16 @@ func exclusions(
 		case *ast.IfStmt:
 			if value, ok := forced(stmt.Cond, known); ok {
 				what, stmts := tails.excludedArm(stmt, path, value)
-				yield(stmt.Cond, value, unreachableRange(files, what, stmts))
+				yield(stmt.Pos(), stmt.Cond, value, unreachableRange(files, what, stmts))
 			}
 		case *ast.ForStmt:
 			if value, ok := forced(stmt.Cond, known); ok && !value {
-				yield(stmt.Cond, value, unreachableRange(files, "loop body", stmt.Body.List))
+				yield(
+					stmt.Pos(),
+					stmt.Cond,
+					value,
+					unreachableRange(files, "loop body", stmt.Body.List),
+				)
 			}
 		}
 

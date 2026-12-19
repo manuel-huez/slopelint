@@ -555,15 +555,15 @@ var ruleGuides = map[string]ruleGuide{
 		"Tests that run serially or call t.Parallel() twice",
 		"Do what the finding says. A serial test needs `//slopelint:serial <reason>` that names the shared state.",
 	},
-	"untested_branch": {
+	untestedBranchKind: {
 		"A branch that the inputs from the analyzed Go tests rule out",
 		"Add a test that requires the missing behavior or remove the unsupported branch. Keep any necessary effects.",
 	},
-	"unasserted_branch": {
+	unassertedBranchKind: {
 		"A branch whose result can change without affecting any analyzed Go test outcome",
 		"Add a test that fails for the reported change or simplify the branch if unsupported. Preserve effects of the condition.",
 	},
-	"redundant_branch": {
+	redundantBranchKind: {
 		"A branch whose choice has no effect on any analyzed production or test caller",
 		"Keep the reported alternative and preserve any effects of evaluating the condition.",
 	},

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Connects routines and processes pending work items through the worklist.","flow_signature":"Builds return facts, connects ordered routines, then visits pending items that pass the open-target check.","boundary_signature":"Skips open targets when the input differs from their first input."}

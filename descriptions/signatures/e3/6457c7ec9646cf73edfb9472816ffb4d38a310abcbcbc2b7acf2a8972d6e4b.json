@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates an untested-branch gap with its location and exclusion detail.","flow_signature":"Position and detail populate the gap; exclusion text is added before the fixed path guidance.","boundary_signature":""}

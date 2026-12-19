@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Detects whether a case clause contains a fallthrough branch.","flow_signature":"Each body statement is traversed; a fallthrough branch returns true, otherwise traversal completes with false.","boundary_signature":"Nested branch statements count because traversal uses preorder."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a routine observation from a signature use and its source context.","flow_signature":"A helper use supplies its function body and test metadata; otherwise the candidate declaration supplies them.","boundary_signature":"Helper routines are marked test-only."}

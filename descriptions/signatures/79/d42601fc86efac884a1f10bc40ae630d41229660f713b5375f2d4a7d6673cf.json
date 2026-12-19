@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds documented examples with output to the test roots.","flow_signature":"Test files are checked for examples with output, then matching example objects are added as roots.","boundary_signature":"Examples with neither output nor empty output are ignored."}

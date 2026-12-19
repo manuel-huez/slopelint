@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a gap describing a test-unselectable case and its body range.","flow_signature":"Formats the function name and passes the case position, detail, and body range to gap creation.","boundary_signature":"The detail states that analyzed Go tests cannot select the case."}

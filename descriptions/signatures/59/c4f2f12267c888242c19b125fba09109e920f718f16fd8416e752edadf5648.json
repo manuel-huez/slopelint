@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the cached or computed fact for an SSA value.","flow_signature":"Nil values return empty, cached values return directly, otherwise computation is cached and returned.","boundary_signature":"The cache stores the empty fact before computation."}

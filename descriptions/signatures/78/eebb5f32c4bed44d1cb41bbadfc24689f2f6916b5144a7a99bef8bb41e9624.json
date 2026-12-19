@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies methods treated as dynamically called by the scan.","flow_signature":"A receiver is required; the method is dynamic when recorded or exported under reflection.","boundary_signature":"Methods without receivers always return false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a function's top-level parent is a test caller.","flow_signature":"The function is climbed to its root, whose key is checked against reached, production, and helper edges.","boundary_signature":"Returns true if reached, or if absent from both production and helper edges."}

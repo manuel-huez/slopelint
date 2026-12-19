@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Infers equality or inequality truth when nil status proves the result.","flow_signature":"Only equality operators are handled; nil pairs and nonnil facts determine truth, otherwise facts stay unknown.","boundary_signature":"Other operators and unresolved nil status return an empty fact."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a token is one of six comparison operators.","flow_signature":"The operator is checked against equality, inequality, and four ordering tokens, then a boolean is returned.","boundary_signature":"All tokens outside that six-token set return false."}

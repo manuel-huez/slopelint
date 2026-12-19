@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Infers slice length and nonnil facts from the source and bounds.","flow_signature":"Source size sets the high bound, explicit bounds refine length, then a fact is returned.","boundary_signature":"Negative or unknown low bounds leave length unknown; a nil source returns its original fact."}

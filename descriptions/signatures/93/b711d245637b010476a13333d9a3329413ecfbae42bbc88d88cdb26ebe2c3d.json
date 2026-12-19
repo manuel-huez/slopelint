@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether case expressions all miss or any one matches.","flow_signature":"Expression facts are checked in order; a true value reports a match, otherwise known misses determine all-miss.","boundary_signature":"An empty case list returns all-miss true and match false."}

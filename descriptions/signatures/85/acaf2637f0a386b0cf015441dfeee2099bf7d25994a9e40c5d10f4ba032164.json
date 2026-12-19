@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a resolved call site and its observed rows for a signature.","flow_signature":"Looks up the call; for tests without clients, derives rows before appending call metadata.","boundary_signature":"Marks the signature incomplete when the call or its static callee is unavailable."}

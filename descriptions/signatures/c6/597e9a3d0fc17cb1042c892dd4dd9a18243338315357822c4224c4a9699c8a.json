@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a new argument state to path inputs and queues it for processing.","flow_signature":"Skips open paths and duplicates, then stores known arguments or opens the path at its limit.","boundary_signature":"Opening a path clears its inputs and queues work with nil arguments."}

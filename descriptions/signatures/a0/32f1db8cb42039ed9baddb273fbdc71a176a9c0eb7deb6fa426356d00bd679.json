@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies unreachable conditional arms and loop bodies from known conditions.","flow_signature":"AST nodes with forced conditions yield their excluded range and condition value to the callback.","boundary_signature":"A nil root produces no callback calls."}

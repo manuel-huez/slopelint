@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a known size fact for nil, length-bearing, or string facts.","flow_signature":"Nil maps to zero, positive length maps to length minus one, then strings use byte length.","boundary_signature":"Unrecognized facts return an empty fact; string size counts bytes."}

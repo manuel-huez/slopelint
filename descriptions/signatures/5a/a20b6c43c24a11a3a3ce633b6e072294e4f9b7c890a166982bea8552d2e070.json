@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Links call sites into test and production path graphs when eligible.","flow_signature":"Caller paths are found, test links follow test-path flags, then production links follow eligibility checks.","boundary_signature":"Production links require the call site and routine to be non-test."}

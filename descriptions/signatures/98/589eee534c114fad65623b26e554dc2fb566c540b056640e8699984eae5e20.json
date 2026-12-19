@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a shared known fact across all incoming values of a phi.","flow_signature":"The first edge fact is checked, then compared with each remaining edge; matching facts return the first.","boundary_signature":"An unknown first fact or any mismatch returns an unknown fact."}

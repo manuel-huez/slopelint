@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the Boolean value and whether the stored constant is Boolean.","flow_signature":"Checks that a value exists and has Boolean kind, then returns its Boolean value with success.","boundary_signature":"Returns false and false for nil values or constants of any other kind."}

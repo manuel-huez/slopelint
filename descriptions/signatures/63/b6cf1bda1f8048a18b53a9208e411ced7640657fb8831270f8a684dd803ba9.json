@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Computes a Boolean shape for a supported comparison of numeric shapes.","flow_signature":"Rejects nonnumeric operands or unsupported operators, then compares their integer values.","boundary_signature":"Returns an empty shape when either operand is nonnumeric or the operator is unsupported."}

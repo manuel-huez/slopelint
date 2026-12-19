@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Visits reachable blocks and forwards argument bindings along reached call edges.","flow_signature":"Work arguments bind to parameters; known branch conditions control block reachability and edge forwarding.","boundary_signature":"Repeated visits merge reached blocks with logical OR."}

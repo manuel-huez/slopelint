@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Evaluates supported binary operations and returns their comparison or arithmetic fact.","flow_signature":"Nil operands use nil comparison; matching known value kinds allow comparisons or integer arithmetic.","boundary_signature":"Missing values or differing value kinds produce an empty fact."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether an analyzed switch case cannot be selected.","flow_signature":"Checks listed case values first, then tests other clauses when the case is default.","boundary_signature":"For default cases, returns false when no other clause is known to hit."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports code paths or switch cases that analyzed tests miss.","flow_signature":"Test and production outcomes are compared with function conditions, and qualifying exclusions become gaps.","boundary_signature":"Returns nil when either choice set or the tested outcomes are empty."}

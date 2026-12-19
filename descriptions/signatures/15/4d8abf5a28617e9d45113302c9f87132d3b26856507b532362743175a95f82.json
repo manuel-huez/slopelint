@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records signature call data, inputs, tests, and result uses when applicable.","flow_signature":"Checks call eligibility, gathers inputs and site data, then records tests and forwarded results.","boundary_signature":"Marks fixed signatures and returns early when no result slots exist."}

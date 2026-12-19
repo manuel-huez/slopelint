@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Propagates observed input information through forwarded result uses.","flow_signature":"Functions are visited in sorted key order; fixed or callerless functions forget inputs, then forwarding inherits facts.","boundary_signature":"Fixed functions mark every result slot observed."}

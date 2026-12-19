@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns branch gaps for direct routines that have tested blocks.","flow_signature":"Direct declarations form an ordered suite, analysis runs, then eligible routines contribute gaps.","boundary_signature":"Test-only routines and routines without test blocks produce no gaps."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds reachable normal returns and caches their exit information for a function.","flow_signature":"Rejects missing or bodyless functions, reuses cached exits, then walks blocks and records returns.","boundary_signature":"Returns nil for a missing function or one with no blocks."}

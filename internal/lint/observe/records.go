@@ -1,7 +1,6 @@
 package observe
 
 import (
-	"go/token"
 	"go/types"
 	"maps"
 
@@ -64,9 +63,7 @@ func (p bindings) storage(a *ssa.Alloc) *localRecord {
 	for _, ref := range *a.Referrers() {
 		switch x := ref.(type) {
 		case *ssa.UnOp:
-			if x.Op != token.MUL {
-				return nil
-			}
+			// An allocation is a pointer. Its only unary operation is a load.
 		case *ssa.Store:
 			if x.Addr != a || r.base != nil {
 				return nil
@@ -74,7 +71,13 @@ func (p bindings) storage(a *ssa.Alloc) *localRecord {
 
 			r.base = x
 		case *ssa.FieldAddr:
-			r.writes.collect(x)
+			if !r.writes.collect(x) {
+				return nil
+			}
+		case *ssa.MakeClosure:
+			if !readsCapture(x, a) {
+				return nil
+			}
 		default:
 			return nil
 		}
@@ -83,6 +86,23 @@ func (p bindings) storage(a *ssa.Alloc) *localRecord {
 	p.locals[a] = r
 
 	return r
+}
+
+// A closure captures an address even when its body only reads the
+// variable. Check the use of that exact binding inside the closure.
+func readsCapture(c *ssa.MakeClosure, addr *ssa.Alloc) bool {
+	fn := c.Fn.(*ssa.Function)
+	if len(fn.Blocks) == 0 || len(c.Bindings) != len(fn.FreeVars) {
+		return false
+	}
+
+	for i, v := range c.Bindings {
+		if v == addr && !readOnlyFields(fn.FreeVars[i], nil) {
+			return false
+		}
+	}
+
+	return true
 }
 
 // A field read needs only its own writer. Compute and copy the entire
@@ -135,19 +155,37 @@ func (r *localRecord) updated(p bindings, field int, read *ssa.UnOp) fact {
 }
 
 // Multiple address instructions may refer to the same field. A nil
-// entry denotes a possible mutation or escape, never an omitted field.
+// entry denotes ambiguous writes. An escaping address invalidates
+// the whole record, including fields that were never addressed.
 type fieldWrites map[int]*ssa.Store
 
-func (w fieldWrites) collect(addr *ssa.FieldAddr) {
+func (w fieldWrites) collect(addr *ssa.FieldAddr) bool {
+	store, local := fieldStore(addr)
+	if store == nil {
+		return local
+	}
+
+	if _, seen := w[addr.Field]; seen {
+		store = nil
+	}
+
+	w[addr.Field] = store
+
+	return true
+}
+
+// Account for every use of a field address. A pointer to a sibling
+// field can expose the whole allocation if it escapes to unknown code.
+func fieldStore(addr *ssa.FieldAddr) (*ssa.Store, bool) {
+	var store *ssa.Store
+
 	for _, ref := range *addr.Referrers() {
 		switch x := ref.(type) {
 		case *ssa.UnOp:
-			if x.Op == token.MUL {
-				continue
-			}
+			continue // A load from this field address.
 		case *ssa.Store:
-			if _, seen := w[addr.Field]; !seen && x.Addr == addr {
-				w[addr.Field] = x
+			if store == nil && x.Addr == addr {
+				store = x
 				continue
 			}
 		case *ssa.FieldAddr:
@@ -156,6 +194,8 @@ func (w fieldWrites) collect(addr *ssa.FieldAddr) {
 			}
 		}
 
-		w[addr.Field] = nil
+		return nil, false
 	}
+
+	return store, true
 }

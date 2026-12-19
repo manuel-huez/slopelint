@@ -222,12 +222,12 @@ It groups dependent helpers under the first finding. A separate process
 can still run the code. Add a test that checks the outcome or remove the
 path if it is unsupported.
 
-For Cobra, constructing a command does NOT prove that its handler can
-run. Slopelint checks fresh command trees and literal test arguments,
-including simple long flags and variadic test helpers. It can exclude
-a direct child's `Run` or `RunE` when every test selects another route
-or uses the root only for output. A possible second dispatch, an unknown
-argument or an escaped command keeps the handlers in the test graph.
+A test that calls `handlers["read"]()` can leave a separate `"write"`
+handler untested. Slopelint follows function literals through direct
+calls, return values, struct fields and map lookups. After it rules out
+a callback, it checks which inputs can still reach the next helper.
+An unknown key, an escaped address or a call into unavailable code can
+keep a path open.
 
 `untested_branch` compares the arguments that reach a function from
 production and from Go tests. It follows direct calls through packages,

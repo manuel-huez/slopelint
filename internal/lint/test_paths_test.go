@@ -96,94 +96,94 @@ func TestCost(t *testing.T){
 	check(false)
 }
 
-func TestClosedWorldCommandHandlers(t *testing.T) {
+func TestClosedWorldCallbackSelection(t *testing.T) {
 	t.Parallel()
 	dir := newTestModule(t)
-	writeFile(t, filepath.Join(dir, "go.mod"), `module example.com/sample
+	writeTestMain(t, dir, `lib.Run("change")
+lib.Run("read")
+lib.Preview()
+lib.OtherUses()
+lib.Operations()["change"]()`)
+	writeFile(t, filepath.Join(dir, "lib", "run.go"), `package lib
+import "unsafe"
 
-go 1.23
-
-require github.com/spf13 v0.0.0
-replace github.com/spf13 => ./deps
+type handlers struct { read, change func() }
+func makeHandlers() *handlers {
+	return &handlers{
+		read: func(){read()},
+		change: func(){update()},
+	}
+}
+func (h *handlers) run(key string) {
+	complete:=func(){afterChange()}
+	if key=="change" {
+		h.change()
+	} else {
+		h.read()
+		complete=func(){afterRead()}
+	}
+	complete()
+}
+func afterChange(){println("changed")}
+func afterRead(){println("read finished")}
+func Operations() map[string]func() {
+	return map[string]func(){
+		"read":func(){record(false);read()},
+		"change":func(){record(true);Write()},
+	}
+}
+func Run(key string) {
+	makeHandlers().run(key)
+	call(key,func(){notify(key)})
+	call("change",func(){always()})
+	runMap(Operations(),key)
+}
+func call(key string,fn func()){if key=="change"{fn()}}
+func runMap(m map[string]func(), key string){m[key]()}
+func Preview(){ call("read",func(){update()}) }
+type options struct { tag byte; key string }
+func OtherUses(){
+	h:=&handlers{change:func(){viaPointer()}}
+	invoke(&h.read)
+	o:=options{key:"read"}
+	change(&o.tag)
+	call(o.key,func(){viaKey()})
+	key:="read"
+	flip:=func(){key="change"}
+	flip()
+	call(key,func(){reassigned()})
+}
+func invoke(p *func()){(*handlers)(unsafe.Pointer(p)).change()}
+func change(p *byte){(*options)(unsafe.Pointer(p)).key="change"}
+func viaKey(){println("via key")}
+func viaPointer(){println("via pointer")}
+func reassigned(){println("reassigned")}
+func record(changed bool){if changed{println("recorded")}}
+func read(){println("read")}
+func Write(){println("write")}
+func update(){println("update")}
+func notify(key string){println(key)}
+func always(){println("both")}
 `)
-	writeFile(t, filepath.Join(dir, "deps", "go.mod"), "module github.com/spf13\n\ngo 1.23\n")
-	writeFile(t, filepath.Join(dir, "deps", "pflag", "flags.go"), `package pflag
-type FlagSet struct{}
-func(*FlagSet) StringVar(*string,string,string,string){}
-func(*FlagSet) BoolVar(*bool,string,bool,string){}
-`)
-	writeFile(t, filepath.Join(dir, "deps", "cobra", "command.go"), `package cobra
-import "github.com/spf13/pflag"
-type Command struct {
- Use string
- Aliases []string
- RunE func(*Command, []string) error
- Run func(*Command, []string)
-}
-func(c *Command) Root()*Command{return c}
-func(c *Command) PersistentFlags()*pflag.FlagSet{return new(pflag.FlagSet)}
-func(c *Command) AddCommand(...*Command){}
-func(c *Command) SetArgs([]string){}
-func(c *Command) Execute()error{return nil}
-func(c *Command) OutOrStdout()any{return nil}
-`)
-	writeTestMain(t, dir, `if err:=lib.Root().Execute();err!=nil{panic(err)}`)
-	source := filepath.Join(dir, "lib", "cli.go")
 
-	const commands = `package lib
-import "github.com/spf13/cobra"
-func Root()*cobra.Command{
- root:=&cobra.Command{Use:"app"}
- root.PersistentFlags().StringVar(new(string),"path","","")
- root.PersistentFlags().BoolVar(new(bool),"verbose",false,"")
- root.AddCommand(update(),show(),other())
- return root
-}
-func update()*cobra.Command{
- return &cobra.Command{Use:"update [name]",Run:func(cmd *cobra.Command,args []string){
-   _ = rebuild(args)
- }}
-}
-func show()*cobra.Command{
- return &cobra.Command{Use:"show",RunE:func(cmd *cobra.Command,args []string)error{
-   return display(args)
- }}
-}
-func other()*cobra.Command{
- return &cobra.Command{Use:"remove",Aliases:[]string{"rm"},RunE:func(cmd *cobra.Command,args []string)error{
-   return remove(args)
- }}
-}
-func rebuild(args []string)error{println("update");return render(args)}
-func display(args []string)error{println("show");return render([]string{"shown"})}
-func remove(args []string)error{println(args);return nil}
-func render(args []string)error{if len(args)==0{println("empty")};return nil}
-func Preview(c *cobra.Command){println(c.OutOrStdout())}
-`
-	writeFile(t, source, commands)
-
-	const workflow = `package lib_test
-import("testing"; "example.com/sample/lib"; "runtime")
-const host=runtime.GOOS
-func run(t *testing.T,args ...string){
- cmd:=lib.Root()
- cmd.SetArgs(args)
- if err:=cmd.Execute();err!=nil{t.Fatal(err)}
-}
-func TestRun(t *testing.T){
- lib.Preview(lib.Root())
- run(t,"show")
- cmd:=lib.Root()
- cmd.SetArgs(append([]string{"show"},t.Name()))
- if err:=cmd.Execute();err!=nil{t.Fatal(err)}
-}
-`
-
-	path := filepath.Join(dir, "lib", "cli_test.go")
 	opts := Options{ClosedWorld: true, CacheEnabled: true, cacheDir: t.TempDir()}
-	verify := func(tests string, want ...string) {
+	check := func(body string, want ...string) {
 		t.Helper()
-		writeFile(t, path, tests)
+		writeFile(t, filepath.Join(dir, "lib", "workflow_test.go"), `package lib_test
+import("testing"; "example.com/sample/lib")
+func exercise(key string){lib.Run(key)}
+func TestRun(t *testing.T){
+	lib.Preview()
+	lib.OtherUses()
+	actions:=map[string]func(){
+		"read":func(){exercise("read")},
+		"change":func(){exercise("change");lib.Write()},
+	}
+	_ = len([1]func(){lib.Write})
+	actions["read"]()
+	`+body+`
+}
+`)
 
 		issues, err := LintRepository(t.Context(), nil, dir, opts, nil)
 		if err != nil {
@@ -204,50 +204,34 @@ func TestRun(t *testing.T){
 			t.Fatalf("missing paths %v, want %v:\n%s", got, want, joinMessages(issues))
 		}
 	}
-	check := func(body string, want ...string) {
-		t.Helper()
-		verify(workflow+"func TestOther(t *testing.T){"+body+"}\n", want...)
+	check(
+		"",
+		"untested_branch record",
+		"untested_branch run",
+		"untested_path Write",
+		"untested_path afterChange",
+		"untested_path notify",
+		"untested_path update",
+	)
+
+	for _, body := range []string{
+		`lib.Operations()["change"]()`,
+		`for _, fn:=range lib.Operations(){t.Cleanup(fn)}`,
+		`lib.Operations()[t.Name()]()`,
+		`m:=lib.Operations();m["read"]=m["change"];m["read"]()`,
+	} {
+		check(
+			body,
+			"untested_branch run",
+			"untested_path afterChange",
+			"untested_path notify",
+			"untested_path update",
+		)
 	}
-	check(
-		`run(t,"--path","update","show","update")`,
-		"untested_branch render",
-		"untested_path rebuild",
-	)
-	check(`run(t,"--verbose","update")`)
-	check(`run(t,"--unknown","show","update")`)
-	check(`run(t,"upd")`)
-	check(`run(t,"UPDATE")`)
-	check(`run(t,"update")`)
-	check(`run(t,host)`)
-	check(`run(t,t.Name())`)
-	check(
-		`cmd:=lib.Root();cmd.SetArgs([]string{"--path",3:"value","show",1:"arg","update"});_ = cmd.Execute()`,
-	)
-	check(`cmd:=lib.Root();lib.Preview(cmd);cmd.SetArgs([]string{"show"});_ = cmd.Execute()`)
-	check(`cmd:=lib.Root();_ = cmd.Execute()`)
-	check(
-		`args:=[]string{"show"};cmd:=lib.Root();cmd.SetArgs(args);args[0]="update";_ = cmd.Execute()`,
-	)
-	writeFile(t, source, strings.Replace(commands, "return display(args)",
-		`r:=cmd.Root();r.SetArgs([]string{"update"});return r.Execute()`, 1))
-	check("")
-	writeFile(t, source, strings.Replace(commands, "root.AddCommand(update(),show(),other())",
-		`root.AddCommand(update(),show(), Shared)`, 1)+"var Shared=other()\n")
-	check(`r:=lib.Shared.Root();r.SetArgs([]string{"update"});_ = r.Execute()`)
-	writeFile(
-		t,
-		source,
-		strings.Replace(
-			commands,
-			`Use:"app"`,
-			`Use:"app",Run:func(c *cobra.Command,args []string){_=c.Root().Execute()}`,
-			1,
-		),
-	)
-	verify(`package lib_test
-import("testing"; "example.com/sample/lib")
-func TestOutput(t *testing.T){lib.Preview(lib.Root())}
-`, "untested_path display", "untested_path rebuild", "untested_path remove")
+
+	check(`actions["change"]()`)
+	check(`actions[t.Name()]()`)
+	check(`exercise(t.Name())`)
 }
 
 func TestClosedWorldChecksTestBranches(t *testing.T) {

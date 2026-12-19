@@ -161,8 +161,9 @@ func (site fieldSite) testEntry() bool {
 		astutil.TestName(name, "Fuzz"))
 }
 
-// Include test helpers before scanning package references. A helper can
-// be declared after its clients or reside in a separate support package.
+// Index test bodies as well as helpers. A test can itself register
+// callbacks. Entry points are still open callers, regardless of who
+// references them in the source.
 func (tests *testGraph) index(pkg *Package, scan *signatureScan) {
 	if tests == nil || len(pkg.TestDecls) == 0 {
 		return
@@ -176,7 +177,7 @@ func (tests *testGraph) index(pkg *Package, scan *signatureScan) {
 
 		site := fieldSite{pkg: pkg, fn: fn, test: true}
 
-		if obj, ok := pkg.TypesInfo.Defs[fn.Name].(*types.Func); ok && !site.testEntry() {
+		if obj, ok := pkg.TypesInfo.Defs[fn.Name].(*types.Func); ok {
 			key := deadCodeObjectKey(obj)
 			scan.functions[key] = &signatureUse{helper: &site, params: obj.Signature().Params()}
 		}
@@ -209,7 +210,7 @@ func (scan *signatureScan) dynamicMethod(fn *types.Func) bool {
 // A test can dispatch through an interface or reflection without
 // directly naming the method. Keep potential targets when their receiver
 // is reachable, including through another method or an embedded field.
-func (graph *deadCodeGraph) testPaths(scan *usageScan) map[string]struct{} {
+func (graph *deadCodeGraph) testEdges(scan *usageScan) deadCodeEdges {
 	tests := graph.tests
 	edges := maps.Clone(graph.edges)
 	maps.Copy(edges, tests.edges)
@@ -242,88 +243,36 @@ func (graph *deadCodeGraph) testPaths(scan *usageScan) map[string]struct{} {
 		edges[owner] = methods
 	}
 
-	reached := edges.reachable(tests.roots)
-	if graph.restrictCallbacks(scan.signatures, reached, edges) {
-		return edges.reachable(tests.roots)
-	}
-
-	return reached
+	return edges
 }
 
-// A forwarded command may occur at many calls to one test helper.
-// Resolve its body and classify the callers once per declaration.
-func (graph *deadCodeGraph) testCalls(
-	scan *signatureScan,
-	reached map[string]struct{},
-) observe.TestCalls {
-	type entry struct {
-		body    *ssa.Function
-		callers []*ssa.Call
-	}
-
-	byKey := make(map[string]entry)
-
-	return func(fn *types.Func) (*ssa.Function, []*ssa.Call) {
-		key := deadCodeObjectKey(fn)
-		if e, ok := byKey[key]; ok {
-			return e.body, e.callers
-		}
-
-		sig := scan.functions[key]
-		if sig == nil || sig.fixed || sig.incomplete {
-			return graph.sourceBody(fn).Function, nil
-		}
-
-		e := entry{body: graph.routine(key, sig).Function}
-		if _, root := graph.tests.roots[key]; !root {
-			for _, c := range sig.calls {
-				graph.classifyCaller(&c, nil, reached)
-
-				if c.TestPath {
-					e.callers = append(e.callers, c.Call)
-				}
-			}
-		}
-
-		byKey[key] = e
-
-		return e.body, e.callers
-	}
-}
-
-// Drop only the uses inside an unselected literal. Registration itself
-// and all other references in its constructor still count. Never change
-// the production graph or infer an exclusion from another exclusion.
+// Remove only the uses inside an unselected literal. Preserve registration,
+// other references from the same declaration and the production graph.
 func (graph *deadCodeGraph) restrictCallbacks(
 	scan *signatureScan,
-	reached map[string]struct{},
+	closures []*ssa.Function,
 	edges deadCodeEdges,
-) bool {
-	index := graph.testCalls(scan, reached)
-	inactive := make(map[ast.Node]bool)
-	owners := make(map[string]bool)
+) {
+	owners := make(map[string]ast.Node)
 
-	for key := range reached {
-		fn, ok := graph.candidates[key].obj.(*types.Func)
-		if !ok {
-			continue
-		}
-
-		for _, closure := range index.UnselectedHandlers(fn) {
-			inactive[closure.Syntax()] = true
-			owners[deadCodeObjectKey(closure.Parent().Object())] = true
-		}
+	for _, closure := range closures {
+		graph.tests.inactive[closure.Syntax()] = true
+		parent := closure.Parent()
+		owners[deadCodeObjectKey(parent.Object())] = parent.Syntax()
 	}
 
-	graph.tests.inactive = inactive
-	for key := range owners {
-		decl := graph.candidates[key]
+	for key, node := range owners {
+		site := fieldSite{pkg: graph.candidates[key].pkg}
+		if sig := scan.functions[key]; sig != nil && sig.helper != nil {
+			site = *sig.helper
+		}
+
 		uses := graph.tests.uses
-		l := newPackageLinter(decl.pkg)
+		l := newPackageLinter(site.pkg)
 		out := make(map[string]struct{})
 
-		ast.PreorderStack(decl.node, nil, func(n ast.Node, _ []ast.Node) bool {
-			if inactive[n] {
+		ast.PreorderStack(node, nil, func(n ast.Node, _ []ast.Node) bool {
+			if graph.tests.inactive[n] || site.test && l.constantCall(n) {
 				return false
 			}
 
@@ -331,15 +280,14 @@ func (graph *deadCodeGraph) restrictCallbacks(
 
 			return true
 		})
-		maps.Copy(out, uses.fmt.fmtStringerFlowUses(l, decl.node))
+		maps.Copy(out, uses.fmt.fmtStringerFlowUses(l, node))
 		edges[key] = out
 	}
-
-	return len(owners) > 0
 }
 
 func (graph *deadCodeGraph) testFindings(live map[string]struct{}, scan *usageScan) []Finding {
-	reached := graph.testPaths(scan)
+	reached, cases := graph.testPaths(live, scan)
+
 	missing := make(map[string]deadCodeDecl)
 
 	for key := range live {
@@ -369,7 +317,14 @@ func (graph *deadCodeGraph) testFindings(live map[string]struct{}, scan *usageSc
 		})
 	}
 
-	return append(out, graph.branchFindings(scan.signatures, live, reached)...)
+	for _, gap := range cases.Branches(scan.signatures.inputs) {
+		out = append(
+			out,
+			Finding{Kind: gap.Kind, Pos: gap.Pos, FSet: gap.Files, Message: gap.Message},
+		)
+	}
+
+	return out
 }
 
 // The same call records support result analysis and test paths. An
@@ -390,10 +345,44 @@ func (call resultCall) recordSite(sig *signatureUse, invocation observe.Invocati
 	})
 }
 
-func (graph *deadCodeGraph) branchFindings(
+// A test can select a callback that calls another dispatcher. Start with
+// every callback possible. Each pass removes only newly proved exclusions.
+// At the state limit all unresolved paths stay open.
+func (graph *deadCodeGraph) testPaths(
+	live map[string]struct{},
+	scan *usageScan,
+) (map[string]struct{}, observe.Scenarios) {
+	edges := graph.testEdges(scan)
+	routines := graph.routines(scan.signatures, live)
+
+	graph.tests.inactive = make(map[ast.Node]bool)
+	for pass := 0; ; pass++ {
+		reached := edges.reachable(graph.tests.roots)
+
+		for _, r := range routines {
+			for i := range r.Calls {
+				graph.classifyCaller(&r.Calls[i], live, reached)
+			}
+		}
+
+		cases := observe.TraceCalls(routines, scan.signatures.lookup)
+		if len(routines) == 0 || pass >= routines[0].Limit {
+			return reached, cases
+		}
+
+		closures := cases.InactiveCallbacks(graph.tests.inactive)
+		if len(closures) == 0 {
+			return reached, cases
+		}
+
+		graph.restrictCallbacks(scan.signatures, closures, edges)
+	}
+}
+
+func (graph *deadCodeGraph) routines(
 	scan *signatureScan,
-	live, reached map[string]struct{},
-) []Finding {
+	live map[string]struct{},
+) []observe.Routine {
 	var routines []observe.Routine
 
 	// A local equivalence needs no caller assumptions. Include methods
@@ -413,22 +402,10 @@ func (graph *deadCodeGraph) branchFindings(
 			continue
 		}
 
-		for i := range r.Calls {
-			graph.classifyCaller(&r.Calls[i], live, reached)
-		}
-
 		routines = append(routines, r)
 	}
 
-	var out []Finding
-	for _, gap := range observe.TestBranches(routines, scan.inputs, scan.lookup) {
-		out = append(
-			out,
-			Finding{Kind: gap.Kind, Pos: gap.Pos, FSet: gap.Files, Message: gap.Message},
-		)
-	}
-
-	return out
+	return routines
 }
 
 func (graph *deadCodeGraph) routine(key string, sig *signatureUse) observe.Routine {

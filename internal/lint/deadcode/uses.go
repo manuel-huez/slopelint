@@ -22,6 +22,13 @@ type useCollector struct {
 	reflect reflectionUses
 }
 
+// A constant call has no runtime uses, even when its arguments
+// mention a function also referenced from a callback.
+func (l *packageLinter) constantCall(n ast.Node) bool {
+	call, ok := n.(*ast.CallExpr)
+	return ok && l.pkg.TypesInfo.Types[call].Value != nil
+}
+
 func (uses *useCollector) staticUses(l *packageLinter, node ast.Node) map[string]struct{} {
 	out := make(map[string]struct{})
 

@@ -57,9 +57,16 @@ type transfer struct {
 
 type suite map[*ssa.Function]*routine
 
-// TestBranches compares two over-approximations of the same program.
-// Test support functions propagate their inputs but never receive findings.
-func TestBranches(decls []Routine, fixed Arguments, lookup Lookup) []Gap {
+// Scenarios holds the possible production and test inputs of each function.
+type Scenarios struct {
+	suite
+	ordered []*routine
+	decls   []Routine
+}
+
+// TraceCalls propagates arguments across the given graph. An exclusion
+// can change the graph, so observations belong to this pass alone.
+func TraceCalls(decls []Routine, lookup Lookup) Scenarios {
 	s := make(suite, len(decls))
 
 	ordered := make([]*routine, 0, len(decls))
@@ -74,8 +81,10 @@ func TestBranches(decls []Routine, fixed Arguments, lookup Lookup) []Gap {
 		r.production.Routine = &r.Routine
 
 		s[f] = r
-		for _, site := range d.Calls {
-			s[site.Call.Call.StaticCallee()] = r
+
+		for i := range d.Calls {
+			d.Calls[i].observed = false
+			s[d.Calls[i].Call.Call.StaticCallee()] = r
 		}
 
 		ordered = append(ordered, r)
@@ -83,12 +92,19 @@ func TestBranches(decls []Routine, fixed Arguments, lookup Lookup) []Gap {
 
 	if len(ordered) > 0 {
 		s.run(ordered, lookup)
-		s.requireAllSites(ordered)
 	}
+
+	return Scenarios{suite: s, ordered: ordered, decls: decls}
+}
+
+// Branches compares two over-approximations of the same program.
+// Test support functions propagate their inputs but never receive findings.
+func (s Scenarios) Branches(fixed Arguments) []Gap {
+	s.requireAllSites(s.ordered)
 
 	var out []Gap
 
-	for _, r := range ordered {
+	for _, r := range s.ordered {
 		r.shareInputs(fixed)
 
 		if !r.TestOnly && len(r.tests.inputs) > 0 {
@@ -96,7 +112,7 @@ func TestBranches(decls []Routine, fixed Arguments, lookup Lookup) []Gap {
 		}
 	}
 
-	for _, d := range decls {
+	for _, d := range s.decls {
 		if !d.TestOnly && d.Function != nil && !d.TargetDependent {
 			out = append(out, s.comparisons(d)...)
 		}
@@ -153,6 +169,92 @@ func (in *sample) reaches(ins ssa.Instruction) bool {
 type client struct {
 	site   *CallSite
 	caller *sample
+}
+
+// Every proof about a value must account for all reachable uses and
+// for every caller of the input that produced it. Stop at cycles, open
+// callers and the work limit.
+type useTrace struct {
+	suite  suite
+	steps  int
+	active map[ssa.Value]bool
+}
+
+func (s suite) trace() useTrace {
+	return useTrace{suite: s, steps: instructionBudget, active: make(map[ssa.Value]bool)}
+}
+
+func (p *useTrace) spend(steps int) bool {
+	p.steps -= steps
+	return p.steps >= 0
+}
+
+func (p *useTrace) eachUse(
+	v ssa.Value,
+	refs []ssa.Instruction,
+	in *sample,
+	check func(ssa.Instruction) bool,
+) bool {
+	if p.active[v] || !p.spend(1+len(refs)) {
+		return false
+	}
+
+	p.active[v] = true
+	defer delete(p.active, v)
+
+	for i, ref := range refs {
+		// SSA records one reference per operand. A single visit already
+		// checks every occurrence of this value in the instruction.
+		if i > 0 && refs[i-1] == ref {
+			continue
+		}
+
+		if join, ok := ref.(*ssa.Phi); ok && !p.spend(len(join.Edges)) {
+			return false
+		}
+
+		if in.uses(v, ref) && !check(ref) {
+			return false
+		}
+	}
+
+	return true
+}
+
+// A join may run even when the predecessor supplying this value cannot.
+// The same value may occur on more than one incoming edge.
+func (in *sample) uses(v ssa.Value, ref ssa.Instruction) bool {
+	if !in.reaches(ref) {
+		return false
+	}
+
+	join, ok := ref.(*ssa.Phi)
+	if !ok || in == nil || in.blocks == nil {
+		return true
+	}
+
+	for i, edge := range join.Edges {
+		if edge == v && in.blocks[join.Block().Preds[i].Index] {
+			return true
+		}
+	}
+
+	return false
+}
+
+func (in *sample) eachResult(slot int, check func(ssa.Value, client) bool) bool {
+	if in == nil || len(in.clients) == 0 {
+		return false
+	}
+
+	for _, c := range in.clients {
+		value := resultValue(c.site.Call, slot)
+		if value == nil || !check(value, c) {
+			return false
+		}
+	}
+
+	return true
 }
 
 type work struct {

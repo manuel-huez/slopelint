@@ -350,12 +350,7 @@ func (r *routine) bestChange(s suite, a alternative) Gap {
 			continue
 		}
 
-		proof := impact{
-			suite:  s,
-			tests:  true,
-			steps:  instructionBudget,
-			active: make(map[ssa.Value]bool),
-		}
+		proof := impact{useTrace: s.trace(), tests: true}
 		if !proof.unchanged(&r.tests, a, keep) {
 			continue
 		}

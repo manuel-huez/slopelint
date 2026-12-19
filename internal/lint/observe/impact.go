@@ -12,53 +12,25 @@ import (
 // other observation (including a changed branch, panic or escape) vetoes
 // the whole edit. The proof does not assume a particular assertion style.
 type impact struct {
-	suite    suite
-	steps    int
-	active   map[ssa.Value]bool
+	useTrace
 	evidence string
 	tests    bool
 }
 
 func (p *impact) returned(in *sample, slot int, d results) bool {
-	if in == nil || len(in.clients) == 0 {
-		return false
-	}
-
-	for _, client := range in.clients {
-		value := resultValue(client.site.Call, slot)
-		if !p.tests && client.site.TargetDependent || value == nil ||
-			!p.unseen(value, d, client.caller, client.site.Files) {
-			return false
-		}
-	}
-
-	return true
+	return in.eachResult(slot, func(v ssa.Value, c client) bool {
+		return (p.tests || !c.site.TargetDependent) && p.unseen(v, d, c.caller, c.site.Files)
+	})
 }
 
 func (p *impact) unseen(v ssa.Value, d results, in *sample, files *token.FileSet) bool {
-	if p.active[v] || v.Referrers() == nil {
+	if v.Referrers() == nil {
 		return false
 	}
 
-	p.steps -= 1 + len(*v.Referrers())
-	if p.steps < 0 {
-		return false
-	}
-
-	p.active[v] = true
-	defer delete(p.active, v)
-
-	for _, ref := range *v.Referrers() {
-		if !in.reaches(ref) {
-			continue
-		}
-
-		if !p.follow(v, ref, d, in, files) {
-			return false
-		}
-	}
-
-	return true
+	return p.eachUse(v, *v.Referrers(), in, func(ref ssa.Instruction) bool {
+		return p.follow(v, ref, d, in, files)
+	})
 }
 
 func (p *impact) follow(

@@ -325,9 +325,8 @@ func (scan *usageScan) visitDecl(site fieldSite, decl ast.Decl, tests *testGraph
 	var unevaluatedEnd token.Pos
 
 	ast.PreorderStack(decl, nil, func(n ast.Node, stack []ast.Node) bool {
-		if call, ok := n.(*ast.CallExpr); ok && call.Pos() >= unevaluatedEnd &&
-			site.pkg.TypesInfo.Types[call].Value != nil {
-			unevaluatedEnd = call.End()
+		if n.Pos() >= unevaluatedEnd && l.constantCall(n) {
+			unevaluatedEnd = n.End()
 		}
 
 		if id, ok := n.(*ast.Ident); ok {
@@ -442,7 +441,9 @@ func (graph *deadCodeGraph) signatureCandidates(
 			params = sig.Params()
 		}
 
-		if params.Len() > 0 || outputs > 0 {
+		// Even a function with no arguments or results can construct
+		// callbacks or dispatch through its receiver.
+		if mode == deadCodeRepo || params.Len() > 0 {
 			scan.functions[key] = &signatureUse{
 				params:  params,
 				slots:   make([]resultUse, outputs),

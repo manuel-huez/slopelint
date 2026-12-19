@@ -26,7 +26,8 @@ func (p *impact) returned(in *sample, slot int, d results) bool {
 
 	for _, client := range in.clients {
 		value := resultValue(client.site.Call, slot)
-		if value == nil || !p.unseen(value, d, client.caller, client.site.Files) {
+		if !p.tests && client.site.TargetDependent || value == nil ||
+			!p.unseen(value, d, client.caller, client.site.Files) {
 			return false
 		}
 	}
@@ -114,7 +115,7 @@ func (p *impact) argument(
 
 	callee := &sample{
 		clients:  []client{{site: &CallSite{Call: call, Files: files}, caller: in}},
-		literals: make(bindings),
+		literals: make(map[ssa.Value]fact),
 	}
 	for i, arg := range call.Call.Args {
 		if arg != v {

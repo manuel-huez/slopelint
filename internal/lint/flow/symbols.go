@@ -16,6 +16,7 @@ type exprQuery struct {
 	testOnly       bool
 	fset           *token.FileSet
 	info           *types.Info
+	targets        map[types.Object]bool
 	typesPkg       *types.Package
 	renderCache    map[ast.Node]string
 	localFuncLits  map[types.Object]*ast.FuncLit

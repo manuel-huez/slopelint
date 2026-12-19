@@ -32,23 +32,38 @@ func (facts outcomes) permitsOther(e ast.Expr, tested bool) bool {
 	return reached && (!ok || v != tested)
 }
 
+func (facts outcomes) record(value ssa.Value, choice outcome) {
+	switch v := value.(type) {
+	case *ssa.BinOp:
+		if v.Op == token.EQL {
+			facts.cases[v.Pos()] |= choice
+		}
+	case *ssa.Call, *ssa.Field:
+	case *ssa.UnOp:
+		addr, ok := v.X.(*ssa.FieldAddr)
+		if !ok || v.Op != token.MUL {
+			return
+		}
+
+		value = addr
+	default:
+		return
+	}
+
+	if value.Pos().IsValid() {
+		facts.conditions[value.Pos()] |= choice
+	}
+}
+
 func (p *paths) outcomes(info *types.Info) outcomes {
 	facts := outcomes{make(map[token.Pos]outcome), make(map[token.Pos]outcome)}
 	bools := make(map[*ssa.Parameter]outcome)
 
 	for branch, choice := range p.choices {
-		switch v := branch.Cond.(type) {
-		case *ssa.BinOp:
-			if v.Pos().IsValid() {
-				facts.conditions[v.Pos()] |= choice
-				if v.Op == token.EQL {
-					facts.cases[v.Pos()] |= choice
-				}
-			}
-		case *ssa.Call:
-			facts.conditions[v.Pos()] |= choice
-		case *ssa.Parameter:
-			bools[v] |= choice
+		if param, ok := branch.Cond.(*ssa.Parameter); ok {
+			bools[param] |= choice
+		} else {
+			facts.record(branch.Cond, choice)
 		}
 	}
 

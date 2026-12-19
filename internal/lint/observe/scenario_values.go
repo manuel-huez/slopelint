@@ -4,6 +4,7 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"maps"
 	"math"
 	"slices"
 
@@ -15,7 +16,9 @@ import (
 // through aliases are not stable across calls.
 type fact struct {
 	Input
-	length int64 // length + 1, or zero if unknown
+	length     int64 // length + 1, or zero if unknown
+	fields     map[int]fact
+	zeroFields bool
 }
 
 func exactFact(v constant.Value) fact {
@@ -24,9 +27,13 @@ func exactFact(v constant.Value) fact {
 
 func truth(b bool) fact { return exactFact(constant.MakeBool(b)) }
 
-func (v fact) known() bool { return v.literal != "" || v.NonNil || v.length != 0 }
+func (v fact) known() bool {
+	return v.literal != "" || v.NonNil || v.length != 0 || v.zeroFields || len(v.fields) > 0
+}
 func (v fact) same(other fact) bool {
-	return v.literal == other.literal && v.NonNil == other.NonNil && v.length == other.length
+	return v.literal == other.literal && v.NonNil == other.NonNil && v.length == other.length &&
+		v.zeroFields == other.zeroFields &&
+		maps.EqualFunc(v.fields, other.fields, fact.same)
 }
 
 func (v fact) boolean() (bool, bool) {
@@ -67,20 +74,27 @@ func (a arguments) same(other arguments) bool {
 // Each invocation reuses its bindings across reachable blocks.
 // Only instructions whose inputs are immutable can have a nonempty fact.
 // An unknown Phi edge (including a loop backedge) vetoes an exact join.
-type bindings map[ssa.Value]fact
+type bindings struct {
+	values map[ssa.Value]fact
+	locals map[*ssa.Alloc]*localRecord
+}
+
+func newBindings() bindings {
+	return bindings{values: make(map[ssa.Value]fact), locals: make(map[*ssa.Alloc]*localRecord)}
+}
 
 func (p bindings) get(v ssa.Value) fact {
 	if v == nil {
 		return fact{}
 	}
 
-	if value, ok := p[v]; ok {
+	if value, ok := p.values[v]; ok {
 		return value
 	}
 
-	p[v] = fact{}
+	p.values[v] = fact{}
 	value := p.compute(v)
-	p[v] = value
+	p.values[v] = value
 
 	return value
 }
@@ -93,7 +107,13 @@ func (p bindings) compute(v ssa.Value) fact {
 		return p.get(x.X)
 	case *ssa.BinOp:
 		return evaluateBinary(x, p.get(x.X), p.get(x.Y))
+	case *ssa.Field:
+		return p.get(x.X).field(x.Field, x.Type())
 	case *ssa.UnOp:
+		if x.Op == token.MUL {
+			return p.load(x)
+		}
+
 		if b, ok := p.get(x.X).boolean(); ok && x.Op == token.NOT {
 			return truth(!b)
 		}
@@ -111,6 +131,10 @@ func (p bindings) compute(v ssa.Value) fact {
 func constantFact(c *ssa.Const) fact {
 	if c.IsNil() {
 		return fact{literal: nilLiteral}
+	}
+
+	if c.Value == nil {
+		return zeroFact(c.Type())
 	}
 
 	if scalarLiteral(c.Value) != "" {
@@ -139,8 +163,12 @@ func (p bindings) reference(v ssa.Value) fact {
 	value := fact{NonNil: true}
 
 	switch x := v.(type) {
-	case *ssa.MakeInterface,
-		*ssa.Alloc,
+	case *ssa.MakeInterface:
+		// In the generic body, T can itself be instantiated by a nil interface.
+		if types.IsInterface(x.X.Type()) {
+			return fact{}
+		}
+	case *ssa.Alloc,
 		*ssa.Function,
 		*ssa.MakeClosure,
 		*ssa.MakeChan,

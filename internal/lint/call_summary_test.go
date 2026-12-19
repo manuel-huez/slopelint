@@ -539,7 +539,7 @@ func Use(n int) int {
 	joined := joinMessages(lintInDir(t, tmp))
 	for _, want := range []string{
 		`condition "it == nil" is always false here; every caller of total guarantees "it != nil"`,
-		`left side of || is always false: "len(names) == 0"; every caller of total guarantees "len(names) != 0"`,
+		`condition "len(names) == 0 || names == nil" is always false here; every caller of total guarantees "len(names) != 0"`,
 		`switch case "\"slow\"" is unreachable here; previous cases already cover all reachable values; every caller of total guarantees "it != nil", "len(names) != 0", "mode == \"fast\""`,
 	} {
 		if !strings.Contains(joined, want) {

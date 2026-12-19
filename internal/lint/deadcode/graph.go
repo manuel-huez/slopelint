@@ -359,6 +359,7 @@ type resultUse struct {
 
 type signatureScan struct {
 	lookup    observe.Lookup
+	dependent map[string]bool
 	modes     map[*types.Var]int
 	inputs    observe.Arguments
 	target    func(types.Object) bool
@@ -403,6 +404,7 @@ func (graph *deadCodeGraph) signatureCandidates(
 ) *signatureScan {
 	scan := &signatureScan{
 		lookup:    graph.sourceBody,
+		dependent: graph.targetDependent,
 		modes:     make(map[*types.Var]int),
 		calls:     &graph.calls,
 		inputs:    make(observe.Arguments),
@@ -465,6 +467,8 @@ func (scan *usageScan) recordIdent(
 	}
 
 	signatures := scan.signatures
+	signatures.noteTarget(site, obj)
+
 	if fn, ok := info.Defs[id].(*types.Func); ok && interfaceMethod(fn) {
 		signatures.methods[fn.Id()] = true
 	}
@@ -494,6 +498,18 @@ func (scan *usageScan) recordIdent(
 	call.recordSignature(sig)
 }
 
+// Entry points and tests may not have production dependency edges.
+// A local constant's initializer appears in the same body.
+func (scan *signatureScan) noteTarget(site fieldSite, obj types.Object) {
+	if site.fn == nil || scan.calls.program == nil || obj == nil || obj.Pkg() == nil {
+		return
+	}
+
+	if obj.Parent() == obj.Pkg().Scope() && scan.target(obj) {
+		scan.dependent[deadCodeObjectKey(site.pkg.TypesInfo.Defs[site.fn.Name])] = true
+	}
+}
+
 // Every reference must allow the signature to change. Function values
 // and generated code may impose a fixed signature.
 func (call resultCall) recordSignature(sig *signatureUse) {
@@ -507,13 +523,13 @@ func (call resultCall) recordSignature(sig *signatureUse) {
 		sig.caller = site.callerName()
 	}
 
-	var rows [][]observe.Input
+	var invocation observe.Invocation
 	if sig.params.Len() > 0 {
-		rows = call.recordInputs(sig)
+		invocation = call.recordInputs(sig)
 	}
 
 	if call.scan.calls.program != nil && !site.unevaluated {
-		call.recordSite(sig, rows)
+		call.recordSite(sig, invocation)
 	}
 
 	if len(sig.slots) == 0 {
@@ -552,7 +568,7 @@ func (call resultCall) recordTest(sig *signatureUse) {
 
 // A literal boolean can select one of several modes, or simply be
 // fixed everywhere. Record both facts during the same reference walk.
-func (call resultCall) recordInputs(sig *signatureUse) [][]observe.Input {
+func (call resultCall) recordInputs(sig *signatureUse) observe.Invocation {
 	params := sig.params
 
 	var lookup func() *ssa.Call
@@ -564,17 +580,20 @@ func (call resultCall) recordInputs(sig *signatureUse) [][]observe.Input {
 	info := call.site.pkg.TypesInfo
 
 	var sample []observe.Input
-	if sig.clients != nil && !call.site.unevaluated {
+	if !call.site.unevaluated && call.scan.calls.program != nil {
 		sample = make([]observe.Input, params.Len())
 	}
 
 	call.scan.inputs.Record(params, info, expr, lookup, call.scan.target, sample)
 
 	client := observe.Invocation{Args: sample}
-	if sample != nil {
+	if sample != nil && call.site.test {
+		client.Table(info, expr, call.parents, call.scan.target, call.site.pkg.MaxStates)
+	}
+
+	if sample != nil && sig.clients != nil {
 		if call.site.test {
 			client.Test = testSource(call.site.pkg, call.site.fn)
-			client.Table(info, expr, call.parents, call.scan.target, call.site.pkg.MaxStates)
 		}
 
 		sig.clients = append(sig.clients, client)
@@ -584,7 +603,7 @@ func (call resultCall) recordInputs(sig *signatureUse) [][]observe.Input {
 		call.scan.booleanModes(info, params, expr)
 	}
 
-	return client.Rows
+	return client
 }
 
 func (scan *signatureScan) booleanModes(info *types.Info, params *types.Tuple, expr *ast.CallExpr) {

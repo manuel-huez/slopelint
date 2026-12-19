@@ -174,9 +174,9 @@ func (tests *testGraph) index(pkg *Package, scan *signatureScan) {
 
 		site := fieldSite{pkg: pkg, fn: fn, test: true}
 
-		key := deadCodeObjectKey(pkg.TypesInfo.Defs[fn.Name])
-		if key != "" && !site.testEntry() {
-			scan.functions[key] = &signatureUse{helper: &site}
+		if obj, ok := pkg.TypesInfo.Defs[fn.Name].(*types.Func); ok && !site.testEntry() {
+			key := deadCodeObjectKey(obj)
+			scan.functions[key] = &signatureUse{helper: &site, params: obj.Signature().Params()}
 		}
 	}
 
@@ -280,7 +280,7 @@ func (graph *deadCodeGraph) testFindings(live map[string]struct{}, scan *usageSc
 // The same call records support result analysis and test paths. An
 // unmatched call (including go, defer and synthetic wrappers) keeps a
 // signature usable but rules out treating its input list as exhaustive.
-func (call resultCall) recordSite(sig *signatureUse, rows [][]observe.Input) {
+func (call resultCall) recordSite(sig *signatureUse, invocation observe.Invocation) {
 	site := call.site
 
 	value, _ := call.scan.calls.lookup(site, call.value)
@@ -289,16 +289,9 @@ func (call resultCall) recordSite(sig *signatureUse, rows [][]observe.Input) {
 		return
 	}
 
-	if site.test && sig.clients == nil {
-		expr := ast.Unparen(call.value).(*ast.CallExpr)
-		sample := observe.Invocation{Args: make([]observe.Input, len(expr.Args))}
-		sample.Table(site.pkg.TypesInfo, expr, call.parents, call.scan.target, site.pkg.MaxStates)
-		rows = sample.Rows
-	}
-
 	sig.calls = append(sig.calls, observe.CallSite{
 		Call: value, Files: site.pkg.FSet, Info: site.pkg.TypesInfo,
-		Test: site.test, Rows: rows,
+		Test: site.test, Rows: invocation.Rows, Direct: invocation.Args,
 	})
 }
 
@@ -331,7 +324,7 @@ func (graph *deadCodeGraph) branchFindings(
 	}
 
 	var out []Finding
-	for _, gap := range observe.TestBranches(routines) {
+	for _, gap := range observe.TestBranches(routines, scan.inputs) {
 		out = append(
 			out,
 			Finding{Kind: gap.Kind, Pos: gap.Pos, FSet: gap.Files, Message: gap.Message},
@@ -346,10 +339,12 @@ func (graph *deadCodeGraph) routine(key string, sig *signatureUse) observe.Routi
 	if site := sig.helper; site != nil {
 		fn, _ := site.pkg.TypesInfo.Defs[site.fn.Name].(*types.Func)
 		r.Body = observe.Body{Function: graph.calls.program.FuncValue(fn), Info: site.pkg.TypesInfo}
+		r.TargetDependent = graph.usesBuildTarget(key)
 		r.TestOnly = true
 		r.Files, r.Limit = site.pkg.FSet, site.pkg.MaxStates
 	} else {
 		decl := graph.candidates[key]
+		r.Callers = decl.pkg.Callers
 		r.Body = graph.sourceBody(decl.obj.(*types.Func))
 		r.Files, r.Limit = decl.pkg.FSet, decl.pkg.MaxStates
 	}
@@ -369,6 +364,7 @@ func (graph *deadCodeGraph) classifyCaller(
 	}
 
 	key := deadCodeObjectKey(fn.Object())
+	site.TargetDependent = key == "" || graph.usesBuildTarget(key)
 	_, tested := reached[key]
 	_, candidate := graph.edges[key]
 	_, helper := graph.tests.edges[key]

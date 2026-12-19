@@ -103,6 +103,8 @@ func TestClosedWorldChecksTestBranches(t *testing.T) {
 		t,
 		dir,
 		`println(lib.Window(3,1),lib.First(nil),lib.Price(false),lib.Mode("retry"),lib.More(0),lib.Mutable(0),lib.Unknown(0),lib.Fall("stop"))
+		o:=lib.Options{Retry:true, Names:[]string{"all"}};println(lib.Send(o),lib.Batch(o),lib.Mutated(o),lib.Escaped(o),lib.Swapped(o))
+		println(lib.Matches(o,[]string{"first"}), lib.Input(true), lib.System(), lib.Report())
 		println(lib.Wrapper(true),lib.Pair(true,false),lib.Pair(false,true),lib.Zero(true),lib.Same(0),lib.Later(2),lib.Mixed(true,false),lib.Copy(false))`,
 	)
 	writeFile(t, filepath.Join(dir, "bounds", "check.go"), `package bounds
@@ -112,7 +114,15 @@ func Check(start,end int) int {
 }
 `)
 	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
-import "example.com/sample/bounds"
+import ("example.com/sample/bounds";"runtime")
+func Input(value bool) int { return forwarded(value) }
+func forwarded(flag bool) int { if flag {return 1}; return 0 }
+func System()int{ local:=runtime.GOOS=="linux"; return system(local)+portable(true) }
+func portable(active bool)int{ if active{return 1}; return 0 }
+func system(linux bool)int{ if linux{return 1};return 0 }
+func Report() int { return bridge[error](nil) }
+func bridge[T error](v T) int { return message(v) }
+func message(e any) int { if e==nil{return 0}; return 1 }
 func Wrapper(x bool)int{return Always(x)}
 func Always(x bool)int{if x{return 1};return 0}
 func dead()int{return Always(false)}
@@ -137,6 +147,18 @@ func Mode(s string) int {switch s{case "retry":return 2; default:return 1}}
 func More(n int) int {if n==0{return 0};return 1}
 func Mutable(n int) int {if n==0{return 0};return 1}
 func Unknown(n int) int {if n==0{return 0};return 1}
+type Options struct{ Retry bool; Trace bool; Names []string }
+func Send(o Options) int {return attempt(o)}
+func attempt(o Options) int {if o.Retry{return 2};return 1}
+func Batch(o Options) int {if len(o.Names)>0{return 1};return 0}
+func Matches(o Options,other []string)bool{return match(o.Names,other)}
+func match(left,right []string)bool{
+ if len(left)==0||len(right)==0{return false}
+ return left[0]==right[0]
+}
+func Mutated(o Options) int {if o.Retry{return 2};return 1}
+func Escaped(o Options) int {if o.Retry{return 2};return 1}
+func Swapped(o Options) int {if o.Retry{return 2};return 1}
 func Fall(s string) int {switch s{case "next":fallthrough;case "stop":return 2};return 1}
 `)
 	testPath := filepath.Join(dir, "lib", "workflow_test.go")
@@ -149,9 +171,22 @@ func (source) WriteTo(io.Writer)(int64,error){return int64(lib.Copy(false)),nil}
 func TestCopy(t *testing.T){
  if n,err:=io.Copy(io.Discard,source{});err!=nil||n!=0||lib.Copy(true)!=1{t.Fatal("copy")}
 }
-func ignored(){println(lib.Price(false))}
+func ignored(){println(lib.Price(false),lib.Input(false))}
 func width(lo,hi int) int {return lib.Window(lo,hi)}
 func TestWindows(t *testing.T){
+ cfg:=lib.Options{Trace:true}
+ if lib.Send(cfg)!=1||lib.Batch(lib.Options{})!=0{t.Fatal("config")}
+ if !lib.Matches(lib.Options{Names:[]string{"a","b"}},[]string{"a"}){t.Fatal("match")}
+ x:=lib.Options{Retry:false}
+ if len(t.Name())!=0{x.Retry=true}
+ println(lib.Mutated(x),lib.Mutated(lib.Options{}))
+ y:=lib.Options{}
+ ptr:=&y.Retry
+ *ptr=true
+ println(lib.Escaped(y),lib.Escaped(lib.Options{}))
+ z:=lib.Options{}
+ if len(t.Name())!=0{z=lib.Options{Retry:true}}
+ println(lib.Swapped(z),lib.Swapped(lib.Options{}))
  if lib.Always(true)!=1||lib.Pair(true,true)!=1||lib.Pair(false,false)!=4{t.Fatal("pair")}
  if lib.Later(1)!=1||lib.Same(1)!=0||lib.Mixed(true,true)!=0{t.Fatal("switch")}
  for _,tc:=range []struct{flag bool}{{}}{if lib.Zero(tc.flag)!=1{t.Fatal("zero")}}
@@ -167,8 +202,12 @@ func TestWindows(t *testing.T){
 
 	opts := Options{ClosedWorld: true, CacheEnabled: true, cacheDir: t.TempDir()}
 	writeFile(t, testPath, tests)
+	writeFile(t, filepath.Join(dir, "lib", "local_test.go"), `package lib
+import "testing"
+func TestPortable(t *testing.T){if portable(true)!=1{t.Fatal("literal")}}
+`)
 
-	check := func(want ...string) {
+	check := func(shared bool, want ...string) {
 		t.Helper()
 
 		issues, err := LintRepository(t.Context(), nil, dir, opts, nil)
@@ -176,12 +215,33 @@ func TestWindows(t *testing.T){
 			t.Fatal(err)
 		}
 
-		var names []string
+		var names, guards []string
 
 		for _, issue := range issues {
 			if issue.Kind == "untested_branch" {
 				names = append(names, strings.Split(issue.Message, "\"")[1])
 			}
+
+			if strings.Contains(issue.Message, "every caller of match guarantees") {
+				guards = append(guards, issue.Message)
+			}
+
+			for _, name := range []string{"Input", "forwarded", "system", "message"} {
+				if strings.Contains(issue.Message, "every caller of "+name+" guarantees") {
+					t.Fatalf("unproven caller constraint: %s", issue.Message)
+				}
+			}
+		}
+
+		var wantGuards []string
+		if shared {
+			wantGuards = []string{
+				`condition "len(left) == 0 || len(right) == 0" is always false here; every caller of match guarantees "len(left) != 0 && len(right) != 0"`,
+			}
+		}
+
+		if !slices.Equal(guards, wantGuards) {
+			t.Fatalf("shared guard = %v, want %v", guards, wantGuards)
 		}
 
 		slices.Sort(names)
@@ -190,19 +250,33 @@ func TestWindows(t *testing.T){
 			t.Fatalf("missing test branches %v, want %v:\n%s", names, want, joinMessages(issues))
 		}
 	}
-	check("Check", "First", "Later", "Mode", "Pair", "Pair", "Price", "Zero")
+	check(
+		true,
+		"Batch",
+		"Check",
+		"First",
+		"Later",
+		"Mode",
+		"Pair",
+		"Pair",
+		"Price",
+		"Zero",
+		"attempt",
+	)
 
 	opts.MaxStates = 1
 
-	check("First", "Later", "Mode", "Price", "Zero")
+	check(true, "Batch", "First", "Later", "Mode", "Price", "Zero", "attempt")
 
 	opts.MaxStates = 0
 
 	writeFile(t, testPath, tests+`func TestMissingCases(t *testing.T){
+ if lib.Matches(lib.Options{},nil){t.Fatal("empty")}
+ if lib.Send(lib.Options{Retry:true})!=2||lib.Batch(lib.Options{Names:[]string{"day"}})!=1{t.Fatal("config")}
  if lib.Later(2)!=2||lib.Pair(true,false)!=2||lib.Pair(false,true)!=3||lib.Zero(true)!=0{t.Fatal("missing")}
  if lib.Window(7,4)!=-1||lib.Price(false)!=0||lib.Mode("retry")!=2||lib.First(nil)!=-1{t.Fatal("fallback")}
 }`)
-	check()
+	check(false)
 }
 
 func TestClosedWorldComparesBranchResults(t *testing.T) {

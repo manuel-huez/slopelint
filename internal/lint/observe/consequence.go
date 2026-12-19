@@ -127,13 +127,16 @@ func (d decision) binding(info *types.Info) types.Object {
 // CallSite keeps the caller's own file set. Repository packages need not
 // share token positions, even when they share one SSA program.
 type CallSite struct {
-	Test       bool // The call is defined in a test or test support file.
-	TestPath   bool // The enclosing function is reachable from tests.
-	Production bool // The enclosing function is live in production.
-	Rows       [][]Input
-	Call       *ssa.Call
-	Files      *token.FileSet
-	Info       *types.Info
+	TargetDependent bool
+	Direct          []Input
+	observed        bool
+	Test            bool // The call is defined in a test or test support file.
+	TestPath        bool // The enclosing function is reachable from tests.
+	Production      bool // The enclosing function is live in production.
+	Rows            [][]Input
+	Call            *ssa.Call
+	Files           *token.FileSet
+	Info            *types.Info
 }
 
 // ResultConsequence uses the same branch decisions as the proof of the
@@ -377,6 +380,8 @@ func conditionPos(expr ast.Expr) token.Pos {
 	switch x := expr.(type) {
 	case *ast.Ident:
 		return x.Pos()
+	case *ast.SelectorExpr:
+		return x.Sel.Pos()
 	case *ast.CallExpr:
 		return x.Lparen
 	case *ast.BinaryExpr:

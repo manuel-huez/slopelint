@@ -16,8 +16,9 @@ type Callers map[*types.Func]Calls
 // Keep fixed inputs for the comparison with tests, even when the
 // signature rule already covers them in the all-caller check.
 type Calls struct {
-	Sites []Invocation
-	Fixed []int
+	Sites  []Invocation
+	Fixed  []int
+	Shared []Shared
 }
 
 // Add supplies the guard walker only when there is a useful production
@@ -69,6 +70,10 @@ func guaranteedNonNil(info *types.Info, arg ast.Expr, typ types.Type) bool {
 		actual := info.TypeOf(arg)
 		// Boxing a typed nil produces a non-nil interface.
 		return actual != nil && !types.IsInterface(actual)
+	}
+
+	if pointer, ok := arg.(*ast.UnaryExpr); ok && pointer.Op == token.AND {
+		return true
 	}
 
 	if _, ok := typ.Underlying().(*types.Signature); !ok {

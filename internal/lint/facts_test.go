@@ -39,20 +39,28 @@ func TestRuntimeTargetConstantsDoNotBecomeRedundantConditions(t *testing.T) {
 	tmp := newTestModule(t)
 	writeFile(t, filepath.Join(tmp, "sample.go"), `package sample
 
-import "runtime"
+import ("runtime"; "unsafe")
+
+const (
+    native = runtime.GOOS == "linux"
+    same
+)
+func system(b bool){if b{println("native")}}
+func size(w uintptr){if w==8{println("wide")}}
 
 func f() {
 	if runtime.GOOS != "windows" { println("ok") }
 	if runtime.GOARCH == "amd64" { println("ok") }
+	const platform = same
+	system(platform)
+	size(unsafe.Sizeof(int(0)))
 }
 `)
 
 	issues := lintInDir(t, tmp)
 	joined := joinMessages(issues)
 
-	if strings.Contains(joined, `condition "runtime.GOOS != \"windows\"" is always true here`) ||
-		strings.Contains(joined, `condition "runtime.GOARCH == \"amd64\"" is always true here`) ||
-		strings.Contains(joined, `condition "runtime.GOARCH == \"amd64\"" is always false here`) {
+	if hasIssueKind(issues, "redundant_condition") {
 		t.Fatalf(
 			"runtime target constants should not be folded into redundant conditions, got:\n%s",
 			joined,

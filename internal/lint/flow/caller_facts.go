@@ -55,6 +55,7 @@ type callerTarget struct {
 	callback callbackID
 	calls    []*ast.CallExpr
 	facts    []paramFact
+	shared   []observe.Shared
 	examples *callExamples
 }
 
@@ -167,9 +168,16 @@ func collectCallerTargets(pkg *Package, calls *callFacts) *callerFacts {
 			}
 
 			sig := obj.Signature()
+
+			sites, known := pkg.Callers[obj]
 			if privateCallee(obj) {
-				targets[obj] = &callerTarget{name: obj.Name(), sig: sig, body: fn.Body}
-			} else if sites, ok := pkg.Callers[obj]; ok {
+				targets[obj] = &callerTarget{
+					name:   obj.Name(),
+					sig:    sig,
+					body:   fn.Body,
+					shared: sites.Shared,
+				}
+			} else if known {
 				closed[fn.Body] = externalTarget(obj, fn.Body, sites)
 			}
 
@@ -195,7 +203,12 @@ func collectCallerTargets(pkg *Package, calls *callFacts) *callerFacts {
 // Only their scalar values and nilness cross package boundaries. The
 // same guard walker still evaluates each condition in its owning body.
 func externalTarget(fn *types.Func, body *ast.BlockStmt, calls observe.Calls) *callerTarget {
-	t := &callerTarget{name: fn.Name(), sig: fn.Signature(), body: body}
+	t := &callerTarget{
+		name:   fn.Name(),
+		sig:    fn.Signature(),
+		body:   body,
+		shared: calls.Shared,
+	}
 	examples := &callExamples{}
 
 	for _, site := range calls.Sites {
@@ -235,19 +248,24 @@ func externalTarget(fn *types.Func, body *ast.BlockStmt, calls observe.Calls) *c
 func inputFacts(args []observe.Input) []paramFact {
 	facts := make([]paramFact, len(args))
 	for i, arg := range args {
-		switch {
-		case arg.IsNil():
-			facts[i] = scalarParam(nilScalar)
-		case arg.NonNil:
-			facts[i] = paramFact{nonNil: true}
-		case arg.Value != nil:
-			if v, ok := scalarFromConstantValue(arg.Value); ok {
-				facts[i] = scalarParam(v)
-			}
-		}
+		facts[i] = inputFact(arg)
 	}
 
 	return facts
+}
+
+func inputFact(arg observe.Input) paramFact {
+	if arg.IsNil() {
+		return scalarParam(nilScalar)
+	}
+
+	if arg.Value != nil {
+		if v, ok := scalarFromConstantValue(arg.Value); ok {
+			return scalarParam(v)
+		}
+	}
+
+	return paramFact{nonNil: arg.NonNil}
 }
 
 func collectCallbackParams(
@@ -740,6 +758,43 @@ func (c *callerFacts) complete(target *callerTarget) {
 	// Several callbacks may share one provider. Syntax on unobserved
 	// edges is conservative even if a recursive edge is visited later.
 	target.calls = nil
+	if target.facts == nil && len(target.shared) > 0 {
+		target.facts = make([]paramFact, len(target.shared))
+	}
+
+	for i, extra := range target.shared {
+		target.facts[i].refine(extra)
+	}
+
+	target.shared = nil
+}
+
+// Each analysis has already joined every caller. Keep the facts from
+// either proof, separate from the examples for individual test calls.
+func (f *paramFact) refine(extra observe.Shared) {
+	base := inputFact(extra.Input)
+	f.nonEmpty = f.nonEmpty || extra.NonEmpty
+
+	f.nonNil = f.nonNil || base.nonNil
+	if f.value == nil {
+		f.value = base.value
+	}
+
+	for _, v := range extra.Fields {
+		fact := inputFact(v.Value)
+
+		field := fieldFact{field: v.Name, value: nilScalar}
+		switch {
+		case fact.value != nil:
+			field.value, field.equal = *fact.value, true
+		case !fact.nonNil:
+			continue
+		}
+
+		if !slices.Contains(f.fields, field) {
+			f.fields = append(f.fields, field)
+		}
+	}
 }
 
 func (c *callerFacts) seed(target *callerTarget) (callerSeed, bool) {

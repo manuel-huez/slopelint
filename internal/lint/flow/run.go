@@ -28,6 +28,7 @@ type Package struct {
 	FSet      *token.FileSet
 	TypesPkg  *types.Package
 	TypesInfo *types.Info
+	targets   map[types.Object]bool
 	prepared  *pureValues
 }
 
@@ -161,6 +162,7 @@ func (pkg *Package) prepare(
 		fset:          pkg.FSet,
 		testOnly:      pkg.TestOnly,
 		info:          pkg.TypesInfo,
+		targets:       pkg.targetValues(),
 		typesPkg:      pkg.TypesPkg,
 		renderCache:   make(map[ast.Node]string),
 		effects:       make(map[ast.Expr]*writeScan),
@@ -183,9 +185,10 @@ func (pkg *Package) prepare(
 type Sources map[string]functionBody
 
 type functionBody struct {
-	decl *ast.FuncDecl
-	fn   *types.Func
-	info *types.Info
+	decl    *ast.FuncDecl
+	fn      *types.Func
+	info    *types.Info
+	targets map[types.Object]bool
 }
 
 func (src Sources) Add(pkg *Package) {
@@ -202,9 +205,10 @@ func (src Sources) Add(pkg *Package) {
 			}
 
 			src[smellcheck.FuncObjectKey(obj)] = functionBody{
-				decl: fn,
-				fn:   obj,
-				info: pkg.TypesInfo,
+				decl:    fn,
+				fn:      obj,
+				info:    pkg.TypesInfo,
+				targets: pkg.targetValues(),
 			}
 		}
 	}
@@ -276,6 +280,12 @@ type bodyFinding struct {
 	kind, msg string
 }
 
+type bodyFindings []bodyFinding
+
+func (findings *bodyFindings) add(pos token.Pos, kind, msg string) {
+	*findings = append(*findings, bodyFinding{pos, kind, msg})
+}
+
 func forEachBody(
 	files []*ast.File,
 	visit func(*ast.FuncType, *ast.FieldList, *ast.BlockStmt),
@@ -309,12 +319,10 @@ func forEachBody(
 // only for bodies with findings, distinguishes purely local explanations.
 // It cannot contribute call facts or conflicting recommendations.
 func (w *pathWalker) checkSeededBody(body *ast.BlockStmt, seed callerSeed) {
-	var findings []bodyFinding
+	var findings bodyFindings
 
 	report := w.report
-	w.report = func(pos token.Pos, kind, msg string) {
-		findings = append(findings, bodyFinding{pos, kind, msg})
-	}
+	w.report = findings.add
 	w.execBlock(body.List, []state{seed.state})
 	w.report = report
 

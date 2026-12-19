@@ -12,6 +12,7 @@ import (
 // An unindexed caller is an open entry point, never an empty set of inputs.
 type Routine struct {
 	Body
+	Callers  Callers
 	Files    *token.FileSet
 	Calls    []CallSite
 	TestOnly bool
@@ -46,6 +47,7 @@ type paths struct {
 type routine struct {
 	Routine
 	tests, production paths
+	partial           bool
 }
 
 type transfer struct {
@@ -57,7 +59,7 @@ type suite map[*ssa.Function]*routine
 
 // TestBranches compares two over-approximations of the same program.
 // Test support functions propagate their inputs but never receive findings.
-func TestBranches(decls []Routine) []Gap {
+func TestBranches(decls []Routine, fixed Arguments) []Gap {
 	s := make(suite, len(decls))
 
 	ordered := make([]*routine, 0, len(decls))
@@ -80,10 +82,13 @@ func TestBranches(decls []Routine) []Gap {
 	}
 
 	s.run(ordered)
+	s.requireAllSites(ordered)
 
 	var out []Gap
 
 	for _, r := range ordered {
+		r.shareInputs(fixed)
+
 		if !r.TestOnly && len(r.tests.inputs) > 0 {
 			out = append(out, r.gaps()...)
 			out = append(out, r.comparisons(s)...)
@@ -95,7 +100,7 @@ func TestBranches(decls []Routine) []Gap {
 
 func (d Routine) direct() bool {
 	f := d.Function
-	if f == nil || len(f.Blocks) == 0 || d.TargetDependent || len(d.Calls) == 0 ||
+	if f == nil || len(f.Blocks) == 0 || d.TargetDependent ||
 		f.TypeParams().Len() != 0 || f.Signature.RecvTypeParams().Len() != 0 {
 		return false
 	}
@@ -125,7 +130,7 @@ type worklist struct {
 // Keep the incoming calls for each input together. A test of F(false)
 // cannot establish that the result of F(true) is required.
 type sample struct {
-	literals bindings // Unchanged arguments when following a use into a helper.
+	literals map[ssa.Value]fact // Unchanged arguments when following a use into a helper.
 	blocks   []bool
 	args     arguments
 	clients  []client
@@ -189,7 +194,7 @@ func (q *worklist) connect(r *routine, s suite) {
 
 func (q *worklist) link(source *paths, edge transfer) {
 	if source == nil {
-		q.forward(edge, make(bindings), nil)
+		q.forward(edge, newBindings(), nil)
 		return
 	}
 
@@ -226,6 +231,7 @@ func (q *worklist) include(p *paths, args arguments, from client) {
 func (q *worklist) forward(edge transfer, values bindings, caller *sample) {
 	dest := edge.target
 	site := edge.site
+	site.observed = true
 
 	from := client{site, caller}
 	if dest.open {
@@ -233,10 +239,7 @@ func (q *worklist) forward(edge transfer, values bindings, caller *sample) {
 		return
 	}
 
-	args := make(arguments, len(dest.Function.Params))
-	for i, v := range site.Call.Call.Args {
-		args[i] = values.get(v)
-	}
+	args := site.arguments(values)
 
 	if len(site.Rows) == 0 {
 		q.include(dest, args, from)
@@ -257,13 +260,30 @@ func (q *worklist) forward(edge transfer, values bindings, caller *sample) {
 	}
 }
 
-func (in *sample) bindings(fn *ssa.Function) bindings {
-	values := make(bindings, len(in.args))
-	for i, arg := range in.args {
-		values[fn.Params[i]] = arg
+// A build-specific expression may already have become a literal in
+// SSA. For such callers trust only arguments proven at the source.
+func (site *CallSite) arguments(values bindings) arguments {
+	args := make(arguments, len(site.Call.Call.Args))
+
+	offset := len(args) - len(site.Direct)
+	for i, v := range site.Call.Call.Args {
+		if !site.TargetDependent {
+			args[i] = values.get(v)
+		} else if offset >= 0 && i >= offset {
+			args[i] = fact{Input: site.Direct[i-offset]}
+		}
 	}
 
-	return values
+	return args
+}
+
+func (in *sample) bindings(fn *ssa.Function) bindings {
+	env := newBindings()
+	for i, arg := range in.args {
+		env.values[fn.Params[i]] = arg
+	}
+
+	return env
 }
 
 func (q *worklist) visit(w work) {

@@ -13,18 +13,31 @@ type reportFunc func(pos token.Pos, kind, msg string)
 
 func discardFinding(token.Pos, string, string) {}
 
-func (w *pathWalker) condition(states []state, expr ast.Expr) conditionPaths {
+func (w pathWalker) condition(states []state, expr ast.Expr) conditionPaths {
 	if w.q.pure == nil || w.covered[expr] || w.cond.decisions != nil {
 		return w.cond.partition(states, expr, nil)
 	}
 
+	// A proof for the entire condition supersedes any simplifications
+	// discovered while splitting its operands. Walk the condition once.
+	report := w.report
+
+	var parts bodyFindings
+
+	w.report = parts.add
 	paths := w.cond.partition(states, expr, w.checkJunction)
+	w.report = report
 
 	if paths.decided() {
 		before := w.q.writesOf(expr).apply(states)
 		if tri, why := w.cond.truthAcross(before, expr); tri != triUnknown {
 			w.reportCondition(expr, tri == triTrue, why)
+			return paths
 		}
+	}
+
+	for _, part := range parts {
+		report(part.pos, part.kind, part.msg)
 	}
 
 	return paths

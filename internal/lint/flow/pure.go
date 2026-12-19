@@ -423,7 +423,7 @@ func (b *expressionBuilder) call(call *ast.CallExpr) *term {
 
 	outer, context := b.args, b.q
 	b.args = params
-	b.q = &exprQuery{info: body.info}
+	b.q = &exprQuery{info: body.info, targets: body.targets}
 	result := b.returns(body.decl.Body.List)
 	b.args, b.q = outer, context
 

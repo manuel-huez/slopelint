@@ -2,6 +2,7 @@ package flow
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
 
 	"github.com/manuel-huez/slopelint/internal/lint/astutil"
@@ -61,29 +62,107 @@ func (q *exprQuery) scalarOf(expr ast.Expr) (Scalar, bool) {
 	return Scalar{}, false
 }
 
-// containsRuntimeTargetConstant reports runtime.GOOS or runtime.GOARCH in
-// expr. Their values depend on the build target, so they are not facts.
-func (q *exprQuery) containsRuntimeTargetConstant(expr ast.Expr) bool {
-	found := false
+// Type checking already folded these expressions. Follow the source
+// dependencies, including a const that implicitly repeats the line above.
+func (pkg *Package) targetValues() map[types.Object]bool {
+	if pkg.targets != nil {
+		return pkg.targets
+	}
 
-	ast.Inspect(expr, func(n ast.Node) bool {
-		if found || n == nil {
-			return false
+	targets := importedTargets(pkg.TypesPkg.Imports())
+
+	pkg.targets = targets
+	if len(targets) == 0 {
+		return targets
+	}
+
+	deps := make(map[types.Object][]types.Object)
+
+	for _, file := range pkg.Files {
+		for n := range ast.Preorder(file) {
+			if decl, ok := n.(*ast.GenDecl); ok && decl.Tok == token.CONST {
+				constantUses(pkg.TypesInfo, decl, deps)
+			}
+		}
+	}
+	// Index once before any other package consults these bodies.
+	var mark func(types.Object)
+
+	mark = func(key types.Object) {
+		targets[key] = true
+		for _, next := range deps[key] {
+			if !targets[next] {
+				mark(next)
+			}
+		}
+	}
+	for key := range targets {
+		mark(key)
+	}
+
+	return targets
+}
+
+func importedTargets(imports []*types.Package) map[types.Object]bool {
+	out := make(map[types.Object]bool)
+
+	for _, imp := range imports {
+		var names []string
+
+		switch imp.Path() {
+		case "unsafe":
+			names = []string{"Sizeof", "Alignof", "Offsetof"}
+		case "runtime":
+			names = []string{"GOOS", "GOARCH"}
 		}
 
-		sel, ok := n.(*ast.SelectorExpr)
-		if !ok {
+		for _, name := range names {
+			if obj := imp.Scope().Lookup(name); obj != nil {
+				out[obj] = true
+			}
+		}
+	}
+
+	return out
+}
+
+func constantUses(info *types.Info, decl *ast.GenDecl, deps map[types.Object][]types.Object) {
+	var values []ast.Expr
+
+	for _, spec := range decl.Specs {
+		s := spec.(*ast.ValueSpec)
+		if len(s.Values) > 0 {
+			values = s.Values
+		}
+
+		for i, name := range s.Names {
+			obj := info.Defs[name]
+			if i >= len(values) || obj == nil {
+				continue
+			}
+
+			for n := range ast.Preorder(values[i]) {
+				if id, ok := n.(*ast.Ident); ok {
+					key := info.Uses[id]
+					deps[key] = append(deps[key], obj)
+				}
+			}
+		}
+	}
+}
+
+func (q *exprQuery) containsRuntimeTargetConstant(expr ast.Expr) bool {
+	if len(q.targets) == 0 {
+		return false
+	}
+
+	for n := range ast.Preorder(expr) {
+		if id, ok := n.(*ast.Ident); ok && q.targets[q.info.Uses[id]] {
 			return true
 		}
+	}
 
-		obj, ok := q.info.Uses[sel.Sel].(*types.Const)
-		found = ok && obj.Pkg() != nil && obj.Pkg().Path() == "runtime" &&
-			(obj.Name() == "GOOS" || obj.Name() == "GOARCH")
-
-		return !found
-	})
-
-	return found
+	return false
 }
 
 func (q *exprQuery) lenSymbolOf(expr ast.Expr) (symbol, bool) {

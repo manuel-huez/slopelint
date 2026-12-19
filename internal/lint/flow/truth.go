@@ -171,11 +171,27 @@ func (c conditionEval) truthJunction(
 		return triUnknown, nil
 	}
 
-	if leftEv != nil {
-		return other, leftEv
+	return other, jointEvidence(leftEv, rightEv)
+}
+
+func jointEvidence(left, right *evidence) *evidence {
+	if left == nil {
+		return right
 	}
 
-	return other, rightEv
+	if right == nil || *left == *right {
+		return left
+	}
+
+	if left.callers != "" && left.callers == right.callers {
+		return &evidence{callers: left.callers, text: left.text + " && " + right.text}
+	}
+
+	if right.callers != "" {
+		return right
+	}
+
+	return left
 }
 
 func (c conditionEval) truthCompare(

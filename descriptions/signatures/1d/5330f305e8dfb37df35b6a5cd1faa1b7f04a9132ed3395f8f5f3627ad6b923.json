@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a loop row is only read through selected fields in accepted contexts.","flow_signature":"Row uses are inspected; field selections in calls or conditions keep the body stable.","boundary_signature":"Branches, returns, direct row uses, or other contexts make the result false."}

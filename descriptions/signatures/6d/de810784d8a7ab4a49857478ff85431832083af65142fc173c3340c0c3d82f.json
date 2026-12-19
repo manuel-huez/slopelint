@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Marks channel iteration as indirect and scans function or interface iterators for function literals.","flow_signature":"The expression type selects channel handling or function-literal scanning for signature and interface types.","boundary_signature":"Other underlying types cause no change."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Applies send effects to states and returns the resulting states.","flow_signature":"Channel and value expressions update states first; an indirect write scan then applies send effects.","boundary_signature":"Each send is marked as an indirect write."}

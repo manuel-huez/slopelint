@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Selects the statements excluded by a forced conditional and labels their range kind.","flow_signature":"Condition truth and else shape select the if body, else body, or statements after return.","boundary_signature":"A true condition without an else selects code after the if statement."}

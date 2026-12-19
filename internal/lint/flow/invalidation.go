@@ -92,6 +92,10 @@ func (inv invalidator) forExprSideEffectsOne(st state, expr ast.Expr) state {
 		switch n := n.(type) {
 		case *ast.FuncLit:
 			return false
+		case *ast.UnaryExpr:
+			if n.Op == token.ARROW {
+				inv.q.writesOf(n).invalidate(&out)
+			}
 		case *ast.BinaryExpr:
 			// A short-circuited call guarantees no postconditions.
 			if n.Op == token.LAND || n.Op == token.LOR {

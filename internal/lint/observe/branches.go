@@ -154,11 +154,11 @@ func (c *Constants) comparison(x *ssa.BinOp) decision {
 	param, _ := p.Object().(*types.Var)
 
 	value, _ := c.inputs.Fixed(param)
-	if value.value == nil || k.Value == nil || value.value.Kind() != k.Value.Kind() {
+	if value.Value == nil || k.Value == nil || value.Value.Kind() != k.Value.Kind() {
 		return decision{}
 	}
 
-	a, b := value.value, k.Value
+	a, b := value.Value, k.Value
 	if lhs == x.Y {
 		a, b = b, a
 	}

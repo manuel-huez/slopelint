@@ -474,22 +474,24 @@ func repoBehaviorIssues(
 		byPath[inputs[index].importPath] = l
 	}
 
-	if err := checkRepoFlows(levels, byPath, sources, summaries); err != nil {
-		return nil, err
-	}
-
 	clones, program := smellcheck.RunBehaviorRepo(pkgs)
 	for pkg, findings := range clones {
 		byPackage[pkg].addSmellFindings(findings)
 	}
 
-	issues := make([]Issue, 0)
-	for _, l := range linters {
-		issues = append(issues, l.issues()...)
+	// The closed-world walk accounts for every reference to exported
+	// functions. Reuse its direct calls in the ordinary guard analysis.
+	var issues []Issue
+	if opts.repoDeadCode {
+		issues = repoDeadCodeIssues(linters, program)
 	}
 
-	if opts.repoDeadCode {
-		issues = append(issues, repoDeadCodeIssues(linters, program)...)
+	if err := checkRepoFlows(levels, byPath, sources, summaries); err != nil {
+		return nil, err
+	}
+
+	for _, l := range linters {
+		issues = append(issues, l.issues()...)
 	}
 
 	storeRepoBehaviorCache(cache, files, issues)
@@ -679,14 +681,7 @@ func lintRepoPackage(
 			return "", input.sourceErr
 		}
 
-		key, err := standaloneAnalysisCacheKey(
-			input.importPath,
-			input.testOnly,
-			input.imports,
-			input.files,
-			opts,
-			typeDigests,
-		)
+		key, err := standaloneAnalysisCacheKey(input, opts, typeDigests)
 		cacheKey = key
 
 		return key, err

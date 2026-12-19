@@ -244,7 +244,11 @@ func (w *pathWalker) execSendStmt(stmt *ast.SendStmt, states []state) []state {
 	states = w.inv.forExprSideEffects(states, stmt.Chan)
 	states = w.inv.forExprSideEffects(states, stmt.Value)
 
-	return states
+	// Either side of a channel operation can observe a write to a
+	// shared variable, including through a previously sent pointer.
+	send := writeScan{q: w.q, indirect: true}
+
+	return send.apply(states)
 }
 
 func (w *pathWalker) execIncDecStmt(stmt *ast.IncDecStmt, states []state) []state {

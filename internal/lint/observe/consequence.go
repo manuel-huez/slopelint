@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"go/types"
 	"path/filepath"
+	"slices"
 
 	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	"golang.org/x/tools/go/ssa"
@@ -212,7 +213,10 @@ func (c *Constants) consequence(
 		first.value,
 	)
 
-	return msg, unreachableArm(fn, facts, files)
+	return msg, ExcludedBy(fn.Syntax(), files, func(expr ast.Expr) (bool, bool) {
+		value, ok := facts[conditionPos(expr)]
+		return value, ok
+	})
 }
 
 // A closure inherits its declaration's build dependencies. Entry points
@@ -227,53 +231,88 @@ func (lookup Lookup) stableCaller(fn *ssa.Function) bool {
 	return ok && lookup.Stable(obj) == fn
 }
 
-// An operand being constant does not make the entire arm unreachable.
-// Use only the checks proved from this value, and keep the condition's
-// effects even if its final truth is fixed.
-func unreachableArm(fn *ssa.Function, facts map[token.Pos]bool, files *token.FileSet) string {
-	if fn.Syntax() == nil {
+// ExcludedBy reports the first block a proven condition rules out.
+// Keep the condition's effects. A constant operand need not determine
+// the whole expression.
+func ExcludedBy(root ast.Node, files *token.FileSet, known func(ast.Expr) (bool, bool)) string {
+	if root == nil {
 		return ""
 	}
 
-	for node := range ast.Preorder(fn.Syntax()) {
-		stmt, ok := node.(*ast.IfStmt)
-		if !ok {
-			continue
+	var detail string
+
+	ast.PreorderStack(root, nil, func(node ast.Node, path []ast.Node) bool {
+		if detail != "" {
+			return false
 		}
 
-		truth, known := forced(stmt.Cond, facts)
-		if !known {
-			continue
+		switch stmt := node.(type) {
+		case *ast.IfStmt:
+			if value, ok := forced(stmt.Cond, known); ok {
+				what, stmts := excludedArm(stmt, path, value)
+				detail = unreachableRange(files, what, stmts)
+			}
+		case *ast.ForStmt:
+			if value, ok := forced(stmt.Cond, known); ok && !value {
+				detail = unreachableRange(files, "loop body", stmt.Body.List)
+			}
 		}
 
-		var arm ast.Stmt = stmt.Body
-		if truth {
-			arm = stmt.Else
-		}
+		return detail == ""
+	})
 
-		if arm == nil {
-			continue
-		}
-
-		if detail := unreachableRange(files, arm); detail != "" {
-			return detail
-		}
-	}
-
-	return ""
+	return detail
 }
 
-func unreachableRange(fset *token.FileSet, arm ast.Stmt) string {
-	start, end := arm.Pos(), arm.End()
-	if block, ok := arm.(*ast.BlockStmt); ok {
-		if len(block.List) == 0 {
-			return ""
-		}
-
-		start = block.List[0].Pos()
-		end = block.List[len(block.List)-1].End()
+func excludedArm(stmt *ast.IfStmt, path []ast.Node, truth bool) (string, []ast.Stmt) {
+	const branch = "branch body"
+	if !truth {
+		return branch, stmt.Body.List
 	}
 
+	switch other := stmt.Else.(type) {
+	case nil:
+		return "code", afterReturn(stmt, path)
+	case *ast.BlockStmt:
+		return branch, other.List
+	default:
+		return branch, []ast.Stmt{other}
+	}
+}
+
+// If the taken arm returns, its following siblings cannot run. A label
+// can provide an independent way into that sequence.
+func afterReturn(stmt *ast.IfStmt, path []ast.Node) []ast.Stmt {
+	body := stmt.Body.List
+	if len(body) == 0 || len(path) == 0 {
+		return nil
+	}
+
+	if _, ok := body[len(body)-1].(*ast.ReturnStmt); !ok {
+		return nil
+	}
+
+	block, ok := path[len(path)-1].(*ast.BlockStmt)
+	if !ok {
+		return nil
+	}
+
+	tail := block.List[slices.Index(block.List, ast.Stmt(stmt))+1:]
+	for _, s := range tail {
+		if _, label := s.(*ast.LabeledStmt); label {
+			return nil
+		}
+	}
+
+	return tail
+}
+
+func unreachableRange(fset *token.FileSet, what string, stmts []ast.Stmt) string {
+	if len(stmts) == 0 {
+		return ""
+	}
+
+	start, end := stmts[0].Pos(), stmts[len(stmts)-1].End()
 	a := fset.PositionFor(start, false)
 	b := fset.PositionFor(end, false)
 
@@ -282,41 +321,47 @@ func unreachableRange(fset *token.FileSet, arm ast.Stmt) string {
 		label += fmt.Sprintf("-%d", b.Line)
 	}
 
-	return ". The branch body at " + label + " cannot run"
+	return ". The " + what + " at " + label + " cannot run"
 }
 
-func forced(expr ast.Expr, facts map[token.Pos]bool) (bool, bool) {
-	switch x := ast.Unparen(expr).(type) {
+func conditionPos(expr ast.Expr) token.Pos {
+	switch x := expr.(type) {
 	case *ast.Ident:
-		value, ok := facts[x.Pos()]
-		return value, ok
+		return x.Pos()
+	case *ast.CallExpr:
+		return x.Lparen
+	case *ast.BinaryExpr:
+		return x.OpPos
+	}
+
+	return token.NoPos
+}
+
+func forced(expr ast.Expr, known func(ast.Expr) (bool, bool)) (bool, bool) {
+	switch x := ast.Unparen(expr).(type) {
 	case *ast.UnaryExpr:
 		if x.Op == token.NOT {
-			value, ok := forced(x.X, facts)
+			value, ok := forced(x.X, known)
 			return !value, ok
 		}
-	case *ast.CallExpr:
-		value, ok := facts[x.Lparen]
-		return value, ok
 	case *ast.BinaryExpr:
 		if x.Op != token.LOR && x.Op != token.LAND {
-			value, ok := facts[x.OpPos]
-			return value, ok
+			return known(x)
 		}
 
 		decisive := x.Op == token.LOR
-		if left, known := forced(x.X, facts); known {
+		if left, ok := forced(x.X, known); ok {
 			if left == decisive {
 				return decisive, true
 			}
 
-			return forced(x.Y, facts)
+			return forced(x.Y, known)
 		}
 
-		right, known := forced(x.Y, facts)
+		right, ok := forced(x.Y, known)
 
-		return decisive, known && right == decisive
+		return decisive, ok && right == decisive
 	}
 
-	return false, false
+	return known(ast.Unparen(expr))
 }

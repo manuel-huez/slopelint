@@ -13,6 +13,7 @@ import (
 
 	deadcodecheck "github.com/manuel-huez/slopelint/internal/lint/deadcode"
 	flowcheck "github.com/manuel-huez/slopelint/internal/lint/flow"
+	"github.com/manuel-huez/slopelint/internal/lint/observe"
 	smellcheck "github.com/manuel-huez/slopelint/internal/lint/smells"
 	structurecheck "github.com/manuel-huez/slopelint/internal/lint/structure"
 	"golang.org/x/tools/go/analysis"
@@ -62,15 +63,20 @@ func newLinter(pkg *LoadedPackage, opts Options) *linter {
 		opts.MaxStates = defaultMaxStates
 	}
 
+	var callers observe.Callers
+	if opts.repoDeadCode && !pkg.testOnly {
+		callers = make(observe.Callers)
+	}
+
 	return &linter{
 		pkg: pkg,
 		flow: flowcheck.Package{
-			Files:            pkg.Files,
-			TestOnly:         pkg.testOnly,
-			CompareTestCalls: opts.repoDeadCode && !pkg.testOnly,
-			FSet:             pkg.FSet,
-			TypesPkg:         pkg.TypesPkg,
-			TypesInfo:        pkg.TypesInfo,
+			Files:     pkg.Files,
+			TestOnly:  pkg.testOnly,
+			Callers:   callers,
+			FSet:      pkg.FSet,
+			TypesPkg:  pkg.TypesPkg,
+			TypesInfo: pkg.TypesInfo,
 		},
 		index:           newPackageIndex(pkg),
 		maxStates:       opts.MaxStates,
@@ -192,6 +198,7 @@ func (l *linter) deadCodePackage() *deadcodecheck.Package {
 	}
 
 	return &deadcodecheck.Package{
+		Callers:         l.flow.Callers,
 		MaxStates:       l.maxStates,
 		Files:           l.index.files,
 		ImportPath:      l.pkg.ImportPath,

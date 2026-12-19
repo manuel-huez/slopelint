@@ -5,6 +5,8 @@ import (
 	"go/token"
 	"go/types"
 	"path/filepath"
+
+	"github.com/manuel-huez/slopelint/internal/lint/observe"
 )
 
 const (
@@ -22,6 +24,7 @@ type Finding struct {
 
 // Package contains the package data needed by dead-code reachability.
 type Package struct {
+	Callers         observe.Callers
 	MaxStates       int
 	Files           []*ast.File
 	ImportPath      string

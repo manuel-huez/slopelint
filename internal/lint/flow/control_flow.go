@@ -54,7 +54,9 @@ func (w *pathWalker) execForStmt(stmt *ast.ForStmt, label string, states []state
 	}
 
 	enterStates := states
-	exitStates := []state(nil)
+
+	var exitStates, laterExits []state
+
 	writes := loopInvalidations(w.q, stmt.Body.List, stmt.Post)
 
 	if stmt.Cond != nil {
@@ -64,6 +66,9 @@ func (w *pathWalker) execForStmt(stmt *ast.ForStmt, label string, states []state
 
 		paths := w.condition(head, stmt.Cond)
 		if writes.hasWrites() {
+			// The head has already forgotten every possible write by
+			// the loop. Its false edge covers all later iterations.
+			laterExits = paths.no
 			paths = w.cond.partition(states, stmt.Cond, nil)
 		}
 
@@ -80,18 +85,15 @@ func (w *pathWalker) execForStmt(stmt *ast.ForStmt, label string, states []state
 		iterStates = w.execStmt(stmt.Post, iterStates).next
 	}
 
-	// The loop may execute multiple times. Preserve precision inside one iteration,
-	// then widen when approximating the state after additional iterations.
+	// No later test is possible if the body always returns or breaks.
 	var afterLoop []state
 
 	afterLoop = append(afterLoop, exitStates...)
 	afterLoop = append(afterLoop, bodyRes.breaks...)
 	afterLoop = append(afterLoop, consumeLabeledStates(bodyRes.labeledBreaks, label)...)
 
-	if stmt.Cond != nil && len(iterStates) != 0 {
-		// Only immutable facts from before the loop hold on every visit.
-		widened := wipeFacts(states)
-		afterLoop = append(afterLoop, w.cond.partition(widened, stmt.Cond, nil).no...)
+	if len(iterStates) != 0 {
+		afterLoop = append(afterLoop, laterExits...)
 	}
 
 	return flowResult{

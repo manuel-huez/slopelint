@@ -5,6 +5,8 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+
+	"github.com/manuel-huez/slopelint/internal/lint/observe"
 )
 
 type reportFunc func(pos token.Pos, kind, msg string)
@@ -178,7 +180,8 @@ func (w *pathWalker) emptyRange(states []state, expr ast.Expr) bool {
 
 func (w *pathWalker) reportTestGuard(
 	expr ast.Expr,
-	function, example string,
+	target *callerTarget,
+	example string,
 	production, test triState,
 ) {
 	pos := expr.Pos()
@@ -192,7 +195,14 @@ func (w *pathWalker) reportTestGuard(
 		text = w.q.render(expr)
 	}
 
+	excluded := observe.ExcludedBy(target.body, w.q.fset, func(e ast.Expr) (bool, bool) {
+		return production == triTrue, e == expr
+	})
+	if excluded != "" {
+		excluded += " for production calls"
+	}
+
 	w.report(pos, "test_only_guard", fmt.Sprintf(
 		"when reached in %s, %q is %s for production calls and %s for a call in %s",
-		function, text, truthText(production), truthText(test), example))
+		target.name, text, truthText(production), truthText(test), example)+excluded)
 }

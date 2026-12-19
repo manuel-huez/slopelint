@@ -40,10 +40,11 @@ type packageMeta struct {
 	XTestImports    []string `json:"XTestImports"`
 	Match           []string `json:"Match"`
 	Module          *struct {
-		Path    string `json:"Path"`
-		Version string `json:"Version"`
-		Dir     string `json:"Dir"`
-		Main    bool   `json:"Main"`
+		Path      string `json:"Path"`
+		Version   string `json:"Version"`
+		GoVersion string `json:"GoVersion"`
+		Dir       string `json:"Dir"`
+		Main      bool   `json:"Main"`
 	} `json:"Module"`
 	Error *struct {
 		Err string `json:"Err"`
@@ -452,16 +453,18 @@ func loadOne(meta *packageMeta, loadContext *packageLoadContext) (*LoadedPackage
 	}
 
 	info := &types.Info{
-		Types:      make(map[ast.Expr]types.TypeAndValue),
-		Defs:       make(map[*ast.Ident]types.Object),
-		Uses:       make(map[*ast.Ident]types.Object),
-		Implicits:  make(map[ast.Node]types.Object),
-		Selections: make(map[*ast.SelectorExpr]*types.Selection),
-		Instances:  make(map[*ast.Ident]types.Instance),
+		Types:        make(map[ast.Expr]types.TypeAndValue),
+		Defs:         make(map[*ast.Ident]types.Object),
+		Uses:         make(map[*ast.Ident]types.Object),
+		Implicits:    make(map[ast.Node]types.Object),
+		Selections:   make(map[*ast.SelectorExpr]*types.Selection),
+		Instances:    make(map[*ast.Ident]types.Instance),
+		FileVersions: make(map[*ast.File]string),
 	}
 
 	conf := types.Config{
-		Importer: loadContext.importer(fset, meta.ImportMap),
+		GoVersion: meta.languageVersion(),
+		Importer:  loadContext.importer(fset, meta.ImportMap),
 		Error: func(err error) {
 			// The type checker will keep going, and Check will return a summarized error.
 		},
@@ -557,8 +560,18 @@ func resolvePackageFiles(meta *packageMeta, filesOnDisk []string) ([]string, err
 	return files, nil
 }
 
-// targetImportPath drops the " [foo.test]" variant suffix: the in-package test
-// variant lints as "foo" and the external test package as "foo_test".
+// A change of language version can change the meaning of unchanged
+// source, including the variables a range loop captures.
+func (meta *packageMeta) languageVersion() string {
+	if meta == nil || meta.Module == nil || meta.Module.GoVersion == "" {
+		return ""
+	}
+
+	return "go" + meta.Module.GoVersion
+}
+
+// targetImportPath drops the " [foo.test]" variant suffix. The in-package
+// test variant lints as "foo" and the external package as "foo_test".
 func (meta *packageMeta) targetImportPath() string {
 	path, _, _ := strings.Cut(meta.ImportPath, " ")
 

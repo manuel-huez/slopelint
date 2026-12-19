@@ -87,10 +87,7 @@ type analysisCacheTypeAPI struct {
 }
 
 func standaloneAnalysisCacheKey(
-	importPath string,
-	testOnly bool,
-	importPaths []string,
-	files []analysisCacheSourceFile,
+	input repoPackageInput,
 	opts Options,
 	typeDigests map[string]string,
 ) (string, error) {
@@ -104,15 +101,15 @@ func standaloneAnalysisCacheKey(
 		maxStates = 32
 	}
 
-	cacheFiles := make([]analysisCacheFile, len(files))
-	for index, file := range files {
-		cacheFiles[index] = cacheSourceIdentity(file.RelativePath, file.SHA256, testOnly)
+	cacheFiles := make([]analysisCacheFile, len(input.files))
+	for index, file := range input.files {
+		cacheFiles[index] = cacheSourceIdentity(file.RelativePath, file.SHA256, input.testOnly)
 	}
 
 	sortCacheSources(cacheFiles)
 
-	imports := make([]analysisCacheTypeAPI, 0, len(importPaths))
-	for _, path := range importPaths {
+	imports := make([]analysisCacheTypeAPI, 0, len(input.imports))
+	for _, path := range input.imports {
 		imports = append(imports, analysisCacheTypeAPI{
 			Path:   path,
 			Digest: typeDigests[path],
@@ -124,13 +121,16 @@ func standaloneAnalysisCacheKey(
 	return analysisCacheFingerprintKey(standaloneAnalysisCacheFingerprint{
 		Schema:       analysisCacheSchema,
 		BuildID:      buildID,
-		Package:      importPath,
-		TestOnly:     testOnly,
+		Package:      input.importPath,
+		TestOnly:     input.testOnly,
 		MaxStates:    maxStates,
 		SkipDeadCode: opts.repoDeadCode,
-		GoRuntime:    runtime.Version() + "/" + runtime.GOOS + "/" + runtime.GOARCH,
-		Files:        cacheFiles,
-		Imports:      imports,
+		GoRuntime: strings.Join(
+			[]string{runtime.Version(), runtime.GOOS, runtime.GOARCH, input.meta.languageVersion()},
+			"/",
+		),
+		Files:   cacheFiles,
+		Imports: imports,
 	})
 }
 

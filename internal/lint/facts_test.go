@@ -512,6 +512,20 @@ func receiveValue(read int, ch chan int) {
 }
 
 func Receive(ch chan int) { receiveValue(5, ch) }
+func Fill(ch chan int, n int) bool {
+	if len(ch)!=0{return false}
+	for ;n>0;n-- { ch<-1 }
+	if len(ch)==0{return true}
+	return false
+}
+func Wait(out chan *int, ack chan bool, n int) bool {
+    flag:=0
+    address:=&flag
+    if flag!=0{return false}
+    for ;n>0;n-- { out<-address; <-ack }
+    if flag==0{return true}
+    return false
+}
 func Iterate() {
 	next := 1
 	before := func(yield func()bool) { next = 0; yield() }
@@ -546,12 +560,132 @@ func Effect(ch chan bool, xs []bool) {
 		t.Fatalf("the case expression can block or panic:\n%s", joined)
 	}
 
-	if strings.Contains(joined, `"repeat > 0"`) {
-		t.Fatalf("the condition itself writes the loop variable:\n%s", joined)
+	for _, expr := range []string{"repeat > 0", "len(ch) == 0", "flag == 0"} {
+		if strings.Contains(joined, "condition "+strconv.Quote(expr)) {
+			t.Fatalf("the loop can change %s:\n%s", expr, joined)
+		}
 	}
 
 	if strings.Count(joined, `condition "read > 0" is always true`) != 1 {
 		t.Fatalf("only the chosen receive overwrites its destination:\n%s", joined)
+	}
+}
+
+func TestClosedWorldComparesExportedGuardsWithTableRows(t *testing.T) {
+	t.Parallel()
+	dir := newTestModule(t)
+	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
+func Choose(n int, accept func(int)bool)int{
+    for accept!=nil && !accept(n){ n-- }
+    if accept==nil||accept(n){return n}
+    return -1
+}
+func Limit[T any](items []T,n int)int{
+    if n<=0{return -1}
+    return min(n,len(items))
+}
+func Other(n int,match func(int)bool)bool{
+    if match!=nil{return match(n)}
+    return false
+}
+func Default(f func(int)bool)bool{
+    if f==nil{return true}
+    return f(1)
+}
+func Gate(active bool, f func(int)bool)bool{
+    if !active{f=nil}
+    if f!=nil{return f(2)}
+    return false
+}
+func Accept(n int)bool{return n%2==0}
+`)
+	writeTestMain(
+		t,
+		dir,
+		`println(lib.Choose(1,nil),lib.Other(7,nil),lib.Default(lib.Accept),lib.Gate(true,nil),lib.Limit([]int{5},32),lib.Limit([]string{"yes"},60))`,
+	)
+	writeFile(t, filepath.Join(dir, "lib", "choice_test.go"), `package lib
+import ("testing";"unsafe")
+func TestPolicy(t *testing.T){
+    for _,test:=range []struct{name string;accept func(int)bool;want int}{
+        {"default",nil,3},
+        {name:"even",accept:Accept,want:2},
+    }{
+        t.Run(test.name,func(t *testing.T){
+           if got:=Choose(3,test.accept);got!=test.want{t.Fatal(got)}
+        })
+    }
+    for _,test:=range []struct{f func(int)bool}{{Accept}}{
+        test.f=nil
+        if Other(7,test.f){t.Fatal("unexpected")}
+    }
+    _=unsafe.Sizeof(Other(7,Accept))
+    if !Gate(true,Accept){t.Fatal("enabled")}
+    for _,test:=range []struct{f func(int)bool}{{nil},{Accept}}{
+        Other(7,test.f)
+        break
+    }
+    for _,test:=range []struct{f func(int)bool}{{nil},{Accept}}{
+        if test.f!=nil{continue}
+        if Other(7,test.f){t.Fatal("unexpected")}
+    }
+    for _,test:=range []struct{f func(int)bool;want bool}{
+        struct{f func(int)bool;want bool}{f:Accept},
+        {want:true},
+    }{
+        if Default(test.f)!=test.want{t.Fatal("default")}
+    }
+}
+`)
+	opts := Options{ClosedWorld: true, CacheEnabled: true, cacheDir: t.TempDir()}
+	scan := func() string {
+		t.Helper()
+
+		issues, err := LintRepository(t.Context(), nil, dir, opts, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var lines []string
+
+		for _, issue := range issues {
+			if issue.Kind == "test_only_guard" ||
+				strings.Contains(issue.Message, "every caller of Limit") {
+				lines = append(lines, issue.Message)
+			}
+		}
+
+		return strings.Join(lines, "\n")
+	}
+
+	got := scan()
+	if strings.Count(got, "TestPolicy (table row 2)") != 3 || strings.Contains(got, "Other") {
+		t.Fatalf("guard facts across packages:\n%s", got)
+	}
+
+	for _, part := range []string{"every caller of Limit", "in Gate", "in Default", "loop body at lib.go:3 cannot run for production calls", "code at lib.go:5 cannot run for production calls"} {
+		if !strings.Contains(got, part) {
+			t.Fatalf("missing production exclusion %q:\n%s", part, got)
+		}
+	}
+
+	module := filepath.Join(dir, "go.mod")
+	writeFile(t, module, "module example.com/sample\n\ngo 1.21\n")
+
+	if older := scan(); strings.Contains(older, "in Choose") ||
+		!strings.Contains(older, "in Default") {
+		t.Fatalf("shared range variable reused a per-iteration proof:\n%s", older)
+	}
+
+	writeFile(t, module, "module example.com/sample\n\ngo 1.23\n")
+	writeTestMain(
+		t,
+		dir,
+		`println(lib.Choose(1,nil),lib.Choose(1,lib.Accept),lib.Limit([]int{},0),lib.Limit([]int{},32))`,
+	)
+
+	if next := scan(); next != "" {
+		t.Fatalf("new production choices should invalidate both proofs:\n%s", next)
 	}
 }
 

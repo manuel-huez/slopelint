@@ -2,6 +2,7 @@ package flow
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
 	"maps"
 	"strings"
@@ -104,6 +105,12 @@ func (w *writeScan) scan(node ast.Node) {
 		switch n := n.(type) {
 		case *ast.FuncLit:
 			return false
+		case *ast.SendStmt:
+			w.indirect = true
+		case *ast.UnaryExpr:
+			if n.Op == token.ARROW {
+				w.indirect = true
+			}
 		case *ast.AssignStmt:
 			for _, lhs := range n.Lhs {
 				w.lhs(lhs)
@@ -112,14 +119,8 @@ func (w *writeScan) scan(node ast.Node) {
 			w.lhs(n.X)
 		case *ast.RangeStmt:
 			w.iterator(n.X)
-
-			if n.Key != nil {
-				w.lhs(n.Key)
-			}
-
-			if n.Value != nil {
-				w.lhs(n.Value)
-			}
+			w.lhs(n.Key)
+			w.lhs(n.Value)
 		case *ast.CallExpr:
 			w.call(n)
 		}
@@ -164,6 +165,10 @@ func (w *writeScan) funcLit(expr ast.Expr) {
 }
 
 func (w *writeScan) lhs(lhs ast.Expr) {
+	if lhs == nil {
+		return
+	}
+
 	if w.q.indirectTarget(lhs) {
 		w.indirect = true
 	}
@@ -196,6 +201,8 @@ func (q *exprQuery) indirectTarget(lhs ast.Expr) bool {
 // resume it after each iteration, including after a break.
 func (w *writeScan) iterator(expr ast.Expr) {
 	switch w.q.info.TypeOf(expr).Underlying().(type) {
+	case *types.Chan:
+		w.indirect = true
 	case *types.Signature, *types.Interface: // Includes a type parameter constrained to functions.
 		w.indirect = true
 		w.funcLit(expr)

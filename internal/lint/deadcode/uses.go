@@ -223,6 +223,7 @@ type fieldSite struct {
 	inClosure bool
 	// Tests can set fields or observe values after a function returns.
 	test           bool
+	unevaluated    bool
 	fixedSignature bool
 }
 

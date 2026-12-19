@@ -411,7 +411,7 @@ var external bool
 import ("errors";"example.com/sample/lib";"runtime";"unsafe")
 func run(size int) error {
     n,err:=lib.Read(size)
-    if err!=nil || n<1{println(n)}
+    if err==nil{println(n)}; if err!=nil || n<1{println(n)}
     if err!=nil {return errors.New("read failed")}
     println(n)
     return nil

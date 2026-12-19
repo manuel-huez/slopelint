@@ -13,6 +13,7 @@ import (
 	smellcheck "github.com/manuel-huez/slopelint/internal/lint/smells"
 
 	"github.com/manuel-huez/slopelint/internal/lint/astutil"
+	"github.com/manuel-huez/slopelint/internal/lint/observe"
 )
 
 const everyCallerText = "every caller of"
@@ -45,7 +46,7 @@ func (f paramFact) meet(other paramFact) paramFact {
 	return out
 }
 
-// A target is a private function or a callback parameter used exclusively
+// A target is a function or a callback parameter used exclusively
 // in direct calls. Every use, including test code, must be accounted for.
 type callerTarget struct {
 	name     string
@@ -147,6 +148,7 @@ type callerFacts struct {
 
 func collectCallerTargets(pkg *Package, calls *callFacts) *callerFacts {
 	targets := make(map[types.Object]*callerTarget)
+	closed := make(map[*ast.BlockStmt]*callerTarget)
 
 	for _, file := range pkg.Files {
 		if calls.q.inTest(file) {
@@ -167,6 +169,8 @@ func collectCallerTargets(pkg *Package, calls *callFacts) *callerFacts {
 			sig := obj.Signature()
 			if privateCallee(obj) {
 				targets[obj] = &callerTarget{name: obj.Name(), sig: sig, body: fn.Body}
+			} else if sites, ok := pkg.Callers[obj]; ok {
+				closed[fn.Body] = externalTarget(obj, fn.Body, sites)
 			}
 
 			collectCallbackParams(targets, obj, fn.Body)
@@ -179,12 +183,71 @@ func collectCallerTargets(pkg *Package, calls *callFacts) *callerFacts {
 		sites:      make(map[*ast.CallExpr]*callerTarget),
 		observed:   make(map[*ast.CallExpr]struct{}),
 		providers:  make(map[callbackID]*callerTarget),
-		targets:    make(map[*ast.BlockStmt]*callerTarget),
+		targets:    closed,
 		before:     make(map[*ast.BlockStmt][]*ast.BlockStmt),
 	}
 	c.indexUses(pkg, targets)
 
 	return c
+}
+
+// Exported functions have callers in other type-checking sessions.
+// Only their scalar values and nilness cross package boundaries. The
+// same guard walker still evaluates each condition in its owning body.
+func externalTarget(fn *types.Func, body *ast.BlockStmt, calls observe.Calls) *callerTarget {
+	t := &callerTarget{name: fn.Name(), sig: fn.Signature(), body: body}
+	examples := &callExamples{}
+
+	for _, site := range calls.Sites {
+		facts := inputFacts(site.Args)
+		switch {
+		case site.Test == "":
+			examples.record(nil, facts)
+		case len(site.Rows) == 0:
+			examples.order = append(
+				examples.order,
+				&testInput{name: site.Test, facts: slices.Clone(facts)},
+			)
+		default:
+			for i, args := range site.Rows {
+				name := fmt.Sprintf("%s (table row %d)", site.Test, i+1)
+				examples.order = append(
+					examples.order,
+					&testInput{name: name, facts: inputFacts(args)},
+				)
+			}
+		}
+
+		t.facts = mergeArguments(t.facts, facts)
+	}
+
+	for _, i := range calls.Fixed {
+		t.facts[i] = paramFact{}
+	}
+
+	if len(examples.order) > 0 {
+		t.examples = examples
+	}
+
+	return t
+}
+
+func inputFacts(args []observe.Input) []paramFact {
+	facts := make([]paramFact, len(args))
+	for i, arg := range args {
+		switch {
+		case arg.IsNil():
+			facts[i] = scalarParam(nilScalar)
+		case arg.NonNil:
+			facts[i] = paramFact{nonNil: true}
+		case arg.Value != nil:
+			if v, ok := scalarFromConstantValue(arg.Value); ok {
+				facts[i] = scalarParam(v)
+			}
+		}
+	}
+
+	return facts
 }
 
 func collectCallbackParams(
@@ -276,7 +339,7 @@ func (c *callerFacts) indexUses(pkg *Package, targets map[types.Object]*callerTa
 				target.calls = append(target.calls, call)
 				if !test {
 					production[target] = true
-				} else if pkg.CompareTestCalls {
+				} else if pkg.Callers != nil {
 					target.addTestCall(call, stack)
 				}
 			}
@@ -514,16 +577,17 @@ func callParameter(sig *types.Signature, i int) *types.Var {
 	return sig.Params().At(i)
 }
 
+func scalarParam(v Scalar) paramFact {
+	return paramFact{value: &v, nonNil: v.Kind != ScalarNil}
+}
+
 // exprFact is what the syntax of expr alone proves about its value.
 func exprFact(q *exprQuery, expr ast.Expr) paramFact {
 	expr = ast.Unparen(expr)
 	out := paramFact{}
 
 	if value, ok := q.scalarOf(expr); ok {
-		out.value = &value
-		out.nonNil = value.Kind != ScalarNil
-
-		return out
+		return scalarParam(value)
 	}
 
 	switch expr := expr.(type) {
@@ -823,7 +887,7 @@ func (c *callerFacts) compareTestCalls(t *callerTarget, walker *pathWalker) {
 				continue
 			}
 
-			walker.reportTestGuard(expr, t.name, example.name, want, outcome)
+			walker.reportTestGuard(expr, t, example.name, want, outcome)
 			delete(production, expr)
 		}
 	}

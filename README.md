@@ -123,7 +123,7 @@ than the typed Go rules.
 | `control_flow_merge`, `boolean_ceremony`, `control_flow_pyramid`, `temp_alias` | Branches to merge, ifs that return `true`/`false`, nested final ifs, single-use aliases | ✅ | ✅ | ✅ |
 | `trivial_wrapper`, `generic_naming` | Private helpers that only forward, generic helper names | ✅ | ✅ | – |
 | `abstraction_overkill` | Private interfaces with one implementation | ✅ | – | – |
-| `redundant_condition`, `redundant_subexpression`, `unreachable_case`, `redundant_default` | Tests decided by earlier checks, private callers or callback arguments, and boolean operands that cannot affect the result | ✅ | – | – |
+| `redundant_condition`, `redundant_subexpression`, `unreachable_case`, `redundant_default` | Tests decided by earlier checks, direct callers or callback arguments, and boolean operands that cannot affect the result | ✅ | – | – |
 | `unreachable_range` | Loops over slices that are always empty, including variadic arguments every caller omits | ✅ | – | – |
 | `redundant_guard` | Early returns that agree with the following return, and guarded assignments to local copies that can run unconditionally or be removed | ✅ | – | – |
 | `complexity_simplification`, `guard_complexity` | Complex conditions with a simpler equivalent | ✅ | – | – |
@@ -264,10 +264,14 @@ These three warnings identify differences between production and test code.
   must match an earlier `time.Date` value when checked with `Time.Equal`.
   A comparison with the result itself gives no such evidence. An unknown
   use, such as a call to a test helper, stays a warning.
-- `test_only_guard` compares a private function's production calls with
-  individual calls in Go test files. For example, production always passes
-  a callback and one test passes `nil`. The warning names the test or fixture
-  and the check that changes when reached. An unknown input is insufficient.
+- `test_only_guard` compares production calls with individual calls in Go
+  test files. For example, production passes `nil` and a test passes a
+  callback. The warning identifies a check that changes if reached.
+  For exported functions it can name the row in a literal Go test table,
+  including a row used inside `t.Run`. If a production guard always
+  returns, the warning can identify the code that callers skip.
+  This alone does NOT prove that the test reaches the check or that
+  an assertion depends on it.
   Slopelint compares up to `-max-states` distinct test inputs per function
   (32 by default).
 - `test_only_input` names test code that supplies an input. If zero triggers
@@ -316,6 +320,9 @@ analyzer can read bodies in its own package and imported summaries.
 
 The checks follow direct calls to private functions and methods. They also
 follow a function literal when its recipient only calls it directly.
+With `-closed-world`, Slopelint also checks direct calls to exported
+functions across the module. For example, if callers pass sizes of 32,
+64 and 256, the guard `size <= 0` is always false.
 Every call must guarantee the fact, including calls in tests. Examples
 include a non-nil receiver, a field copied with a struct, and a nil slice
 when every caller omits variadic arguments. A loop that never runs can

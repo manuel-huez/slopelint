@@ -359,7 +359,8 @@ func (scan *usageScan) visitDecl(site fieldSite, decl ast.Decl) {
 		}
 
 		if id, ok := n.(*ast.Ident); ok {
-			site.fixedSignature = generated || (!site.test && id.Pos() < unevaluatedEnd)
+			site.unevaluated = id.Pos() < unevaluatedEnd
+			site.fixedSignature = generated || (!site.test && site.unevaluated)
 			scan.recordIdent(site, id, stack)
 		}
 
@@ -391,11 +392,12 @@ type signatureScan struct {
 }
 
 type signatureUse struct {
-	calls  []observe.CallSite
-	params *types.Tuple
-	slots  []resultUse
-	fixed  bool
-	caller string
+	clients []observe.Invocation
+	calls   []observe.CallSite
+	params  *types.Tuple
+	slots   []resultUse
+	fixed   bool
+	caller  string
 }
 
 // Only use a named constant if we indexed its initializer. Local and
@@ -436,7 +438,10 @@ func (graph *deadCodeGraph) signatureCandidates(
 
 		sig := fn.Signature()
 
-		var outputs int
+		var (
+			clients []observe.Invocation
+			outputs int
+		)
 
 		if mode == deadCodeRepo {
 			if _, ok := live[key]; !ok || (sig.Recv() != nil && fn.Exported()) {
@@ -444,11 +449,22 @@ func (graph *deadCodeGraph) signatureCandidates(
 			}
 
 			outputs = sig.Results().Len()
+			if fn.Exported() && !sig.Variadic() {
+				clients = make([]observe.Invocation, 0)
+			}
 		}
 
 		params := scan.inputs.Track(sig)
+		if clients != nil {
+			params = sig.Params()
+		}
+
 		if params.Len() > 0 || outputs > 0 {
-			scan.functions[key] = &signatureUse{params: params, slots: make([]resultUse, outputs)}
+			scan.functions[key] = &signatureUse{
+				params:  params,
+				slots:   make([]resultUse, outputs),
+				clients: clients,
+			}
 		}
 	}
 
@@ -497,7 +513,7 @@ func (call resultCall) recordSignature(sig *signatureUse) {
 	}
 
 	if sig.params.Len() > 0 {
-		call.recordInputs(sig.params)
+		call.recordInputs(sig)
 	}
 
 	if len(sig.slots) == 0 {
@@ -521,7 +537,9 @@ func (call resultCall) recordSignature(sig *signatureUse) {
 
 // A literal boolean can select one of several modes, or simply be
 // fixed everywhere. Record both facts during the same reference walk.
-func (call resultCall) recordInputs(params *types.Tuple) {
+func (call resultCall) recordInputs(sig *signatureUse) {
+	params := sig.params
+
 	var lookup func() *ssa.Call
 	if call.scan.calls.program != nil {
 		lookup = func() *ssa.Call { c, _ := call.scan.calls.lookup(call.site, call.value); return c }
@@ -529,12 +547,30 @@ func (call resultCall) recordInputs(params *types.Tuple) {
 
 	expr := ast.Unparen(call.value).(*ast.CallExpr)
 	info := call.site.pkg.TypesInfo
-	call.scan.inputs.Record(params, info, expr, lookup, call.scan.target)
 
-	if call.site.test {
-		return
+	var sample []observe.Input
+	if sig.clients != nil && !call.site.unevaluated {
+		sample = make([]observe.Input, params.Len())
 	}
 
+	call.scan.inputs.Record(params, info, expr, lookup, call.scan.target, sample)
+
+	if sample != nil {
+		client := observe.Invocation{Args: sample}
+		if call.site.test {
+			client.Test = testSource(call.site.pkg, call.site.fn)
+			client.Table(info, expr, call.parents, call.scan.target, call.site.pkg.MaxStates)
+		}
+
+		sig.clients = append(sig.clients, client)
+	}
+
+	if !call.site.test {
+		call.scan.booleanModes(info, params, expr)
+	}
+}
+
+func (scan *signatureScan) booleanModes(info *types.Info, params *types.Tuple, expr *ast.CallExpr) {
 	for i, arg := range expr.Args[:min(len(expr.Args), params.Len())] {
 		id, ok := ast.Unparen(arg).(*ast.Ident)
 		if !ok || (id.Name != "true" && id.Name != "false") ||
@@ -544,7 +580,7 @@ func (call resultCall) recordInputs(params *types.Tuple) {
 
 		param := params.At(i)
 		if param.Type().Underlying() == types.Typ[types.Bool] {
-			call.scan.modes[param] = i + 1
+			scan.modes[param] = i + 1
 		}
 	}
 }

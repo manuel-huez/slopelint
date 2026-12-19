@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/manuel-huez/slopelint/internal/lint/observe"
 	smellcheck "github.com/manuel-huez/slopelint/internal/lint/smells"
 )
 
@@ -21,13 +22,13 @@ const (
 
 // Package holds the parsed and type-checked inputs for path analysis.
 type Package struct {
-	TestOnly         bool
-	CompareTestCalls bool
-	Files            []*ast.File
-	FSet             *token.FileSet
-	TypesPkg         *types.Package
-	TypesInfo        *types.Info
-	prepared         *pureValues
+	Callers   observe.Callers
+	TestOnly  bool
+	Files     []*ast.File
+	FSet      *token.FileSet
+	TypesPkg  *types.Package
+	TypesInfo *types.Info
+	prepared  *pureValues
 }
 
 // Export is one package function's inferred and explicit summary.

@@ -101,5 +101,12 @@ func (q *exprQuery) lenSymbolOf(expr ast.Expr) (symbol, bool) {
 		return symbol{}, false
 	}
 
+	// A send or receive through any alias can change the length of a
+	// channel between two observations, including between loop visits.
+	switch base.typ.Underlying().(type) {
+	case *types.Chan, *types.Interface: // Includes type parameters admitting channels.
+		return symbol{}, false
+	}
+
 	return lenSymbolForBase(base), true
 }

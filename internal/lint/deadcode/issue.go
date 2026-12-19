@@ -815,8 +815,14 @@ func (graph *deadCodeGraph) signatureFindings(scan *signatureScan) []Finding {
 		decl := graph.candidates[key]
 
 		var body observe.Body
+
 		if scan.calls.program != nil {
-			body = graph.sourceBody(decl.obj.(*types.Func))
+			fn := decl.obj.(*types.Func)
+
+			body = graph.sourceBody(fn)
+			if !body.TargetDependent && sig.caller != "" {
+				decl.pkg.Callers.Add(fn, sig.clients, scan.inputs)
+			}
 		}
 
 		findings = append(findings, scan.inputFindings(decl, sig, constants, body)...)

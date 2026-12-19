@@ -18,19 +18,24 @@ type argument struct {
 	sources []*types.Var
 }
 
-// Input holds an exact typed constant or the zero value of a reference,
-// array or struct. Text is used for display only.
+// Input can be exact (a scalar, nil or a zero aggregate) or carry
+// only nilness. The latter is insufficient to fix a signature.
 type Input struct {
 	literal string
-	value   constant.Value
+	Value   constant.Value
+	NonNil  bool
 }
 
 func (v Input) aggregate() bool {
-	return v.value == nil && v.literal != "" && v.literal != nilLiteral
+	return v.Value == nil && v.literal != "" && !v.IsNil()
+}
+
+func (v Input) IsNil() bool {
+	return v.literal == nilLiteral
 }
 
 func (v Input) Text() string {
-	if len(v.literal) > 64 && v.value != nil && v.value.Kind() == constant.String {
+	if len(v.literal) > 64 && v.Value != nil && v.Value.Kind() == constant.String {
 		return "the same string"
 	}
 
@@ -83,6 +88,7 @@ func (a Arguments) Record(
 	call *ast.CallExpr,
 	lookup func() *ssa.Call,
 	target func(types.Object) bool,
+	sample []Input,
 ) {
 	sig, _ := info.TypeOf(call.Fun).Underlying().(*types.Signature)
 	if sig == nil || sig.Params().Len() != params.Len() {
@@ -104,28 +110,45 @@ func (a Arguments) Record(
 		param := params.At(index)
 
 		state := a[param]
-		if state == nil {
+		if state == nil && sample == nil {
 			continue
 		}
 
 		arg := ast.Unparen(expr)
-		if value := literalInput(info, arg, param.Type(), target); value.literal != "" {
-			if !state.merge(value) {
-				delete(a, param)
-			}
 
-			continue
+		value := literalInput(info, arg, param.Type(), target)
+		if sample != nil {
+			sample[index] = value
 		}
 
-		if _, id := arg.(*ast.Ident); id && lookup != nil {
-			if src := forwardedParam(lookup(), index, params.Len()); src != nil {
-				state.sources = append(state.sources, src)
-				continue
-			}
+		if state != nil && !state.include(value, arg, index, params.Len(), lookup) {
+			delete(a, param)
 		}
-
-		delete(a, param)
 	}
+}
+
+func (state *argument) include(
+	value Input,
+	arg ast.Expr,
+	index, count int,
+	lookup func() *ssa.Call,
+) bool {
+	if value.literal != "" {
+		return state.merge(value)
+	}
+
+	if _, id := arg.(*ast.Ident); !id || lookup == nil {
+		return false
+	}
+
+	src := forwardedParam(lookup(), index, count)
+	if src == nil {
+		return false
+	}
+
+	state.sources = append(state.sources, src)
+
+	return true
 }
 
 func literalInput(
@@ -137,6 +160,10 @@ func literalInput(
 	tv := info.Types[arg]
 	if tv.IsNil() {
 		return Input{literal: nilLiteral}
+	}
+
+	if guaranteedNonNil(info, arg, typ) {
+		return Input{NonNil: true}
 	}
 
 	if lit, ok := arg.(*ast.CompositeLit); ok && len(lit.Elts) == 0 {
@@ -160,7 +187,7 @@ func literalInput(
 		}
 	}
 
-	return Input{literal: scalarLiteral(tv.Value), value: tv.Value}
+	return Input{literal: scalarLiteral(tv.Value), Value: tv.Value}
 }
 
 func forwardedParam(call *ssa.Call, index, count int) *types.Var {

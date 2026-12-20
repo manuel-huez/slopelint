@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record type switch branches with qualifying concrete cases.","flow_signature":"Case clauses map to dispatch; non-type, interface, or unsupported cases mark dispatch partial.","boundary_signature":"Default branch is recorded as other only when its body is nonempty."}

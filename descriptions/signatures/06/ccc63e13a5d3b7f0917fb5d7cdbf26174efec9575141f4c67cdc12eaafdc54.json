@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record a state write and return its matching variant.","flow_signature":"Unsupported shapes mark the slot open; otherwise defaulted type selects or creates a variant and appends the write.","boundary_signature":"Unsupported state shapes return nil and mark the slot open."}

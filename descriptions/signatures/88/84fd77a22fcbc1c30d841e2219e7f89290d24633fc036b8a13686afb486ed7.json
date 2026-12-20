@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether a return path reaches each recorded use.","flow_signature":"Incoming sites restore values and rebuild caller routes; each use and optional edge must be reachable.","boundary_signature":"Returns false at the first unreachable use or required edge."}

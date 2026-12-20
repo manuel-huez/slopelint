@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Restore saved parameter and captured read values into bindings.","flow_signature":"Call parent parameters and free variable dereference reads receive matching values from saved inputs.","boundary_signature":""}

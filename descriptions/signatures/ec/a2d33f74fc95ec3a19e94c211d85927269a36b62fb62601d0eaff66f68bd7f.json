@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether an unnamed type has supported component shapes.","flow_signature":"Struct fields and signature parameters and results pass when every contained type is allowed.","boundary_signature":"Interfaces pass only when empty; other unnamed types fail."}

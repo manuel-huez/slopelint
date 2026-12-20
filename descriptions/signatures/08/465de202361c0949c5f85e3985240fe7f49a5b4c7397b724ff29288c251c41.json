@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Build a return path with captured values bound into its environment.","flow_signature":"Free variables with resolved origins map dereference reads to environment values before routing blocks.","boundary_signature":"Unresolved captured origins are skipped."}

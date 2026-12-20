@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolve an unchanged value captured by a closure.","flow_signature":"Free variable must have one closure reference, matching bindings, and an allocated cell with one source store.","boundary_signature":"Returns nil values when any structural or source check fails."}

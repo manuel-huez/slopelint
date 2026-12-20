@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Trace callback results associated with a call argument.","flow_signature":"Call value resolves to a parameter; bound callbacks and production return paths lead to result tracing.","boundary_signature":"Returns when the value is not a parameter or a bound callback is absent."}

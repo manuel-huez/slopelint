@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collect concrete dynamic types returned along a supplied result path.","flow_signature":"Result path, call, and slot yield child values; nested calls recurse, while concrete types are appended.","boundary_signature":"Stops when the remaining budget is zero or negative."}

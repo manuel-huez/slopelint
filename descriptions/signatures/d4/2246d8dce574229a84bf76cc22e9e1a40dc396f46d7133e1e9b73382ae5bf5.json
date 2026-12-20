@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the captured origin and closure for a value read from a free variable.","flow_signature":"A value must be a unary operation over a free variable; that variable is passed to captured-origin lookup.","boundary_signature":"Values outside that exact shape return two nil results."}

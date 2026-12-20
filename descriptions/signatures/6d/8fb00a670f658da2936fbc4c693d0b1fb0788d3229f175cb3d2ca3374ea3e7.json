@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decide whether a type fits the remaining shape budget.","flow_signature":"Type budget decreases first; basic and recursive component types pass when all required parts pass.","boundary_signature":"Budget exhaustion rejects the type; named types can also fail package scope."}

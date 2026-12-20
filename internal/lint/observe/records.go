@@ -388,6 +388,57 @@ func (p storage) loadOrigin(read *ssa.UnOp, selected []int) (ssa.Value, []int) {
 	return src.store.Val, src.path
 }
 
+// ValueOrigin follows local copies and reads back to an unchanged
+// value plus its field or index path. Aliased storage loses its origin.
+func ValueOrigin(v ssa.Value) (ssa.Value, []int) {
+	return newBindings(nil).memory().supplier(v, nil, instructionBudget)
+}
+
+// ResultStores lists distinct writes that contribute to one aggregate
+// load or to the only view of a fresh array. Aliased, ambiguous or
+// overwritten storage cannot establish an output dependency.
+func ResultStores(root ssa.Value, read ssa.Instruction) []*ssa.Store {
+	a, ok := root.(*ssa.Alloc)
+	if !ok {
+		return nil
+	}
+
+	record := newBindings(nil).memory().record(a)
+	if record == nil {
+		return nil
+	}
+
+	return record.storesAt(read, nil, nil)
+}
+
+func (r *localRecord) storesAt(
+	read ssa.Instruction,
+	base *ssa.Store,
+	out []*ssa.Store,
+) []*ssa.Store {
+	if r.ambiguous || r.view != nil && r.view != read {
+		return out
+	}
+
+	if r.base != nil {
+		if !orderedWrite(base, r.base, read) {
+			return out
+		}
+
+		if len(r.writes) == 0 {
+			return append(out, r.base)
+		}
+
+		base = r.base
+	}
+
+	for _, i := range slices.Sorted(maps.Keys(r.writes)) {
+		out = r.writes[i].storesAt(read, base, out)
+	}
+
+	return out
+}
+
 // Never attach memory facts to a pointer. Copy them at a load, or at
 // creation of the only checked slice view of a local array.
 func (p storage) snapshot(a *ssa.Alloc, read ssa.Instruction, path []int) fact {

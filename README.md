@@ -136,6 +136,10 @@ than the typed Go rules.
 | `behavior_clone` | Functions or blocks with the same behavior, even with other names or independent statements in another order | ✅ | – | – |
 | `parametric_clone` | Functions or blocks that differ only in one or two constants, fields, callees, or types | ✅ | – | – |
 | `sibling_clone` | Similar Go functions and sections, including distinct algorithms proved to return the same value. Standalone warning. | ✅ | – | – |
+| `narrow_state` | Interface values that consumers repeatedly unpack into concrete types | ✅ | – | – |
+| `pass_through_record` | Intermediate records that pass fields between representations | ✅ | – | – |
+| `repeated_workflow` | Shared steps across chains of different helpers | ✅ | – | – |
+| `specialize_layer` | Helpers that simplify when specialized for their callers | ✅ | – | – |
 | `dead_code`, `local_field` | Unreachable declarations, fields never set or never read in production, fields one function could keep as a local | ✅ | – | – |
 | `untested_path` | A production path with no in-process route from Go tests | ✅ | – | – |
 | `duplicate_test_case` | Go test cases with the same deterministic calls, inputs and failure checks | ✅ | – | – |
@@ -678,6 +682,49 @@ at more than 64 sites. Sections span up to 16 adjacent statements.
 `limited` counts functions affected by the size or candidate cap.
 These limits apply to the search for similar operations. The exact
 checks run separately.
+
+### Comparing Go designs
+
+Run `slopelint -closed-world ./...` at the root of a Go module with a
+production main package. Four warnings compare designs using the same
+typed calls, field uses and test references as the existing checks.
+They do NOT execute the program or its tests. No scenario file is needed.
+
+Use `-explain-branches -json` to inspect `branches.refactorings`.
+Each entry identifies the target, the change to consider and its limits.
+
+- `narrow_state` links concrete writes to type assertions on the same
+  field. The `inputs` of a variant show calls that pass a concrete value
+  through an interface argument to a writer.
+  Compare `variants` with `routes`. A matching type alone does NOT
+  prove delivery. Routes separate production inputs from test inputs,
+  flag rejections and mark incomplete inputs as `unresolved`. A
+  transition traces a write into a result. A queue can still deliver
+  it elsewhere. `families` counts handlers of an invoked interface.
+  Their size and fallback lines measure scope, NOT savings.
+- `pass_through_record` follows copied, renamed or reordered fields.
+  It identifies the converters and types that lose their uses if
+  consumers use the original fields. Keep validation unless the
+  original values already pass it on every supported path.
+- `repeated_workflow` aligns ordered calls and state changes across
+  different helpers. Compare `steps` with `differences`, especially
+  error handling, side effects and callbacks. The search follows up to
+  two helper levels and 16 paths per function, with at most one loop
+  iteration. A shared path does NOT establish identical behavior.
+- `specialize_layer` substitutes actual arguments through a helper and
+  its forwarders. Inspect `callers` for fixed inputs, expressions that
+  must still run and code that each caller keeps. Slopelint warns
+  when the projected code has fewer decisions and fewer lines. If all
+  callers take one path, a second declaration must also lose its use.
+
+Each alternative starts from the original program. `impact` shows
+additional changes after a helper or path loses its last use. `tests`
+identifies relevant test code. A reference does NOT prove that an
+assertion needs the behavior. Test lines do NOT count as savings.
+Line estimates count each affected source line once per alternative
+and charge for replacement code. A shared workflow can cost more
+lines than it saves. Slopelint omits a net estimate for a new typed
+boundary. Recheck after each change instead of adding estimates.
 
 ### Directives
 

@@ -121,7 +121,7 @@ func (check resultCheck) follow(
 	case *ssa.Store:
 		return storedChecks(x, check, yield)
 	case *ssa.Field:
-		if typ := fieldType(v.Type()); typ != nil {
+		if typ := FieldRecord(v.Type()); typ != nil {
 			check = check.descend(typ, x.Field)
 			return walkChecks(x, check, yield)
 		}
@@ -203,7 +203,8 @@ func storedChecks(store *ssa.Store, check resultCheck, yield func(resultCheck) b
 	return localChecks(local, store, check, yield)
 }
 
-func fieldType(t types.Type) *types.Struct {
+// FieldRecord resolves the structure behind an SSA field or field address.
+func FieldRecord(t types.Type) *types.Struct {
 	if ptr, ok := t.Underlying().(*types.Pointer); ok {
 		t = ptr.Elem()
 	}
@@ -222,7 +223,7 @@ func localChecks(
 	for _, ref := range *addr.Referrers() {
 		switch x := ref.(type) {
 		case *ssa.FieldAddr:
-			typ := fieldType(addr.Type())
+			typ := FieldRecord(addr.Type())
 			if typ == nil {
 				continue
 			}

@@ -192,6 +192,8 @@ func (uses *booleanUses) index(body ast.Node, info *types.Info) {
 				switch rhs := ast.Unparen(x.Rhs[0]).(type) {
 				case *ast.CallExpr:
 					uses.assignments[rhs.Lparen] = x.Lhs
+				case *ast.TypeAssertExpr:
+					uses.assignments[rhs.Lparen] = x.Lhs
 				case *ast.SelectorExpr:
 					uses.assignments[rhs.Sel.Pos()] = x.Lhs
 				}
@@ -281,11 +283,11 @@ func (uses *booleanUses) binding(value ssa.Value, info *types.Info) types.Object
 		return param.Object()
 	}
 
-	call, slot := resultCallSlot(value)
+	slot := 0
 
 	pos := value.Pos()
-	if call != nil {
-		pos = call.Pos()
+	if item, ok := value.(*ssa.Extract); ok {
+		pos, slot = item.Tuple.Pos(), item.Index
 	}
 
 	left := uses.assignments[pos]
@@ -314,6 +316,7 @@ func resultCallSlot(value ssa.Value) (*ssa.Call, int) {
 // CallSite keeps the caller's own file set. Repository packages need not
 // share token positions, even when they share one SSA program.
 type CallSite struct {
+	Syntax          *ast.CallExpr
 	Arms            FixedArms
 	TargetDependent bool
 	Direct          []Input

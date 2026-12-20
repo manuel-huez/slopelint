@@ -7,7 +7,8 @@ import (
 	"slices"
 )
 
-func forEachCompositeLitStructField(
+// LiteralFields resolves both keyed and positional struct literals.
+func LiteralFields(
 	lit *ast.CompositeLit,
 	structType *types.Struct,
 	visit func(ast.Expr, *types.Var, string),
@@ -193,7 +194,7 @@ func elementConversions(
 
 	switch typ := typ.Underlying().(type) {
 	case *types.Struct:
-		forEachCompositeLitStructField(lit, typ, func(value ast.Expr, field *types.Var, _ string) {
+		LiteralFields(lit, typ, func(value ast.Expr, field *types.Var, _ string) {
 			if field != nil {
 				convert(field.Type(), info.TypeOf(value))
 			}

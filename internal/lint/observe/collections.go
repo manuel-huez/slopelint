@@ -413,6 +413,53 @@ func (p storage) appendFields(call *ssa.Call, dst, src fact, n, m int64) fact {
 	return out
 }
 
+// A returned append can reuse its destination. Check both the new
+// header and any aliases of the original storage. A loop accumulator
+// must start with nil or a fresh allocation on every incoming path.
+func (p storage) stableAppend(call *ssa.Call) bool {
+	if !p.readOnlySlice(call, call) {
+		return false
+	}
+
+	seen := map[ssa.Value]bool{call: true}
+	work := []ssa.Value{call.Call.Args[0]}
+	fresh := false
+
+	for len(work) > 0 {
+		last := len(work) - 1
+		v := work[last]
+		work = work[:last]
+
+		if seen[v] {
+			continue
+		}
+
+		seen[v] = true
+		if len(seen) > collectionLimit {
+			return false
+		}
+
+		switch x := v.(type) {
+		case *ssa.Phi:
+			work = append(work, x.Edges...)
+		case *ssa.Const:
+			if !x.IsNil() {
+				return false
+			}
+
+			fresh = true
+		default:
+			if freshStorage(v) == nil || !p.readOnlySlice(v, call) {
+				return false
+			}
+
+			fresh = true
+		}
+	}
+
+	return fresh
+}
+
 // A single append site can reuse spare capacity on each loop iteration.
 // Require a fresh destination in the same block for each execution, or
 // a full array view that must grow.
@@ -542,8 +589,15 @@ func (g *sliceUses) check(v ssa.Value) bool {
 		return false
 	}
 
-	// Cycles, including recursive helpers, do not establish immutability.
+	// A skipped iteration can feed the unchanged accumulator back into
+	// its own phi. Check all of its uses once. Other cycles, including
+	// recursive helpers, do not establish immutability.
 	g.checked[v] = false
+	if start, ok := g.init.(*ssa.Call); ok && builtinNamed(start, "append") &&
+		start.Call.Args[0] == v {
+		_, g.checked[v] = v.(*ssa.Phi)
+	}
+
 	for _, ref := range *refs {
 		if ref != g.init && !g.allow(v, ref) {
 			return false

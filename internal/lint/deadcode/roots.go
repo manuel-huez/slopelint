@@ -382,7 +382,7 @@ func (graph *deadCodeGraph) testFindings(
 	live map[string]struct{},
 	scan *usageScan,
 	report *observe.Report,
-) []Finding {
+) ([]Finding, observe.Scenarios) {
 	reached, cases := graph.testPaths(live, scan, report)
 
 	missing := make(map[string]deadCodeDecl)
@@ -442,7 +442,7 @@ func (graph *deadCodeGraph) testFindings(
 		)
 	}
 
-	return out
+	return out, cases
 }
 
 // The same call records support result analysis and test paths. An
@@ -458,7 +458,8 @@ func (call resultCall) recordSite(sig *signatureUse, invocation observe.Invocati
 	}
 
 	sig.calls = append(sig.calls, observe.CallSite{
-		Call: value, Files: site.pkg.FSet, Info: site.pkg.TypesInfo, Arms: site.pkg.Arms,
+		Syntax: ast.Unparen(call.value).(*ast.CallExpr),
+		Call:   value, Files: site.pkg.FSet, Info: site.pkg.TypesInfo, Arms: site.pkg.Arms,
 		Test: site.test, Rows: invocation.Rows, Direct: invocation.Args,
 	})
 }
@@ -974,20 +975,4 @@ func (scan *usageScan) independentField(owner string, field *ast.Field) bool {
 	_, assigned := scan.overwritten[owner]
 
 	return !read && !tested && !written && !assigned
-}
-
-// A statement and two declarations can share a physical source line.
-type sourceLines map[token.Position]struct{}
-
-func (lines sourceLines) add(files *token.FileSet, name string, start, end token.Pos) observe.Span {
-	first := files.PositionFor(start, false)
-
-	last := files.PositionFor(end-1, false)
-	if lines != nil {
-		for line := first.Line; line <= last.Line; line++ {
-			lines[token.Position{Filename: first.Filename, Line: line}] = struct{}{}
-		}
-	}
-
-	return observe.Span{Name: name, Position: first.String(), Lines: last.Line - first.Line + 1}
 }

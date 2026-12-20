@@ -177,6 +177,154 @@ func (p bindings) dateError(args []ssa.Value) fact {
 	return fact{literal: nilLiteral}
 }
 
+// Callee resolves the checked live body behind a static call, including
+// imported functions whose SSA object has no body in the caller's package.
+func (s Scenarios) Callee(call *ssa.Call) *ssa.Function {
+	if s.returns != nil {
+		return s.returns.resolve(call)
+	}
+
+	return s.resolve(call, s.lookup)
+}
+
+// CompatibleExit binds one possible helper result. Reuse its facts for
+// all paths through this call site. A nil predicate rules out the exit.
+func (s Scenarios) CompatibleExit(
+	call *ssa.Call,
+	exit *ssa.Return,
+	inner map[*ssa.If]bool,
+) func(map[*ssa.If]bool) bool {
+	child, ok := newBindings(s.returns).enterCall(call, exit.Parent())
+	if !ok || !child.permits(inner) {
+		return nil
+	}
+
+	return child.atExit(call, exit).permits
+}
+
+// Keep sibling results together. A caller can use one result as a guard
+// on another. Never use a fact from one exit on a later loop iteration.
+func (child bindings) atExit(call *ssa.Call, exit *ssa.Return) bindings {
+	parent := newBindings(child.returns)
+
+	parent.oneUse = true
+	if len(exit.Results) == 1 {
+		parent.values[call] = child.get(exit.Results[0])
+	} else {
+		for _, use := range *call.Referrers() {
+			if value, ok := use.(*ssa.Extract); ok && value.Index < len(exit.Results) {
+				parent.values[value] = child.get(exit.Results[value.Index])
+			}
+		}
+	}
+
+	return parent
+}
+
+func (env bindings) enterCall(call *ssa.Call, fn *ssa.Function) (bindings, bool) {
+	if len(fn.Params) != len(call.Call.Args) {
+		return bindings{}, false
+	}
+
+	child := newBindings(env.returns)
+	for i, v := range call.Call.Args {
+		child.values[fn.Params[i]] = env.get(v)
+	}
+
+	return child, true
+}
+
+// ReturnPath keeps actual arguments and reachable blocks together as
+// an output is traced across nested helper calls.
+type ReturnPath struct {
+	env    bindings
+	blocks []bool
+}
+
+func (s Scenarios) Accepted(r *Routine, check *ssa.TypeAssert) ReturnPath {
+	values := newBindings(s.returns)
+	accepted := fact{dynamic: check.AssertedType, NonNil: true}
+	values.values[check.X] = accepted
+	// Helpers can receive the whole record, even when the type switch
+	// reads only one field. Bind the field on its unchanged source.
+	if root, path := ValueOrigin(check.X); root != nil && len(path) > 0 {
+		for _, index := range slices.Backward(path) {
+			accepted = fact{fields: map[int]fact{index: accepted}}
+		}
+
+		values.values[root] = accepted
+	}
+
+	p := paths{Routine: r}
+
+	return ReturnPath{values, p.route(values)}
+}
+
+func (p ReturnPath) Through(call *ssa.Call, next *Routine) (ReturnPath, bool) {
+	values, ok := p.env.enterCall(call, next.Function)
+	if !ok {
+		return ReturnPath{}, false
+	}
+
+	route := paths{Routine: next}
+
+	return ReturnPath{values, route.route(values)}, true
+}
+
+func (p ReturnPath) Reaches(b *ssa.BasicBlock) bool { return p.blocks[b.Index] }
+
+// DynamicType returns a concrete type only when this invocation fixes it.
+func (p ReturnPath) DynamicType(v ssa.Value) types.Type { return p.env.get(v).dynamic }
+
+func (p ReturnPath) Edge(from, to *ssa.BasicBlock) bool {
+	return p.Reaches(from) && p.env.possibleEdge(from, to)
+}
+
+// AtCaller recomputes reachability for the selected return alone. The
+// previous evaluation may have cached a join over several return values.
+func (p ReturnPath) AtCaller(call *ssa.Call, exit *ssa.Return) ReturnPath {
+	values := p.env.atExit(call, exit)
+	caller := paths{Routine: &Routine{Function: call.Parent()}}
+
+	return ReturnPath{values, caller.route(values)}
+}
+
+// A returned slice can be built by successive appends to the same
+// accumulator. Keep that append as the one permitted initializer. All
+// other aliases must be read only, including downstream uses of its result.
+func (p ReturnPath) Stable(v ssa.Value) bool {
+	memory := p.env.memory()
+
+	switch x := v.(type) {
+	case *ssa.Call:
+		if builtinNamed(x, "append") {
+			return memory.stableAppend(x)
+		}
+	case *ssa.Slice:
+		// The variadic operand is copied into the append result. That
+		// result has already been checked, including any loop backedge.
+		if uses := *x.Referrers(); len(uses) == 1 {
+			call, ok := uses[0].(*ssa.Call)
+			if ok && builtinNamed(call, "append") && len(call.Call.Args) == 2 &&
+				call.Call.Args[1] == x {
+				return true
+			}
+		}
+	}
+
+	return memory.stableResult(v)
+}
+
+func (env bindings) permits(choices map[*ssa.If]bool) bool {
+	for branch, want := range choices {
+		if got, known := env.get(branch.Cond).boolean(); known && want != got {
+			return false
+		}
+	}
+
+	return true
+}
+
 func (index suite) resolve(call *ssa.Call, lookup Lookup) *ssa.Function {
 	obj := staticFunc(call)
 	if obj == nil {

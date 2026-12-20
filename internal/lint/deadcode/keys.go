@@ -157,3 +157,111 @@ func dereferenceDeadCodeType(typ types.Type) types.Type {
 
 	return typ
 }
+
+// Field records the declaration and explicit writes to one named field.
+// Aliases and whole-value writes prevent a closed set of assignments.
+type Field struct {
+	Pkg      *Package
+	Node     *ast.Field
+	Pos      token.Pos
+	Name     string
+	Owner    types.Type
+	Indirect bool
+	Sites    []Write
+}
+
+type Write struct {
+	Pkg       *Package
+	Func      *ast.FuncDecl
+	Selector  *ast.SelectorExpr
+	Value     ast.Expr
+	Caller    string
+	InClosure bool
+	Test      bool
+}
+
+func (g *deadCodeGraph) field(key string) (Field, string) {
+	decl := g.candidates[key]
+	node, ok := decl.node.(*ast.Field)
+
+	owner := g.candidates[decl.owner].obj
+	if !ok || owner == nil {
+		return Field{}, ""
+	}
+
+	return Field{
+		Pkg:   decl.pkg,
+		Node:  node,
+		Pos:   decl.pos,
+		Name:  decl.name,
+		Owner: owner.Type(),
+	}, decl.owner
+}
+
+// Fields visits evaluated production writes and test references.
+func (p *Program) Fields(yield func(string, Field) bool) {
+	for key, sites := range p.scan.sites {
+		f, owner := p.graph.field(key)
+		if owner == "" {
+			continue
+		}
+
+		_, f.Indirect = p.scan.writeAll[owner]
+		p.collectWrites(&f, sites)
+
+		if len(f.Sites) > 0 && !yield(key, f) {
+			return
+		}
+	}
+}
+
+func (p *Program) collectWrites(f *Field, sites []fieldSite) {
+	for _, s := range sites {
+		if s.unevaluated || s.use&fieldAssign == 0 && !s.test {
+			continue
+		}
+
+		if !s.test && s.fn != nil && p.graph.liveFunction(s) == "" {
+			continue
+		}
+
+		f.Sites = append(
+			f.Sites,
+			Write{Pkg: s.pkg, Func: s.fn, Caller: s.callerName(), Selector: s.sel,
+				Value: s.writtenValue(), InClosure: s.inClosure, Test: s.test},
+		)
+	}
+}
+
+func (site fieldSite) writtenValue() ast.Expr {
+	if site.literal != nil {
+		return site.literal
+	}
+
+	if stmt := site.stmt; stmt != nil && len(stmt.Lhs) == len(stmt.Rhs) {
+		for i, lhs := range stmt.Lhs {
+			if ast.Unparen(lhs) == site.sel {
+				return stmt.Rhs[i]
+			}
+		}
+	}
+
+	return nil
+}
+
+// FieldKey resolves a field selected by index in either syntax or SSA.
+func FieldKey(t types.Type, path []int) string {
+	owner := structFieldOwner(t, path)
+	if owner == nil {
+		return ""
+	}
+
+	record := deadCodeStructType(owner)
+
+	return deadCodeStructFieldKeyFromNamed(owner, record.Field(path[len(path)-1]).Name())
+}
+
+func ReadOnlyField(info *types.Info, sel *ast.SelectorExpr, stack []ast.Node) bool {
+	use, _ := selectorUse(info, sel, stack)
+	return use == fieldRead
+}

@@ -52,9 +52,117 @@ type Report struct {
 	Removals           []Removal       `json:"removals,omitempty"`
 	Inputs             []InputImpact   `json:"inputs,omitempty"`
 	Consolidations     []Consolidation `json:"consolidations,omitempty"`
+	Refactorings       []Refactoring   `json:"refactorings,omitempty"`
 	Comparisons        Comparisons     `json:"comparisons"`
 	Changes            []Change        `json:"changes,omitempty"`
 	TestOverlap        []TestOverlap   `json:"testOverlap,omitempty"`
+}
+
+// Refactoring describes one alternative design in the unchanged program.
+// Evidence identifies related source, not a deletion range. Only the union
+// of Removed contributes to RemovedLines. Tests are never counted as savings.
+type Refactoring struct {
+	Kind        string            `json:"kind"`
+	Position    string            `json:"position"`
+	Target      Span              `json:"target"`
+	Action      string            `json:"action"`
+	Evidence    []Span            `json:"evidence,omitempty"`
+	Steps       []string          `json:"steps,omitempty"`
+	Differences []string          `json:"differences,omitempty"`
+	Limits      []string          `json:"limits,omitempty"`
+	Tests       []Span            `json:"tests,omitempty"`
+	Families    []StateFamily     `json:"families,omitempty"`
+	Routes      []StateRoute      `json:"routes,omitempty"`
+	Variants    []StateVariant    `json:"variants,omitempty"`
+	Callers     []SpecializedCall `json:"callers,omitempty"`
+	*DecisionCount
+	Impact       *Removal `json:"impact,omitempty"`
+	Removed      []Span   `json:"removed,omitempty"`
+	RemovedLines int      `json:"removedLines,omitempty"`
+	AddedLines   int      `json:"addedLines,omitempty"`
+	NetLines     int      `json:"netLines,omitempty"`
+}
+
+// DecisionCount compares the original layer with all projected copies.
+type DecisionCount struct {
+	Before int `json:"decisionsBefore"`
+	After  int `json:"decisionsAfter"`
+}
+
+// LineEstimate expresses the net change after paying for replacement code.
+func LineEstimate(saved int) string {
+	switch saved {
+	case 0:
+		return ". No estimated line saving"
+	case 1:
+		return ". Estimated saving of 1 line"
+	case -1:
+		return ". Sharing may add 1 line"
+	}
+
+	if saved < 0 {
+		return fmt.Sprintf(". Sharing may add %d lines", -saved)
+	}
+
+	return fmt.Sprintf(". Estimated saving of %d lines", saved)
+}
+
+// SpecializedCall describes the work retained at one call after binding
+// its inputs. Code used by several calls can still require a shared helper.
+type SpecializedCall struct {
+	Evaluations []Span   `json:"evaluations,omitempty"`
+	Constant    string   `json:"constantResult,omitempty"`
+	Caller      Span     `json:"caller"`
+	Test        bool     `json:"test,omitempty"`
+	Inputs      []string `json:"inputs,omitempty"`
+	Unused      []string `json:"unusedParameters,omitempty"`
+	Retained    []Span   `json:"retained,omitempty"`
+}
+
+// StateVariant identifies concrete writes and the assertions that accept
+// their type. Neither a type match nor an assertion implies execution.
+type StateVariant struct {
+	Type    string `json:"type"`
+	Writes  []Span `json:"writes,omitempty"`
+	Inputs  []Span `json:"inputs,omitempty"`
+	Accepts []Span `json:"accepts,omitempty"`
+}
+
+// StateFamily measures the surface of an interface dispatch. Scope and
+// fallback lines include behavior which may be essential.
+type StateFamily struct {
+	Method          string `json:"method"`
+	Invocations     []Span `json:"invocations"`
+	Implementations []Span `json:"implementations"`
+	ScopeLines      int    `json:"scopeLines"`
+	Consumers       int    `json:"consumers"`
+	Switches        int    `json:"typeSwitches"`
+	FallbackLines   int    `json:"fallbackLines"`
+}
+
+// StateRoute distinguishes actual argument facts from the set of types
+// a consumer accepts. Rejected inputs are possible mismatches, even if a
+// different, earlier guard might stop the caller in an unmodeled function.
+type StateRoute struct {
+	Switch        bool              `json:"typeSwitch,omitempty"`
+	Transitions   []StateTransition `json:"transitions,omitempty"`
+	Consumer      Span              `json:"consumer"`
+	Accepts       []string          `json:"accepts"`
+	Production    []string          `json:"production,omitempty"`
+	Tests         []string          `json:"tests,omitempty"`
+	Rejected      []string          `json:"rejected,omitempty"`
+	RejectedTests []string          `json:"rejectedTests,omitempty"`
+	Unresolved    bool              `json:"unresolved"`
+	Fallback      *Span             `json:"fallback,omitempty"`
+}
+
+// StateTransition is a field write on the data flow into a result from
+// one type-switch arm. Its caller may or may not feed that result back.
+type StateTransition struct {
+	From  string `json:"from"`
+	To    string `json:"to"`
+	Write Span   `json:"write"`
+	Via   []Span `json:"via,omitempty"`
 }
 
 // InputImpact estimates the production changes under a single field
@@ -267,9 +375,10 @@ func (r Removal) testMessage(tests affectedDeclarations) string {
 
 // Span includes the source lines between its first and last token.
 type Span struct {
-	Name     string `json:"name,omitempty"`
-	Position string `json:"position"`
-	Lines    int    `json:"lines"`
+	Start    token.Position `json:"-"`
+	Name     string         `json:"name,omitempty"`
+	Position string         `json:"position"`
+	Lines    int            `json:"lines"`
 }
 
 // Change describes evidence for redirecting one conditional edge.
@@ -767,5 +876,23 @@ func (r *Report) collectOverlap() {
 		if len(group.Tests) > 1 {
 			r.TestOverlap = append(r.TestOverlap, *group)
 		}
+	}
+}
+
+// Lines counts the union of physical source lines in a simulated edit.
+type Lines map[token.Position]struct{}
+
+func (lines Lines) Add(files *token.FileSet, name string, start, end token.Pos) Span {
+	first := files.PositionFor(start, false)
+
+	last := files.PositionFor(end-1, false)
+	if lines != nil {
+		for line := first.Line; line <= last.Line; line++ {
+			lines[token.Position{Filename: first.Filename, Line: line}] = struct{}{}
+		}
+	}
+
+	return Span{
+		Start: first, Name: name, Position: first.String(), Lines: last.Line - first.Line + 1,
 	}
 }

@@ -353,6 +353,22 @@ var ruleGuides = map[string]ruleGuide{
 		"Similar Go implementations that could share code",
 		"Compare the differences and side effects. Share the common steps only if the result is simpler.",
 	},
+	"narrow_state": {
+		"Interface data that callers have to unpack repeatedly",
+		"Consider a typed argument or distinct task variants. Preserve nil and invalid input handling.",
+	},
+	"pass_through_record": {
+		"Intermediate records that forward fields between representations",
+		"Map the input directly to its consumers if the intermediate record owns no other behavior.",
+	},
+	"repeated_workflow": {
+		"Shared work spread across different chains of helpers",
+		"Share the common steps if ordering, failures and cleanup allow it. Keep distinct behavior explicit.",
+	},
+	"specialize_layer": {
+		"Helpers whose callers select simpler implementations",
+		"Compare each caller's fixed choices and the cost of the surviving paths before removing the layer.",
+	},
 	"bool_mode_param": {
 		"Private functions switched by a literal bool",
 		"Split into named functions, or use a typed mode.",

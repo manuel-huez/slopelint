@@ -375,6 +375,14 @@ func writeBranchReport(out io.Writer, report *observe.Report) error {
 		return err
 	}
 
+	if len(report.Refactorings) > 0 {
+		fmt.Fprintf(
+			&b,
+			"  %d structural alternatives. See steps, differences and limits in branches.refactorings with -json\n",
+			len(report.Refactorings),
+		)
+	}
+
 	fmt.Fprintf(
 		&b,
 		"Go test input analysis examined %d decisions in %d functions\n",

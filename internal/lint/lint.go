@@ -1,9 +1,7 @@
 package lint
 
 import (
-	"cmp"
 	"errors"
-	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
@@ -14,6 +12,7 @@ import (
 
 	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	deadcodecheck "github.com/manuel-huez/slopelint/internal/lint/deadcode"
+	"github.com/manuel-huez/slopelint/internal/lint/design"
 	flowcheck "github.com/manuel-huez/slopelint/internal/lint/flow"
 	"github.com/manuel-huez/slopelint/internal/lint/observe"
 	smellcheck "github.com/manuel-huez/slopelint/internal/lint/smells"
@@ -169,7 +168,15 @@ func repoDeadCodeIssues(
 		pkgs[i] = l.deadCodePackage()
 	}
 
-	findings, simulate := deadcodecheck.Repo(pkgs, program, report)
+	findings, graph := deadcodecheck.Repo(pkgs, program, report)
+
+	var simulate deadcodecheck.Deletions
+
+	if graph != nil {
+		findings = append(findings, design.Analyze(graph, report)...)
+		simulate = graph.Deletions
+	}
+
 	issues := make([]Issue, 0, len(findings))
 
 	for _, finding := range findings {
@@ -214,10 +221,7 @@ func consolidationIssues(issues []Issue) map[consolidationKey]int {
 	byPosition := make(map[consolidationKey]int)
 
 	for i, issue := range issues {
-		switch issue.Kind {
-		case "behavior_clone", "parametric_clone", smellcheck.SiblingClone:
-			byPosition[consolidationKey{issuePosition(issue).String(), issue.Kind}] = i
-		}
+		byPosition[consolidationKey{issuePosition(issue).String(), issue.Kind}] = i
 	}
 
 	return byPosition
@@ -260,7 +264,7 @@ func reportConsolidations(
 			issues[j].Message = strings.TrimSuffix(
 				issues[j].Message,
 				".",
-			) + estimatedSaving(
+			) + observe.LineEstimate(
 				proposal.NetLines,
 			)
 		}
@@ -269,35 +273,6 @@ func reportConsolidations(
 			report.Consolidations = append(report.Consolidations, proposal)
 		}
 	}
-}
-
-// Ignore directives apply to both the diagnostic and its ranked proposal.
-func finalizeConsolidations(report *observe.Report, issues []Issue) {
-	if report == nil || len(report.Consolidations) == 0 {
-		return
-	}
-
-	visible := consolidationIssues(issues)
-	report.Consolidations = slices.DeleteFunc(
-		report.Consolidations,
-		func(p observe.Consolidation) bool {
-			_, ok := visible[keyForConsolidation(p)]
-			return !ok
-		},
-	)
-
-	slices.SortStableFunc(
-		report.Consolidations,
-		func(a, b observe.Consolidation) int { return cmp.Compare(b.NetLines, a.NetLines) },
-	)
-}
-
-func estimatedSaving(lines int) string {
-	if lines == 1 {
-		return ". Estimated saving of 1 line"
-	}
-
-	return fmt.Sprintf(". Estimated saving of %d lines", lines)
 }
 
 func applyDeletions(issues []Issue, impacts map[token.Position]observe.Removal) {
@@ -480,6 +455,10 @@ const (
 func RuleSeverity(kind string) string {
 	switch kind {
 	case smellcheck.SiblingClone,
+		design.NarrowState,
+		design.RepeatedWorkflow,
+		design.PassThroughRecord,
+		design.SpecializeLayer,
 		"test_only_input",
 		testOnlyGuardKind,
 		"test_only_result",

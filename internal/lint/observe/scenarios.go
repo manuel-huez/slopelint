@@ -532,28 +532,7 @@ func (q *worklist) visit(w work) {
 	p := w.target
 	values := newBindings(q.returns).bind(p.Function, w.input.args)
 
-	seen := walkBlocks(p.Function, nil, func(last ssa.Instruction) outcome {
-		branch, ok := last.(*ssa.If)
-		if !ok {
-			return either
-		}
-
-		v, known := values.get(branch.Cond).boolean()
-		choice := branchOutcome(v, known)
-
-		if p.choices == nil {
-			p.choices = make(map[*ssa.If]outcome)
-		}
-
-		p.choices[branch] |= choice
-
-		if p.observations != nil {
-			p.observe(branch, v, known, values)
-		}
-
-		return choice
-	})
-	w.input.blocks = seen
+	w.input.blocks = p.route(values)
 
 	for _, edge := range p.next {
 		if w.input.reaches(edge.site.Call) {
@@ -603,4 +582,194 @@ func (s suite) markPartial(r *routine) {
 			s.markPartial(s[edge.target.Function])
 		}
 	}
+}
+
+// Use the same branch decisions for direct and receiver-bound inputs.
+func (p *paths) route(values bindings) []bool {
+	return walkBlocks(p.Function, nil, func(last ssa.Instruction) outcome {
+		branch, ok := last.(*ssa.If)
+		if !ok {
+			return either
+		}
+
+		v, known := values.get(branch.Cond).boolean()
+		choice := branchOutcome(v, known)
+
+		if p.choices == nil {
+			p.choices = make(map[*ssa.If]outcome)
+		}
+
+		p.choices[branch] |= choice
+
+		if p.observations != nil {
+			p.observe(branch, v, known, values)
+		}
+
+		return choice
+	})
+}
+
+// DispatchInputs holds correlated receiver and argument observations.
+// They supplement direct calls in a design estimate only. A recorded
+// invocation never closes a method's input set for a blocking proof.
+type DispatchInputs map[*ssa.Function]*dispatched
+
+type dispatched struct {
+	production, tests []*sample
+}
+
+// Dispatched binds a known concrete recipient to the arguments from
+// that invocation. Do not combine independent sets of possible types.
+func (s Scenarios) Dispatched(methods map[string]*Routine, production []*Routine) DispatchInputs {
+	names := make(map[string]bool)
+	for _, fn := range methods {
+		names[fn.Function.Name()] = true
+	}
+
+	out := make(DispatchInputs)
+
+	visit := func(owner *Routine) {
+		if owner.TargetDependent {
+			return
+		}
+
+		for _, b := range owner.Function.Blocks {
+			for _, ins := range b.Instrs {
+				call, ok := ins.(ssa.CallInstruction)
+				if ok && names[methodName(call.Common())] {
+					s.bindDispatch(out, methods, owner, call)
+				}
+			}
+		}
+	}
+	for _, owner := range production {
+		visit(owner)
+	}
+
+	for i := range s.decls {
+		if s.decls[i].TestOnly {
+			visit(&s.decls[i])
+		}
+	}
+
+	return out
+}
+
+func methodName(c *ssa.CallCommon) string {
+	if c.IsInvoke() {
+		return c.Method.Name()
+	}
+
+	if fn := c.StaticCallee(); fn != nil && fn.Signature.Recv() != nil {
+		return fn.Name()
+	}
+
+	return ""
+}
+
+func (s Scenarios) bindDispatch(
+	out DispatchInputs,
+	methods map[string]*Routine,
+	owner *Routine,
+	call ssa.CallInstruction,
+) {
+	s.eachInput(owner, func(in *sample, test bool) {
+		if !in.reaches(call) {
+			return
+		}
+
+		env := newBindings(s.returns)
+		if in != nil {
+			env = env.bind(owner.Function, in.args)
+		}
+
+		c := call.Common()
+
+		method, offset := env.recipient(c)
+		if method == nil {
+			return
+		}
+
+		target := methods[method.FullName()]
+		if target == nil || len(c.Args)+offset != len(target.Function.Params) {
+			return
+		}
+
+		// Closed direct callers already have indexed samples. Additional
+		// observations are only for methods with open or indirect inputs.
+		if direct := s.suite[target.Function]; offset == 0 && direct != nil &&
+			direct.completeInputs() {
+			return
+		}
+
+		out.add(env, target, c, offset, test)
+	})
+}
+
+func (out DispatchInputs) add(
+	env bindings,
+	target *Routine,
+	c *ssa.CallCommon,
+	offset int,
+	test bool,
+) {
+	fn := target.Function
+	if out[fn] == nil {
+		out[fn] = &dispatched{}
+	}
+
+	p := &out[fn].production
+	if test {
+		p = &out[fn].tests
+	}
+
+	if len(*p) >= target.Limit {
+		return
+	}
+
+	args := make(arguments, len(fn.Params))
+	for i, v := range c.Args {
+		args[i+offset] = env.get(v).copied(v.Type(), instructionBudget)
+	}
+
+	path := paths{Routine: target}
+	blocks := path.route(newBindings(env.returns).bind(fn, args))
+	*p = append(*p, &sample{args: args, blocks: blocks})
+}
+
+func (s Scenarios) eachInput(owner *Routine, bind func(*sample, bool)) {
+	if r := s.suite[owner.Function]; r != nil {
+		for _, input := range r.production.inputs {
+			bind(input, false)
+		}
+
+		for _, input := range r.tests.inputs {
+			bind(input, true)
+		}
+	} else if !owner.TestOnly || owner.TestEntry {
+		bind(nil, owner.TestOnly)
+	}
+}
+
+// A promoted method can involve a nil embedded receiver or an implicit
+// dereference. Leave that transfer unknown.
+func (env bindings) recipient(c *ssa.CallCommon) (*types.Func, int) {
+	if !c.IsInvoke() {
+		method, _ := c.StaticCallee().Object().(*types.Func)
+		return method, 0
+	}
+
+	t := env.get(c.Value).dynamic
+	if t == nil {
+		return nil, 0
+	}
+
+	obj, path, indirect := types.LookupFieldOrMethod(t, false, c.Method.Pkg(), c.Method.Name())
+
+	method, ok := obj.(*types.Func)
+	if !ok || len(path) != 1 || indirect && !types.Identical(method.Signature().Recv().Type(), t) {
+		return nil, 0
+	}
+
+	return method, 1
 }

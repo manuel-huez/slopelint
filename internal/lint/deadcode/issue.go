@@ -299,7 +299,7 @@ func compareDeadCodeDecl(left, right deadCodeDecl) int {
 // reaches as a whole.
 func (graph *deadCodeGraph) fieldFindings(
 	scan *usageScan,
-	sim *simulation,
+	sim *Program,
 	report *observe.Report,
 ) []Finding {
 	findings := make([]Finding, 0)
@@ -327,7 +327,7 @@ func (graph *deadCodeGraph) fieldFindings(
 func (scan *usageScan) fieldFinding(
 	key string,
 	decl deadCodeDecl,
-	sim *simulation,
+	sim *Program,
 	report *observe.Report,
 ) (Finding, bool) {
 	sites := scan.sites[key]
@@ -467,7 +467,7 @@ func testWriters(sites []fieldSite) string {
 
 // All guards on one field form a single conditional edit. Keep the
 // declaration and the guards themselves. A read can still have effects.
-func (sim *simulation) inputImpact(
+func (sim *Program) inputImpact(
 	key, kind string,
 	scan *usageScan,
 	report *observe.Report,

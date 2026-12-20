@@ -127,7 +127,7 @@ func (l *packageLinter) compositeLitFieldUses(
 
 	out := make(map[string]struct{})
 
-	forEachCompositeLitStructField(
+	LiteralFields(
 		lit,
 		structType,
 		func(_ ast.Expr, _ *types.Var, fieldName string) {
@@ -220,7 +220,7 @@ type fieldSite struct {
 	pkg     *Package
 	fn      *ast.FuncDecl
 	sel     *ast.SelectorExpr
-	literal token.Pos // Value in a composite literal, including a positional field.
+	literal ast.Expr // Value in a composite literal, including a positional field.
 	use     fieldUse
 	self    bool
 	// stmt and scope are set for a plain `x.f = v`: the statement and the
@@ -251,15 +251,15 @@ func inputSites(sites []fieldSite, impact *observe.InputImpact) {
 		}
 
 		at := site.pos()
-		if site.sel == nil {
-			at = site.literal
+		if site.literal != nil {
+			at = site.literal.Pos()
 		}
 
 		if !at.IsValid() {
 			continue
 		}
 
-		span := sourceLines(nil).add(site.pkg.FSet, site.callerName(), at, at+1)
+		span := observe.Lines(nil).Add(site.pkg.FSet, site.callerName(), at, at+1)
 		if site.test && site.use&fieldInput != 0 {
 			impact.TestAssignments = append(impact.TestAssignments, span)
 		} else if !site.test && site.use&fieldRead != 0 {
@@ -559,7 +559,7 @@ func assignedValue(info *types.Info, expr ast.Expr, target types.Type) fieldUse 
 	}
 
 	value := info.Types[expr].Value
-	if target == nil || (value != nil && !types.IsInterface(target) && zeroConstant(value)) {
+	if target == nil || (value != nil && !types.IsInterface(target) && ZeroConstant(value)) {
 		return fieldAssign | fieldSet
 	}
 
@@ -583,7 +583,7 @@ func zeroValue(info *types.Info, expr ast.Expr, target types.Type) bool {
 	switch expr := expr.(type) {
 	case *ast.BasicLit:
 		value := info.Types[expr].Value
-		return value != nil && zeroConstant(value)
+		return value != nil && ZeroConstant(value)
 	case *ast.Ident:
 		return info.Uses[expr] == types.Universe.Lookup("false")
 	case *ast.CompositeLit:
@@ -594,7 +594,7 @@ func zeroValue(info *types.Info, expr ast.Expr, target types.Type) bool {
 	}
 }
 
-func zeroConstant(value constant.Value) bool {
+func ZeroConstant(value constant.Value) bool {
 	switch value.Kind() {
 	case constant.Bool:
 		return !constant.BoolVal(value)
@@ -623,7 +623,7 @@ func (scan *usageScan) addCompositeLit(site fieldSite, lit *ast.CompositeLit) {
 		scan.recordConstruction(deadCodeObjectKey(named.Obj()), site)
 	}
 
-	forEachCompositeLitStructField(
+	LiteralFields(
 		lit,
 		structType,
 		func(value ast.Expr, field *types.Var, name string) {
@@ -632,7 +632,7 @@ func (scan *usageScan) addCompositeLit(site fieldSite, lit *ast.CompositeLit) {
 				return
 			}
 
-			site.literal = value.Pos()
+			site.literal = value
 
 			site.use = fieldAssign | fieldSet
 			if field != nil {

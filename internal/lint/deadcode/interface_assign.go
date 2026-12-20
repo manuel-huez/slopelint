@@ -234,6 +234,17 @@ func (s ifaceScan) lookupInterfaceMethodImplementation(
 	return fn
 }
 
+// Implements reports whether the method can serve the invoked interface,
+// including the rest of the interface and imported declaration identities.
+func Implements(method, invoked *types.Func, contract types.Type) bool {
+	recv := method.Signature().Recv()
+	if recv == nil || method.Id() != invoked.Id() || !methodSignatureMatches(method, invoked) {
+		return false
+	}
+
+	return (ifaceScan{pkg: method.Pkg()}).typeSatisfiesInterface(recv.Type(), contract)
+}
+
 func methodSignatureMatches(have *types.Func, want *types.Func) bool {
 	haveSig, ok := have.Type().(*types.Signature)
 	if !ok || haveSig == nil {

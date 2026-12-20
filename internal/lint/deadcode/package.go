@@ -6,6 +6,7 @@ import (
 	"go/types"
 	"maps"
 	"path/filepath"
+	"slices"
 
 	"github.com/manuel-huez/slopelint/internal/lint/observe"
 	"golang.org/x/tools/go/ssa"
@@ -74,8 +75,8 @@ func Private(pkg *Package) []Finding {
 }
 
 // Repo analyzes declaration reachability and conditional input impacts.
-// It returns a second pass for independent guard cuts and function merges.
-func Repo(pkgs []*Package, program *ssa.Program, report *observe.Report) ([]Finding, Deletions) {
+// The returned program shares its graph with design and deletion analysis.
+func Repo(pkgs []*Package, program *ssa.Program, report *observe.Report) ([]Finding, *Program) {
 	mode := deadCodePrivate
 	if program != nil {
 		mode = deadCodeRepo
@@ -146,27 +147,157 @@ func Repo(pkgs []*Package, program *ssa.Program, report *observe.Report) ([]Find
 
 	findings := graph.findings(live, scan.testRefs)
 
-	var (
-		sim      *simulation
-		simulate Deletions
-	)
+	var sim *Program
 
 	if mode == deadCodeRepo {
-		findings = append(findings, graph.testFindings(live, scan, report)...)
+		gaps, cases := graph.testFindings(live, scan, report)
+		findings = append(findings, gaps...)
 		graph.tests.references = scan.testRefs
 		sim = graph.simulation(scan)
-		simulate = func(merges []Merge) map[token.Position]observe.Removal {
-			return sim.simulateAll(pkgs, report, merges)
-		}
+		sim.Packages, sim.Scenarios, sim.report = pkgs, cases, report
 	} else {
 		findings = append(findings, graph.signatureFindings(scan.signatures)...)
 	}
 
-	return append(findings, graph.fieldFindings(scan, sim, report)...), simulate
+	return append(findings, graph.fieldFindings(scan, sim, report)...), sim
 }
 
-func (graph *deadCodeGraph) simulation(scan *usageScan) *simulation {
-	sim := &simulation{
+// Program exposes the live source and simulations from a closed-world
+// analysis. Edits share the original graph and never change the source.
+// Keep one immutable call index for all roots. A call in a closure
+// disappears only when its own source or the enclosing declaration goes.
+type Program struct {
+	Packages  []*Package
+	Scenarios observe.Scenarios
+	scan      *usageScan
+	report    *observe.Report
+
+	callFacts
+	graph       *deadCodeGraph
+	signatures  map[string]*signatureUse
+	fields      map[string]bool
+	production  *callFacts
+	owners      map[*ssa.Function]*branchOwner
+	outgoing    map[*ast.FuncDecl][]directCall
+	references  map[*ast.FuncDecl][]referenceRange
+	testCallers deadCodeEdges
+}
+
+// Functions visits the same declaration set used for guard simulation.
+func (p *Program) Functions(yield func(*Package, observe.Routine) bool) {
+	for _, owner := range p.owners {
+		if !yield(owner.site.pkg, owner.routine) {
+			return
+		}
+	}
+}
+
+// TypeDeclaration also reports whether any use can observe a whole value.
+func (p *Program) TypeDeclaration(t *types.Named) (*Package, *ast.TypeSpec, bool) {
+	key := deadCodeObjectKey(t.Obj())
+	decl := p.graph.candidates[key]
+	node, _ := decl.node.(*ast.TypeSpec)
+	_, whole := p.scan.readAll[key]
+
+	return decl.pkg, node, whole
+}
+
+// Bypass measures the dependent functions and tests of a record
+// replacement. The source type and independently used helpers survive.
+func (p *Program) Bypass(
+	from, to *types.Named,
+	converters []*ssa.Function,
+) ([]*ssa.Function, []observe.Span) {
+	c := p.newCascade()
+	c.keep = deadCodeObjectKey(from.Obj())
+
+	return c.bypass(to, converters)
+}
+
+func (c *cascade) bypass(
+	to *types.Named,
+	converters []*ssa.Function,
+) ([]*ssa.Function, []observe.Span) {
+	c.testRefs[deadCodeObjectKey(to.Obj())] = struct{}{}
+	for field := range to.Underlying().(*types.Struct).Fields() {
+		c.testRefs[deadCodeStructFieldKeyFromNamed(to, field.Name())] = struct{}{}
+	}
+
+	for _, fn := range converters {
+		key := c.sim.owners[fn].key
+		c.testRefs[key] = struct{}{}
+		c.lost[key] = c.sim.graph.edges[key]
+	}
+
+	var helpers []*ssa.Function
+	// This is an edit to the type and its tests together. A test-only
+	// constructor would still need to change, so keep its test roots.
+	unused, _ := c.newlyUnused()
+	for _, key := range unused {
+		fn, ok := c.sim.graph.candidates[key].obj.(*types.Func)
+		if !ok {
+			continue
+		}
+
+		c.testRefs[key] = struct{}{}
+
+		helpers = append(helpers, c.sim.graph.calls.program.FuncValue(fn))
+	}
+
+	var affected observe.Removal
+	c.testDependencies(&affected)
+
+	return helpers, slices.Concat(affected.Tests, affected.TestHelpers)
+}
+
+// TestReferences finds test functions and fixtures that name these
+// declarations directly or through other test helpers.
+func (p *Program) TestReferences(functions []*ssa.Function) []observe.Span {
+	c := p.newCascade()
+	c.trackTests(functions)
+
+	var impact observe.Removal
+	c.testDependencies(&impact)
+
+	return slices.Concat(impact.Tests, impact.TestHelpers)
+}
+
+func (c *cascade) trackTests(functions []*ssa.Function) {
+	for _, fn := range functions {
+		c.testRefs[c.sim.owners[fn].key] = struct{}{}
+	}
+}
+
+// Specialize rechecks only references removed from every projected copy.
+// The remaining calls, their effects and the tests still constrain the edit.
+func (p *Program) Specialize(
+	root observe.Removal,
+	functions []*ssa.Function,
+	cuts map[*ssa.Function][]observe.Exclusion,
+) observe.Removal {
+	c := p.newCascade()
+	c.trackTests(functions)
+
+	dirty := make(map[*branchOwner]struct{})
+
+	for fn, skips := range cuts {
+		owner := p.owners[fn]
+		for _, skip := range skips {
+			c.dropEdges(branchCut{site: owner.site, key: owner.key, skip: skip})
+			c.dropCalls(owner.site.fn, skip, dirty)
+		}
+	}
+
+	lines := make(observe.Lines)
+	c.dependents(&root, lines, dirty)
+	c.recheck(dirty, nil)
+
+	return c.finish(root, lines, p.owners[functions[0]].routine.Limit)
+}
+
+func (graph *deadCodeGraph) simulation(scan *usageScan) *Program {
+	sim := &Program{
+		scan:       scan,
 		graph:      graph,
 		signatures: scan.signatures.functions,
 		fields:     make(map[string]bool),
@@ -225,7 +356,7 @@ func (graph *deadCodeGraph) simulation(scan *usageScan) *simulation {
 	return sim
 }
 
-func (sim *simulation) index(key string, pkg *Package, r observe.Routine) {
+func (sim *Program) index(key string, pkg *Package, r observe.Routine) {
 	if r.Function == nil || r.Function.TypeParams().Len() != 0 ||
 		r.Function.Signature.RecvTypeParams().Len() != 0 {
 		return

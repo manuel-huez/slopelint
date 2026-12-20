@@ -1,6 +1,7 @@
 package lint
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -948,4 +949,42 @@ func repoPackageDependencyLevels(inputs []repoPackageInput) [][]repoPackageInput
 	}
 
 	return ordered
+}
+
+// Ignore directives apply to both the diagnostic and its ranked proposal.
+func finalizeConsolidations(report *observe.Report, issues []Issue) {
+	if report == nil {
+		return
+	}
+
+	if len(report.Refactorings)+len(report.Consolidations) == 0 {
+		return
+	}
+
+	visible := consolidationIssues(issues)
+	report.Refactorings = slices.DeleteFunc(report.Refactorings, func(p observe.Refactoring) bool {
+		_, ok := visible[consolidationKey{p.Position, p.Kind}]
+		return !ok
+	})
+	slices.SortFunc(report.Refactorings, func(a, b observe.Refactoring) int {
+		return cmp.Or(
+			cmp.Compare(b.NetLines, a.NetLines),
+			cmp.Compare(a.Position, b.Position),
+			cmp.Compare(a.Kind, b.Kind),
+			cmp.Compare(a.Action, b.Action),
+		)
+	})
+
+	report.Consolidations = slices.DeleteFunc(
+		report.Consolidations,
+		func(p observe.Consolidation) bool {
+			_, ok := visible[keyForConsolidation(p)]
+			return !ok
+		},
+	)
+
+	slices.SortStableFunc(
+		report.Consolidations,
+		func(a, b observe.Consolidation) int { return cmp.Compare(b.NetLines, a.NetLines) },
+	)
 }

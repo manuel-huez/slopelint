@@ -12,16 +12,13 @@ import (
 	"golang.org/x/tools/go/ssa"
 )
 
-// The simulation attributes the newly unreachable declarations to each proof.
+// Deletions evaluates guard cuts and populates each merge's impact.
 // Production-dead code, test exclusions and review estimates are not cuts.
-func (sim *simulation) simulateAll(
-	pkgs []*Package,
-	report *observe.Report,
-	merges []Merge,
-) map[token.Position]observe.Removal {
+func (sim *Program) Deletions(merges []Merge) map[token.Position]observe.Removal {
+	report := sim.report
 	results := make(map[token.Position]observe.Removal)
 
-	for _, pkg := range pkgs {
+	for _, pkg := range sim.Packages {
 		if pkg == nil || len(pkg.Arms) == 0 {
 			continue
 		}
@@ -43,7 +40,7 @@ func (sim *simulation) simulateAll(
 	return results
 }
 
-func (sim *simulation) simulate(site fieldSite, results map[token.Position]observe.Removal) {
+func (sim *Program) simulate(site fieldSite, results map[token.Position]observe.Removal) {
 	key := sim.graph.liveFunction(site)
 	if key == "" {
 		return
@@ -61,20 +58,6 @@ type callFacts struct {
 	baseline *observe.Constants
 }
 
-// Keep one immutable call index for all roots. A call in a closure
-// disappears only when its own source or the enclosing declaration goes.
-type simulation struct {
-	callFacts
-	graph       *deadCodeGraph
-	signatures  map[string]*signatureUse
-	fields      map[string]bool
-	production  *callFacts
-	owners      map[*ssa.Function]*branchOwner
-	outgoing    map[*ast.FuncDecl][]directCall
-	references  map[*ast.FuncDecl][]referenceRange
-	testCallers deadCodeEdges
-}
-
 type branchOwner struct {
 	key       string
 	site      fieldSite
@@ -90,7 +73,7 @@ type directCall struct {
 // Source references differ from runtime reachability. Fields belong
 // to their type. Every surviving method needs its receiver, including
 // an alias that the compiler resolves to a different named type.
-func (sim *simulation) indexDependencies() {
+func (sim *Program) indexDependencies() {
 	graph := sim.graph
 	graph.dependencies = maps.Clone(graph.edges)
 	methods := make(deadCodeEdges)
@@ -142,7 +125,7 @@ func (sim *simulation) indexDependencies() {
 	}
 }
 
-func (sim *simulation) directMethod(fn *types.Func) bool {
+func (sim *Program) directMethod(fn *types.Func) bool {
 	if fn.Exported() {
 		return false
 	}
@@ -155,7 +138,7 @@ func (sim *simulation) directMethod(fn *types.Func) bool {
 		})
 }
 
-func (sim *simulation) mergeAll(merges []Merge) {
+func (sim *Program) mergeAll(merges []Merge) {
 	if len(merges) == 0 {
 		return
 	}
@@ -173,7 +156,7 @@ func (sim *simulation) mergeAll(merges []Merge) {
 // Only redirect complete, direct call sets. The ordinary graph already
 // excludes generated, generic, target-dependent and production-dead bodies
 // from this index. A function value can escape to an unknown caller.
-func (sim *simulation) merge(keep, drop *branchOwner) *observe.Removal {
+func (sim *Program) merge(keep, drop *branchOwner) *observe.Removal {
 	if keep == nil || drop == nil || keep == drop || !keep.canReplace(drop) {
 		return nil
 	}
@@ -195,8 +178,8 @@ func (sim *simulation) merge(keep, drop *branchOwner) *observe.Removal {
 	c.unused[drop.key] = true
 	c.lost[drop.key] = sim.graph.edges[drop.key]
 	fn := drop.site.fn
-	lines := make(sourceLines)
-	span := lines.add(drop.site.pkg.FSet, fn.Name.Name, fn.Pos(), fn.End())
+	lines := make(observe.Lines)
+	span := lines.Add(drop.site.pkg.FSet, fn.Name.Name, fn.Pos(), fn.End())
 	root := observe.Removal{Position: span.Position, Kind: "merge", Statements: span}
 	dirty := make(map[*branchOwner]struct{})
 	c.dropCalls(fn, observe.Exclusion{}, dirty)
@@ -281,7 +264,7 @@ type inputEdit struct {
 	cuts       []branchCut
 	kind       string
 	largest    observe.Exclusion
-	exposed    sourceLines
+	exposed    observe.Lines
 	dependency string
 }
 
@@ -290,7 +273,7 @@ type inputEdit struct {
 // which arguments become fixed, even when the caller still uses the callee.
 type cascade struct {
 	callFacts
-	sim          *simulation
+	sim          *Program
 	keep         string
 	redirect     observe.Lookup
 	skipped      map[*ast.FuncDecl][]observe.Exclusion
@@ -308,7 +291,7 @@ type cascade struct {
 	queued       map[guardSite]bool
 }
 
-func (sim *simulation) newCascade() *cascade {
+func (sim *Program) newCascade() *cascade {
 	return &cascade{
 		sim:       sim,
 		callFacts: sim.callFacts,
@@ -325,7 +308,7 @@ func (sim *simulation) newCascade() *cascade {
 }
 
 func (c *cascade) testDependency(decl deadCodeDecl) observe.Span {
-	var lines sourceLines
+	var lines observe.Lines
 	if c.input != nil {
 		lines = c.input.exposed
 		if c.input.dependency == "" {
@@ -333,11 +316,11 @@ func (c *cascade) testDependency(decl deadCodeDecl) observe.Span {
 		}
 	}
 
-	return lines.add(decl.pkg.FSet, decl.name, decl.node.Pos(), decl.node.End())
+	return lines.Add(decl.pkg.FSet, decl.name, decl.node.Pos(), decl.node.End())
 }
 
 func (c *cascade) fieldImpact(impact observe.InputImpact, limit int) *observe.Removal {
-	lines := make(sourceLines)
+	lines := make(observe.Lines)
 	root := observe.Removal{Position: impact.Position, Kind: impact.Kind}
 
 	if len(c.pending) > 0 {
@@ -364,13 +347,13 @@ func (c *cascade) fieldImpact(impact observe.InputImpact, limit int) *observe.Re
 }
 
 func (c *cascade) chain(root branchCut) observe.Removal {
-	lines := make(sourceLines)
+	lines := make(observe.Lines)
 	result := c.apply(root, lines)
 
 	return c.finish(result, lines, root.site.pkg.MaxStates)
 }
 
-func (c *cascade) finish(root observe.Removal, lines sourceLines, limit int) observe.Removal {
+func (c *cascade) finish(root observe.Removal, lines observe.Lines, limit int) observe.Removal {
 	steps := []observe.Removal{root}
 	truncated := false
 
@@ -387,7 +370,7 @@ func (c *cascade) finish(root observe.Removal, lines sourceLines, limit int) obs
 			break
 		}
 
-		added := make(sourceLines)
+		added := make(observe.Lines)
 		steps = append(steps, c.apply(next, added))
 		maps.Copy(lines, added)
 	}
@@ -446,7 +429,7 @@ func (c *cascade) overlaps(next branchCut) bool {
 	return false
 }
 
-func (c *cascade) apply(cut branchCut, lines sourceLines) observe.Removal {
+func (c *cascade) apply(cut branchCut, lines observe.Lines) observe.Removal {
 	files := cut.site.pkg.FSet
 
 	skip := cut.skip
@@ -457,7 +440,7 @@ func (c *cascade) apply(cut branchCut, lines sourceLines) observe.Removal {
 	result := observe.Removal{
 		Position: files.PositionFor(cut.arm.Pos, false).String(),
 		Kind:     cut.arm.Kind, Keep: cut.arm.Keep,
-		Statements: lines.add(files, "", skip.Start, skip.End),
+		Statements: lines.Add(files, "", skip.Start, skip.End),
 	}
 	dirty := make(map[*branchOwner]struct{})
 	c.dropCalls(cut.site.fn, skip, dirty)
@@ -482,7 +465,7 @@ func (c *cascade) apply(cut branchCut, lines sourceLines) observe.Removal {
 
 func (c *cascade) dependents(
 	out *observe.Removal,
-	lines sourceLines,
+	lines observe.Lines,
 	dirty map[*branchOwner]struct{},
 ) {
 	changed, tests := c.newlyUnused()
@@ -506,7 +489,7 @@ func (c *cascade) dependents(
 				continue
 			}
 		} else {
-			out.Unused = append(out.Unused, lines.add(decl.pkg.FSet, decl.name, start, end))
+			out.Unused = append(out.Unused, lines.Add(decl.pkg.FSet, decl.name, start, end))
 		}
 
 		if fn, ok := decl.node.(*ast.FuncDecl); ok {
@@ -948,7 +931,7 @@ func (c *cascade) testDependencies(out *observe.Removal) {
 		site := body.site
 		fn := site.fn
 
-		span := sourceLines(nil).add(site.pkg.FSet, fn.Name.Name, fn.Pos(), fn.End())
+		span := observe.Lines(nil).Add(site.pkg.FSet, fn.Name.Name, fn.Pos(), fn.End())
 		if body.entry {
 			out.Tests = append(out.Tests, span)
 		} else {
@@ -957,7 +940,7 @@ func (c *cascade) testDependencies(out *observe.Removal) {
 	}
 }
 
-func (sim *simulation) indexTestCallers() {
+func (sim *Program) indexTestCallers() {
 	entries := make(map[string]struct{})
 	tests := sim.graph.tests
 

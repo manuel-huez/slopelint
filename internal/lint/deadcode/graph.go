@@ -152,7 +152,7 @@ func (graph *deadCodeGraph) scanUses(
 
 // Use the same caller population before and after the edit. A test can
 // exercise another mode even before any production call disappears.
-func (sim *simulation) inputCascade(kind, key string) *cascade {
+func (sim *Program) inputCascade(kind, key string) *cascade {
 	if sim.production == nil {
 		inputs := make(observe.Arguments)
 		for _, owner := range sim.owners {
@@ -167,7 +167,7 @@ func (sim *simulation) inputCascade(kind, key string) *cascade {
 	c.field = func(owner types.Type, name string) bool {
 		return deadCodeStructFieldKeyFromNamed(namedDeadCodeType(owner), name) == key
 	}
-	c.input = &inputEdit{kind: kind, exposed: make(sourceLines)}
+	c.input = &inputEdit{kind: kind, exposed: make(observe.Lines)}
 
 	return c
 }

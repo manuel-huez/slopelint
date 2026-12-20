@@ -15,7 +15,8 @@ import (
 // length, and keeps element facts only for checked read-only storage.
 type fact struct {
 	Input
-	length     int64 // length + 1, or zero if unknown
+	dynamic    types.Type // Concrete type inside a non-nil interface, even for a typed nil.
+	length     int64      // length + 1, or zero if unknown
 	fields     map[int]fact
 	zeroFields bool
 }
@@ -44,7 +45,8 @@ func (v fact) equal(other fact, remaining *int) bool {
 
 	*remaining--
 
-	return v.literal == other.literal && v.NonNil == other.NonNil && v.length == other.length &&
+	return v.literal == other.literal && v.NonNil == other.NonNil && v.dynamic == other.dynamic &&
+		v.length == other.length &&
 		v.zeroFields == other.zeroFields &&
 		maps.EqualFunc(
 			v.fields,
@@ -70,6 +72,10 @@ func (v fact) intersect(other fact, budget int) fact {
 	}
 
 	out := fact{NonNil: v.NonNil && other.NonNil}
+	if v.dynamic == other.dynamic {
+		out.dynamic = v.dynamic
+	}
+
 	if v.length == other.length {
 		out.length = v.length
 	}
@@ -289,7 +295,58 @@ func (p bindings) extract(x *ssa.Extract) fact {
 		return p.callValue(x)
 	}
 
+	if test, ok := x.Tuple.(*ssa.TypeAssert); ok && test.CommaOk && x.Index == 1 {
+		return p.get(test.X).asserts(test.AssertedType)
+	}
+
 	return p.values[x.Tuple].field(x.Index, x.Type())
+}
+
+// Prove the comma-ok result, never the asserted payload. Two copies of
+// the same named type can have different go/types identities when one
+// package was loaded from export data. Disagreement alone is insufficient.
+func (v fact) asserts(t types.Type) fact {
+	if v.dynamic == nil {
+		if v.IsNil() {
+			return exactFact(constant.MakeBool(false))
+		}
+
+		return fact{}
+	}
+
+	same := types.Identical(v.dynamic, t)
+	if same || !types.IsInterface(t) && distinctTypes(v.dynamic, t) {
+		return truth(same)
+	}
+
+	return fact{}
+}
+
+func distinctTypes(a, b types.Type) bool {
+	a, b = types.Unalias(a), types.Unalias(b)
+
+	// A generic caller can instantiate either side of *T with the
+	// opposite type. Check this at each level, after removing aliases.
+	if _, generic := b.(*types.TypeParam); generic {
+		return false
+	}
+
+	switch left := a.(type) {
+	case *types.Pointer:
+		right, ok := b.(*types.Pointer)
+		return !ok || distinctTypes(left.Elem(), right.Elem())
+	case *types.Basic:
+		right, ok := b.(*types.Basic)
+		return !ok || left.Kind() != right.Kind()
+	case *types.Named:
+		right, ok := b.(*types.Named)
+
+		return !ok || left.Obj().Name() != right.Obj().Name() ||
+			left.Obj().Pkg() != nil && right.Obj().Pkg() != nil &&
+				left.Obj().Pkg().Path() != right.Obj().Pkg().Path()
+	}
+
+	return false
 }
 
 func (p bindings) unary(x *ssa.UnOp) fact {
@@ -399,11 +456,15 @@ func (p bindings) reference(v ssa.Value) fact {
 	value := fact{NonNil: true}
 
 	switch x := v.(type) {
+	case *ssa.ChangeInterface:
+		return p.get(x.X)
 	case *ssa.MakeInterface:
 		// In the generic body, T can itself be instantiated by a nil interface.
 		if types.IsInterface(x.X.Type()) {
 			return fact{}
 		}
+
+		value.dynamic = x.X.Type()
 	case *ssa.Alloc,
 		*ssa.Function,
 		*ssa.MakeClosure,

@@ -90,6 +90,10 @@ func (s Scenarios) checkAssertions(
 		lookup:  s.lookup,
 		target:  target,
 	}
+	if q.report == nil && len(s.productionEdits) == 0 {
+		q.edits = nil
+	}
+
 	for _, d := range s.decls {
 		if d.TestEntry {
 			q.roots[d.Function] = true
@@ -97,7 +101,7 @@ func (s Scenarios) checkAssertions(
 	}
 
 	for _, d := range s.decls {
-		if !d.TestOnly && s.report == nil {
+		if !d.TestOnly && q.edits == nil {
 			continue
 		}
 
@@ -145,7 +149,7 @@ func (q *assertionQuery) inspect(
 			q.checkQuality(&check, d)
 		}
 
-		if q.report == nil {
+		if q.edits == nil {
 			continue
 		}
 
@@ -174,7 +178,11 @@ func (q assertionQuery) checkInputs(check predicate) {
 	// Looking for a rejecting edit on one row must not displace
 	// the original requirements of later rows.
 	budget, search := instructionBudget, instructionBudget
-	start := len(q.report.Requirements)
+
+	start := 0
+	if q.report != nil {
+		start = len(q.report.Requirements)
+	}
 
 	var missing causes
 
@@ -200,7 +208,7 @@ func (q assertionQuery) checkInputs(check predicate) {
 		}
 	}
 
-	if !visited {
+	if !visited || q.report == nil {
 		return
 	}
 

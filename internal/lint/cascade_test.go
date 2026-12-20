@@ -6,7 +6,240 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/manuel-huez/slopelint/internal/lint/observe"
 )
+
+const runOptions = "lib.Run()"
+
+func TestClosedWorldInputCascade(t *testing.T) {
+	t.Parallel()
+
+	fixture := branchFixture{
+		entry: runOptions,
+		lib: `package lib
+type options struct { rows []int }
+type reader struct{}
+type depth uint8
+const ( brief depth = iota; partial; full )
+func Run() {
+ r:=&reader{}
+ first(r,options{}); second(r,options{})
+ r.mode(full); stable(true); shared()
+}
+func first(r *reader, o options) {
+ if len(o.rows)>0 { r.pick() }; if len(o.rows)>0 { stable(true) }
+}
+func second(r *reader, o options) {
+ if len(o.rows)==0 { return }
+ r.pick(); r.pick()
+}
+func (r *reader) pick(){ r.mode(brief); shared() }
+func shared(){ println("common") }
+func (r *reader) mode(d depth){ r.forward(d); if d==full { shared() } else { extra() } }
+func (r *reader) forward(d depth){ r.finish(d); r.finish(d) }
+func (r *reader) finish(d depth){ if d==brief { tail() } }
+func extra(){ println("extra") }
+func tail(){ println("tail") }
+func stable(b bool){ if !b { println("tests only from the start") } }
+`,
+		tests: `package lib
+import "testing"
+func TestRows(t *testing.T){ o:=options{rows:[]int{1}}; first(&reader{},o); second(&reader{},o) }
+func exercise(){ (&reader{}).pick(); stable(false) }
+func TestPick(t *testing.T){ exercise() }
+func TestMode(t *testing.T){ (&reader{}).mode(brief) }
+`,
+	}
+
+	issues, report := fixture.analyze(t)
+	if len(report.Inputs) != 1 || !strings.Contains(joinMessages(issues), "review 4 source lines") {
+		t.Fatalf("missing conditional estimate %+v\n%s", report.Inputs, joinMessages(issues))
+	}
+
+	input := report.Inputs[0]
+	root := *input.Impact
+	got := []string{
+		fmt.Sprintf("%s %s lines=%d total=%d truncated=%v", input.Field, input.Kind, root.Lines,
+			input.ExposedLines, root.Truncated),
+		fmt.Sprintf("tests=%v helpers=%v", spanNames(root.Tests), spanNames(root.TestHelpers)),
+		fmt.Sprintf(
+			"assigned=%v reads=%v",
+			spanNames(input.TestAssignments),
+			spanNames(input.ProductionReads),
+		),
+	}
+
+	for _, step := range append([]observe.Removal{root}, root.Cascade...) {
+		got = append(got, fmt.Sprintf("%s keep=%v unused=%v retained=%v", step.Kind, step.Keep,
+			spanNames(step.Unused), spanNames(step.TestOnly)))
+	}
+
+	for _, change := range root.Signatures {
+		got = append(got, strings.TrimSpace(change.Kind+" "+change.Function+" "+change.Value))
+	}
+
+	want := []string{
+		"options.rows test_only_input lines=4 total=7 truncated=false",
+		"tests=[TestMode TestPick TestRows] helpers=[exercise]",
+		"assigned=[TestRows] reads=[first first second]",
+		"test_only_input keep=false unused=[] retained=[]",
+		"test_only_input keep=false unused=[] retained=[]",
+		"test_only_input keep=true unused=[] retained=[pick]",
+		"redundant_condition keep=true unused=[] retained=[extra]",
+		"redundant_condition keep=false unused=[] retained=[tail]",
+		"fixed_parameter finish 2",
+		"fixed_parameter forward 2",
+		"fixed_parameter mode 2",
+		"unused_parameter first",
+		"unused_parameter second",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("unexpected input changes\n%s", strings.Join(got, "\n"))
+	}
+
+	fixture.maxStates = 2
+	_, bounded := fixture.analyze(t)
+
+	partial := bounded.Inputs[0].Impact
+	if !partial.Truncated || len(partial.Cascade) != 1 || partial.Lines != 1 ||
+		len(partial.Signatures) != 1 || partial.Signatures[0].Function != "first" {
+		t.Fatalf("unbounded input cascade %+v", partial)
+	}
+}
+
+func TestClosedWorldInputPropagation(t *testing.T) {
+	t.Parallel()
+
+	_, report := (branchFixture{
+		entry: runOptions,
+		core: `package core
+type Options struct { Debug bool }
+func Enabled(o Options) bool { return o.Debug }
+`,
+		lib: `package lib
+import "example.com/sample/core"
+type Options struct { Debug bool }
+func Run(){
+ o:=core.Options{}
+ d:=o.Debug
+ use(d)
+ route(o)
+ show(o,1)
+ if d { println("local") }
+ if (Options{Debug:true}).Debug { println("unrelated") }
+}
+func route(o core.Options){ accept(core.Enabled(o)) }
+func accept(enabled bool){ if enabled { println("enabled") } }
+func use(debug bool){ if debug { slow() } }
+func slow(){println("debug")}
+func show(o core.Options,n int){ if o.Debug { println(n) } }
+`,
+		tests: `package lib
+import ("testing";"example.com/sample/core")
+func TestEnabled(t *testing.T){o:=core.Options{Debug:true}; use(o.Debug); route(o)}
+func TestDefault(t *testing.T){show(core.Options{},2)}
+`,
+	}).analyze(t)
+
+	if len(report.Inputs) != 1 || report.Inputs[0].Impact == nil {
+		t.Fatalf("missing forwarded field evidence %+v", report.Inputs)
+	}
+
+	r := report.Inputs[0].Impact
+
+	var changes []string
+	for _, slot := range r.Signatures {
+		changes = append(changes, strings.TrimSpace(slot.Function+" "+slot.Kind+" "+slot.Name))
+	}
+
+	if r.Lines != 4 || report.Inputs[0].ExposedLines != 5 ||
+		!slices.Equal(
+			changes,
+			[]string{
+				"Enabled fixed_result",
+				"accept fixed_parameter enabled",
+				"show unused_parameter n",
+				"use fixed_parameter debug",
+			},
+		) ||
+		!slices.Equal(spanNames(r.Tests), []string{"TestDefault", "TestEnabled"}) {
+		t.Fatalf("lost changes or dependencies %+v, all=%d", r, report.Inputs[0].ExposedLines)
+	}
+}
+
+func TestClosedWorldInputRoots(t *testing.T) {
+	t.Parallel()
+
+	dir := newTestModule(t)
+	writeFile(t, filepath.Join(dir, "main.go"), `package main
+type options struct { debug bool }
+func slow(){ println("debug") }
+func keep(){ println("keep") }
+func mode(on bool){ if on { extra() } }
+func extra(){ println("extra") }
+func init(){ var o options; mode(false); if o.debug { slow(); keep() } }
+func main(){ var o options; if o.debug { slow(); mode(true) }; keep() }
+`)
+
+	report := new(observe.Report)
+	opts := Options{ClosedWorld: true, BranchReport: report}
+
+	_, err := LintRepository(t.Context(), nil, dir, opts, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(report.Inputs) != 1 || report.Inputs[0].Impact == nil {
+		t.Fatalf("missing root evidence %+v", report.Inputs)
+	}
+
+	r := report.Inputs[0].Impact
+	if r.Lines != 5 || report.Inputs[0].ExposedLines != 5 || len(r.Cascade) != 2 ||
+		!slices.Equal(spanNames(r.Cascade[1].Unused), []string{"extra"}) ||
+		!slices.Equal(spanNames(r.Cascade[0].Unused), []string{"slow"}) {
+		t.Fatalf("lost independent root or attributed init to tests %+v", r)
+	}
+}
+
+func TestClosedWorldInputRetainsTestedHelper(t *testing.T) {
+	t.Parallel()
+
+	const (
+		first = "func emitDebug(o options)int{ if o.debug { slow() }; return 0 }\nfunc slow(){println(1)}\n"
+		last  = "func Run(){ var o options; if o.debug { emitDebug(o) } }\n"
+	)
+
+	for _, source := range []string{first + last, last + first} {
+		for _, test := range []string{
+			`import "testing"
+func TestHelper(t *testing.T){emitDebug(options{debug:true})}`,
+			`import ("testing";"unsafe")
+func TestLayout(t *testing.T){_=unsafe.Sizeof(emitDebug(options{}))}`,
+		} {
+			_, report := (branchFixture{
+				entry: runOptions,
+				lib:   "package lib\ntype options struct{debug bool}\n" + source,
+				tests: "package lib\n" + test,
+			}).analyze(t)
+			if len(report.Inputs) != 1 || report.Inputs[0].Impact == nil {
+				t.Fatalf("missing helper impact %+v", report.Inputs)
+			}
+
+			input := report.Inputs[0]
+
+			r := input.Impact
+			kept := spanNames(r.TestOnly)
+			slices.Sort(kept)
+
+			if r.Lines != 1 || input.ExposedLines != 3 || len(r.Cascade) != 0 ||
+				len(r.Unused) != 0 ||
+				!slices.Equal(kept, []string{"emitDebug", "slow"}) {
+				t.Fatalf("counted an edit inside a retained declaration %+v", r)
+			}
+		}
+	}
+}
 
 func TestClosedWorldCascadeSignatureGuards(t *testing.T) {
 	t.Parallel()
@@ -202,13 +435,23 @@ type reflected struct{ value int }
 type identity struct{ value int }
 var a,b=&identity{},&identity{}
 const offset = int(unsafe.Offsetof(layout{}.after))
+type engine struct{}
+func (engine) retired() { println("removed") }
+func (engine) run() { println("interface") }
+func (engine) bound() { println("method value") }
+func (engine) direct() { println("another caller") }
+func (engine) Public() { println("dynamic") }
+func dispatch(x interface{run()}) { x.run() }
 func Cost(n int) int {
  if n<0{return 0}
  if n<0{return old(n)}
+ e:=engine{}
+ dispatch(e); f:=e.bound; f(); e.direct()
  println(whole{}==whole{},offset,placement[int](),reflect.TypeFor[reflected]().NumField(),a!=b)
  return row{id:n}.id + row{}.keep.n
 }
 func old(n int) int {
+ e:=engine{}; e.retired(); e.run(); e.bound(); e.direct(); e.Public()
  r:=row{test:n}
  return r.gone.n+r.shared.n+r.test+whole{value:n}.value+inspected{value:n}.value+layout{before:n}.before+int(variable[int]{first:1}.first)+reflected{value:n}.value+identity{value:n}.value
 }
@@ -226,11 +469,14 @@ func TestLayout(t *testing.T){if (inspected{})!=(inspected{}){t.Fatal("layout")}
 `)
 
 	root := checkCallerRemoval(t, dir)
-	if !slices.Equal(spanNames(root.Unused), []string{"lost", "row.gone", "row.shared", "old"}) ||
+	if !slices.Equal(
+		spanNames(root.Unused),
+		[]string{"lost", "row.gone", "row.shared", "retired", "old"},
+	) ||
 		!slices.Equal(spanNames(root.TestOnly), []string{"row.test", "inspected"}) ||
 		!slices.Equal(spanNames(root.Tests), []string{"TestDependent", "TestLayout", "TestSize"}) ||
 		!slices.Equal(spanNames(root.TestHelpers), []string{"check", "read"}) ||
-		root.Lines != 8 {
+		root.Lines != 10 {
 		t.Fatalf("unexpected affected declarations or test sources %+v", root)
 	}
 }

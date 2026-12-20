@@ -11,6 +11,7 @@ import (
 	"slices"
 
 	"github.com/manuel-huez/slopelint/internal/lint/astutil"
+	"github.com/manuel-huez/slopelint/internal/lint/observe/model"
 	"golang.org/x/tools/go/ssa"
 )
 
@@ -195,34 +196,11 @@ func (check resultCheck) boolCheck(branch *ssa.If, yield func(resultCheck) bool)
 // store with loads of that same local when its address never escapes.
 func storedChecks(store *ssa.Store, check resultCheck, yield func(resultCheck) bool) bool {
 	local, ok := store.Addr.(*ssa.Alloc)
-	if !ok || local.Heap || !readOnlyFields(local, store) {
+	if !ok || local.Heap || !model.ReadOnlyFields(local, store) {
 		return true
 	}
 
 	return localChecks(local, store, check, yield)
-}
-
-func readOnlyFields(addr ssa.Value, store *ssa.Store) bool {
-	for _, ref := range *addr.Referrers() {
-		if ref == store {
-			continue
-		}
-
-		switch x := ref.(type) {
-		case *ssa.UnOp:
-			if x.Op != token.MUL {
-				return false
-			}
-		case *ssa.FieldAddr:
-			if !readOnlyFields(x, store) {
-				return false
-			}
-		default:
-			return false
-		}
-	}
-
-	return true
 }
 
 func fieldType(t types.Type) *types.Struct {

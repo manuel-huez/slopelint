@@ -2,6 +2,7 @@ package lint
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -321,6 +322,58 @@ func seeded(src []domain.Segment) []domain.Segment {
 	for pair, result := range results {
 		if strings.HasPrefix(pair, "combine/") && pair != "combine/seeded" {
 			t.Errorf("unexpected match for %s in %q", pair, result.Evidence)
+		}
+	}
+}
+
+func TestAlgorithmEquivalentDecisions(t *testing.T) {
+	t.Parallel()
+
+	dir := newTestModule(t)
+	writeTestMain(t, dir, `for _,x:=range []int{-3,4,50}{
+ println(lib.Long(x),lib.Clip(x),lib.Limit(x),lib.Rare(x),lib.Effect(x),lib.Narrow(x))
+}`)
+	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
+func Long(x int)int{
+ y:=max(x,0)
+ if y<=20 {return y}
+ y=20
+ return y
+}
+func Clip(x int)int{return min(max(x,0),20)}
+func Limit(x int)int{
+ if x<0{return 0}
+ if x>20{return 20}
+ return x
+}
+func Rare(x int)int{
+ if x==87654321{return -1}
+ return min(20,max(0,x))
+}
+func Effect(x int)int{
+ if x<0{println(x)}
+ return min(max(x,0),20)
+}
+func Narrow(x int)int{
+ if x+1<x && x==2147483647{return 0}
+ return min(max(x,0),20)
+}
+`)
+
+	results := algorithmFindings(t, dir)
+
+	pairs := []string{"Clip/Limit", "Clip/Long"}
+	for _, pair := range pairs {
+		r := results[pair]
+		if r.Kind != smells.SiblingClone || r.Impact == nil ||
+			!strings.Contains(r.Evidence, "every input") {
+			t.Fatalf("missing decision and merge estimate for %v: %+v", pair, results)
+		}
+	}
+
+	for pair, match := range results {
+		if !slices.Contains(pairs, pair) && strings.Contains(match.Evidence, "every input") {
+			t.Fatalf("invalid equivalence %s: %+v", pair, match)
 		}
 	}
 }

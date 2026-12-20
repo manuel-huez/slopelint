@@ -2,8 +2,111 @@ package lint
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/manuel-huez/slopelint/internal/lint/observe"
 )
+
+func TestClosedWorldConditionalNumericFields(t *testing.T) {
+	t.Parallel()
+
+	_, report := (branchFixture{
+		entry: runOptions,
+		lib: `package lib
+type options struct { rate float64; shift complex128 }
+func Run(){quote(options{})}
+func quote(o options){
+ if o.rate!=0 { println("charge") }
+ if o.shift==0 { return }
+ println("shift")
+}
+`,
+		tests: `package lib
+import "testing"
+func TestOptions(t *testing.T){ quote(options{rate:1.5, shift:1i}) }
+`,
+	}).analyze(t)
+	if len(report.Inputs) != 2 {
+		t.Fatalf("unexpected fields %+v", report.Inputs)
+	}
+
+	for _, in := range report.Inputs {
+		if in.Impact == nil || in.Impact.Lines != 1 ||
+			in.Impact.Keep != (in.Field == "options.shift") {
+			t.Fatalf("wrong zero assumption %+v, impact %+v", in, in.Impact)
+		}
+	}
+}
+
+func TestClosedWorldConditionalFieldWrites(t *testing.T) {
+	t.Parallel()
+
+	issues, report := (branchFixture{
+		entry: runOptions,
+		lib: `package lib
+type options struct { direct, alias []int; off, debug bool }
+type decoded struct { Rows []int; Tagged []int "json:\"tagged\"" }
+func Run() {
+ o:=options{direct:[]int{1}}
+ rows:=&o.alias
+ *rows=[]int{2}
+ if len(o.direct)>0 { println("direct") }
+ if len(o.alias)>0 { println("alias") }
+ if o.off { disabled() }
+ if o.debug && check() {}
+ d:=decoded{Tagged:nil}
+ decode(&d)
+ if len(d.Rows)>0 { kept(false); other() }
+ if len(d.Tagged)>0 { println("tagged") }
+ kept(true); kept(false)
+ f:=other
+ f()
+}
+func check() bool { println("check"); return true }
+func disabled() { println("disabled") }
+func decode(v any) { println(v) }
+func kept(b bool) { if !b { println("used") } }
+func other() { println("other") }
+`,
+		tests: `package lib
+import ("testing";"unsafe")
+func TestOptions(t *testing.T) {
+ o:=options{direct:[]int{1},alias:[]int{2}}; _=unsafe.Sizeof(o); o.debug=true
+ if !o.debug { t.Fatal("debug") }
+}
+`,
+	}).analyze(t)
+
+	if len(report.Inputs) != 3 ||
+		!strings.Contains(joinMessages(issues), "Test assignments in TestOptions") {
+		t.Fatalf("unexpected input evidence %+v\n%s", report.Inputs, joinMessages(issues))
+	}
+
+	zero, indirect, guard := report.Inputs[0], report.Inputs[1], report.Inputs[2]
+	checkDirectInputs(t, zero, guard)
+
+	if indirect.Field != "decoded.Rows" || indirect.Kind != "unassigned_input" ||
+		!strings.Contains(indirect.Assumption, "Indirect writes are possible") ||
+		indirect.ExposedLines != 1 || indirect.Impact == nil || len(indirect.Impact.Signatures) != 0 ||
+		len(indirect.Impact.Unused) != 0 {
+		t.Fatalf("surviving callers or indirect writes lost %+v", indirect)
+	}
+}
+
+func checkDirectInputs(t *testing.T, zero, guard observe.InputImpact) {
+	t.Helper()
+
+	if zero.Field != "options.off" || RuleSeverity(zero.Kind) != SeverityError ||
+		zero.Impact == nil || zero.Impact.Lines != 2 {
+		t.Fatalf("unexpected zero field %+v", zero)
+	}
+
+	if guard.Field != "options.debug" || guard.Impact != nil || len(guard.TestAssignments) != 1 ||
+		!strings.Contains(guard.TestAssignments[0].Position, "workflow_test.go:4:") {
+		t.Fatalf("wrong attribution for an input without a removable statement: %+v", guard)
+	}
+}
 
 func TestDeadCodeJudgesFieldReadsAndWrites(t *testing.T) {
 	t.Parallel()

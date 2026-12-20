@@ -12,17 +12,6 @@ import (
 	"golang.org/x/tools/go/ssa"
 )
 
-// Merge redirects references to Drop to the equivalent declaration Keep.
-// Impact stays nil if the edit cannot be modeled in the closed program.
-type Merge struct {
-	Keep, Drop *ast.FuncDecl
-	Impact     *observe.Removal
-}
-
-// Deletions evaluates guard cuts and populates each merge's impact.
-// Each edit is evaluated in isolation without mutating the syntax tree.
-type Deletions func([]Merge) map[token.Position]observe.Removal
-
 // The simulation attributes the newly unreachable declarations to each proof.
 // Production-dead code, test exclusions and review estimates are not cuts.
 func (sim *simulation) simulateAll(
@@ -38,10 +27,6 @@ func (sim *simulation) simulateAll(
 		}
 
 		for _, fn := range pkg.ProductionFuncs {
-			if _, generated := pkg.GeneratedDecls[fn]; generated {
-				continue
-			}
-
 			sim.simulate(fieldSite{pkg: pkg, fn: fn}, results)
 		}
 	}
@@ -59,27 +44,31 @@ func (sim *simulation) simulateAll(
 }
 
 func (sim *simulation) simulate(site fieldSite, results map[token.Position]observe.Removal) {
-	key := deadCodeObjectKey(site.pkg.TypesInfo.Defs[site.fn.Name])
-
-	_, tracked := sim.graph.edges[key]
-	if _, live := sim.graph.live[key]; key == "" || tracked && !live {
+	key := sim.graph.liveFunction(site)
+	if key == "" {
 		return
 	}
 
 	files := site.pkg.FSet
 	site.pkg.Arms.Excluded(site.fn, files, func(arm observe.Arm, skip observe.Exclusion) {
-		results[files.PositionFor(arm.Pos, false)] = sim.chain(branchCut{site, key, arm, skip})
+		pos := files.PositionFor(arm.Pos, false)
+		results[pos] = sim.newCascade().chain(branchCut{site, key, arm, skip})
 	})
+}
+
+type callFacts struct {
+	original observe.Arguments
+	baseline *observe.Constants
 }
 
 // Keep one immutable call index for all roots. A call in a closure
 // disappears only when its own source or the enclosing declaration goes.
 type simulation struct {
+	callFacts
 	graph       *deadCodeGraph
 	signatures  map[string]*signatureUse
 	fields      map[string]bool
-	original    observe.Arguments
-	baseline    *observe.Constants
+	production  *callFacts
 	owners      map[*ssa.Function]*branchOwner
 	outgoing    map[*ast.FuncDecl][]directCall
 	references  map[*ast.FuncDecl][]referenceRange
@@ -98,94 +87,72 @@ type directCall struct {
 	target *branchOwner
 }
 
-func (graph *deadCodeGraph) simulation(scan *usageScan) *simulation {
-	sim := &simulation{
-		graph:      graph,
-		signatures: scan.signatures.functions,
-		fields:     make(map[string]bool),
-		original:   make(observe.Arguments),
-		owners:     make(map[*ssa.Function]*branchOwner),
-		outgoing:   make(map[*ast.FuncDecl][]directCall),
-		references: make(map[*ast.FuncDecl][]referenceRange),
-	}
+// Source references differ from runtime reachability. Fields belong
+// to their type. Every surviving method needs its receiver, including
+// an alias that the compiler resolves to a different named type.
+func (sim *simulation) indexDependencies() {
+	graph := sim.graph
+	graph.dependencies = maps.Clone(graph.edges)
+	methods := make(deadCodeEdges)
 
-	for key := range scan.sites {
-		decl := graph.candidates[key]
-		if field, ok := decl.node.(*ast.Field); ok && scan.independentField(decl.owner, field) {
-			sim.fields[key] = true
+	for key, decl := range graph.candidates {
+		switch n := decl.node.(type) {
+		case *ast.Field:
+			// The enclosing TypeSpec already contains every field reference.
+			delete(graph.dependencies, key)
+		case *ast.FuncDecl:
+			if n.Recv == nil {
+				continue
+			}
+
+			// A private method with a complete direct call set needs no
+			// synthetic use from its type. Keep unknown dispatch, interface
+			// requirements, method values and exported methods protected.
+			if !sim.directMethod(decl.obj.(*types.Func)) {
+				methods.add(decl.owner, key)
+			}
+
+			if receiver := decl.pkg.receiverName(n); receiver != "" {
+				graph.dependencies[key] = maps.Clone(graph.dependencies[key])
+				graph.dependencies.add(key, receiver)
+			}
 		}
 	}
 
-	for key, sig := range sim.signatures {
-		if sig.helper != nil {
-			continue
-		}
+	graph.dependencies.includeMembers(methods)
 
-		decl := graph.candidates[key]
-		sim.index(key, decl.pkg, graph.routine(key, sig))
+	// A retained test reference can be unevaluated. Its declaration
+	// still has to compile with the original dependencies, including
+	// those inside a guard removed only from production.
+	roots := graph.tests.required
+	for key := range graph.tests.references {
+		roots[key] = struct{}{}
 	}
 
-	// Commands and initializers can check a callee's return value even
-	// though there is no complete list of calls entering these functions.
+	graph.tests.required = graph.dependencies.reachable(roots)
+
+	graph.reverse = graph.dependencies.reversed()
 	for _, root := range graph.rootUses {
-		fn, ok := root.node.(*ast.FuncDecl)
-		if !ok || (fn.Name.Name != mainPkgName && fn.Name.Name != initFuncName) {
-			continue
+		if fn, ok := root.node.(*ast.FuncDecl); ok && fn.Recv != nil {
+			graph.reverse.add(
+				root.pkg.receiverName(fn),
+				deadCodeObjectKey(root.pkg.TypesInfo.Defs[fn.Name]),
+			)
 		}
-
-		obj, ok := root.pkg.TypesInfo.Defs[fn.Name].(*types.Func)
-		if !ok {
-			continue
-		}
-
-		key := deadCodeObjectKey(obj)
-		body := observe.Body{
-			Function:        graph.calls.program.FuncValue(obj),
-			Files:           root.pkg.FSet,
-			Info:            root.pkg.TypesInfo,
-			TargetDependent: graph.usesBuildTarget(key),
-		}
-		sim.index(
-			key,
-			root.pkg,
-			observe.Routine{Body: body, Arms: root.pkg.Arms},
-		)
 	}
-
-	// All-caller SSA facts can be stronger than a single join of direct
-	// arguments. Already proven constants are not effects of a deletion.
-	maps.Copy(sim.original, scan.signatures.inputs)
-	sim.baseline = scan.signatures.constants
-
-	return sim
 }
 
-func (sim *simulation) index(key string, pkg *Package, r observe.Routine) {
-	if r.Function == nil || r.TargetDependent || r.Function.TypeParams().Len() != 0 ||
-		r.Function.Signature.RecvTypeParams().Len() != 0 {
-		return
+func (sim *simulation) directMethod(fn *types.Func) bool {
+	if fn.Exported() {
+		return false
 	}
 
-	fn, ok := r.Function.Syntax().(*ast.FuncDecl)
-	if _, generated := pkg.GeneratedDecls[fn]; !ok || generated {
-		return
-	}
+	method := sim.owners[sim.graph.calls.program.FuncValue(fn)]
 
-	target := &branchOwner{key: key, site: fieldSite{pkg: pkg, fn: fn}, routine: r}
-	sim.owners[r.Function] = target
-	maps.Copy(sim.original, r.CallInputs(nil))
-
-	for _, site := range r.Calls {
-		if site.Test {
-			continue
-		}
-
-		owner := observe.Enclosing(site.Call.Parent())
-
-		if fn, ok := owner.Syntax().(*ast.FuncDecl); ok {
-			sim.outgoing[fn] = append(sim.outgoing[fn], directCall{site.Call, target})
-		}
-	}
+	return method != nil && !method.routine.CompileOnlyUse &&
+		slices.ContainsFunc(method.routine.Calls, func(site observe.CallSite) bool {
+			return site.Production
+		})
 }
 
 func (sim *simulation) mergeAll(merges []Merge) {
@@ -310,51 +277,103 @@ type guardSite struct {
 	pos   token.Pos
 }
 
+type inputEdit struct {
+	cuts       []branchCut
+	kind       string
+	largest    observe.Exclusion
+	exposed    sourceLines
+	dependency string
+}
+
 // Each root gets its own accumulated edits. Source references determine
 // which declarations can disappear. Individual call sites determine
 // which arguments become fixed, even when the caller still uses the callee.
 type cascade struct {
-	sim      *simulation
-	keep     string
-	redirect observe.Lookup
-	original observe.Arguments
-	skipped  map[*ast.FuncDecl][]observe.Exclusion
-	lost     deadCodeEdges
-	unused   map[string]bool
-	testOnly map[string]struct{}
-	removed  map[*ssa.Call]bool
-	inputs   observe.Arguments
-	affected map[*branchOwner]bool
-	fixed    map[*types.Var]string
-	pending  []branchCut
-	queued   map[guardSite]bool
+	callFacts
+	sim          *simulation
+	keep         string
+	redirect     observe.Lookup
+	skipped      map[*ast.FuncDecl][]observe.Exclusion
+	lost         deadCodeEdges
+	droppedRoots map[string]int
+	unused       map[string]bool
+	testRefs     map[string]struct{}
+	input        *inputEdit
+	field        observe.ZeroField
+	removed      map[*ssa.Call]bool
+	inputs       observe.Arguments
+	affected     map[*branchOwner]bool
+	fixed        map[*types.Var]string
+	pending      []branchCut
+	queued       map[guardSite]bool
 }
 
 func (sim *simulation) newCascade() *cascade {
 	return &cascade{
-		sim:      sim,
-		original: sim.original,
-		skipped:  make(map[*ast.FuncDecl][]observe.Exclusion),
-		lost:     make(deadCodeEdges),
-		unused:   make(map[string]bool),
-		testOnly: make(map[string]struct{}),
-		removed:  make(map[*ssa.Call]bool),
-		inputs:   make(observe.Arguments),
-		affected: make(map[*branchOwner]bool),
-		fixed:    make(map[*types.Var]string),
-		queued:   make(map[guardSite]bool),
+		sim:       sim,
+		callFacts: sim.callFacts,
+		skipped:   make(map[*ast.FuncDecl][]observe.Exclusion),
+		lost:      make(deadCodeEdges),
+		unused:    make(map[string]bool),
+		testRefs:  make(map[string]struct{}),
+		removed:   make(map[*ssa.Call]bool),
+		inputs:    make(observe.Arguments),
+		affected:  make(map[*branchOwner]bool),
+		fixed:     make(map[*types.Var]string),
+		queued:    make(map[guardSite]bool),
 	}
 }
 
-func (sim *simulation) chain(root branchCut) observe.Removal {
-	c := sim.newCascade()
+func (c *cascade) testDependency(decl deadCodeDecl) observe.Span {
+	var lines sourceLines
+	if c.input != nil {
+		lines = c.input.exposed
+		if c.input.dependency == "" {
+			c.input.dependency = decl.name
+		}
+	}
+
+	return lines.add(decl.pkg.FSet, decl.name, decl.node.Pos(), decl.node.End())
+}
+
+func (c *cascade) fieldImpact(impact observe.InputImpact, limit int) *observe.Removal {
+	lines := make(sourceLines)
+	root := observe.Removal{Position: impact.Position, Kind: impact.Kind}
+
+	if len(c.pending) > 0 {
+		cut := c.pending[0]
+		c.pending = c.pending[1:]
+		root = c.apply(cut, lines)
+	}
+
+	result := c.finish(root, lines, limit)
+	if result.Lines == 0 && len(result.Signatures) == 0 {
+		return nil
+	}
+
+	// A later edit can leave a whole declaration exclusively in tests.
+	// Its inner cuts must not also count as production savings.
+	for line := range c.input.exposed {
+		delete(lines, line)
+	}
+
+	result.Lines = len(lines)
+	maps.Copy(c.input.exposed, lines)
+
+	return &result
+}
+
+func (c *cascade) chain(root branchCut) observe.Removal {
 	lines := make(sourceLines)
 	result := c.apply(root, lines)
 
 	return c.finish(result, lines, root.site.pkg.MaxStates)
 }
 
-func (c *cascade) finish(result observe.Removal, lines sourceLines, limit int) observe.Removal {
+func (c *cascade) finish(root observe.Removal, lines sourceLines, limit int) observe.Removal {
+	steps := []observe.Removal{root}
+	truncated := false
+
 	for len(c.pending) > 0 {
 		next := c.pending[0]
 
@@ -363,21 +382,57 @@ func (c *cascade) finish(result observe.Removal, lines sourceLines, limit int) o
 			continue
 		}
 
-		if len(result.Cascade)+1 >= limit {
-			result.Truncated = true
+		if len(steps) >= limit {
+			truncated = true
 			break
 		}
 
 		added := make(sourceLines)
-		result.Cascade = append(result.Cascade, c.apply(next, added))
+		steps = append(steps, c.apply(next, added))
 		maps.Copy(lines, added)
 	}
 
+	if c.input != nil && len(c.input.cuts) > 0 {
+		steps = c.liveSteps(steps)
+	}
+
+	result := steps[0]
+	result.Cascade = steps[1:]
+	result.Truncated = truncated
 	result.Lines = len(lines)
 	c.signatureChanges(&result)
 	c.testDependencies(&result)
 
 	return result
+}
+
+// A cut earlier in source order can sit inside a function that a later
+// cut removes entirely. Preserve its downstream declarations, but report
+// only the outer edit. At least one edited production root must survive.
+func (c *cascade) liveSteps(steps []observe.Removal) []observe.Removal {
+	var unused, retained []observe.Span
+
+	live := steps[:0]
+	for i, cut := range c.input.cuts {
+		step := steps[i]
+		if c.unused[cut.key] {
+			unused = append(unused, step.Unused...)
+			retained = append(retained, step.TestOnly...)
+
+			continue
+		}
+
+		if cut.arm.Kind == c.input.kind && cut.skip.Lines > c.input.largest.Lines {
+			c.input.largest = cut.skip
+		}
+
+		live = append(live, step)
+	}
+
+	live[0].Unused = append(live[0].Unused, unused...)
+	live[0].TestOnly = append(live[0].TestOnly, retained...)
+
+	return live
 }
 
 func (c *cascade) overlaps(next branchCut) bool {
@@ -393,7 +448,12 @@ func (c *cascade) overlaps(next branchCut) bool {
 
 func (c *cascade) apply(cut branchCut, lines sourceLines) observe.Removal {
 	files := cut.site.pkg.FSet
+
 	skip := cut.skip
+	if c.input != nil {
+		c.input.cuts = append(c.input.cuts, cut)
+	}
+
 	result := observe.Removal{
 		Position: files.PositionFor(cut.arm.Pos, false).String(),
 		Kind:     cut.arm.Kind, Keep: cut.arm.Keep,
@@ -407,7 +467,13 @@ func (c *cascade) apply(cut branchCut, lines sourceLines) observe.Removal {
 	}
 
 	fn, _ := cut.site.pkg.TypesInfo.Defs[cut.site.fn.Name].(*types.Func)
-	c.recheck(dirty, c.sim.owners[c.sim.graph.calls.program.FuncValue(fn)])
+
+	var edited []*branchOwner
+	if owner := c.sim.owners[c.sim.graph.calls.program.FuncValue(fn)]; owner != nil {
+		edited = append(edited, owner)
+	}
+
+	c.recheck(dirty, edited)
 
 	result.Lines = len(lines)
 
@@ -419,7 +485,7 @@ func (c *cascade) dependents(
 	lines sourceLines,
 	dirty map[*branchOwner]struct{},
 ) {
-	changed, tests := c.sim.graph.newlyUnused(c.lost, c.sim.fields, c.keep)
+	changed, tests := c.newlyUnused()
 	for _, key := range changed {
 		if c.unused[key] {
 			continue
@@ -430,17 +496,19 @@ func (c *cascade) dependents(
 		start, end := decl.node.Pos(), decl.node.End()
 
 		if _, retained := tests[key]; retained {
-			c.testOnly[key] = struct{}{}
+			c.testRefs[key] = struct{}{}
 
-			out.TestOnly = append(
-				out.TestOnly,
-				sourceLines(nil).add(decl.pkg.FSet, decl.name, start, end),
-			)
+			out.TestOnly = append(out.TestOnly, c.testDependency(decl))
 
-			continue
+			// A field assumption concerns production calls only. A test
+			// can retain the declaration without preserving those calls.
+			if c.input == nil {
+				continue
+			}
+		} else {
+			out.Unused = append(out.Unused, lines.add(decl.pkg.FSet, decl.name, start, end))
 		}
 
-		out.Unused = append(out.Unused, lines.add(decl.pkg.FSet, decl.name, start, end))
 		if fn, ok := decl.node.(*ast.FuncDecl); ok {
 			c.dropCalls(fn, observe.Exclusion{}, dirty)
 		}
@@ -485,11 +553,20 @@ func (c *cascade) dropEdges(cut branchCut) bool {
 		return false
 	}
 
-	// References outside candidate declarations (main, init) are roots.
-	// referenceRanges includes only the ones with a unique source owner.
 	owner := cut.key
 	if _, tracked := c.sim.graph.edges[owner]; !tracked {
 		owner = ""
+
+		if c.droppedRoots == nil {
+			c.droppedRoots = make(map[string]int)
+		}
+
+		for key := range dropped {
+			c.droppedRoots[key]++
+			if c.droppedRoots[key] < len(c.sim.graph.rootOwners[key]) {
+				delete(dropped, key)
+			}
+		}
 	}
 
 	if c.lost[owner] == nil {
@@ -504,14 +581,15 @@ func (c *cascade) dropEdges(cut branchCut) bool {
 // The survivor gains callers absent from its original call list. Neither
 // that list nor a removed declaration can prove a signature change.
 func (c *cascade) canRefine(owner *branchOwner) bool {
-	return !c.unused[owner.key] && owner.key != c.keep
+	return !c.unused[owner.key] && owner.key != c.keep &&
+		(c.input != nil || !owner.routine.TargetDependent)
 }
 
 // The survivor gains new callers. Rebuild input facts through direct
 // forwarding calls without using its pre-edit constants.
 func (c *cascade) forwardingInputs(dirty map[*branchOwner]struct{}) {
 	c.walkCallers(slices.Collect(maps.Keys(dirty)), func(owner *branchOwner) bool {
-		maps.Copy(c.original, owner.routine.CallInputs(nil))
+		maps.Copy(c.original, owner.routine.CallInputs(nil, nil))
 		return true
 	}, func(site observe.CallSite) *branchOwner {
 		for _, arg := range site.Call.Call.Args {
@@ -554,45 +632,71 @@ func (c *cascade) walkCallers(
 
 // Follow changed inputs through direct forwarding calls. Each successful
 // join fixes at least one previously unknown parameter, including in cycles.
-func (c *cascade) recheck(dirty map[*branchOwner]struct{}, edited *branchOwner) {
+func (c *cascade) recheck(dirty map[*branchOwner]struct{}, changed []*branchOwner) {
 	if c.keep != "" {
 		c.forwardingInputs(dirty)
 	}
 
-	var changed []*branchOwner
-	if edited != nil {
-		changed = append(changed, edited)
-	}
+	// Finish each wave of direct forwarding before asking which returns
+	// are now fixed. Revisit callers only when a result actually changed.
+	facts := c.baseline.After(c.inputs, c.skipped, c.redirect, c.field)
+	for len(dirty) > 0 || len(changed) > 0 {
+		changed = c.refineCalls(dirty, changed, facts)
+		if len(changed) == 0 {
+			return
+		}
 
+		facts = c.baseline.After(c.inputs, c.skipped, c.redirect, c.field)
+		c.recheckResults(changed, dirty, facts)
+		changed = nil
+	}
+}
+
+func (c *cascade) refineCalls(
+	dirty map[*branchOwner]struct{}, changed []*branchOwner, facts *observe.Constants,
+) []*branchOwner {
 	for len(dirty) > 0 {
 		owners := slices.SortedFunc(maps.Keys(dirty), compareOwner)
 		clear(dirty)
 
 		for _, owner := range owners {
-			if !c.canRefine(owner) ||
-				!owner.routine.RefineInputs(c.inputs, c.original, c.removed) {
+			if !c.canRefine(owner) {
+				continue
+			}
+
+			routine := owner.routine
+			if c.input != nil {
+				routine = owner.productionRoutine()
+			}
+
+			if !routine.RefineInputs(c.inputs, c.original, c.removed, facts) {
 				continue
 			}
 
 			changed = append(changed, owner)
 
-			for _, next := range c.sim.outgoing[owner.site.fn] {
-				if !c.removed[next.call] {
-					dirty[next.target] = struct{}{}
-				}
-			}
+			c.revisitCalls(owner.site.fn, dirty)
 		}
 	}
 
-	if len(changed) > 0 {
-		c.recheckResults(changed)
+	return changed
+}
+
+func (c *cascade) revisitCalls(fn *ast.FuncDecl, dirty map[*branchOwner]struct{}) {
+	for _, next := range c.sim.outgoing[fn] {
+		if !c.removed[next.call] {
+			dirty[next.target] = struct{}{}
+		}
 	}
 }
 
-// All newly fixed inputs are known before evaluating exits. Reuse this
-// immutable set across callers. Never use a recursive edge as its own proof.
-func (c *cascade) recheckResults(changed []*branchOwner) {
-	constants := c.sim.baseline.After(c.inputs, c.skipped, c.redirect)
+// A newly fixed return can constrain the caller's own guards, its
+// results, or the arguments it passes on to another function.
+func (c *cascade) recheckResults(
+	changed []*branchOwner,
+	dirty map[*branchOwner]struct{},
+	constants *observe.Constants,
+) {
 	c.walkCallers(changed, func(owner *branchOwner) bool {
 		c.affected[owner] = true
 
@@ -617,7 +721,12 @@ func (c *cascade) recheckResults(changed []*branchOwner) {
 			return nil
 		}
 
-		return c.sim.owners[observe.Enclosing(site.Call.Parent())]
+		caller := c.sim.owners[observe.Enclosing(site.Call.Parent())]
+		if caller != nil {
+			c.revisitCalls(caller.site.fn, dirty)
+		}
+
+		return caller
 	})
 }
 
@@ -630,6 +739,7 @@ func (c *cascade) signatureChanges(result *observe.Removal) {
 
 	discarded := c.discardedResults()
 	for _, owner := range slices.SortedFunc(maps.Keys(c.affected), compareOwner) {
+		before := len(out)
 		sig := owner.routine.Function.Signature
 		skips := c.skipped[owner.site.fn]
 
@@ -652,6 +762,10 @@ func (c *cascade) signatureChanges(result *observe.Removal) {
 			} else if value := c.fixed[result]; value != "" {
 				out = append(out, owner.change(result, i, "fixed_result", value))
 			}
+		}
+
+		if c.input != nil && len(out) > before {
+			c.testRefs[owner.key] = struct{}{}
 		}
 	}
 
@@ -720,7 +834,7 @@ func (c *cascade) discardedResults() map[*types.Var]bool {
 	results := resultChanges{
 		before: make(observe.Uses),
 		after:  make(observe.Uses),
-		edits:  c.sim.baseline.After(c.inputs, c.skipped, c.redirect),
+		edits:  c.baseline.After(c.inputs, c.skipped, c.redirect, c.field),
 		unused: make(map[*types.Var]bool),
 	}
 	pending := maps.Clone(c.affected)
@@ -778,6 +892,10 @@ func (r resultChanges) discarded(c *cascade, owner *branchOwner, index int) bool
 	changed := false
 
 	for _, site := range owner.routine.Calls {
+		if c.input != nil && !site.Production {
+			continue
+		}
+
 		call := site.Call
 		fn, _ := observe.Enclosing(call.Parent()).Syntax().(*ast.FuncDecl)
 
@@ -812,7 +930,7 @@ func (r resultChanges) discarded(c *cascade, owner *branchOwner, index int) bool
 // affected production branch via a surviving entry point is not evidence
 // that a test depends on any of the declarations that lose production use.
 func (c *cascade) testDependencies(out *observe.Removal) {
-	if len(c.testOnly) == 0 {
+	if len(c.testRefs) == 0 {
 		return
 	}
 
@@ -821,7 +939,7 @@ func (c *cascade) testDependencies(out *observe.Removal) {
 		sim.indexTestCallers()
 	}
 
-	for _, key := range slices.Sorted(maps.Keys(sim.testCallers.reachable(c.testOnly))) {
+	for _, key := range slices.Sorted(maps.Keys(sim.testCallers.reachable(c.testRefs))) {
 		body, ok := sim.graph.tests.sources[key]
 		if !ok {
 			continue

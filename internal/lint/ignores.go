@@ -497,8 +497,8 @@ var ruleGuides = map[string]ruleGuide{
 		"Guards around range that range already handles",
 		"Delete the guard.",
 	},
-	"redundant_condition": {"Conditions decided by earlier checks or all callers", redundantFix},
-	"redundant_default":   {"Default cases that cannot run", redundantFix},
+	redundantConditionKind: {"Conditions decided by earlier checks or all callers", redundantFix},
+	"redundant_default":    {"Default cases that cannot run", redundantFix},
 	"redundant_guard": {
 		"Guards that cannot change a return value or the final value of a local copy",
 		"Keep the later return, remove the no-op assignment, or make the assignment unconditional as indicated.",
@@ -608,7 +608,7 @@ var ruleGuides = map[string]ruleGuide{
 		"Remove the unsupported input or add a test that exercises it and checks the outcome. Check for indirect writes before deleting code.",
 	},
 	"test_only_guard": {
-		"Production inputs and a test input decide a condition differently",
+		"A test selects a different path or rejects a simplification that preserves production behavior",
 		"Keep the branch if the tested input is supported. Otherwise review the branch and its test together.",
 	},
 	"test_only_parameter": {

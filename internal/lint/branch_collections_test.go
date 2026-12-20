@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/manuel-huez/slopelint/internal/lint/observe"
 )
 
 func TestClosedWorldCollectionChecks(t *testing.T) {
@@ -208,9 +210,31 @@ func TestIndex(t *testing.T){
 		"Select true TestHelper passes",
 	}
 
+	checkExcludedCollections(t, report.Requirements)
+
+	// At the sole test input Score(false) is 1. Skipping that call in the
+	// loop changes neither append's operand nor the subsequent aliased read.
+	buffered := slices.ContainsFunc(issues, func(issue Issue) bool {
+		return issue.Kind == unassertedBranchKind && strings.Contains(issue.Message, `"Buffered"`)
+	})
+	if !slices.Equal(got, want) || report.Unasserted != 3 || !buffered {
+		t.Fatalf(
+			"checks %v, want %v. Unasserted %d. Changes %+v. Issues %s",
+			got,
+			want,
+			report.Unasserted,
+			report.Changes,
+			joinMessages(issues),
+		)
+	}
+}
+
+func checkExcludedCollections(t *testing.T, requirements []observe.Requirement) {
+	t.Helper()
+
 	var excluded []string
 
-	for _, req := range report.Requirements {
+	for _, req := range requirements {
 		if len(req.Excludes) > 0 {
 			excluded = append(excluded, req.Test[strings.LastIndexByte(req.Test, '.')+1:])
 		} else if strings.HasSuffix(req.Test, ".TestPacket") && req.Baseline != "unknown" {
@@ -225,16 +249,5 @@ func TestIndex(t *testing.T){
 		[]string{"TestArray", "TestDemand", "TestHelper", "TestPacket", "TestPacket"},
 	) {
 		t.Fatalf("traced incompatible outcomes %v", excluded)
-	}
-
-	if !slices.Equal(got, want) || report.Unasserted != 2 {
-		t.Fatalf(
-			"checks %v, want %v. Unasserted %d. Changes %+v. Issues %s",
-			got,
-			want,
-			report.Unasserted,
-			report.Changes,
-			joinMessages(issues),
-		)
 	}
 }

@@ -106,6 +106,12 @@ func importedTargets(imports []*types.Package) map[types.Object]bool {
 			names = []string{"Sizeof", "Alignof", "Offsetof"}
 		case "runtime":
 			names = []string{"GOOS", "GOARCH"}
+		case "strconv":
+			names = []string{"IntSize"}
+		case "math/bits":
+			names = []string{"UintSize"}
+		case "math":
+			names = []string{"MaxInt", "MinInt", "MaxUint"}
 		}
 
 		for _, name := range names {

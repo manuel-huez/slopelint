@@ -262,7 +262,7 @@ func TestEnabled(t *testing.T) {
 	output.Reset()
 	stderr.Reset()
 
-	args := []string{closedWorldFlag, jsonFlag, allPackages}
+	args := []string{"-explain-branches", jsonFlag, allPackages}
 	if code := runStandalone(t.Context(), args, &output, &stderr); code != 0 {
 		t.Fatalf(
 			"warnings changed the exit code to %d: %s %s",
@@ -279,10 +279,20 @@ func checkInputWarnings(t *testing.T, data string) {
 	t.Helper()
 
 	var result struct {
-		Issues []standaloneJSONIssue `json:"issues"`
+		Issues   []standaloneJSONIssue `json:"issues"`
+		Branches struct {
+			Modeled int `json:"modeled"`
+			Inputs  []struct {
+				Field string `json:"field"`
+			} `json:"inputs"`
+		} `json:"branches"`
 	}
 	if err := json.Unmarshal([]byte(data), &result); err != nil {
 		t.Fatal(err)
+	}
+
+	if result.Branches.Modeled == 0 || len(result.Branches.Inputs) != 4 {
+		t.Fatalf("missing comparisons or field evidence %+v", result.Branches)
 	}
 
 	got := map[string][]string{}

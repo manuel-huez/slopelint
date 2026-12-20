@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/manuel-huez/slopelint/internal/lint/observe/model"
 	"golang.org/x/tools/go/ssa"
 )
 
@@ -382,7 +383,7 @@ func (f *frame) bind(c *ssa.MakeClosure) {
 		f.invalidate(f.load(a))
 
 		f.query.views[a] = true
-		if !readOnlyFields(fn.FreeVars[i], nil) {
+		if !model.ReadOnlyFields(fn.FreeVars[i], nil) {
 			f.query.cells[a] = false
 			delete(f.values, a)
 		}

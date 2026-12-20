@@ -4,9 +4,339 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/manuel-huez/slopelint/internal/lint/observe"
 )
+
+func TestClosedWorldModelsSingleEdits(t *testing.T) {
+	t.Parallel()
+
+	issues, report := (branchFixture{
+		entry: `for _,x:=range []int8{-8,12}{
+ println(lib.Floor(x,5),lib.Adjust(true,x,7),lib.Adjust(false,x,3))
+ println(lib.Effect(x),lib.Divide(x),lib.Wrap(x),lib.Word(int(x)))
+ lib.Publish(int(x),[]byte{1})
+}`,
+		core: `package core
+func Higher(x,y int8)int8{if x>y{return x};return y}
+`,
+		lib: `package lib
+import "example.com/sample/core"
+func Floor(x,y int8)int8{if x<y{return y};return core.Higher(x,y)}
+func Adjust(special bool,x,n int8)int8{if special{return core.Higher(x,n)};return core.Higher(x,7)}
+func Effect(x int8)int8{if x<0{println(x);return 0};return max(x,0)}
+func Divide(x int8)int8{if x==0{return 0};return x/x}
+func Wrap(x int8)bool{if x+1<x{return true};return false}
+func Word(x int)int{
+ if x==2147483647{
+  if x+1<x{return 1}
+ }
+ return 0
+}
+func Publish(n int,b []byte){if n>0 && len(b)<n {println(n)}}
+`,
+		tests: `package lib_test
+import("testing";"example.com/sample/lib")
+func TestAdjust(t *testing.T){
+ if lib.Adjust(true,3,7)!=7 || lib.Adjust(false,4,0)!=7{t.Error("wrong cutoff")}
+}
+`,
+	}).analyze(t)
+
+	var got []string
+
+	for _, issue := range issues {
+		if issue.Kind == redundantBranchKind {
+			got = append(got, strings.Split(issue.Message, "\"")[1])
+		}
+	}
+
+	slices.Sort(got)
+
+	if !slices.Equal(got, []string{"Adjust", "Floor", "Publish"}) {
+		t.Fatalf("unsafe or missing edit %v\n%s", got, joinMessages(issues))
+	}
+
+	if report.Modeled == 0 || report.Counterexamples == 0 {
+		t.Fatalf("missing comparisons %+v", report.Changes)
+	}
+
+	checkModelResults(t, report.Changes)
+}
+
+func TestClosedWorldRejectsImpossibleExamples(t *testing.T) {
+	t.Parallel()
+
+	fixture := branchFixture{
+		entry: "println(lib.Address(7), lib.Ready(nil,nil,nil))",
+		lib: `package lib
+var number int
+func Ready(n *int, m map[int]int, c chan int)bool{
+ if n!=nil && m!=nil && c!=nil {return true}
+ return false
+}
+func Address(x int)int{
+ if &number==nil || Address==nil {return x+1}
+ return x
+}
+`,
+	}
+	if strconv.IntSize == 64 {
+		fixture.entry += "; println(lib.Wide(9))"
+		fixture.lib += `func Wide(x int)int{
+ if x==0x17fffffff && x+1<x{return 1}
+ return 0
+}
+`
+	}
+
+	_, report := fixture.analyze(t)
+
+	var found bool
+
+	for _, change := range report.Changes {
+		if change.Keep || change.Counterexample == nil {
+			continue
+		}
+
+		if !strings.HasSuffix(change.Function, ".Ready") {
+			t.Fatalf("impossible input for %+v: %+v", change.Redirect, change.Counterexample)
+		}
+
+		e := change.Counterexample
+		if !slices.Equal(
+			e.Arguments,
+			[]string{"new(int)", "make(map[int]int)", "make(chan int)"},
+		) ||
+			!slices.Equal(e.Before, []string{"true"}) ||
+			!slices.Equal(e.After, []string{"false"}) {
+			t.Fatalf("invalid non-nil inputs %+v", e)
+		}
+
+		found = true
+	}
+
+	if !found {
+		t.Fatal("missing non-nil counterexample")
+	}
+}
+
+func checkModelResults(t *testing.T, changes []observe.Change) {
+	t.Helper()
+
+	var got []string
+
+	for _, change := range changes {
+		name := change.Function[strings.LastIndex(change.Function, ".")+1:]
+		if change.Proof == "equivalent" {
+			got = append(got, fmt.Sprintf("%s %t %s", name, change.Keep, change.EquivalentFor))
+		}
+
+		e := change.Counterexample
+		if e == nil || change.Keep {
+			continue
+		}
+
+		if name == "Word" || name == "Wrap" {
+			got = append(
+				got,
+				fmt.Sprintf("%s %d %v %v %v", name, e.IntBits, e.Arguments, e.Before, e.After),
+			)
+		}
+	}
+
+	slices.Sort(got)
+
+	want := []string{
+		"Adjust false production and test callers",
+		"Floor false all inputs",
+		"Publish true all inputs",
+		"Word 32 [2147483647] [1] [0]",
+		"Word 32 [2147483647] [1] [0]",
+		"Wrap 64 [127] [true] [false]",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("proofs and distinguishing inputs %v, want %v", got, want)
+	}
+}
+
+func TestClosedWorldSeparatesCallersAndAssertions(t *testing.T) {
+	t.Parallel()
+
+	fixture := branchFixture{
+		entry: `println(lib.Price(lib.Option{"fast",1}),lib.Price(lib.Option{"slow",9}),lib.Label("fast"),lib.Label("slow"),lib.Pick(1))
+println(lib.Pair([]int{1},[]int{2}))`,
+		lib: `package lib
+type Option struct{Mode string; Count int8}
+func Price(o Option)int8{
+ if o.Mode=="fast" {return o.Count}
+ return 1
+}
+func Pick(x int)int{ if x==0{return 1}; return 2 }
+func Pair(x,y []int)int{
+ if len(x)==0||len(y)==0{return 0}
+ return len(x)+len(y)
+}
+func Label(mode string)string{
+ if mode=="fast"{return "one"}
+ return "two"
+}
+`,
+		tests: `package lib_test
+import ("testing";"example.com/sample/lib")
+func TestQuote(t *testing.T){
+ if lib.Price(lib.Option{"fast",7})!=7{t.Fatal("custom price")}
+ if lib.Price(lib.Option{"slow",1})!=1{t.Fatal("base price")}
+ if lib.Pick(0)!=1{t.Fatal("zero price")}
+ if lib.Label("fast")!="one"{t.Fatal("wrong name")}
+}
+`,
+	}
+	issues, report := fixture.analyze(t)
+
+	var got []string
+
+	for _, edit := range report.Changes {
+		if edit.Keep || edit.Counterexample == nil {
+			continue
+		}
+
+		name := edit.Function[strings.LastIndexByte(edit.Function, '.')+1:]
+		if name == "Label" {
+			got = append(
+				got,
+				fmt.Sprintf(
+					"%s %v %v %v",
+					name,
+					edit.Counterexample.Arguments,
+					edit.Counterexample.Before,
+					edit.Counterexample.After,
+				),
+			)
+
+			continue
+		}
+
+		if name == "Price" && len(edit.Checks) == 1 {
+			got = append(
+				got,
+				fmt.Sprintf(
+					"%s %s %s %s",
+					name,
+					edit.EquivalentFor,
+					edit.Proof,
+					edit.Checks[0].Baseline,
+				),
+			)
+		}
+	}
+
+	slices.Sort(got)
+
+	want := []string{
+		`Label ["fast"] ["one"] ["two"]`,
+		"Price production callers check rejects change passes",
+	}
+
+	if !slices.Equal(got, want) || hasIssueKind(issues, redundantBranchKind) ||
+		!hasIssueKind(
+			issues,
+			"redundant_condition",
+		) || !hasIssueKind(issues, unassertedBranchKind) {
+		t.Fatalf("wrong scope %v, changes %+v\n%s", got, report.Changes, joinMessages(issues))
+	}
+
+	checkRejectedEdits(t, issues)
+}
+
+// Both checks reject a production-safe edit. For Price the opposite edit
+// is unasserted. For Pick the flow checker also knows the test-only path.
+func checkRejectedEdits(t *testing.T, issues []Issue) {
+	t.Helper()
+
+	var got []string
+
+	for _, issue := range issues {
+		if issue.Kind != testOnlyGuardKind {
+			continue
+		}
+
+		if !strings.Contains(issue.Message, "TestQuote") ||
+			!strings.Contains(issue.Message, "would fail if reached") {
+			t.Fatalf("missing test evidence %q", issue.Message)
+		}
+
+		name, _, _ := strings.Cut(issue.Message, ",")
+		got = append(got, name)
+	}
+
+	slices.Sort(got)
+
+	if !slices.Equal(got, []string{`in "Pick"`, `in "Price"`}) {
+		t.Fatalf("expected one warning per rejected edit, got %v", got)
+	}
+}
+
+func TestClosedWorldComparesIterations(t *testing.T) {
+	t.Parallel()
+
+	issues, report := (branchFixture{
+		entry: `for _,x:=range []int8{-8,12}{
+ println(lib.FloorLoop(x,3),lib.Carry(x),lib.Outer(x),lib.Continue(x),lib.Stops(x))
+}`,
+		lib: `package lib
+func FloorLoop(x,n int8)int8 {
+ for i:=int8(0);i<n;i++{
+  if x<i{x=i}else{x=max(x,i)}
+  x-=i
+ }
+ return x
+}
+func Carry(x int8)int8{
+ for i:=int8(0);i<5;i++{
+  if i==3{x++}
+ }
+ return x
+}
+func Outer(x int8)int8{
+ a:=x
+ if x<0{a=0}
+ for i:=0;i<2;i++{
+  if i==1{return a}
+ }
+ return x
+}
+func Continue(x int8)int8{
+ for i:=0;i<4;i++{
+  if i==1{continue}
+  x++
+ }
+ return x
+}
+func Stops(x int8)int8{
+ for {
+  if x==0{return x}
+  x--
+ }
+}
+`,
+	}).analyze(t)
+
+	var proven []string
+
+	for _, change := range report.Changes {
+		if change.EquivalentFor == "all inputs" {
+			proven = append(proven, fmt.Sprintf("%s %t", change.Function, change.Keep))
+		}
+	}
+
+	if !slices.Equal(proven, []string{"example.com/sample/lib.FloorLoop false"}) {
+		t.Fatalf("loop edits %v\n%s", proven, joinMessages(issues))
+	}
+}
 
 func TestClosedWorldFollowsEquivalentEdits(t *testing.T) {
 	t.Parallel()

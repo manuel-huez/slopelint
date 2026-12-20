@@ -200,12 +200,8 @@ func (r *routine) shareDecisions(all, tested outcomes) {
 
 	exclusions(r.Function.Syntax(), r.Files, decisions(all.known),
 		func(_ token.Pos, expr ast.Expr, keep bool, skip Exclusion) {
-			if _, covered := r.Arms[expr]; covered || skip.Lines == 0 {
-				return
-			}
-
-			r.Arms[expr] = Arm{
-				Kind: "redundant_condition", Pos: expr.Pos(), Keep: keep, Callee: r.Function.Name(),
+			if skip.Lines > 0 {
+				r.Arms.fix(expr, keep, r.Function.Name())
 			}
 		},
 	)

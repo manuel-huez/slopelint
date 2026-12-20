@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/manuel-huez/slopelint/internal/lint/observe/model"
 	"golang.org/x/tools/go/ssa"
 )
 
@@ -65,11 +66,11 @@ func (c predicate) errorOnly() (*ssa.Call, int) {
 	}
 
 	v, other := cmp.X, cmp.Y
-	if nilValue(v) {
+	if model.IsNilConstant(v) {
 		v, other = other, v
 	}
 
-	if !nilValue(other) || !isBuiltinError(v.Type()) || !soleUse(v, cmp) ||
+	if !model.IsNilConstant(other) || !isBuiltinError(v.Type()) || !soleUse(v, cmp) ||
 		!soleUse(cmp, c.branch) {
 		return nil, 0
 	}

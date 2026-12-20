@@ -382,13 +382,15 @@ func TestClosedWorldRechecksLocalAssignments(t *testing.T) {
  if x!=0{warnLocal()}
  return x
 }`, both},
+		// The effect keeps the callee from being inlined into the
+		// closure. Only the edit can expose the fixed return here.
 		{"closure", "lib.Run(n)",
 			`func Run(n int){
  fn:=func(){if !ok(n){warnLocal()}}
  fn()
 }
 func ok(n int)bool{
- if n<0{return true}
+ if n<0{println(n);return true}
  if n<0{return false}
  return true
 }`, local},

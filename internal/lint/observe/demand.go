@@ -426,6 +426,11 @@ func (q assertionQuery) requirement(
 	d demand,
 	baseline string,
 ) []redirect {
+	edges := q.traceDemand(d, via)
+	if q.report == nil {
+		return edges
+	}
+
 	req := Requirement{
 		Baseline:  baseline,
 		TestCheck: c.invocation(root, via),
@@ -433,7 +438,6 @@ func (q assertionQuery) requirement(
 		Want:      d.want(),
 	}
 
-	edges := q.traceDemand(d, via)
 	for _, edge := range edges {
 		change := q.edits[edge.branch].selectEdge(edge.take)
 		req.Excludes = append(req.Excludes, change.Redirect)

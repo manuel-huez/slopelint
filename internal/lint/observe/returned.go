@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/manuel-huez/slopelint/internal/lint/observe/model"
 	"golang.org/x/tools/go/ssa"
 )
 
@@ -395,7 +396,7 @@ func guardValue(cond, v ssa.Value, taken bool) fact {
 	}
 
 	if taken != (cmp.Op == token.EQL) {
-		if nilValue(other) {
+		if model.IsNilConstant(other) {
 			return fact{NonNil: true}
 		}
 

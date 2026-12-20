@@ -1,6 +1,7 @@
 package deadcode
 
 import (
+	"cmp"
 	"go/ast"
 	"go/token"
 	"go/types"
@@ -32,7 +33,7 @@ type deadCodeDecl struct {
 
 type deadCodeGraph struct {
 	dependencies    deadCodeEdges
-	rootOwner       map[string]ast.Node
+	rootOwners      map[string]map[ast.Node]struct{}
 	live            map[string]struct{}
 	reverse         deadCodeEdges
 	calls           callIndex
@@ -65,99 +66,19 @@ func (index *funcDeclIndex) forEachPackage(fn func(*Package)) {
 	}
 }
 
-// Private reports production-dead private declarations within one package.
-func Private(pkg *Package) []Finding {
-	findings, _ := Repo([]*Package{pkg}, nil, nil)
-	return findings
-}
-
-// Repo analyzes declaration reachability and returns a second pass for
-// the guard cuts and function merges identified across packages.
-func Repo(pkgs []*Package, program *ssa.Program, report *observe.Report) ([]Finding, Deletions) {
-	mode := deadCodePrivate
-	if program != nil {
-		mode = deadCodeRepo
+func (graph *deadCodeGraph) liveFunction(site fieldSite) string {
+	if _, generated := site.pkg.GeneratedDecls[site.fn]; generated {
+		return ""
 	}
 
-	graph := &deadCodeGraph{
-		calls:           callIndex{program: program},
-		targetDependent: make(map[string]bool),
-		candidates:      make(map[string]deadCodeDecl),
-		rootUses:        make([]deadCodeRootUse, 0),
-		rootKeys:        make(map[string]struct{}),
-		edges:           make(deadCodeEdges),
-	}
-	decls := &funcDeclIndex{
-		packages: make(map[string]*Package),
-		cache:    make(map[*types.Func]*ast.FuncDecl),
-		misses:   make(map[*types.Func]struct{}),
-	}
-	index := declIndex{graph: graph, linked: linkedNames(pkgs)}
-	ignored := make(map[*Package]map[token.Pos]struct{})
+	key := deadCodeObjectKey(site.pkg.TypesInfo.Defs[site.fn.Name])
 
-	for _, pkg := range pkgs {
-		if pkg != nil {
-			decls.packages[pkg.ImportPath] = pkg
-			l := newPackageLinter(pkg)
-			ignored[pkg] = l.deadCodeIgnoredIdentPositions()
-			index.addPackageDecls(l, mode)
-		}
+	_, tracked := graph.edges[key]
+	if _, live := graph.live[key]; tracked && !live {
+		return ""
 	}
 
-	// Resolve implicit uses only after all receiver types are known.
-	iface := ifaceUses{receivers: graph.candidateReceiverTypes()}
-	uses := &useCollector{
-		ignored: ignored,
-		iface:   iface,
-		fmt: fmtConcreteFlow{
-			iface: iface,
-			decls: decls,
-			params: fmtParamFlow{
-				decls:     decls,
-				forwarded: make(map[string][]fmtStringerParamUse),
-				results:   make(map[string]fmtStringerResultState),
-			},
-			summaries: &fmtVarSummaries{vars: make(map[string]fmtStringerTypes)},
-		},
-		reflect: reflectionUses{
-			decls: decls,
-			wrappers: reflectedWrappers{
-				decls:        decls,
-				decodeCache:  make(map[string]reflectedWrapperSummary),
-				marshalCache: make(map[string]reflectedWrapperSummary),
-			},
-			typeParams: reflectedTypeParams{
-				decls: decls,
-				files: make(map[string]*ast.File),
-				fset:  token.NewFileSet(),
-			},
-		},
-	}
-
-	live := graph.liveObjects(uses)
-
-	graph.live = live
-	graph.indexConstants(pkgs)
-
-	scan := graph.scanUses(pkgs, mode, live)
-	scan.signatures.propagate(graph.candidates)
-
-	findings := graph.findings(live, scan.testRefs)
-
-	var simulate Deletions
-
-	if mode == deadCodeRepo {
-		findings = append(findings, graph.testFindings(live, scan, report)...)
-		graph.tests.references = scan.testRefs
-		sim := graph.simulation(scan)
-		simulate = func(merges []Merge) map[token.Position]observe.Removal {
-			return sim.simulateAll(pkgs, report, merges)
-		}
-	} else {
-		findings = append(findings, graph.signatureFindings(scan.signatures)...)
-	}
-
-	return append(findings, graph.fieldFindings(scan, live, mode)...), simulate
+	return key
 }
 
 func (graph *deadCodeGraph) addCandidate(key string, decl deadCodeDecl) {
@@ -229,6 +150,113 @@ func (graph *deadCodeGraph) scanUses(
 	return scan
 }
 
+// Use the same caller population before and after the edit. A test can
+// exercise another mode even before any production call disappears.
+func (sim *simulation) inputCascade(kind, key string) *cascade {
+	if sim.production == nil {
+		inputs := make(observe.Arguments)
+		for _, owner := range sim.owners {
+			maps.Copy(inputs, owner.productionRoutine().CallInputs(nil, nil))
+		}
+
+		sim.production = &callFacts{inputs, observe.NewConstants(sim.graph.sourceBody, inputs)}
+	}
+
+	c := sim.newCascade()
+	c.callFacts = *sim.production
+	c.field = func(owner types.Type, name string) bool {
+		return deadCodeStructFieldKeyFromNamed(namedDeadCodeType(owner), name) == key
+	}
+	c.input = &inputEdit{kind: kind, exposed: make(sourceLines)}
+
+	return c
+}
+
+func (o *branchOwner) productionRoutine() observe.Routine {
+	r := o.routine
+
+	other := func(site observe.CallSite) bool { return !site.Production }
+	if slices.ContainsFunc(r.Calls, other) {
+		r.Calls = slices.DeleteFunc(slices.Clone(r.Calls), other)
+	}
+
+	return r
+}
+
+// Start at every production read, including values passed to a helper.
+// Resolve the same SSA decisions and returns used for subsequent edits.
+func (c *cascade) assumeZero(sites []fieldSite) {
+	seen := make(map[*ast.FuncDecl]bool)
+	dirty := make(map[*branchOwner]struct{})
+
+	var readers []*branchOwner
+
+	for _, site := range sites {
+		if site.fn == nil || site.test || site.unevaluated || site.use&fieldRead == 0 ||
+			seen[site.fn] {
+			continue
+		}
+
+		seen[site.fn] = true
+
+		obj, ok := site.pkg.TypesInfo.Defs[site.fn.Name].(*types.Func)
+		if !ok {
+			continue
+		}
+
+		owner := c.sim.owners[c.sim.graph.calls.program.FuncValue(obj)]
+		if owner == nil {
+			continue
+		}
+
+		readers = append(readers, owner)
+
+		c.revisitCalls(site.fn, dirty)
+	}
+
+	c.recheck(dirty, readers)
+
+	for i := range c.pending {
+		c.pending[i].arm.Kind = c.input.kind
+	}
+
+	slices.SortFunc(c.pending, func(a, b branchCut) int {
+		left := a.site.pkg.FSet.PositionFor(a.arm.Pos, false)
+		right := b.site.pkg.FSet.PositionFor(b.arm.Pos, false)
+
+		return cmp.Or(
+			cmp.Compare(left.Filename, right.Filename),
+			cmp.Compare(left.Offset, right.Offset),
+		)
+	})
+}
+
+func (site fieldSite) comparesZero(value, other ast.Expr) bool {
+	expr, info := ast.Unparen(value), site.pkg.TypesInfo
+	if call, ok := expr.(*ast.CallExpr); ok && len(call.Args) == 1 {
+		if !zeroLength(info, call, site.sel) {
+			return false
+		}
+
+		expr = ast.Unparen(call.Args[0])
+	}
+
+	return expr == site.sel && zeroValue(info, other, info.TypeOf(value))
+}
+
+func zeroLength(info *types.Info, call *ast.CallExpr, field *ast.SelectorExpr) bool {
+	if astutil.BuiltinName(info, call) != "len" {
+		return false
+	}
+
+	switch info.TypeOf(field).Underlying().(type) {
+	case *types.Map, *types.Slice, *types.Chan, *types.Basic:
+		return true
+	default:
+		return false
+	}
+}
+
 func (scan *usageScan) visitDecl(site fieldSite, decl ast.Decl, tests *testGraph) {
 	site.fn, _ = decl.(*ast.FuncDecl)
 	_, generated := site.pkg.GeneratedDecls[decl]
@@ -260,8 +288,8 @@ func (scan *usageScan) visitDecl(site fieldSite, decl ast.Decl, tests *testGraph
 
 		scan.signatures.noteTarget(site, n)
 
+		site.unevaluated = n.Pos() < unevaluatedEnd
 		if id, ok := n.(*ast.Ident); ok {
-			site.unevaluated = id.Pos() < unevaluatedEnd
 			site.fixedSignature = generated || (!site.test && site.unevaluated)
 			scan.recordIdent(site, id, stack)
 		}
@@ -956,43 +984,4 @@ func (use *resultUse) inherit(parent *resultUse) bool {
 	}
 
 	return use.test.merge(parent.test) || changed
-}
-
-// This is a conditional review estimate. Count the largest group starting
-// with an early return controlled by this field. Do not add overlapping
-// estimates or assume that a missing direct assignment rules out a write.
-func (graph *deadCodeGraph) guardedGroup(
-	sites []fieldSite,
-	tests map[string]string,
-) (deadCodeGroup, fieldSite) {
-	var (
-		largest deadCodeGroup
-		guard   fieldSite
-	)
-
-	for _, site := range sites {
-		if site.test || site.sel == nil || site.fn == nil || !site.returnsForZero() {
-			continue
-		}
-
-		key := deadCodeObjectKey(site.pkg.TypesInfo.Defs[site.fn.Name])
-		if _, live := graph.live[key]; !live {
-			continue
-		}
-
-		group := deadCodeGroup{root: graph.candidates[key]}
-		group.include(group.root, tests[key])
-
-		changed, _ := graph.newlyUnused(deadCodeEdges{key: graph.edges[key]}, nil, "")
-		for _, child := range changed {
-			group.include(graph.candidates[child], tests[child])
-		}
-
-		if group.lines > largest.lines {
-			largest = group
-			guard = site
-		}
-	}
-
-	return largest, guard
 }

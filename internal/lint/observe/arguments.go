@@ -86,7 +86,7 @@ func (a Arguments) Forget(params *types.Tuple) {
 // CallInputs joins exactly the indexed calls, including tests. Baseline
 // and edited programs must use the same treatment of SSA forwarding and
 // unevaluated operands. Only the set of omitted calls can differ.
-func (d Routine) CallInputs(removed map[*ssa.Call]bool) Arguments {
+func (d Routine) CallInputs(removed map[*ssa.Call]bool, after *Constants) Arguments {
 	if d.CompileOnlyUse || !d.direct() {
 		return nil
 	}
@@ -110,7 +110,7 @@ func (d Routine) CallInputs(removed map[*ssa.Call]bool) Arguments {
 		}
 
 		production = production || !site.Test
-		site.joinInputs(params, joined)
+		site.joinInputs(params, joined, after)
 	}
 
 	if !production {
@@ -120,13 +120,18 @@ func (d Routine) CallInputs(removed map[*ssa.Call]bool) Arguments {
 	return joined
 }
 
-func (site CallSite) joinInputs(params *types.Tuple, joined Arguments) {
+func (site CallSite) joinInputs(params *types.Tuple, joined Arguments, after *Constants) {
 	for i, value := range site.Direct {
 		param := params.At(i)
 
 		state := joined[param]
 		if state == nil {
 			continue
+		}
+
+		if after != nil && value.literal == "" {
+			args := site.Call.Call.Args
+			value = after.changedArgument(args[len(args)-params.Len()+i])
 		}
 
 		if value.literal != "" {
@@ -139,9 +144,30 @@ func (site CallSite) joinInputs(params *types.Tuple, joined Arguments) {
 	}
 }
 
+// A changed return can feed the next call without appearing in a
+// guard. Only reuse direct results, never a partial Phi or an arbitrary
+// constant folded by the compiler for the current machine.
+func (c *Constants) changedArgument(v ssa.Value) Input {
+	switch x := v.(type) {
+	case *ssa.ChangeType:
+		return c.changedArgument(x.X)
+	case *ssa.Call, *ssa.Extract:
+		value := c.value(v)
+		if value.literal != "" && c.before.value(v).literal == "" {
+			return value
+		}
+	}
+
+	return fieldInput(v, c.zeroField)
+}
+
 // RefineInputs extends one simulation with genuinely new constants.
 // A cycle cannot resolve itself via a partially joined caller.
-func (d Routine) RefineInputs(inputs, original Arguments, removed map[*ssa.Call]bool) bool {
+func (d Routine) RefineInputs(
+	inputs, original Arguments,
+	removed map[*ssa.Call]bool,
+	after *Constants,
+) bool {
 	resolve := func(src *types.Var) (Input, bool) {
 		if v, ok := inputs.Fixed(src); ok {
 			return v, true
@@ -151,7 +177,7 @@ func (d Routine) RefineInputs(inputs, original Arguments, removed map[*ssa.Call]
 	}
 	changed := false
 
-	for param, state := range d.CallInputs(removed) {
+	for param, state := range d.CallInputs(removed, after) {
 		if _, fixed := original.Fixed(param); fixed || inputs[param] != nil {
 			continue
 		}
@@ -387,19 +413,20 @@ func (r *routine) shareResults(results *returnFacts, c *Constants) {
 	for slot := range fn.Signature.Results().Len() {
 		key := returnSlot{fn: fn, slot: slot}
 
-		var common string
+		var common Input
 
 		for _, in := range all {
 			v := results.read(key, in.args).value
-			if v.literal == "" || v.aggregate() || common != "" && v.literal != common {
-				common = ""
+			if v.literal == "" || v.aggregate() ||
+				common.literal != "" && v.literal != common.literal {
+				common = Input{}
 				break
 			}
 
-			common = v.literal
+			common = v.Input
 		}
 
-		if common != "" {
+		if common.literal != "" {
 			c.proven[resultSlot{fn, slot}] = common
 		}
 	}

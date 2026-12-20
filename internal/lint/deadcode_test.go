@@ -212,12 +212,23 @@ func TestTestOnlyEntry(t *testing.T) {
 		t.Fatalf("chain should exclude the helper shared with otherRoot:\n%s", joined)
 	}
 
-	for _, want := range []string{
+	if !strings.Contains(
+		joined,
 		"branch body at lib.go:38-39 cannot run if the field is always zero in production",
-		"Test assignments in TestCost. If cost always takes its first return",
-		"2 functions or methods spanning 5 lines. Test code references price in TestCost",
+	) {
+		t.Fatalf("missed the enabled guard:\n%s", joined)
+	}
+
+	_, reads, _ := strings.Cut(joined, `field "plan.reads"`)
+
+	reads, _, _ = strings.Cut(reads, "\n")
+	for _, want := range []string{
+		"code at lib.go:22 cannot run if the field is always zero in production",
+		"Test assignments in TestCost",
+		"review 2 source lines",
+		`3 including test dependencies such as "price"`,
 	} {
-		if !strings.Contains(joined, want) {
+		if !strings.Contains(reads, want) {
 			t.Fatalf("missing conditional cost group without shared fee %q:\n%s", want, joined)
 		}
 	}

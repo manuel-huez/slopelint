@@ -134,7 +134,7 @@ func runStandalone(ctx context.Context, args []string, stdout, stderr io.Writer)
 	explain := flags.Bool(
 		"explain-branches",
 		false,
-		"show Go test constraints, deletion effects and ranked consolidation estimates (implies -closed-world)",
+		"compare Go edits, show counterexamples, test constraints and cascading simplifications (implies -closed-world)",
 	)
 	closedWorld := flags.Bool(
 		"closed-world",
@@ -401,13 +401,22 @@ func writeBranchReport(out io.Writer, report *observe.Report) error {
 	fmt.Fprintf(
 		&b,
 		"  Compared %d of %d candidate edits, %d equivalent, %d preserve test outcomes\n"+
-			"  If reached, %d change a passing check, %d force failure with unknown baseline, %d unresolved\n",
-		report.Edits, report.Candidates,
+			"  If reached, %d change a passing check, %d force failure with unknown baseline\n"+
+			"  %d show a different function return only, %d unresolved\n",
+		report.Edits,
+		report.Candidates,
 		report.Equivalent,
 		report.Unasserted,
 		report.Rejected,
 		report.Required,
-		report.Edits-report.Equivalent-report.Unasserted-report.Rejected-report.Required,
+		report.Different,
+		report.Edits-report.Equivalent-report.Unasserted-report.Rejected-report.Required-report.Different,
+	)
+	fmt.Fprintf(
+		&b,
+		"  Modeled %d edits. Found %d counterexamples at function entry. See branches.changes with -json\n",
+		report.Modeled,
+		report.Counterexamples,
 	)
 
 	if len(report.TestOverlap) > 0 {
@@ -437,6 +446,26 @@ func writeBranchReport(out io.Writer, report *observe.Report) error {
 		fmt.Fprintf(&b,
 			"  Simulated %d removals independently. Largest spans %d source lines at %s\n",
 			len(report.Removals), largest.Lines, largest.Position)
+	}
+
+	if len(report.Inputs) > 0 {
+		fmt.Fprintf(
+			&b,
+			"  Traced %d fields. See production reads and test assignments in branches.inputs with -json\n",
+			len(report.Inputs),
+		)
+
+		input := report.Inputs[0]
+		if impact := input.Impact; impact != nil {
+			fmt.Fprintf(
+				&b,
+				"  If %s is always zero in production, inspect %d lines (%d including test dependencies) at %s\n",
+				input.Field,
+				impact.Lines,
+				input.ExposedLines,
+				input.Position,
+			)
+		}
 	}
 
 	writeObstacles(&b, "Unresolved production decisions", report.Obstacles)

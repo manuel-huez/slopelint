@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/manuel-huez/slopelint/internal/lint/astutil"
+	"github.com/manuel-huez/slopelint/internal/lint/observe"
 	"golang.org/x/tools/go/types/typeutil"
 )
 
@@ -216,11 +217,12 @@ const (
 
 // fieldSite is one selector or composite literal key that names a field.
 type fieldSite struct {
-	pkg  *Package
-	fn   *ast.FuncDecl
-	sel  *ast.SelectorExpr
-	use  fieldUse
-	self bool
+	pkg     *Package
+	fn      *ast.FuncDecl
+	sel     *ast.SelectorExpr
+	literal token.Pos // Value in a composite literal, including a positional field.
+	use     fieldUse
+	self    bool
 	// stmt and scope are set for a plain `x.f = v`: the statement and the
 	// block, case or select clause that holds it.
 	stmt      *ast.AssignStmt
@@ -238,6 +240,39 @@ func (site fieldSite) callerName() string {
 	}
 
 	return "a package initializer"
+}
+
+// Keep direct assignments separate from tests that only reference a
+// helper. Neither reference proves the test asserts the behavior.
+func inputSites(sites []fieldSite, impact *observe.InputImpact) {
+	for _, site := range sites {
+		if site.unevaluated {
+			continue
+		}
+
+		at := site.pos()
+		if site.sel == nil {
+			at = site.literal
+		}
+
+		if !at.IsValid() {
+			continue
+		}
+
+		span := sourceLines(nil).add(site.pkg.FSet, site.callerName(), at, at+1)
+		if site.test && site.use&fieldInput != 0 {
+			impact.TestAssignments = append(impact.TestAssignments, span)
+		} else if !site.test && site.use&fieldRead != 0 {
+			impact.ProductionReads = append(impact.ProductionReads, span)
+		}
+	}
+
+	for _, spans := range [][]observe.Span{impact.ProductionReads, impact.TestAssignments} {
+		slices.SortFunc(
+			spans,
+			func(a, b observe.Span) int { return strings.Compare(a.Position, b.Position) },
+		)
+	}
 }
 
 func (scan *usageScan) visit(site fieldSite, n ast.Node, stack []ast.Node) {
@@ -596,6 +631,8 @@ func (scan *usageScan) addCompositeLit(site fieldSite, lit *ast.CompositeLit) {
 			if key == "" {
 				return
 			}
+
+			site.literal = value.Pos()
 
 			site.use = fieldAssign | fieldSet
 			if field != nil {

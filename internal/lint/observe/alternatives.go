@@ -9,13 +9,15 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/manuel-huez/slopelint/internal/lint/observe/model"
 	"golang.org/x/tools/go/ssa"
 )
 
 // An edit redirects one edge after its condition has been evaluated.
 const (
-	redundantBranch = "redundant_branch"
-	branchArms      = 2
+	redundantBranch    = "redundant_branch"
+	redundantCondition = "redundant_condition"
+	branchArms         = 2
 )
 
 // The paths must return or meet at the same program point. At a join
@@ -153,11 +155,6 @@ func sameValue(x, y ssa.Value) bool {
 	return a.Value.Kind() == b.Value.Kind() && constant.Compare(a.Value, token.EQL, b.Value)
 }
 
-func nilValue(v ssa.Value) bool {
-	c, ok := v.(*ssa.Const)
-	return ok && c.IsNil()
-}
-
 func (a alternative) observable(reported []int) bool {
 	if a.direct != nil {
 		return a.direct.Pos().IsValid()
@@ -168,9 +165,9 @@ func (a alternative) observable(reported []int) bool {
 	})
 }
 
-func (s suite) comparisons(d Routine, edits changes) []Gap {
+func (d Routine) alternatives() []alternative {
 	var (
-		out    []Gap
+		out    []alternative
 		guards guardIndex
 		uses   booleanUses
 	)
@@ -183,11 +180,6 @@ func (s suite) comparisons(d Routine, edits changes) []Gap {
 
 		a := compareArms(branch)
 
-		useful := a.observable(d.Reported)
-		if !useful && edits == nil {
-			continue
-		}
-
 		if guards == nil {
 			guards = guardPositions(d.Function)
 		}
@@ -197,13 +189,27 @@ func (s suite) comparisons(d Routine, edits changes) []Gap {
 			continue
 		}
 
-		pair := edits.add(d, a)
+		out = append(out, a)
+	}
 
-		if !useful {
-			continue
+	return out
+}
+
+func (s Scenarios) comparisons(d Routine, edits changes) []Gap {
+	var out []Gap
+
+	candidates := d.alternatives()
+
+	results := s.compareFunction(d, candidates)
+	for _, a := range candidates {
+		pair := edits.add(d, a, s.report != nil)
+
+		var gap Gap
+		if a.observable(d.Reported) {
+			gap = s.simplification(d, a, pair)
 		}
 
-		gap := s.simplification(d, a, pair)
+		gap = s.applyComparison(d, a, gap, pair, results)
 		if gap.Pos.IsValid() {
 			if gap.Kind != redundantBranch && a.guard.cond != nil {
 				gap.Guard = d.Files.PositionFor(a.guard.cond.Pos(), false)
@@ -220,6 +226,144 @@ func (s suite) comparisons(d Routine, edits changes) []Gap {
 	}
 
 	return out
+}
+
+func (s Scenarios) applyComparison(
+	d Routine, a alternative, gap Gap, pair *choices, results map[model.Edit]model.Result,
+) Gap {
+	for keep := 1; keep >= 0; keep-- {
+		r, ok := results[model.Edit{Branch: a.branch, Keep: keep == 0}]
+		if !ok {
+			continue
+		}
+
+		edit := &pair[keep]
+		s.report.comparison(edit, r)
+
+		if edit.EquivalentFor == productionScope {
+			// The opposite edit may preserve tests while changing production.
+			// Check this edit independently for a rejecting test.
+			s.productionEdits[edit] = a.guard.testCandidate(d, keep)
+		}
+
+		if gap.Kind == redundantBranch || !r.Tests {
+			continue
+		}
+
+		if r.Production {
+			if !r.All && !a.guard.operand && s.fixedDecision(a.branch) {
+				continue
+			}
+
+			gap = a.guard.provedChange(d, keep, r)
+		} else if !gap.Pos.IsValid() && s.testedBoth(a.branch) {
+			gap = a.guard.unasserted(d, keep)
+			pair.record(keep, unassertedProof)
+		}
+	}
+
+	return gap
+}
+
+func (s Scenarios) fixedDecision(b *ssa.If) bool {
+	r := s.suite[b.Parent()]
+	return r != nil && r.production.choices[b]|r.tests.choices[b] != either
+}
+
+func (s Scenarios) testedBoth(b *ssa.If) bool {
+	r := s.suite[b.Parent()]
+	return r != nil && r.tests.choices[b] == either && r.production.choices[b] != 0
+}
+
+// A decisive operand can make an entire guard redundant. Record that one
+// edit at the statement, leaving the other independently proven choices in
+// the detailed report. Never combine assumptions from different edits.
+func (g sourceGuard) redirect(keep int) (sourceGuard, bool) {
+	if g.operand {
+		part, _ := unnegated(g.cond)
+
+		value, ok := forced(
+			g.stmt.Cond,
+			func(expr ast.Expr) (bool, bool) { return keep == 0, expr == part },
+		)
+		if ok {
+			return sourceGuard{cond: g.stmt.Cond, pos: g.stmt.If}, value
+		}
+	}
+
+	return g, g.outcome(keep)
+}
+
+func (g sourceGuard) provedChange(d Routine, keep int, r model.Result) Gap {
+	guard, outcome := g.redirect(keep)
+	if _, ok := d.Arms[guard.cond]; ok {
+		return Gap{}
+	}
+
+	if r.Fixed && !guard.operand && d.Arms != nil {
+		d.Arms.fix(guard.cond, outcome, d.Function.Name())
+		return Gap{}
+	}
+
+	scope := "all analyzed production and test inputs"
+	if r.All {
+		scope = allInputs
+	}
+
+	d.Arms.Record(guard.cond, guard.pos, redundantBranch, outcome)
+
+	// The package analysis may establish a stronger result for the
+	// whole condition. Match the exact expression, even after an init.
+	var whole token.Position
+	if guard.operand {
+		whole = d.Files.PositionFor(guard.stmt.Cond.Pos(), false)
+	}
+
+	return Gap{
+		Files: d.Files,
+		Pos:   guard.pos,
+		Guard: whole,
+		keep:  outcome,
+		Kind:  redundantBranch,
+		Message: fmt.Sprintf(
+			"in %q, using %t for this %s preserves the results and effects for %s. Keep any work done evaluating it",
+			d.Function.Name(),
+			outcome,
+			guard.label(),
+			scope,
+		),
+	}
+}
+
+func (g sourceGuard) label() string {
+	if g.operand {
+		return "operand"
+	}
+
+	return "if condition"
+}
+
+func (g sourceGuard) testCandidate(d Routine, keep int) Gap {
+	return Gap{
+		Pos: g.pos, Files: d.Files, Kind: "test_only_guard",
+		Guard: d.Files.PositionFor(g.cond.Pos(), false),
+		Message: fmt.Sprintf("in %q, using %t for this %s preserves production results and effects",
+			d.Function.Name(), g.outcome(keep), g.label()),
+	}
+}
+
+func (g sourceGuard) unasserted(d Routine, keep int) Gap {
+	return Gap{
+		Files: d.Files,
+		Pos:   g.pos,
+		Kind:  "unasserted_branch",
+		Message: fmt.Sprintf(
+			"in %q, using %t for this %s preserves all results and effects on the analyzed test inputs. Add a test that distinguishes it or simplify the branch if unsupported",
+			d.Function.Name(),
+			g.outcome(keep),
+			g.label(),
+		),
+	}
 }
 
 func (s suite) simplification(d Routine, a alternative, edits *choices) Gap {
@@ -249,7 +393,7 @@ func (s suite) redirect(d Routine, a alternative, edits *choices) Gap {
 		// Compare all inputs locally, stopping at this function's exits.
 		local := impact{useTrace: suite(nil).trace()}
 		if local.preserves(a, keep) {
-			edits.record(keep, equivalentProof)
+			edits.equivalent(keep, allInputs)
 
 			// When both directions work, prefer doing less. In particular
 			// keep the empty path of an unnecessary conditional update.
@@ -286,6 +430,7 @@ func (a alternative) armCost(keep int) int {
 // assertion report we can also change the result of one operand when
 // reached, preserving the short-circuit order of the rest.
 type sourceGuard struct {
+	stmt       *ast.IfStmt
 	cond       ast.Expr
 	pos        token.Pos
 	negated    bool
@@ -417,7 +562,7 @@ func guardPositions(fn *ssa.Function) guardIndex {
 				}
 			}
 		case *ast.IfStmt:
-			guard := positions.condition(stmt.Cond, stmt.If)
+			guard := positions.condition(stmt, stmt.Cond)
 			if guard.pos.IsValid() && len(stmt.Body.List) == 1 {
 				if ret, ok := stmt.Body.List[0].(*ast.ReturnStmt); ok {
 					positions[ret.Return] = guard
@@ -429,16 +574,22 @@ func guardPositions(fn *ssa.Function) guardIndex {
 	return positions
 }
 
-func (guards guardIndex) condition(expr ast.Expr, at token.Pos) sourceGuard {
+func (guards guardIndex) condition(stmt *ast.IfStmt, expr ast.Expr) sourceGuard {
 	part, negated := unnegated(expr)
 	if op, ok := part.(*ast.BinaryExpr); ok && (op.Op == token.LAND || op.Op == token.LOR) {
-		guards.condition(op.X, token.NoPos)
-		guards.condition(op.Y, token.NoPos)
+		guards.condition(stmt, op.X)
+		guards.condition(stmt, op.Y)
 
 		return sourceGuard{}
 	}
 
-	guard := sourceGuard{cond: expr, pos: at, negated: negated, operand: !at.IsValid()}
+	guard := sourceGuard{
+		stmt:    stmt,
+		cond:    expr,
+		pos:     stmt.If,
+		negated: negated,
+		operand: expr != stmt.Cond,
+	}
 	if guard.operand {
 		guard.pos = expr.Pos()
 	}
@@ -471,9 +622,9 @@ func (d Routine) equalResults(a alternative, keep int) Gap {
 		)
 	case a.armCost(keep) == 0:
 		action = "skip the conditional assignments"
-	case len(a.values) == 1 && nilValue(a.values[0].sides[keep]):
+	case len(a.values) == 1 && model.IsNilConstant(a.values[0].sides[keep]):
 		action = "use nil for both outcomes of this check"
-	case len(a.values) == 1 && nilValue(a.values[0].sides[1-keep]):
+	case len(a.values) == 1 && model.IsNilConstant(a.values[0].sides[1-keep]):
 		action = "keep the checked value, including when it is nil"
 	case !a.guard.switchCase:
 		action = fmt.Sprintf(
@@ -517,7 +668,7 @@ func (r *routine) bestChange(s suite, a alternative, edits *choices) Gap {
 
 		equivalent := proof.unchanged(&r.production, a, keep)
 		if equivalent {
-			edits.record(keep, equivalentProof)
+			edits.equivalent(keep, "observed results of production and test callers")
 		} else {
 			edits.record(keep, unassertedProof)
 		}

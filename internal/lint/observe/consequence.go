@@ -58,7 +58,7 @@ func (c *Constants) Consequences(d Routine, yield func(Arm, Exclusion)) []int {
 	var fixed []int
 
 	for i := range d.Function.Signature.Results().Len() {
-		if c.result(d.Body, i) != "" && c.before.result(d.Body, i) == "" {
+		if c.result(d.Body, i).literal != "" && c.before.result(d.Body, i).literal == "" {
 			fixed = append(fixed, i)
 		}
 	}
@@ -77,9 +77,12 @@ func (c *Constants) changedGuards(d Routine, yield func(Arm, Exclusion)) {
 	}
 
 	if len(paths.decisions) > 0 {
-		current, original := paths.conditions(d.Info), before.conditions(d.Info)
+		current, original := paths.conditions(d), before.conditions(d)
 		known := func(expr ast.Expr) (bool, bool) {
-			if _, checked := d.Arms[expr]; checked {
+			// An equivalent arm may still run. Removing a caller can
+			// establish a new, stronger fact that the arm is unreachable.
+			if prior, checked := d.Arms[expr]; c.zeroField == nil && checked &&
+				prior.Kind != redundantBranch {
 				return false, false
 			}
 
@@ -94,7 +97,7 @@ func (c *Constants) changedGuards(d Routine, yield func(Arm, Exclusion)) {
 			known,
 			func(_ token.Pos, expr ast.Expr, keep bool, skip Exclusion) {
 				if skip.Lines > 0 {
-					yield(Arm{Pos: expr.Pos(), Kind: "redundant_condition", Keep: keep}, skip)
+					yield(Arm{Pos: expr.Pos(), Kind: redundantCondition, Keep: keep}, skip)
 				}
 			},
 		)
@@ -108,12 +111,16 @@ func (c *Constants) changedGuards(d Routine, yield func(Arm, Exclusion)) {
 
 // One SSA value can control several guards. Intersect the decisions at
 // each source position and keep conflicting or missing evidence unknown.
-func (paths *exits) conditions(info *types.Info) func(ast.Expr) (bool, bool) {
+func (paths *exits) conditions(d Routine) func(ast.Expr) (bool, bool) {
 	facts := make(map[token.Pos]outcome)
 
 	for _, checks := range paths.decisions {
 		for _, check := range checks {
-			for _, pos := range paths.bools.positions(check, info) {
+			if d.TargetDependent && !check.targetFree {
+				continue
+			}
+
+			for _, pos := range paths.bools.positions(check, d.Info) {
 				facts[pos] |= branchOutcome(check.value, check.known)
 			}
 		}
@@ -138,8 +145,7 @@ func (uses *booleanUses) positions(d decision, info *types.Info) []token.Pos {
 	if d.pos.IsValid() {
 		// The same boolean result can be checked directly or assigned to
 		// a fresh local and checked later. A comparison has its own token.
-		call, ok := d.source.(*ssa.Call)
-		if !ok || d.pos != call.Pos() {
+		if d.pos != d.source.Pos() {
 			return []token.Pos{d.pos}
 		}
 	}
@@ -183,8 +189,11 @@ func (uses *booleanUses) index(body ast.Node, info *types.Info) {
 		switch x := n.(type) {
 		case *ast.AssignStmt:
 			if len(x.Rhs) == 1 {
-				if call, ok := ast.Unparen(x.Rhs[0]).(*ast.CallExpr); ok {
-					uses.assignments[call.Lparen] = x.Lhs
+				switch rhs := ast.Unparen(x.Rhs[0]).(type) {
+				case *ast.CallExpr:
+					uses.assignments[rhs.Lparen] = x.Lhs
+				case *ast.SelectorExpr:
+					uses.assignments[rhs.Sel.Pos()] = x.Lhs
 				}
 			}
 		case *ast.Ident:
@@ -273,11 +282,13 @@ func (uses *booleanUses) binding(value ssa.Value, info *types.Info) types.Object
 	}
 
 	call, slot := resultCallSlot(value)
-	if call == nil {
-		return nil
+
+	pos := value.Pos()
+	if call != nil {
+		pos = call.Pos()
 	}
 
-	left := uses.assignments[call.Pos()]
+	left := uses.assignments[pos]
 	if slot >= len(left) {
 		return nil
 	}
@@ -727,6 +738,14 @@ type Arm struct {
 	Kind   string
 	Keep   bool
 	Callee string // Function whose complete set of incoming calls fixes this decision.
+}
+
+// Only fixed outcomes can constrain statements later in the function.
+// An equivalent edit alone is insufficient.
+func (a FixedArms) fix(expr ast.Expr, keep bool, callee string) {
+	if _, covered := a[expr]; !covered {
+		a[expr] = Arm{Kind: redundantCondition, Pos: expr.Pos(), Keep: keep, Callee: callee}
+	}
 }
 
 // Record retains the actual proof site, not a reconstruction from a

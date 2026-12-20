@@ -8,6 +8,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/manuel-huez/slopelint/internal/lint/observe/model"
 	"golang.org/x/tools/go/ssa"
 )
 
@@ -150,7 +151,7 @@ func totalScalar(v ssa.Value, paths ...bindings) bool {
 		basic, ok := op.X.Type().Underlying().(*types.Basic)
 		if !ok {
 			// A comparison with nil never compares dynamic values.
-			return nilValue(op.X) || nilValue(op.Y)
+			return model.IsNilConstant(op.X) || model.IsNilConstant(op.Y)
 		}
 
 		if op.Op == token.ADD && basic.Info()&types.IsString != 0 {
@@ -477,7 +478,7 @@ func (p *impact) part(
 			// borrowed storage must not escape to an unknown consumer.
 			switch addr.(type) {
 			case *ssa.IndexAddr, *ssa.FieldAddr:
-				return store != nil || readOnlyFields(addr, nil)
+				return store != nil || model.ReadOnlyFields(addr, nil)
 			}
 
 			return true
@@ -507,7 +508,7 @@ func (p *impact) copyUse(v ssa.Value, call *ssa.Call, field []int, c comparison)
 
 	dst := args[0]
 	if builtinNamed(call, "append") {
-		return nilValue(dst) && p.unseen(call, field, c)
+		return model.IsNilConstant(dst) && p.unseen(call, field, c)
 	}
 
 	if !builtinNamed(call, "copy") || sliceInitializer(dst) != call {

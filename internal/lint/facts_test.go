@@ -50,9 +50,10 @@ func TestRuntimeTargetConstantsDoNotBecomeRedundantConditions(t *testing.T) {
 	tmp := newTestModule(t)
 	writeFile(t, filepath.Join(tmp, "sample.go"), `package sample
 
-import ("runtime"; "unsafe")
+import ("runtime"; "unsafe"; "strconv"; "math"; "math/bits")
 
 const (
+    max = math.MaxInt
     width = ^uint(0)>>63
     native = runtime.GOOS == "linux"
     same
@@ -66,19 +67,16 @@ func f() {
 	const platform = same
 	system(platform)
  if width==1 {println("64-bit")}
+ if strconv.IntSize == 64 {println("wide int")}
+ if bits.UintSize == 32 {println("narrow uint")}
+ if max == 1<<31-1 {println("small maximum")}
  if ^uintptr(0)>>63==0 {println("32-bit")}
 	size(unsafe.Sizeof(int(0)))
 }
 `)
 
-	issues := lintInDir(t, tmp)
-	joined := joinMessages(issues)
-
-	if hasIssueKind(issues, "redundant_condition") {
-		t.Fatalf(
-			"runtime target constants should not be folded into redundant conditions, got:\n%s",
-			joined,
-		)
+	if issues := lintInDir(t, tmp); hasIssueKind(issues, "redundant_condition") {
+		t.Fatalf("folded a target-dependent condition:\n%s", joinMessages(issues))
 	}
 }
 

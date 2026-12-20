@@ -884,6 +884,7 @@ func TestRun(t *testing.T){
 		slices.Sort(redundant)
 
 		wantRedundant := []string{
+			"Compound",
 			"Decide",
 			"Emit$1",
 			"Finish",

@@ -6,6 +6,7 @@ import (
 	"go/types"
 	"slices"
 
+	"github.com/manuel-huez/slopelint/internal/lint/observe/model"
 	"golang.org/x/tools/go/ssa"
 )
 
@@ -27,7 +28,7 @@ type Routine struct {
 // Gap describes a specific difference between production and test paths.
 type Gap struct {
 	keep    bool
-	Guard   token.Position // Physical condition when Pos points to the enclosing statement.
+	Guard   token.Position // Physical condition associated with a statement or operand.
 	Pos     token.Pos
 	Files   *token.FileSet
 	Kind    string
@@ -71,11 +72,73 @@ type suite map[*ssa.Function]*routine
 // Scenarios holds the possible production and test inputs of each function.
 type Scenarios struct {
 	suite
-	ordered []*routine
-	decls   []Routine
-	report  *Report
-	lookup  Lookup
-	returns *returnFacts
+	ordered         []*routine
+	decls           []Routine
+	report          *Report
+	lookup          Lookup
+	returns         *returnFacts
+	productionEdits map[*Change]Gap
+}
+
+// Submit all proposed edits together. The solver shares the compiled
+// function but changes exactly one decision in each query.
+func (s Scenarios) compareFunction(
+	d Routine,
+	candidates []alternative,
+) map[model.Edit]model.Result {
+	if len(candidates) == 0 {
+		return nil
+	}
+
+	for fn := d.Function; fn != nil; fn = fn.Parent() {
+		if fn.TypeParams().Len() != 0 || fn.Signature.RecvTypeParams().Len() != 0 {
+			return nil
+		}
+	}
+
+	q := model.Query{Function: d.Function, Limit: d.Limit, Examples: s.report != nil}
+	if s.returns != nil {
+		q.Resolve = s.returns.resolve
+	}
+
+	for _, a := range candidates {
+		if a.guard.cond != nil && !a.guard.switchCase {
+			q.Branches = append(q.Branches, a.branch)
+		}
+	}
+
+	if r := s.suite[d.Function]; r != nil && r.completeInputs() && !r.CompileOnlyUse {
+		q.Production = r.production.rows()
+		q.Tests = r.tests.rows()
+	}
+
+	return q.Check()
+}
+
+func (p *paths) rows() []model.Row {
+	rows := make([]model.Row, len(p.inputs))
+	for i, input := range p.inputs {
+		rows[i] = func(arg, field int) model.Constraint {
+			if arg >= len(input.args) {
+				return model.Constraint{}
+			}
+
+			v := input.args[arg]
+			if field >= 0 {
+				t := p.Function.Params[arg].Type().Underlying().(*types.Struct)
+				v = v.field(field, t.Field(field).Type())
+			}
+
+			return model.Constraint{
+				Value:  v.Value,
+				Nil:    v.IsNil(),
+				NonNil: v.NonNil,
+				Length: v.size().Value,
+			}
+		}
+	}
+
+	return rows
 }
 
 // TraceCalls propagates arguments across the given graph. An exclusion
@@ -126,14 +189,12 @@ func (s Scenarios) Branches(
 	target func(types.Object) bool,
 	reported map[*ssa.Function][]int,
 ) []Gap {
-	var (
-		out   []Gap
-		edits changes
-	)
+	var out []Gap
 
-	if s.report != nil {
-		edits = make(changes)
-	}
+	// Use the same candidate order and limits for normal diagnostics and
+	// explanations. Only a proven production edit needs a rejecting test.
+	edits := make(changes)
+	s.productionEdits = make(map[*Change]Gap)
 
 	// Prefer a local equivalence proof over one that depends on callers.
 	for _, d := range s.decls {
@@ -163,7 +224,14 @@ func (s Scenarios) Branches(
 		s.report.Obstacles = rankObstacles(counts)
 	}
 
-	return append(out, s.checkAssertions(edits, inactive, target)...)
+	out = append(out, s.checkAssertions(edits, inactive, target)...)
+	for edit, gap := range s.productionEdits {
+		if warning, ok := edit.testWarning(gap); ok {
+			out = append(out, warning)
+		}
+	}
+
+	return out
 }
 
 func (d Routine) direct() bool {

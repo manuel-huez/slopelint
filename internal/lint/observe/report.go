@@ -10,10 +10,14 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/manuel-huez/slopelint/internal/lint/observe/model"
 	"golang.org/x/tools/go/ssa"
 )
 
-const observedValue = "value"
+const (
+	observedValue = "value"
+	allInputs     = "all inputs"
+)
 
 // Report describes the decisions in production functions reached from
 // test inputs. A known result applies only if execution reaches the check.
@@ -37,16 +41,33 @@ type Report struct {
 	IndexedCases       int             `json:"indexedCases"`
 	UnverifiedMatches  int             `json:"unverifiedMatches"`
 	Candidates         int             `json:"candidates"`
+	Modeled            int             `json:"modeled"`
+	Counterexamples    int             `json:"counterexamples"`
+	Different          int             `json:"different"`
 	Edits              int             `json:"edits"`
 	Equivalent         int             `json:"equivalent"`
 	Unasserted         int             `json:"unasserted"`
 	Rejected           int             `json:"rejected"`
 	Required           int             `json:"required"`
 	Removals           []Removal       `json:"removals,omitempty"`
+	Inputs             []InputImpact   `json:"inputs,omitempty"`
 	Consolidations     []Consolidation `json:"consolidations,omitempty"`
 	Comparisons        Comparisons     `json:"comparisons"`
 	Changes            []Change        `json:"changes,omitempty"`
 	TestOverlap        []TestOverlap   `json:"testOverlap,omitempty"`
+}
+
+// InputImpact estimates the production changes under a single field
+// assumption. Tests can require the excluded values.
+type InputImpact struct {
+	Field           string   `json:"field"`
+	Position        string   `json:"position"`
+	Kind            string   `json:"kind"`
+	Assumption      string   `json:"assumption"`
+	ExposedLines    int      `json:"exposedLines"`
+	ProductionReads []Span   `json:"productionReads,omitempty"`
+	TestAssignments []Span   `json:"testAssignments,omitempty"`
+	Impact          *Removal `json:"impact,omitempty"`
 }
 
 // Comparisons describes the search space, independently of any findings.
@@ -254,9 +275,68 @@ type Span struct {
 // Change describes evidence for redirecting one conditional edge.
 type Change struct {
 	Redirect
-	Function string      `json:"function"`
-	Proof    string      `json:"proof"`
-	Checks   []Rejection `json:"checks,omitempty"`
+	Function       string         `json:"function"`
+	Proof          string         `json:"proof"`
+	EquivalentFor  string         `json:"equivalentFor,omitempty"`
+	Counterexample *model.Example `json:"counterexample,omitempty"`
+	Checks         []Rejection    `json:"checks,omitempty"`
+}
+
+func (r *Report) comparison(change *Change, result model.Result) {
+	if r != nil {
+		r.Modeled++
+	}
+
+	if change.Proof == "" {
+		change.Proof = unknownProof
+	}
+
+	switch {
+	case result.All:
+		change.EquivalentFor = allInputs
+		change.Proof = equivalentProof
+	case result.Production && result.Tests:
+		change.EquivalentFor = "production and test callers"
+		change.Proof = equivalentProof
+	case change.Proof == equivalentProof:
+		// A consumer can discard a real difference at function exit.
+		// Retain the wider consumer proof alongside that example.
+	case result.Production:
+		change.EquivalentFor = productionScope
+	case result.Tests:
+		change.EquivalentFor = "test callers"
+	}
+
+	if r != nil && result.Example != nil {
+		change.Counterexample = result.Example
+		r.Counterexamples++
+	}
+}
+
+// A production-only proof leaves tests open. Warn only when a passing
+// check rejects the same edit, if reached.
+func (change *Change) testWarning(gap Gap) (Gap, bool) {
+	if change.Proof != rejectedProof {
+		return Gap{}, false
+	}
+
+	var first *Rejection
+
+	for i := range change.Checks {
+		check := &change.Checks[i]
+		if check.Baseline == originalPass && (first == nil || compareChecks(*check, *first) < 0) {
+			first = check
+		}
+	}
+
+	if first == nil {
+		return Gap{}, false
+	}
+
+	gap.Message += fmt.Sprintf(". The passing check in %s at %s would fail if reached",
+		first.Test, filepath.Base(first.Check))
+
+	return gap, true
 }
 
 // TestCheck locates one invocation of a failure check.
@@ -534,22 +614,24 @@ func (o observation) count(counts map[causes]*Obstacle, example string) {
 	}
 }
 
-// Only retain the witness search index while an explanation is requested.
+// A change can acquire an assertion witness after its local comparison.
+// Store printable source locations only for the detailed report.
 type changes map[*ssa.If]*choices
 type choices [branchArms]Change
 
-func (edits changes) add(d Routine, a alternative) *choices {
-	if edits == nil || a.guard.switchCase {
+func (edits changes) add(d Routine, a alternative, explain bool) *choices {
+	if a.guard.switchCase {
 		return nil
 	}
 
 	c := new(choices)
 	for i := range c {
-		c[i] = Change{
-			Position: d.Files.PositionFor(a.guard.pos, false).String(),
-			Keep:     a.guard.outcome(i),
-			Operand:  a.guard.operand,
-			Function: d.Function.String(),
+		c[i].Keep = a.guard.outcome(i)
+		c[i].Operand = a.guard.operand
+
+		if explain {
+			c[i].Position = d.Files.PositionFor(a.guard.pos, false).String()
+			c[i].Function = d.Function.String()
 		}
 	}
 
@@ -559,12 +641,21 @@ func (edits changes) add(d Routine, a alternative) *choices {
 }
 
 const (
+	productionScope = "production callers"
 	equivalentProof = "equivalent"
 	unassertedProof = "test outcomes unchanged"
 	rejectedProof   = "check rejects change"
 	requiredProof   = "forces failure if checked"
+	differentProof  = "different return"
 	unknownProof    = "unresolved"
 )
+
+func (c *choices) equivalent(keep int, scope string) {
+	if c != nil {
+		c[keep].Proof = equivalentProof
+		c[keep].EquivalentFor = scope
+	}
+}
 
 func (c *choices) record(keep int, proof string) {
 	if c != nil {
@@ -580,18 +671,12 @@ func (edits changes) summarize(r *Report) {
 				continue
 			}
 
-			r.Edits++
+			if change.Proof == unknownProof && change.Counterexample != nil {
+				change.Proof = differentProof
+			}
 
-			switch change.Proof {
-			case equivalentProof:
-				r.Equivalent++
-			case unassertedProof:
-				r.Unasserted++
-			case rejectedProof:
-				r.Rejected++
-			case requiredProof:
-				r.Required++
-			default:
+			r.Edits++
+			if !r.recordProof(change) {
 				continue
 			}
 
@@ -621,6 +706,25 @@ func (edits changes) summarize(r *Report) {
 	})
 
 	r.collectOverlap()
+}
+
+func (r *Report) recordProof(change Change) bool {
+	switch change.Proof {
+	case equivalentProof:
+		r.Equivalent++
+	case unassertedProof:
+		r.Unasserted++
+	case rejectedProof:
+		r.Rejected++
+	case requiredProof:
+		r.Required++
+	case differentProof:
+		r.Different++
+	default:
+		return change.EquivalentFor != ""
+	}
+
+	return true
 }
 
 func (r *Report) collectOverlap() {

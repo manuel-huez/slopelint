@@ -26,7 +26,7 @@ slopelint ./...
 | --- | --- |
 | `-json` | Emit `issues` and `rules`. Each issue has `position`, `kind`, `message` and `severity` (`error` or `warning`) |
 | `-closed-world` | Check dead code, inputs and return values with the module's `main` packages as all production entrypoints. Use `./...` from the module root |
-| `-explain-branches` | Trace Go test requirements, simulate removals and rank opportunities to share code. Includes `-closed-world` |
+| `-explain-branches` | Compare Go edits, show counterexamples, trace test requirements and estimate cascading changes. Includes `-closed-world` |
 | `-cache=false` | Ignore cached results |
 | `-max-states=N` | Symbolic states before widening (default 32) |
 | `-version` | Print version |
@@ -135,7 +135,7 @@ than the typed Go rules.
 | `detached_context` | `context.Background()` or `context.TODO()` where the function or its caller already has a context | ✅ | – | – |
 | `behavior_clone` | Functions or blocks with the same behavior, even with other names or independent statements in another order | ✅ | – | – |
 | `parametric_clone` | Functions or blocks that differ only in one or two constants, fields, callees, or types | ✅ | – | – |
-| `sibling_clone` | Similar Go functions, sections and helpers that could share code. Standalone warning. | ✅ | – | – |
+| `sibling_clone` | Similar Go functions and sections, including distinct algorithms proved to return the same value. Standalone warning. | ✅ | – | – |
 | `dead_code`, `local_field` | Unreachable declarations, fields never set or never read in production, fields one function could keep as a local | ✅ | – | – |
 | `untested_path` | A production path with no in-process route from Go tests | ✅ | – | – |
 | `duplicate_test_case` | Go test cases with the same deterministic calls, inputs and failure checks | ✅ | – | – |
@@ -148,7 +148,7 @@ than the typed Go rules.
 | `constant_result` | A Go result that always has the same value on normal return | ✅ | – | – |
 | `unasserted_result` | A result discarded by production whose test uses end in diagnostics or discarded calculations | ✅ | – | – |
 | `test_only_result` | A return value read in test code and discarded by production callers | ✅ | – | – |
-| `test_only_guard` | A condition with opposite outcomes for production callers and a direct test call | ✅ | – | – |
+| `test_only_guard` | A test selects a different path or rejects a simplification that preserves production behavior | ✅ | – | – |
 | `test_only_parameter` | A parameter that receives one value in production and a different value in a test | ✅ | – | – |
 | `test_only_input` | A field read in production that ONLY tests appear to set directly to a nonzero value | ✅ | – | – |
 | `unassigned_input` | An untagged field read in production with no direct nonzero production assignment or direct test use | ✅ | – | – |
@@ -276,7 +276,9 @@ ONLY the indicated part of a `&&` or `||` condition when reached.
 For example, forcing `!valid` to false in `empty || !valid` keeps the
 empty check. It cannot justify deleting the whole condition.
 
-- `equivalent` preserves the result and effects for all inputs.
+- `equivalent` preserves the observable behavior within the scope in
+  `equivalentFor`. Check whether the proof covers all inputs, the current
+  callers or only what those callers observe.
 - `test outcomes unchanged` preserves the observed results for the
   analyzed tests. A production caller can still need that behavior.
 - `check rejects change` means a passing predicate becomes a failure
@@ -284,6 +286,16 @@ empty check. It cannot justify deleting the whole condition.
 - `forces failure if checked` means the changed predicate must fail if
   reached. The original result is unknown. The report says when forcing
   the other outcome would make the same check pass.
+- `different return` gives a `counterexample` at function entry. It lists
+  the arguments, machine word size and results before and after the edit.
+  A caller may never supply that input. A function can return a different
+  value even if all current callers get the same answer.
+
+`modeled` counts edits compared with the Go solver. `counterexamples`
+counts concrete examples, including those paired with a narrower proof
+or a rejecting assertion. `different` counts edits where the example is
+the strongest result. A partial scope such as `production callers` with
+an unresolved test outcome does NOT justify a deletion.
 
 Slopelint excludes checks after a known test exit. For example, an
 earlier `t.Fatal` stops the test. An earlier `t.Error` lets it continue.
@@ -345,8 +357,9 @@ redundant branches in `cascade`. The `-max-states` bound includes the
 initial edit. `truncated` marks a chain with more edits pending.
 
 - `unused` lists declarations that lose their last reference, including
-  dependent types and fields. The estimate keeps methods of surviving
-  types for possible interface or reflection uses.
+  dependent types and fields. A private method can lose its last direct
+  call even if the type survives. Unknown dispatch, method values and
+  interface requirements can keep the method live.
 - `signatures` lists newly fixed or unused parameters and results of
   surviving functions. Indexes start at 1.
 - `testOnly` lists declarations still referenced by test code. `tests`
@@ -403,7 +416,25 @@ for production callers, `redundant_branch` asks for simplification.
 Even if ONLY tests take one arm, Slopelint checks whether they would
 notice a switch to the result production already gets.
 
-Slopelint also compares results for all inputs. It can follow integer
+For a supported Go decision Slopelint builds two versions of the function
+in memory. They share inputs. One redirects a single edge after evaluating
+its condition. A SAT solver looks for a difference in returns or effects.
+It checks unrestricted inputs first. With a complete call graph it can
+also restrict each query to the argument combinations of production or
+test callers. Unknown arguments stay free. A fast check of selected inputs
+can disprove equality. It can NEVER establish it.
+
+The solver models integer overflow and conversions, Boolean conditions,
+nil checks, comparisons to literal strings, slice and string lengths,
+read-only fields of copied records and supported pure calls. Proofs using
+machine-sized integers must hold at both 32 and 64 bits. A loop step must
+return the same results or take the same back edge with the same state
+for the next iteration. Opaque operations must occur in the same order
+with the same inputs. Slopelint withholds concrete examples that depend on
+an opaque result or an arbitrary loop state. A timeout, an unsupported
+cycle or a size limit leaves the query unresolved.
+
+Slopelint can also follow integer
 differences through helpers, even with unknown arguments. For example,
 adding 4 changes an integer but preserves its low two bits. A caller
 that also logs the full value prevents that simplification. An equal
@@ -484,22 +515,34 @@ These warnings identify differences between production and test code.
   For exported functions it can name the row in a literal Go test table,
   including a row used inside `t.Run`. If a production guard always
   returns, the warning can identify the code that callers skip.
-  This alone does NOT prove that the test reaches the check or that
-  an assertion depends on it.
+  This alone does NOT prove that an assertion depends on it.
+  When the same edit preserves production behavior and changes a passing
+  test predicate to a failure, the warning names that check. The result
+  applies if the test reaches the check.
   Slopelint compares up to `-max-states` distinct test inputs per function
   (32 by default).
 - `test_only_input` names test code that supplies an input. If zero triggers
-  an early return, the warning can estimate the lines in that function and the
-  helpers that depend on it.
+  an early return, the warning estimates the affected lines. The analysis
+  also follows values forwarded into helpers and tests that call a
+  function whose signature would change.
 - `test_only_parameter` shows a fixed production argument and a test call
   that supplies another value, including through a helper. Check whether
   production needs that option. If all callers agree, `api_overkill` can
   block instead. An unknown test argument proves neither case.
 
-For `test_only_input` and `unassigned_input`, Slopelint also shows the
-largest block it can rule out **if every production read returns the zero
-value**. A range includes intervening comments and blank lines. It is
-NOT a count of lines you can delete. A test can still require the block.
+For `test_only_input` and `unassigned_input`, inspect `branches.inputs`.
+Each entry lists production reads and direct test assignments, including
+those in helpers. Slopelint assumes **every production read of one field
+returns its zero value** and applies the resulting guard changes together.
+It uses the current source, with NO revision history or scenario file.
+
+When that assumption affects code, `impact` follows removed calls,
+newly fixed arguments and further guards. A fixed parameter alone can
+produce a signature change with zero affected statement lines.
+`impact.lines` counts the affected source lines once. `exposedLines`
+also includes declarations that tests can still reference. Indirect
+writes and test requirements can invalidate a proposed edit. Neither
+count guarantees a saving.
 
 For an integer result guarded by that input, Slopelint can compare two
 changes against a Go test or a callback passed directly to `t.Run`. It
@@ -589,7 +632,13 @@ tests, call a model or require a scenario file.
 - `sibling_clone` warns when the steps look alike or a proof needs an
   assumption. For example, two sorts may put equal keys in a different
   order. A callback can inspect its caller. Check those differences
-  before sharing code. A warning does NOT establish equivalence.
+  before sharing code.
+- The same warning can identify different implementations of a pure
+  Boolean or integer decision. For example, two guards can compute the
+  same result as `min(max(x, 0), 20)`. Slopelint compares functions with
+  matching signatures and sampled results. It claims equal results ONLY
+  after ruling out a difference on all inputs. Check that the rules
+  should change together before merging them.
 
 The normal scan reports findings. To get the detailed report with ONLY
 static checks, run this from the module root.

@@ -11,6 +11,7 @@ import (
 
 	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	"github.com/manuel-huez/slopelint/internal/lint/observe"
+	"github.com/manuel-huez/slopelint/internal/lint/observe/model"
 	"github.com/manuel-huez/slopelint/internal/lint/smells/sibling"
 	"golang.org/x/tools/go/types/typeutil"
 )
@@ -36,6 +37,7 @@ type behaviorReport struct {
 	kind, message  string
 	plan           *Plan
 	parameters     int
+	sameDecision   bool
 }
 
 type behaviorReports []behaviorReport
@@ -137,12 +139,86 @@ func (reports behaviorReports) compare(
 
 	if plans != nil {
 		plans.Comparisons.Functions = len(byDecl)
+		reports = append(reports, reports.decisions(pkgs, analysis, byDecl)...)
 		reports = append(
 			reports,
 			reports.siblings(pkgs, analysis, byDecl, &plans.Comparisons, lists)...)
 	}
 
 	return reports
+}
+
+// Keep one source from each existing clone group in the comparison. A
+// third implementation can agree on the result without sharing the code.
+// Visit short implementations first so each alternative gets its own target.
+func (reports behaviorReports) decisions(
+	pkgs []*Package,
+	analysis *behaviorSSAAnalysis,
+	byDecl map[*ast.FuncDecl]*behaviorCandidate,
+) behaviorReports {
+	existing := make(map[*ast.FuncDecl]bool)
+
+	for _, r := range reports {
+		if r.kind == behaviorCloneKind {
+			existing[r.target.fn] = true
+		}
+	}
+
+	type candidate struct {
+		fn    behaviorSSAFunction
+		dst   *behaviorCandidate
+		lines int
+	}
+
+	var choices []candidate
+
+	for _, pkg := range pkgs {
+		for _, fn := range analysis.candidates[pkg] {
+			decl, ok := fn.syntax.(*ast.FuncDecl)
+			if !ok || existing[decl] || !algorithmBounded(decl.Body.List) ||
+				astutil.TargetDependent(pkg.TypesInfo, decl.Body, nil) {
+				continue
+			}
+
+			dst := byDecl[decl]
+			choices = append(choices, candidate{fn, dst, dst.bodyLines()})
+		}
+	}
+
+	slices.SortStableFunc(choices, func(a, b candidate) int {
+		return cmp.Or(cmp.Compare(a.lines, b.lines), cmp.Compare(a.fn.name, b.fn.name))
+	})
+
+	index := make(model.Decisions)
+
+	var matches behaviorReports
+
+	for _, choice := range choices {
+		peer := index.Match(choice.fn.fn, choice.fn.signature)
+		if peer == nil || choice.lines <= algorithmPair {
+			continue
+		}
+
+		decl, _ := peer.Syntax().(*ast.FuncDecl)
+		src, dst := byDecl[decl], choice.dst
+		matches = append(
+			matches,
+			behaviorReport{
+				source:       src,
+				target:       dst,
+				kind:         SiblingClone,
+				sameDecision: true,
+				message: fmt.Sprintf(
+					"compare %q with %q at %s. Both compute the same result for every input in this build. Share the decision if the two rules should change together",
+					dst.name,
+					src.name,
+					src.pkg.TypesPkg.Path()+"/"+behaviorPositionText(src),
+				),
+			},
+		)
+	}
+
+	return matches
 }
 
 func (reports behaviorReports) siblings(
@@ -499,7 +575,7 @@ func (r behaviorReport) consolidation() *Plan {
 		estimate.MatchedLines = min(source.bodyLines(), target.bodyLines())
 		estimate.AddedLines = sibling.Cost{Lines: 1 + len(estimate.Groups[0].Siblings)}.Total()
 
-		if r.kind == behaviorCloneKind {
+		if r.kind == behaviorCloneKind || r.sameDecision {
 			plan.Keep, plan.Drop = source.fn, target.fn
 		}
 	}

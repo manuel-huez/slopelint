@@ -12,16 +12,17 @@ import (
 const nilLiteral = "nil"
 
 // Constants follows one result at a time through all normal returns.
-// An empty string represents an unknown result, including a cycle.
+// A missing literal means an unknown result, including a cycle.
 type Constants struct {
-	lookup   Lookup
-	inputs   Arguments
-	original Arguments
-	before   *Constants
-	skipped  map[*ast.FuncDecl][]Exclusion
-	proven   map[resultSlot]string
-	results  map[resultSlot]string
-	exits    map[*ssa.Function]*exits
+	zeroField ZeroField
+	lookup    Lookup
+	inputs    Arguments
+	original  Arguments
+	before    *Constants
+	skipped   map[*ast.FuncDecl][]Exclusion
+	proven    map[resultSlot]Input
+	results   map[resultSlot]Input
+	exits     map[*ssa.Function]*exits
 }
 
 // After applies the cumulative cuts and newly fixed inputs. Each edit
@@ -30,9 +31,10 @@ func (c *Constants) After(
 	inputs Arguments,
 	skipped map[*ast.FuncDecl][]Exclusion,
 	redirect Lookup,
+	zeroField ZeroField,
 ) *Constants {
 	next := NewConstants(c.lookup, inputs)
-	next.before, next.skipped = c, skipped
+	next.before, next.skipped, next.zeroField = c, skipped, zeroField
 
 	// A redirected call can change inputs and results anywhere the
 	// survivor forwards a value. Use old facts only to detect changes.
@@ -71,8 +73,8 @@ func NewConstants(lookup Lookup, inputs Arguments) *Constants {
 	return &Constants{
 		lookup:  lookup,
 		inputs:  inputs,
-		proven:  make(map[resultSlot]string),
-		results: make(map[resultSlot]string),
+		proven:  make(map[resultSlot]Input),
+		results: make(map[resultSlot]Input),
 		exits:   make(map[*ssa.Function]*exits),
 	}
 }
@@ -159,7 +161,7 @@ func (c *Constants) Fixed(body Body, index int) string {
 
 	// Compare complete strings, including in callers, without copying
 	// large literals into every diagnostic.
-	value := c.result(body, index)
+	value := c.result(body, index).literal
 	if len(value) > 0 && value[0] == '"' && value != `""` {
 		return "the same string"
 	}
@@ -167,9 +169,9 @@ func (c *Constants) Fixed(body Body, index int) string {
 	return value
 }
 
-func (c *Constants) result(body Body, index int) string {
+func (c *Constants) result(body Body, index int) Input {
 	slot := resultSlot{body.Function, index}
-	if value := c.proven[slot]; value != "" {
+	if value := c.proven[slot]; value.literal != "" {
 		return value
 	}
 
@@ -177,22 +179,22 @@ func (c *Constants) result(body Body, index int) string {
 		return value
 	}
 
-	c.results[slot] = ""
+	c.results[slot] = Input{}
 
 	if !body.permits(index) {
-		return ""
+		return Input{}
 	}
 
 	paths := c.normalExits(slot.fn)
 	if paths == nil {
-		return ""
+		return Input{}
 	}
 
-	var value string
+	var value Input
 	for _, ret := range paths.returns {
 		next := c.value(ret.Results[slot.index])
-		if next == "" || (value != "" && value != next) {
-			return ""
+		if next.literal == "" || (value.literal != "" && value.literal != next.literal) {
+			return Input{}
 		}
 
 		value = next
@@ -203,14 +205,103 @@ func (c *Constants) result(body Body, index int) string {
 	return value
 }
 
-func (c *Constants) value(v ssa.Value) string {
+// ZeroField identifies the declared field assumed zero in one simulation.
+// Package imports may have distinct go/types objects for the same field.
+type ZeroField func(owner types.Type, name string) bool
+
+// A field assumption concerns one declared field, through either form
+// of SSA selection. Loading a local copy preserves that origin. Writing
+// an unrelated field with the same name does not.
+func fieldInput(v ssa.Value, field ZeroField) Input {
+	if field == nil {
+		return Input{}
+	}
+
+	switch x := v.(type) {
+	case *ssa.Field:
+		return selectedZero(x.X.Type(), x.Field, field)
+	case *ssa.UnOp:
+		if addr, ok := x.X.(*ssa.FieldAddr); ok && x.Op == token.MUL {
+			ptr, ok := addr.X.Type().Underlying().(*types.Pointer)
+			if ok {
+				return selectedZero(ptr.Elem(), addr.Field, field)
+			}
+		}
+	case *ssa.ChangeType:
+		return fieldInput(x.X, field)
+	case *ssa.Call:
+		if arg := sizeArgument(x); arg != nil && fieldInput(arg, field).literal != "" {
+			return zeroInput(v.Type())
+		}
+	}
+
+	return Input{}
+}
+
+func selectedZero(t types.Type, index int, field ZeroField) Input {
+	if record, ok := t.Underlying().(*types.Struct); ok {
+		selected := record.Field(index)
+		if field(t, selected.Name()) {
+			// A numeric zero can decide a direct comparison. Keep floating
+			// and complex values out of the exact-literal and signature joins.
+			if b, basic := selected.Type().Underlying().(*types.Basic); basic {
+				switch {
+				case b.Info()&types.IsFloat != 0:
+					return Input{Value: constant.MakeFloat64(0)}
+				case b.Info()&types.IsComplex != 0:
+					return Input{Value: constant.MakeImag(constant.MakeInt64(0))}
+				}
+			}
+
+			return zeroInput(selected.Type())
+		}
+	}
+
+	return Input{}
+}
+
+func sizeArgument(call *ssa.Call) ssa.Value {
+	fn, ok := call.Call.Value.(*ssa.Builtin)
+	if !ok || (fn.Name() != "len" && fn.Name() != "cap") {
+		return nil
+	}
+
+	arg := call.Call.Args[0]
+	switch arg.Type().Underlying().(type) {
+	case *types.Map, *types.Slice, *types.Chan, *types.Basic:
+		return arg
+	}
+
+	// The length of a pointer to an array is independent of nilness.
+	return nil
+}
+
+func (c *Constants) knownInput(v ssa.Value) Input {
+	if p, ok := v.(*ssa.Parameter); ok {
+		param, _ := p.Object().(*types.Var)
+		return c.input(param)
+	}
+
+	if call, ok := v.(*ssa.Call); ok {
+		if arg := sizeArgument(call); arg != nil {
+			x := c.knownInput(arg)
+			if x.IsNil() || x.literal == `""` {
+				return zeroInput(v.Type())
+			}
+		}
+	}
+
+	return fieldInput(v, c.zeroField)
+}
+
+func (c *Constants) value(v ssa.Value) Input {
 	switch x := v.(type) {
 	case *ssa.Const:
 		if x.IsNil() {
-			return nilLiteral
+			return Input{literal: nilLiteral}
 		}
 
-		return scalarLiteral(x.Value)
+		return scalarInput(x.Value)
 	case *ssa.ChangeType:
 		return c.value(x.X)
 	case *ssa.Phi:
@@ -220,18 +311,17 @@ func (c *Constants) value(v ssa.Value) string {
 			return c.forwarded(call, x.Index)
 		}
 	case *ssa.Call:
-		return c.forwarded(x, 0)
-	case *ssa.Parameter:
-		param, _ := x.Object().(*types.Var)
-
-		value := c.input(param)
-		if !value.aggregate() {
-			return value.literal
+		if sizeArgument(x) == nil {
+			return c.forwarded(x, 0)
 		}
 	}
 
+	if value := c.knownInput(v); !value.aggregate() {
+		return value
+	}
+
 	// In particular, MakeInterface can turn a typed nil into a non-nil error.
-	return ""
+	return Input{}
 }
 
 func scalarLiteral(value constant.Value) string {
@@ -243,19 +333,19 @@ func scalarLiteral(value constant.Value) string {
 	return ""
 }
 
-func (c *Constants) join(phi *ssa.Phi) string {
+func (c *Constants) join(phi *ssa.Phi) Input {
 	paths := c.exits[phi.Parent()]
 	if v, ok := paths.joins[phi]; ok {
 		return v
 	}
 
 	if paths.joins == nil {
-		paths.joins = make(map[*ssa.Phi]string)
+		paths.joins = make(map[*ssa.Phi]Input)
 	}
 
-	paths.joins[phi] = ""
+	paths.joins[phi] = Input{}
 
-	var value string
+	var value Input
 
 	for i, edge := range phi.Edges {
 		pred := phi.Block().Preds[i]
@@ -265,8 +355,8 @@ func (c *Constants) join(phi *ssa.Phi) string {
 		}
 
 		next := c.value(edge)
-		if next == "" || (value != "" && value != next) {
-			return ""
+		if next.literal == "" || (value.literal != "" && value.literal != next.literal) {
+			return Input{}
 		}
 
 		value = next
@@ -277,10 +367,10 @@ func (c *Constants) join(phi *ssa.Phi) string {
 	return value
 }
 
-func (c *Constants) forwarded(call *ssa.Call, slot int) string {
+func (c *Constants) forwarded(call *ssa.Call, slot int) Input {
 	obj := staticFunc(call)
 	if obj == nil {
-		return ""
+		return Input{}
 	}
 
 	return c.result(c.lookup(obj), slot)
@@ -290,7 +380,7 @@ func (c *Constants) forwarded(call *ssa.Call, slot int) string {
 // routes to it. An unknown condition keeps both edges. A deferred function
 // can introduce another return through the synthetic recovery block.
 type exits struct {
-	joins     map[*ssa.Phi]string
+	joins     map[*ssa.Phi]Input
 	visited   []bool
 	omitted   map[*ssa.BasicBlock]*ssa.BasicBlock
 	returns   []*ssa.Return
@@ -486,12 +576,12 @@ func (c *Constants) decide(v ssa.Value) decision {
 		if d := c.zeroPredicate(x); d.known {
 			return d
 		}
-	case *ssa.Parameter, *ssa.Extract, *ssa.Phi:
+	case *ssa.Parameter, *ssa.Extract, *ssa.Phi, *ssa.Field, *ssa.UnOp:
 	default:
 		return decision{}
 	}
 
-	outcome := c.value(v)
+	outcome := c.value(v).literal
 	if outcome != "true" && outcome != "false" {
 		return decision{}
 	}
@@ -503,8 +593,11 @@ func (c *Constants) decide(v ssa.Value) decision {
 		known:      true,
 		targetFree: true,
 	}
-	if call, ok := v.(*ssa.Call); ok {
-		d.pos, d.operation = call.Pos(), "call"
+	switch x := v.(type) {
+	case *ssa.Call:
+		d.pos, d.operation = x.Pos(), "call"
+	case *ssa.Field, *ssa.UnOp:
+		d.pos = x.Pos()
 	}
 
 	return d
@@ -525,7 +618,7 @@ func (c *Constants) comparison(x *ssa.BinOp) decision {
 
 	known := decision{source: lhs, pos: x.Pos(), operation: "comparison", known: true}
 	if op == token.EQL || op == token.NEQ {
-		left, right := c.value(lhs), c.value(k)
+		left, right := c.value(lhs).literal, c.value(k).literal
 		if left != "" && right != "" {
 			known.targetFree = k.IsNil()
 			known.value = (left == right) == (op == token.EQL)
@@ -534,14 +627,7 @@ func (c *Constants) comparison(x *ssa.BinOp) decision {
 		}
 	}
 
-	p, ok := lhs.(*ssa.Parameter)
-	if !ok {
-		return decision{}
-	}
-
-	param, _ := p.Object().(*types.Var)
-
-	value := c.input(param)
+	value := c.knownInput(lhs)
 	if value.Value == nil || k.Value == nil || value.Value.Kind() != k.Value.Kind() {
 		return decision{}
 	}

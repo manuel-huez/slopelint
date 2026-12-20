@@ -307,7 +307,9 @@ func applyDeletions(issues []Issue, impacts map[token.Position]observe.Removal) 
 
 	for i, issue := range issues {
 		pos := issue.guard
-		if !pos.IsValid() {
+		// A proven operand uses its own edit site. Its enclosing expression
+		// is only for matching a stronger whole-condition diagnostic.
+		if issue.Kind == redundantBranchKind || !pos.IsValid() {
 			pos = issuePosition(issue)
 		}
 
@@ -461,11 +463,13 @@ type Issue struct {
 }
 
 const (
-	apiOverkillKind      = "api_overkill"
-	constantResultKind   = "constant_result"
-	untestedBranchKind   = "untested_branch"
-	unassertedBranchKind = "unasserted_branch"
-	redundantBranchKind  = "redundant_branch"
+	apiOverkillKind        = "api_overkill"
+	constantResultKind     = "constant_result"
+	untestedBranchKind     = "untested_branch"
+	testOnlyGuardKind      = "test_only_guard"
+	unassertedBranchKind   = "unasserted_branch"
+	redundantBranchKind    = "redundant_branch"
+	redundantConditionKind = "redundant_condition"
 
 	SeverityError   = "error"
 	SeverityWarning = "warning"
@@ -477,7 +481,7 @@ func RuleSeverity(kind string) string {
 	switch kind {
 	case smellcheck.SiblingClone,
 		"test_only_input",
-		"test_only_guard",
+		testOnlyGuardKind,
 		"test_only_result",
 		"test_only_parameter",
 		"masked_test_case":
@@ -492,7 +496,10 @@ type branchProofs map[token.Position]string
 func (proofs branchProofs) record(issues []Issue) {
 	for _, issue := range issues {
 		switch issue.Kind {
-		case "control_flow_merge", "redundant_condition", "redundant_guard":
+		case "control_flow_merge",
+			redundantConditionKind,
+			"redundant_guard",
+			"redundant_subexpression":
 			proofs[issuePosition(issue)] = issue.Kind
 		case redundantBranchKind:
 			pos := issuePosition(issue)
@@ -524,20 +531,38 @@ func combineBranchProofs(
 
 	stronger.record(issues)
 
+	// A rejecting predicate is stronger evidence than observing a test
+	// call on a different path. Keep one warning for that exact guard.
+	rejected := make(map[token.Position]bool)
+
+	for _, issue := range issues {
+		if issue.Kind == testOnlyGuardKind && issue.guard.IsValid() {
+			rejected[issue.guard] = true
+		}
+	}
+
 	return slices.DeleteFunc(issues, func(issue Issue) bool {
-		if issue.Kind != untestedBranchKind && issue.Kind != unassertedBranchKind &&
-			issue.Kind != redundantBranchKind {
-			return false
+		switch issue.Kind {
+		case testOnlyGuardKind:
+			return !issue.guard.IsValid() && rejected[issuePosition(issue)]
+		case untestedBranchKind, unassertedBranchKind, redundantBranchKind:
+			return stronger.supersedes(issue)
 		}
 
-		if issue.guard.IsValid() && stronger[issue.guard] != "" {
+		return false
+	})
+}
+
+func (proofs branchProofs) supersedes(issue Issue) bool {
+	if whole := proofs[issue.guard]; issue.guard.IsValid() && whole != "" {
+		if issue.Kind != redundantBranchKind || whole == redundantConditionKind {
 			return true
 		}
+	}
 
-		kind := stronger[issuePosition(issue)]
+	kind := proofs[issuePosition(issue)]
 
-		return kind != "" && kind != issue.Kind
-	})
+	return kind != "" && kind != issue.Kind
 }
 
 func sortIssues(issues []Issue) {

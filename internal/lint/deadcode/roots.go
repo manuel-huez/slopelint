@@ -80,6 +80,8 @@ func (index declIndex) addSatisfyingMethodRoots(pkg *types.Package, names []stri
 // in test files. Keep those edges separate from production liveness.
 type testGraph struct {
 	references map[string]string
+	required   map[string]struct{}
+	origins    map[string]struct{}
 	roots      map[string]struct{}
 	edges      deadCodeEdges
 	uses       *useCollector
@@ -98,9 +100,14 @@ type testBody struct {
 
 func (graph *deadCodeGraph) collectRoots(uses *useCollector) {
 	if graph.calls.program != nil {
-		graph.rootOwner = make(map[string]ast.Node)
+		graph.rootOwners = make(map[string]map[ast.Node]struct{})
+		for key := range graph.rootKeys {
+			graph.rootOwners[key] = map[ast.Node]struct{}{nil: {}}
+		}
+
 		graph.tests = &testGraph{
 			roots:   maps.Clone(graph.rootKeys),
+			origins: make(map[string]struct{}),
 			edges:   make(deadCodeEdges),
 			uses:    uses,
 			sources: make(map[string]testBody),
@@ -118,35 +125,54 @@ func (graph *deadCodeGraph) collectRoots(uses *useCollector) {
 }
 
 func (graph *deadCodeGraph) recordRoot(root deadCodeRootUse, targets map[string]struct{}) {
-	// Remember a unique owner only. Removing a reference in main
-	// must never hide an initializer's independent use.
+	// One input assumption can remove references from multiple roots.
+	// Keep every source owner until its own last reference disappears.
 	for key := range targets {
-		if old, ok := graph.rootOwner[key]; ok && old != root.node {
-			graph.rootOwner[key] = nil
-		} else {
-			graph.rootOwner[key] = root.node
+		if graph.rootOwners[key] == nil {
+			graph.rootOwners[key] = make(map[ast.Node]struct{})
 		}
+
+		graph.rootOwners[key][root.node] = struct{}{}
 	}
 
 	tests := graph.tests
 
-	fn, ok := root.node.(*ast.FuncDecl)
-	if ok && root.pkg.Name == mainPkgName && fn.Recv == nil && fn.Name.Name == mainPkgName &&
-		!exportedToHost(fn) {
-		key := deadCodeObjectKey(root.pkg.TypesInfo.Defs[fn.Name])
-		if key != "" {
-			if tests.edges[key] == nil {
-				tests.edges[key] = make(map[string]struct{})
-			}
-
-			maps.Copy(tests.edges[key], targets)
-
-			return
-		}
+	key, initializer := root.entrypoint()
+	if key == "" {
+		// Package variables, generated code and external hooks stay open.
+		maps.Copy(tests.roots, targets)
+		return
 	}
 
-	// Include package initialization, generated code and external hooks.
-	maps.Copy(tests.roots, targets)
+	// Initialization runs in tests as well as production. Keep the
+	// initializer itself open, not its directly called functions.
+	if initializer {
+		tests.roots[key] = struct{}{}
+	}
+
+	if tests.edges[key] == nil {
+		tests.edges[key] = make(map[string]struct{})
+	}
+
+	maps.Copy(tests.edges[key], targets)
+}
+
+func (root deadCodeRootUse) entrypoint() (string, bool) {
+	fn, ok := root.node.(*ast.FuncDecl)
+	if !ok || fn.Recv != nil || exportedToHost(fn) {
+		return "", false
+	}
+
+	if _, generated := root.pkg.GeneratedDecls[fn]; generated {
+		return "", false
+	}
+
+	initializer := fn.Name.Name == initFuncName
+	if !initializer && (root.pkg.Name != mainPkgName || fn.Name.Name != mainPkgName) {
+		return "", false
+	}
+
+	return deadCodeObjectKey(root.pkg.TypesInfo.Defs[fn.Name]), initializer
 }
 
 // Keep references in helpers, even in separate support packages, attached
@@ -155,12 +181,16 @@ func (tests *testGraph) declaration(site fieldSite, refs, required map[string]st
 	fn := site.fn
 	if fn == nil || fn.Name.Name == initFuncName {
 		maps.Copy(tests.roots, refs)
+		maps.Copy(tests.origins, refs)
+
 		return
 	}
 
 	key := deadCodeObjectKey(site.pkg.TypesInfo.Defs[fn.Name])
 	if key == "" {
 		maps.Copy(tests.roots, refs)
+		maps.Copy(tests.origins, refs)
+
 		return
 	}
 
@@ -173,6 +203,10 @@ func (tests *testGraph) declaration(site fieldSite, refs, required map[string]st
 
 	if len(required) == 0 {
 		required = nil
+	}
+
+	if entry {
+		tests.origins[key] = struct{}{}
 	}
 
 	tests.sources[key] = testBody{site: site, required: required, entry: entry}
@@ -438,6 +472,8 @@ func (graph *deadCodeGraph) testPaths(
 	report *observe.Report,
 ) (map[string]struct{}, observe.Scenarios) {
 	edges := graph.testEdges(scan)
+	defer func() { graph.tests.required = edges.reachable(graph.tests.origins) }()
+
 	routines := graph.routines(scan.signatures, live, report)
 
 	graph.tests.inactive = make(map[ast.Node]bool)
@@ -667,8 +703,8 @@ func (graph *deadCodeGraph) referenceRanges(
 		uses.addUse(l, at, n, stack)
 
 		for key := range at {
-			if _, original := edges[key]; !original &&
-				(ordinary || graph.rootOwner[key] != source) {
+			_, root := graph.rootOwners[key][source]
+			if _, original := edges[key]; !original && (ordinary || !root) {
 				continue
 			}
 
@@ -724,43 +760,6 @@ func droppedReferences(refs []referenceRange, skip observe.Exclusion) map[string
 	return lost
 }
 
-// Source references differ from runtime reachability. Fields belong
-// to their type. Every surviving method needs its receiver, including
-// an alias that the compiler resolves to a different named type.
-func (graph *deadCodeGraph) indexDependencies() {
-	graph.dependencies = maps.Clone(graph.edges)
-	methods := make(deadCodeEdges)
-
-	for key, decl := range graph.candidates {
-		switch n := decl.node.(type) {
-		case *ast.Field:
-			// The enclosing TypeSpec already contains every field reference.
-			delete(graph.dependencies, key)
-		case *ast.FuncDecl:
-			// A surviving type can still be passed through an interface or
-			// inspected dynamically. Never infer that its method set can shrink.
-			methods.add(decl.owner, key)
-
-			if receiver := decl.pkg.receiverName(n); receiver != "" {
-				graph.dependencies[key] = maps.Clone(graph.dependencies[key])
-				graph.dependencies.add(key, receiver)
-			}
-		}
-	}
-
-	graph.dependencies.includeMembers(methods)
-
-	graph.reverse = graph.dependencies.reversed()
-	for _, root := range graph.rootUses {
-		if fn, ok := root.node.(*ast.FuncDecl); ok && fn.Recv != nil {
-			graph.reverse.add(
-				root.pkg.receiverName(fn),
-				deadCodeObjectKey(root.pkg.TypesInfo.Defs[fn.Name]),
-			)
-		}
-	}
-}
-
 func (pkg *Package) receiverName(fn *ast.FuncDecl) string {
 	if fn.Recv == nil {
 		return ""
@@ -780,25 +779,22 @@ func (pkg *Package) receiverName(fn *ast.FuncDecl) string {
 // Start with the downstream region, then propagate surviving references
 // back through it. An entire recursive component can disappear together.
 // An independent caller of any member keeps its dependencies alive.
-func (graph *deadCodeGraph) newlyUnused(
-	lost deadCodeEdges,
-	fields map[string]bool,
-	keep string,
-) ([]string, map[string]struct{}) {
+func (c *cascade) newlyUnused() ([]string, map[string]struct{}) {
+	graph := c.sim.graph
 	if graph.reverse == nil {
-		graph.indexDependencies()
+		c.sim.indexDependencies()
 	}
 
 	for {
-		region := graph.downstream(lost, fields, keep)
+		region := graph.downstream(c.lost, c.sim.fields, c.keep)
 		if len(region) == 0 {
 			return nil, nil
 		}
 
-		production, tests := graph.survivors(region, lost)
+		production, tests := c.survivors(region)
 
 		changed := graph.unreferenced(region, production)
-		if !graph.dropFieldTypes(changed, tests, lost) {
+		if !graph.dropFieldTypes(changed, tests, c.lost) {
 			return changed, tests
 		}
 	}
@@ -882,20 +878,21 @@ func (graph *deadCodeGraph) dropFieldTypes(
 	return more
 }
 
-func (graph *deadCodeGraph) survivors(
-	region deadCodeEdges,
-	lost deadCodeEdges,
-) (map[string]struct{}, map[string]struct{}) {
+func (c *cascade) survivors(region deadCodeEdges) (map[string]struct{}, map[string]struct{}) {
+	graph := c.sim.graph
 	kept := make(map[string]struct{})
 	tested := make(map[string]struct{})
 
 	for key := range region {
-		if graph.tests.references[key] != "" {
+		// A zero-input assumption changes production only. Tests can
+		// still reach a helper through guards removed in earlier steps.
+		_, required := graph.tests.required[key]
+		if graph.tests.references[key] != "" || c.input != nil && required {
 			tested[key] = struct{}{}
 		}
 
 		for parent := range graph.reverse[key] {
-			if _, cut := lost[parent][key]; cut {
+			if _, cut := c.lost[parent][key]; cut {
 				continue
 			}
 

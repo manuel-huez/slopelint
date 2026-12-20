@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	"github.com/manuel-huez/slopelint/internal/lint/observe"
 	"github.com/manuel-huez/slopelint/internal/lint/outline"
 )
@@ -300,38 +299,38 @@ func compareDeadCodeDecl(left, right deadCodeDecl) int {
 // reaches as a whole.
 func (graph *deadCodeGraph) fieldFindings(
 	scan *usageScan,
-	live map[string]struct{},
-	mode deadCodeMode,
+	sim *simulation,
+	report *observe.Report,
 ) []Finding {
 	findings := make([]Finding, 0)
 
 	for key, decl := range graph.candidates {
-		if _, ok := live[key]; !ok || decl.kind != "field" {
+		if _, ok := graph.live[key]; !ok || decl.kind != "field" {
 			continue
 		}
 
-		sites := scan.sites[key]
-
-		finding, ok := scan.fieldFinding(decl, sites, mode)
-		if !ok {
-			continue
+		if finding, ok := scan.fieldFinding(key, decl, sim, report); ok {
+			findings = append(findings, finding)
 		}
+	}
 
-		if finding.Kind == testInputKind || finding.Kind == "unassigned_input" {
-			finding.Message += zeroImpact(sites) + graph.inputImpact(sites, scan)
-		}
-
-		findings = append(findings, finding)
+	if report != nil {
+		slices.SortFunc(report.Inputs, func(a, b observe.InputImpact) int {
+			return cmp.Or(cmp.Compare(b.ExposedLines, a.ExposedLines),
+				cmp.Compare(a.Position, b.Position), cmp.Compare(a.Field, b.Field))
+		})
 	}
 
 	return findings
 }
 
 func (scan *usageScan) fieldFinding(
+	key string,
 	decl deadCodeDecl,
-	sites []fieldSite,
-	mode deadCodeMode,
+	sim *simulation,
+	report *observe.Report,
 ) (Finding, bool) {
+	sites := scan.sites[key]
 	use, tests := fieldUses(sites)
 	_, readAll := scan.readAll[decl.owner]
 	_, writeAll := scan.writeAll[decl.owner]
@@ -339,7 +338,12 @@ func (scan *usageScan) fieldFinding(
 
 	switch {
 	case use&(fieldRead|fieldSet) == fieldRead:
-		return scan.inputFinding(decl, mode, tests)
+		finding, ok := scan.inputFinding(decl, sim != nil, tests)
+		if ok && sim != nil {
+			finding.Message += sim.inputImpact(key, finding.Kind, scan, report)
+		}
+
+		return finding, ok
 	case use&fieldRead == 0 && use&fieldAssign != 0 && !readAll:
 		return decl.fieldIssue("dead_code", "is set but never read by production code"), true
 	case readAll || writeAll || overwritten:
@@ -396,7 +400,7 @@ func (scan *usageScan) recordConstruction(key string, site fieldSite) {
 // literals only. Skip tagged fields and types built solely by decoders.
 func (scan *usageScan) inputFinding(
 	decl deadCodeDecl,
-	mode deadCodeMode,
+	repo bool,
 	tests fieldUse,
 ) (Finding, bool) {
 	// A test can require the default, with or without indirect writes.
@@ -409,7 +413,7 @@ func (scan *usageScan) inputFinding(
 		return decl.fieldIssue("dead_code", "is never set, so it is always the zero value"), true
 	}
 
-	if mode != deadCodeRepo {
+	if !repo {
 		return Finding{}, false
 	}
 
@@ -461,34 +465,118 @@ func testWriters(sites []fieldSite) string {
 	return fmt.Sprintf("%s and %d more", strings.Join(names[:examples], ", "), len(names)-examples)
 }
 
-func (graph *deadCodeGraph) inputImpact(
+// All guards on one field form a single conditional edit. Keep the
+// declaration and the guards themselves. A read can still have effects.
+func (sim *simulation) inputImpact(
+	key, kind string,
+	scan *usageScan,
+	report *observe.Report,
+) string {
+	sites := scan.sites[key]
+	evidence := sim.graph.inputEvidence(sites, scan)
+
+	decl := sim.graph.candidates[key]
+
+	impact := observe.InputImpact{
+		Field: decl.name, Kind: kind,
+		Position:   decl.pkg.FSet.PositionFor(decl.pos, false).String(),
+		Assumption: "Every production read of " + decl.name + " sees its zero value",
+	}
+	if _, indirect := scan.writeAll[decl.owner]; indirect {
+		impact.Assumption += ". Indirect writes are possible"
+	}
+
+	if report != nil {
+		inputSites(sites, &impact)
+	}
+
+	c := sim.inputCascade(kind, key)
+	c.testRefs[key] = struct{}{}
+	c.assumeZero(sites)
+
+	result := c.fieldImpact(impact, decl.pkg.MaxStates)
+	if result == nil {
+		if report != nil && kind != "dead_code" {
+			report.Inputs = append(report.Inputs, impact)
+		}
+
+		return evidence
+	}
+
+	impact.Impact = result
+	impact.ExposedLines = len(c.input.exposed)
+
+	warning := ""
+	if kind == testInputKind || c.input.dependency != "" || len(result.Tests) > 0 {
+		warning = ". Tests may still need the excluded paths"
+		impact.Assumption += warning
+	}
+
+	if report != nil {
+		report.Inputs = append(report.Inputs, impact)
+	}
+
+	guard := c.input.largest.Message(" if the field is always zero in production")
+
+	return guard + c.input.summary(impact) + warning + evidence
+}
+
+func (edit *inputEdit) summary(impact observe.InputImpact) string {
+	r := impact.Impact
+
+	message := ""
+	if len(r.Cascade) > 0 || len(r.Unused) > 0 || impact.ExposedLines > r.Lines {
+		message = fmt.Sprintf(". Under that assumption, review %d source line", r.Lines)
+		if r.Lines != 1 {
+			message += "s"
+		}
+	}
+
+	if impact.ExposedLines > r.Lines {
+		message += fmt.Sprintf(
+			" (%d including test dependencies such as %q)",
+			impact.ExposedLines,
+			edit.dependency,
+		)
+	}
+
+	if r.Truncated {
+		message += ". The estimate stops at the analysis limit"
+	}
+
+	return message
+}
+
+func (graph *deadCodeGraph) inputEvidence(
 	sites []fieldSite,
 	scan *usageScan,
 ) string {
-	largest, guard := graph.guardedGroup(sites, scan.testRefs)
-	message := ""
+	writers := testWriters(sites)
+	if writers == "" {
+		return ""
+	}
 
-	if writers := testWriters(sites); writers != "" {
+	for _, guard := range sites {
+		if guard.test || guard.sel == nil || guard.fn == nil || !guard.returnsForZero() {
+			continue
+		}
+
+		key := graph.liveFunction(guard)
+		if key == "" {
+			continue
+		}
+
 		if evidence := scan.signatures.inputEvidence(
-			largest.root,
+			graph.candidates[key],
 			guard,
 			sites,
 			graph.edges,
 		); evidence != "" {
 			return evidence
 		}
-
-		message = ". Test assignments in " + writers
 	}
 
-	if largest.functions <= 1 {
-		return message
-	}
-
-	return message + fmt.Sprintf(
-		". If %s always takes its first return, review it and the helpers only it reaches",
-		largest.root.name,
-	) + largest.details()
+	return ". Test assignments in " + writers
 }
 
 func (graph *deadCodeGraph) sourceBody(obj *types.Func) observe.Body {
@@ -615,85 +703,7 @@ func (site fieldSite) zeroTest(expr ast.Expr) bool {
 	test, ok := expr.(*ast.BinaryExpr)
 
 	return ok && test.Op == token.EQL &&
-		zeroReads{site.sel: site.pkg.TypesInfo}.comparesZero(test.X, test.Y)
-}
-
-// Evaluate each production body once with just the reads of the named
-// field set to zero. This assumption is conditional even for a field with
-// no direct writes. A decoder or an alias may supply a different value.
-type zeroReads map[*ast.SelectorExpr]*types.Info
-
-func zeroImpact(sites []fieldSite) string {
-	reads := make(zeroReads)
-
-	for _, site := range sites {
-		if !site.test && site.sel != nil && site.use&fieldRead != 0 {
-			reads[site.sel] = site.pkg.TypesInfo
-		}
-	}
-
-	var largest observe.Exclusion
-
-	seen := make(map[*ast.FuncDecl]bool)
-	for _, site := range sites {
-		if site.fn == nil || seen[site.fn] || reads[site.sel] == nil {
-			continue
-		}
-
-		seen[site.fn] = true
-
-		skipped := observe.ExcludedBy(site.fn, site.pkg.FSet, reads.predicate)
-		if skipped.Lines > largest.Lines {
-			largest = skipped
-		}
-	}
-
-	return largest.Message(" if the field is always zero in production")
-}
-
-func (reads zeroReads) predicate(expr ast.Expr) (bool, bool) {
-	if field, ok := expr.(*ast.SelectorExpr); ok {
-		return false, reads[field] != nil
-	}
-
-	test, ok := expr.(*ast.BinaryExpr)
-	if !ok {
-		return false, false
-	}
-	// After splitting && and || the only binary predicates are
-	// comparisons. Both operands must be zero in either order.
-	known := reads.comparesZero(test.X, test.Y) || reads.comparesZero(test.Y, test.X)
-
-	return test.Op == token.EQL || test.Op == token.GEQ || test.Op == token.LEQ, known
-}
-
-func (reads zeroReads) comparesZero(value, other ast.Expr) bool {
-	expr := ast.Unparen(value)
-
-	field, _ := expr.(*ast.SelectorExpr)
-	if call, ok := expr.(*ast.CallExpr); ok && len(call.Args) == 1 {
-		field, _ = ast.Unparen(call.Args[0]).(*ast.SelectorExpr)
-		if info := reads[field]; info == nil || !zeroLength(info, call, field) {
-			return false
-		}
-	}
-
-	info := reads[field]
-
-	return info != nil && zeroValue(info, other, info.TypeOf(value))
-}
-
-func zeroLength(info *types.Info, call *ast.CallExpr, field *ast.SelectorExpr) bool {
-	if astutil.BuiltinName(info, call) != "len" {
-		return false
-	}
-
-	switch info.TypeOf(field).Underlying().(type) {
-	case *types.Map, *types.Slice, *types.Chan, *types.Basic:
-		return true
-	default:
-		return false
-	}
+		site.comparesZero(test.X, test.Y)
 }
 
 func (decl deadCodeDecl) fieldIssue(kind string, message string) Finding {

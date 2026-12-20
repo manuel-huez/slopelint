@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/manuel-huez/slopelint/internal/lint/observe/model"
 	"golang.org/x/tools/go/ssa"
 )
 
@@ -269,7 +270,7 @@ func (r *localRecord) localUse(addr ssa.Value, ref ssa.Instruction) bool {
 func (r *localRecord) collectIndex(x *ssa.IndexAddr, remaining *int) bool {
 	c, ok := x.Index.(*ssa.Const)
 	if !ok {
-		return readOnlyFields(x, nil)
+		return model.ReadOnlyFields(x, nil)
 	}
 
 	i, ok := constantFact(c).index()
@@ -310,7 +311,7 @@ func readsCapture(c *ssa.MakeClosure, addr *ssa.Alloc) bool {
 	}
 
 	for i, v := range c.Bindings {
-		if v == addr && !readOnlyFields(fn.FreeVars[i], nil) {
+		if v == addr && !model.ReadOnlyFields(fn.FreeVars[i], nil) {
 			return false
 		}
 	}
@@ -481,7 +482,7 @@ func fieldStore(addr *ssa.FieldAddr) (*ssa.Store, bool) {
 				continue
 			}
 		case *ssa.FieldAddr:
-			if readOnlyFields(x, nil) {
+			if model.ReadOnlyFields(x, nil) {
 				continue
 			}
 		}

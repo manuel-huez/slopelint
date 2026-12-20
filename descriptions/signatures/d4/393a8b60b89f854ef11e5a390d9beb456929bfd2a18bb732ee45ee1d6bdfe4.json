@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return the product bits of two operands when partial sums are supported.","flow_signature":"Operand bits accumulate gated shifted parts through addition, skipping false bits and handling true bits directly.","boundary_signature":"An unknown bit with operand width above shortBits returns nil."}

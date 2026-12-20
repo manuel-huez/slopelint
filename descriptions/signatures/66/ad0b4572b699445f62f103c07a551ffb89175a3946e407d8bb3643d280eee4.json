@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Stores a nonempty bit word in a frame slot and reports success.","flow_signature":"An empty word fails; otherwise the slot map is initialized if needed and the value is stored.","boundary_signature":"Empty bit words return false without storing."}

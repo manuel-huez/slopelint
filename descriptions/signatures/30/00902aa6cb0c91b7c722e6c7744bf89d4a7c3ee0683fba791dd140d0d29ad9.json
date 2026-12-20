@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the bit slice for a field when layout and width match.","flow_signature":"Layout offsets and total bit length are checked, then adjacent offsets select the returned slice.","boundary_signature":"Missing layout or mismatched bit length returns nil."}

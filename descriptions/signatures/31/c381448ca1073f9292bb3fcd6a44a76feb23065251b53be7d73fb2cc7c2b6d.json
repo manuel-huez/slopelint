@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Produces a 64-bit digest from evaluated result bits or text sizes.","flow_signature":"Screen values are evaluated, then each result contributes selected bits encoded little-endian to the digest.","boundary_signature":"Text results hash size bits instead of data bits."}

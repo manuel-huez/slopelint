@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a decision program with layout and constant maps initialized.","flow_signature":"The query uses the index resolver and decision limit, then the returned program receives fresh maps.","boundary_signature":""}

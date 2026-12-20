@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report the data width for a type using direct width or record layout.","flow_signature":"Type input checks direct width first, then uses the final offset of a supported layout.","boundary_signature":"A zero direct width and unavailable layout produce zero."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Shifts a word left or right with optional sign extension.","flow_signature":"Left shifts prepend zero bits; right shifts copy from the offset and fill remaining positions with zero or sign bit.","boundary_signature":""}

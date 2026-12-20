@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Calculates binary results, shifts, and supported equality comparisons.","flow_signature":"Operand widths select shift or binary evaluation; equality cases use layouts, nil constants, or text comparison.","boundary_signature":"Unequal data widths fall through to equality handling only."}

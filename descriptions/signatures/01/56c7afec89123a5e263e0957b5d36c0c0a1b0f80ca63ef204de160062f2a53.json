@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return one result directly or combine multiple result data into one value.","flow_signature":"Result input returns the sole value unchanged, otherwise appends each result's data into a new value.","boundary_signature":"With zero results, the combined value contains nil data."}

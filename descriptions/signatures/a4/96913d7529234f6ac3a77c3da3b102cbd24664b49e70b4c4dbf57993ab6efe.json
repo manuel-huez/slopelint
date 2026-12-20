@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report whether a type has supported nonzero data or an allowed special form.","flow_signature":"Type input succeeds for nonzero data width, or enabled layouts with string or nilable underlying types.","boundary_signature":"Special string and nilable support requires layouts to be enabled."}

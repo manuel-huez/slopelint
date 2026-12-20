@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds text data to a value and reuses cached constant values.","flow_signature":"Nonconstants get variable text bits; constants reuse a cached value or classify text and store it when caching exists.","boundary_signature":"Constant values return prior cached entries when present."}

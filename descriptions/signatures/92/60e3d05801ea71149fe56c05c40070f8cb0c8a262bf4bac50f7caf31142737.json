@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolves a call to an eligible closed function or returns nil.","flow_signature":"The call target must be a function, eligible, and closed before the function is returned.","boundary_signature":"Nonfunction targets, ineligible functions, or open functions return nil."}

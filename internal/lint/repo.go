@@ -1,7 +1,6 @@
 package lint
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -458,11 +457,71 @@ func repoBehaviorIssues(
 	opts Options,
 	loadContext *packageLoadContext,
 ) ([]Issue, error) {
-	cache, files := repoBehaviorCache(inputs, results, opts)
+	fixedUTC := opts.repoDeadCode && stableTimeDependencies(loadContext, inputs)
+
+	cache, files := repoBehaviorCache(inputs, results, opts, fixedUTC)
 	if issues, ok := cachedBehaviorIssues(cache, files, opts); ok {
 		return issues, nil
 	}
 
+	linters, err := repoBehaviorLinters(inputs, results, loadContext, opts)
+	if err != nil {
+		return nil, err
+	}
+
+	sources := make(flowcheck.Sources)
+	pkgs := make([]*smellcheck.Package, len(linters))
+	byPackage := make(map[*smellcheck.Package]*linter, len(linters))
+	byPath := make(map[string]*linter, len(linters))
+
+	decls := repoDeclarations(linters)
+	for index, l := range linters {
+		pkg := l.repoBehaviorPackage(sources)
+		pkg.Excluded = decls.Excluded(index)
+		pkgs[index] = pkg
+		byPackage[pkg] = l
+		byPath[inputs[index].importPath] = l
+	}
+
+	plans := consolidationOptions(opts, inputs, results, pkgs)
+	plans.FixedUTC = fixedUTC
+
+	clones, program := smellcheck.RunBehaviorRepo(pkgs, &plans)
+	for pkg, findings := range clones {
+		byPackage[pkg].addSmellFindings(findings)
+	}
+
+	// The closed-world walk accounts for every reference to exported
+	// functions. Reuse its direct calls in the ordinary guard analysis.
+	var issues []Issue
+
+	var simulate deadcodecheck.Deletions
+	if opts.repoDeadCode {
+		issues, simulate = repoDeadCodeIssues(decls, program, opts.BranchReport)
+	}
+
+	if err := checkRepoFlows(levels, byPath, sources, summaries); err != nil {
+		return nil, err
+	}
+
+	for _, l := range linters {
+		issues = append(issues, l.issues()...)
+	}
+
+	index := indexEdits(pkgs, loadContext, plans.Reuse)
+	issues = index.simulateChanges(issues, results, simulate, opts.BranchReport, plans)
+
+	storeRepoBehaviorCache(cache, files, issues)
+
+	return issues, nil
+}
+
+func repoBehaviorLinters(
+	inputs []repoPackageInput,
+	results map[string]repoPackageLintResult,
+	loadContext *packageLoadContext,
+	opts Options,
+) ([]*linter, error) {
 	linters := make([]*linter, len(inputs))
 
 	err := runPackageJobs(len(inputs), func(index int) error {
@@ -484,51 +543,8 @@ func repoBehaviorIssues(
 
 		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
 
-	sources := make(flowcheck.Sources)
-	pkgs := make([]*smellcheck.Package, len(linters))
-	byPackage := make(map[*smellcheck.Package]*linter, len(linters))
-	byPath := make(map[string]*linter, len(linters))
-
-	for index, l := range linters {
-		pkg := l.repoBehaviorPackage(sources)
-		pkgs[index] = pkg
-		byPackage[pkg] = l
-		byPath[inputs[index].importPath] = l
-	}
-
-	var plans smellcheck.Consolidations
-
-	clones, program := smellcheck.RunBehaviorRepo(pkgs, &plans)
-	for pkg, findings := range clones {
-		byPackage[pkg].addSmellFindings(findings)
-	}
-
-	// The closed-world walk accounts for every reference to exported
-	// functions. Reuse its direct calls in the ordinary guard analysis.
-	var issues []Issue
-
-	var simulate deadcodecheck.Deletions
-	if opts.repoDeadCode {
-		issues, simulate = repoDeadCodeIssues(linters, program, opts.BranchReport)
-	}
-
-	if err := checkRepoFlows(levels, byPath, sources, summaries); err != nil {
-		return nil, err
-	}
-
-	for _, l := range linters {
-		issues = append(issues, l.issues()...)
-	}
-
-	issues = simulateChanges(issues, results, simulate, opts.BranchReport, plans)
-
-	storeRepoBehaviorCache(cache, files, issues)
-
-	return issues, nil
+	return linters, err
 }
 
 func cachedBehaviorIssues(
@@ -614,7 +630,7 @@ func checkRepoFlows(
 func repoBehaviorCache(
 	inputs []repoPackageInput,
 	results map[string]repoPackageLintResult,
-	opts Options,
+	opts Options, fixedUTC bool,
 ) (*analysisCache, []analysisCacheSourceFile) {
 	type packageKey struct {
 		Package string   `json:"package"`
@@ -652,7 +668,10 @@ func repoBehaviorCache(
 	}
 
 	cache, err := analysisCacheForSourceRoot("", opts, "behavior", func() (string, error) {
-		return analysisCacheFingerprintKey(keys)
+		return analysisCacheFingerprintKey(struct {
+			Packages []packageKey
+			FixedUTC bool
+		}{keys, fixedUTC})
 	})
 	if err != nil {
 		return nil, nil
@@ -949,42 +968,4 @@ func repoPackageDependencyLevels(inputs []repoPackageInput) [][]repoPackageInput
 	}
 
 	return ordered
-}
-
-// Ignore directives apply to both the diagnostic and its ranked proposal.
-func finalizeConsolidations(report *observe.Report, issues []Issue) {
-	if report == nil {
-		return
-	}
-
-	if len(report.Refactorings)+len(report.Consolidations) == 0 {
-		return
-	}
-
-	visible := consolidationIssues(issues)
-	report.Refactorings = slices.DeleteFunc(report.Refactorings, func(p observe.Refactoring) bool {
-		_, ok := visible[consolidationKey{p.Position, p.Kind}]
-		return !ok
-	})
-	slices.SortFunc(report.Refactorings, func(a, b observe.Refactoring) int {
-		return cmp.Or(
-			cmp.Compare(b.NetLines, a.NetLines),
-			cmp.Compare(a.Position, b.Position),
-			cmp.Compare(a.Kind, b.Kind),
-			cmp.Compare(a.Action, b.Action),
-		)
-	})
-
-	report.Consolidations = slices.DeleteFunc(
-		report.Consolidations,
-		func(p observe.Consolidation) bool {
-			_, ok := visible[keyForConsolidation(p)]
-			return !ok
-		},
-	)
-
-	slices.SortStableFunc(
-		report.Consolidations,
-		func(a, b observe.Consolidation) int { return cmp.Compare(b.NetLines, a.NetLines) },
-	)
 }

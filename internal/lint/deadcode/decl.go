@@ -16,11 +16,12 @@ import (
 	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 )
 
-// declIndex adds each production declaration as a dead-code candidate or,
-// when it must stay live, as a root use.
-type declIndex struct {
-	graph  *deadCodeGraph
-	linked map[string]bool
+// Declarations shares source facts between behavior proofs and the
+// subsequent liveness analysis of the same selected packages.
+type Declarations struct {
+	packages []*Package
+	graph    *deadCodeGraph
+	linked   map[string]bool
 }
 
 // A linkname can appear apart from the declaration and on only one
@@ -62,7 +63,7 @@ func addLinkedNames(names map[string]bool, pkgPath, comment string) {
 }
 
 // The linker puts the package before the receiver, unlike Func.FullName.
-func (index declIndex) linkedFunc(fn *types.Func) bool {
+func (index Declarations) linkedFunc(fn *types.Func) bool {
 	if len(index.linked) == 0 {
 		return false
 	}
@@ -93,7 +94,7 @@ func exportedToHost(fn *ast.FuncDecl) bool {
 	return false
 }
 
-func (index declIndex) addPackageDecls(l *packageLinter, mode deadCodeMode) {
+func (index Declarations) addPackageDecls(l *packageLinter, mode deadCodeMode) {
 	l.forEachProductionDecl(func(decl ast.Decl) {
 		if _, ok := l.pkg.GeneratedDecls[decl]; ok {
 			index.addRootUses(l, decl)
@@ -104,11 +105,11 @@ func (index declIndex) addPackageDecls(l *packageLinter, mode deadCodeMode) {
 	})
 }
 
-func (index declIndex) addRootUses(l *packageLinter, node ast.Node) {
+func (index Declarations) addRootUses(l *packageLinter, node ast.Node) {
 	index.graph.rootUses = append(index.graph.rootUses, deadCodeRootUse{pkg: l.pkg, node: node})
 }
 
-func (index declIndex) addDecl(l *packageLinter, decl ast.Decl, mode deadCodeMode) {
+func (index Declarations) addDecl(l *packageLinter, decl ast.Decl, mode deadCodeMode) {
 	switch decl := decl.(type) {
 	case *ast.FuncDecl:
 		index.addFuncDecl(l, decl, mode)
@@ -117,7 +118,7 @@ func (index declIndex) addDecl(l *packageLinter, decl ast.Decl, mode deadCodeMod
 	}
 }
 
-func (index declIndex) addFuncDecl(
+func (index Declarations) addFuncDecl(
 	l *packageLinter,
 	fn *ast.FuncDecl,
 	mode deadCodeMode,
@@ -270,7 +271,7 @@ func typeIsUniverseType(typ types.Type, name string) bool {
 	return types.Identical(typ, types.Universe.Lookup(name).Type())
 }
 
-func (index declIndex) addFuncCandidate(
+func (index Declarations) addFuncCandidate(
 	pkg *Package,
 	obj *types.Func,
 	fn *ast.FuncDecl,
@@ -295,7 +296,7 @@ func (index declIndex) addFuncCandidate(
 	})
 }
 
-func (index declIndex) addGenDecl(
+func (index Declarations) addGenDecl(
 	l *packageLinter,
 	decl *ast.GenDecl,
 	mode deadCodeMode,
@@ -313,12 +314,12 @@ func (index declIndex) addGenDecl(
 				initializer = spec
 			}
 
-			index.addValueSpec(l, decl.Tok, spec.Names, initializer, mode)
+			index.addValueSpec(l, decl, spec.Names, initializer, mode)
 		}
 	}
 }
 
-func (index declIndex) addTypeSpec(
+func (index Declarations) addTypeSpec(
 	l *packageLinter,
 	spec *ast.TypeSpec,
 	mode deadCodeMode,
@@ -346,7 +347,7 @@ func (index declIndex) addTypeSpec(
 	index.addStructFieldCandidates(l, spec, mode)
 }
 
-func (index declIndex) addStructFieldCandidates(
+func (index Declarations) addStructFieldCandidates(
 	l *packageLinter,
 	spec *ast.TypeSpec,
 	mode deadCodeMode,
@@ -397,14 +398,14 @@ func (l *packageLinter) deadCodeStructFieldObject(
 	return obj, obj != nil && obj.IsField()
 }
 
-func (index declIndex) addValueSpec(
+func (index Declarations) addValueSpec(
 	l *packageLinter,
-	tok token.Token,
+	decl *ast.GenDecl,
 	names []*ast.Ident,
 	spec *ast.ValueSpec,
 	mode deadCodeMode,
 ) {
-	sideEffect := tok == token.VAR && slices.ContainsFunc(spec.Values, astutil.HasCall)
+	sideEffect := decl.Tok == token.VAR && slices.ContainsFunc(spec.Values, astutil.HasCall)
 	rootSpec := false
 
 	for _, name := range names {
@@ -420,18 +421,19 @@ func (index declIndex) addValueSpec(
 		}
 
 		kind := "const"
-		if tok == token.VAR {
+		if decl.Tok == token.VAR {
 			kind = "var"
 		}
 
 		index.graph.addCandidate(deadCodeObjectKey(obj), deadCodeDecl{
-			obj:      obj,
-			node:     spec,
-			name:     name.Name,
-			kind:     kind,
-			pos:      name.Pos(),
-			exported: ast.IsExported(name.Name),
-			pkg:      l.pkg,
+			obj:         obj,
+			node:        spec,
+			name:        name.Name,
+			kind:        kind,
+			pos:         name.Pos(),
+			singleConst: decl.Tok == token.CONST && !decl.Lparen.IsValid() && len(names) == 1,
+			exported:    ast.IsExported(name.Name),
+			pkg:         l.pkg,
 		})
 	}
 
@@ -455,9 +457,8 @@ type constantSource struct {
 	value astutil.ConstantValue
 }
 
-func (graph *deadCodeGraph) indexConstants(pkgs []*Package) {
+func (graph *deadCodeGraph) indexConstants(pkgs []*Package, sdk standardDefinitions) {
 	graph.definitions = make(map[string]constantSource)
-	sdk := make(standardDefinitions)
 
 	for _, pkg := range pkgs {
 		if pkg == nil {
@@ -468,7 +469,7 @@ func (graph *deadCodeGraph) indexConstants(pkgs []*Package) {
 			graph.indexFileConstants(pkg, file)
 		}
 
-		if graph.calls.program == nil {
+		if sdk == nil || len(pkg.TrimmedDirs) == 0 {
 			continue
 		}
 
@@ -577,7 +578,11 @@ func (graph *deadCodeGraph) targetConstant(obj types.Object) bool {
 	}
 
 	if obj.Pkg() == types.Unsafe {
-		return true
+		// The type unsafe.Pointer itself does not fold to a layout
+		// constant. Calls to Sizeof, Alignof and Offsetof can.
+		_, builtin := obj.(*types.Builtin)
+
+		return builtin
 	}
 
 	switch obj.(type) {

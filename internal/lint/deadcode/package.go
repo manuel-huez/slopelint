@@ -7,7 +7,9 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	"github.com/manuel-huez/slopelint/internal/lint/observe"
 	"golang.org/x/tools/go/ssa"
 )
@@ -62,40 +64,103 @@ type SourceDir struct {
 type Merge struct {
 	Keep, Drop *ast.FuncDecl
 	Impact     *observe.Removal
+	Calls      []Replacement
+	MoveTo     *types.TypeName
+	required   []*ast.FuncDecl
+}
+
+// Independent checks that another redirect cannot rewrite a path from
+// a survivor. Two individually safe substitutions can cause recursion.
+func Independent(merges []Merge) bool {
+	drops := make(map[*ast.FuncDecl]bool, len(merges))
+	for _, m := range merges {
+		if m.Drop != nil {
+			drops[m.Drop] = true
+		}
+	}
+
+	for _, m := range merges {
+		for _, dep := range m.required {
+			if drops[dep] {
+				return false
+			}
+		}
+	}
+
+	return true
+}
+
+// Replacement names the survivor at an existing direct call site.
+type Replacement struct {
+	Files  *token.FileSet
+	Syntax *ast.CallExpr
+	Callee string
 }
 
 // Deletions evaluates guard cuts and populates each merge's impact.
 // Each edit is evaluated in isolation without mutating the syntax tree.
 type Deletions func([]Merge) map[token.Position]observe.Removal
 
-// Private reports production-dead private declarations within one package.
-func Private(pkg *Package) []Finding {
-	findings, _ := Repo([]*Package{pkg}, nil, nil)
-	return findings
+// Index prepares one source graph for a single analysis run.
+func Index(pkgs []*Package) *Declarations {
+	graph := &deadCodeGraph{
+		targetDependent: make(map[string]bool),
+		candidates:      make(map[string]deadCodeDecl),
+		rootKeys:        make(map[string]struct{}),
+		edges:           make(deadCodeEdges),
+	}
+
+	return &Declarations{packages: pkgs, graph: graph, linked: linkedNames(pkgs)}
 }
 
-// Repo analyzes declaration reachability and conditional input impacts.
-// The returned program shares its graph with design and deletion analysis.
-func Repo(pkgs []*Package, program *ssa.Program, report *observe.Report) ([]Finding, *Program) {
+// Excluded returns objects whose selected definitions cannot support
+// a portable proof. SSA has already replaced constants by literals, so
+// follow their declarations here, across package boundaries. A local
+// constant's initializer is in the AST of the function itself.
+func (index *Declarations) Excluded(i int) map[types.Object]bool {
+	graph := index.graph
+	if graph.definitions == nil {
+		graph.indexConstants(index.packages, make(standardDefinitions))
+	}
+
+	pkg := index.packages[i]
+	excluded := make(map[types.Object]bool)
+
+	for _, obj := range pkg.TypesInfo.Uses {
+		if pkg.testFunction(obj) || isPackageLevelDeadCodeObject(obj) && graph.targetConstant(obj) {
+			excluded[obj] = true
+		}
+	}
+
+	for _, fn := range pkg.ProductionFuncs {
+		if obj, ok := pkg.TypesInfo.Defs[fn.Name].(*types.Func); ok &&
+			(index.linkedFunc(obj) || exportedToHost(fn) || graph.targetDependent[deadCodeObjectKey(obj)]) {
+			excluded[obj] = true
+		}
+	}
+
+	return excluded
+}
+
+// Analyze computes declaration reachability and conditional input impacts.
+// Run it once, after all users of Excluded have obtained their inputs.
+func (index *Declarations) Analyze(
+	program *ssa.Program,
+	report *observe.Report,
+) ([]Finding, *Program) {
+	pkgs, graph := index.packages, index.graph
+	graph.calls.program = program
+
 	mode := deadCodePrivate
 	if program != nil {
 		mode = deadCodeRepo
 	}
 
-	graph := &deadCodeGraph{
-		calls:           callIndex{program: program},
-		targetDependent: make(map[string]bool),
-		candidates:      make(map[string]deadCodeDecl),
-		rootUses:        make([]deadCodeRootUse, 0),
-		rootKeys:        make(map[string]struct{}),
-		edges:           make(deadCodeEdges),
-	}
 	decls := &funcDeclIndex{
 		packages: make(map[string]*Package),
 		cache:    make(map[*types.Func]*ast.FuncDecl),
 		misses:   make(map[*types.Func]struct{}),
 	}
-	index := declIndex{graph: graph, linked: linkedNames(pkgs)}
 	ignored := make(map[*Package]map[token.Pos]struct{})
 
 	for _, pkg := range pkgs {
@@ -140,7 +205,9 @@ func Repo(pkgs []*Package, program *ssa.Program, report *observe.Report) ([]Find
 	live := graph.liveObjects(uses)
 
 	graph.live = live
-	graph.indexConstants(pkgs)
+	if graph.definitions == nil {
+		graph.indexConstants(pkgs, nil)
+	}
 
 	scan := graph.scanUses(pkgs, mode, live)
 	scan.signatures.propagate(graph.candidates)
@@ -323,6 +390,330 @@ func (p *Program) Specialize(
 	c.recheck(dirty, nil)
 
 	return c.finish(root, lines, p.owners[functions[0]].routine.Limit)
+}
+
+func (sim *Program) mergeAll(merges []Merge) {
+	if len(merges) == 0 {
+		return
+	}
+
+	byDecl := make(map[*ast.FuncDecl]*branchOwner, len(sim.owners))
+	for _, owner := range sim.owners {
+		byDecl[owner.site.fn] = owner
+	}
+
+	candidates := make(map[string]*ast.FuncDecl)
+
+	for _, pair := range merges {
+		if m := byDecl[pair.Drop]; m != nil {
+			candidates[m.key] = pair.Drop
+		}
+	}
+
+	for i, pair := range merges {
+		keep, drop := byDecl[pair.Keep], byDecl[pair.Drop]
+		if !compatible(keep, drop) {
+			continue
+		}
+
+		merges[i] = sim.resolveMerge(keep, drop, candidates)
+	}
+}
+
+// Keep and every routine it reaches must survive the redirect. In
+// particular, replacing a callee by its wrapper would create recursion.
+func (sim *Program) resolveMerge(
+	keep, drop *branchOwner,
+	candidates map[string]*ast.FuncDecl,
+) Merge {
+	var target *types.TypeName
+
+	calls := replacements(drop, keep.visibleName)
+	if calls == nil && keep.site.pkg != drop.site.pkg {
+		target, calls = jointOwner(keep, drop)
+	}
+
+	if calls == nil {
+		return Merge{}
+	}
+
+	edges := sim.graph.edges
+
+	var required []*ast.FuncDecl
+
+	for key := range edges.reachable(map[string]struct{}{keep.key: {}}) {
+		if _, ok := edges[key][drop.key]; ok || uncertainCalls(sim.graph.candidates[key]) {
+			return Merge{}
+		}
+
+		if fn := candidates[key]; fn != nil {
+			required = append(required, fn)
+		}
+	}
+
+	for key := range edges.reachable(map[string]struct{}{drop.key: {}}) {
+		if uncertainCalls(sim.graph.candidates[key]) {
+			return Merge{}
+		}
+	}
+
+	return Merge{
+		Keep:     keep.site.fn,
+		Drop:     drop.site.fn,
+		MoveTo:   target,
+		Calls:    calls,
+		Impact:   sim.merge(keep, drop),
+		required: required,
+	}
+}
+
+// A function variable can acquire its target in init. A method in a
+// _test.go file can hide a promoted production method. Neither edge can
+// be ruled out by the augmented graph, even if an edit still compiles.
+func uncertainCalls(decl deadCodeDecl) bool {
+	fn, ok := decl.node.(*ast.FuncDecl)
+	if !ok || fn.Body == nil {
+		return false
+	}
+
+	info := decl.pkg.TypesInfo
+
+	for node := range ast.Preorder(fn.Body) {
+		switch n := node.(type) {
+		case *ast.SelectorExpr:
+			if sel := info.Selections[n]; sel != nil && unstableSelection(decl.pkg, sel) {
+				return true
+			}
+		case *ast.CallExpr:
+			if info.Types[n.Fun].IsType() {
+				continue
+			}
+
+			switch info.Uses[astutil.CalleeIdent(n.Fun)].(type) {
+			case *types.Func, *types.Builtin:
+			default:
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+func unstableSelection(p *Package, sel *types.Selection) bool {
+	if sel.Kind() == types.FieldVal {
+		return false
+	}
+
+	if types.IsInterface(sel.Recv()) {
+		return true
+	}
+
+	return p.testFunction(sel.Obj())
+}
+
+func (p *Package) testFunction(obj types.Object) bool {
+	fn, ok := obj.(*types.Func)
+
+	return ok && fn.Pkg() == p.TypesPkg &&
+		strings.HasSuffix(p.FSet.PositionFor(obj.Pos(), false).Filename, "_test.go")
+}
+
+func jointOwner(keep, drop *branchOwner) (*types.TypeName, []Replacement) {
+	name := keep.site.fn.Name
+
+	target := dataOwner(keep.routine.Function.Signature)
+	if !name.IsExported() || target == nil || target.Pkg().Scope().Lookup(name.Name) != nil {
+		return nil, nil
+	}
+
+	path := target.Pkg().Path()
+	if path == keep.site.pkg.ImportPath || path == drop.site.pkg.ImportPath {
+		return nil, nil
+	}
+
+	atSite := func(site observe.CallSite) string { return visibleName(site, path, name, "") }
+
+	a, b := replacements(keep, atSite), replacements(drop, atSite)
+	if a == nil || b == nil {
+		return nil, nil
+	}
+
+	return target, append(a, b...)
+}
+
+func dataOwner(sig *types.Signature) *types.TypeName {
+	if sig.Params().Len() != 1 || sig.Results().Len() != 1 ||
+		!types.Identical(sig.Params().At(0).Type(), sig.Results().At(0).Type()) {
+		return nil
+	}
+
+	t := types.Unalias(sig.Params().At(0).Type())
+	if list, ok := t.(*types.Slice); ok {
+		t = types.Unalias(list.Elem())
+	}
+
+	named, ok := t.(*types.Named)
+	if !ok || named.Obj().Pkg() == nil {
+		return nil
+	}
+
+	return named.Obj()
+}
+
+// Only redirect complete, direct call sets. The ordinary graph already
+// excludes generated, generic, target-dependent and production-dead bodies
+// from this index. A function value can escape to an unknown caller.
+func (sim *Program) merge(keep, drop *branchOwner) *observe.Removal {
+	c := sim.newCascade()
+	c.keep = keep.key
+	c.original = make(observe.Arguments)
+	c.redirect = func(obj *types.Func) observe.Body {
+		body := sim.graph.sourceBody(obj)
+		if body.Function == drop.routine.Function {
+			return keep.routine.Body
+		}
+
+		return body
+	}
+
+	// All incoming calls, including tests, now reach Keep. Only Drop's
+	// outgoing edges disappear. Its own body counts once even in a cycle.
+	c.unused[drop.key] = true
+	c.lost[drop.key] = sim.graph.edges[drop.key]
+	fn := drop.site.fn
+	lines := make(observe.Lines)
+	span := lines.Add(drop.site.pkg.FSet, fn.Name.Name, fn.Pos(), fn.End())
+	root := observe.Removal{Position: span.Position, Kind: "merge", Statements: span}
+	dirty := make(map[*branchOwner]struct{})
+	c.dropCalls(fn, observe.Exclusion{}, dirty)
+	c.dependents(&root, lines, dirty)
+	c.recheck(dirty, nil)
+	result := c.finish(root, lines, drop.site.pkg.MaxStates)
+
+	return &result
+}
+
+func compatible(keep, drop *branchOwner) bool {
+	if keep == nil || drop == nil || keep == drop {
+		return false
+	}
+
+	a, b := keep.routine, drop.routine
+
+	return !a.CompileOnlyUse && !b.CompileOnlyUse && len(a.Calls) > 0 && len(b.Calls) > 0 &&
+		a.Function.Signature.Recv() == nil && b.Function.Signature.Recv() == nil &&
+		sameContract(a.Function.Signature, b.Function.Signature)
+}
+
+// Separate importers can load distinct objects for a single declaration.
+// Only admit simple named value types here. CheckSet then checks all
+// edited calls again under one importer before confirming the redirect.
+func sameContract(a, b *types.Signature) bool {
+	if types.Identical(a, b) {
+		return true
+	}
+
+	if a.Variadic() != b.Variadic() {
+		return false
+	}
+
+	return sameSlots(a.Params(), b.Params()) && sameSlots(a.Results(), b.Results())
+}
+func sameSlots(a, b *types.Tuple) bool {
+	if a.Len() != b.Len() {
+		return false
+	}
+
+	for i := range a.Len() {
+		x, y := types.Unalias(a.At(i).Type()), types.Unalias(b.At(i).Type())
+		l, ls := x.(*types.Slice)
+
+		r, rs := y.(*types.Slice)
+		if ls && rs {
+			x, y = types.Unalias(l.Elem()), types.Unalias(r.Elem())
+		}
+
+		if types.Identical(x, y) {
+			continue
+		}
+
+		if !sameNamed(x, y) {
+			return false
+		}
+	}
+
+	return true
+}
+func sameNamed(a, b types.Type) bool {
+	x, ok := a.(*types.Named)
+	y, other := b.(*types.Named)
+
+	return ok && other && x.TypeArgs().Len() == 0 && y.TypeArgs().Len() == 0 &&
+		x.Obj().
+			Pkg() !=
+			nil && y.Obj().Pkg() != nil && x.Obj().Name() == y.Obj().Name() && x.Obj().Pkg().Path() == y.Obj().Pkg().Path()
+}
+
+func replacements(owner *branchOwner, callee func(observe.CallSite) string) []Replacement {
+	var calls []Replacement
+
+	for _, site := range owner.routine.Calls {
+		name := callee(site)
+		if name == "" || site.Syntax == nil || site.TargetDependent {
+			return nil
+		}
+
+		calls = append(calls, Replacement{site.Files, site.Syntax, name})
+	}
+
+	return calls
+}
+
+// A caller must be able to name the survivor without moving declarations
+// or introducing an import. Check for local shadowing at the actual call.
+func (keep *branchOwner) visibleName(site observe.CallSite) string {
+	return visibleName(site, keep.site.pkg.ImportPath, keep.site.fn.Name, keep.key)
+}
+
+func visibleName(site observe.CallSite, path string, name *ast.Ident, key string) string {
+	caller := observe.Enclosing(site.Call.Parent()).Package()
+	if caller == nil {
+		return ""
+	}
+
+	pos := site.Call.Pos()
+	pkg := caller.Pkg.Scope()
+
+	scope := pkg.Innermost(pos)
+	if scope == nil {
+		return ""
+	}
+
+	if _, obj := scope.LookupParent(name.Name, pos); key != "" && deadCodeObjectKey(obj) == key {
+		return name.Name
+	}
+
+	if !name.IsExported() {
+		return ""
+	}
+
+	file := scope
+	for file.Parent() != pkg {
+		file = file.Parent()
+	}
+
+	for _, alias := range file.Names() {
+		imported, ok := file.Lookup(alias).(*types.PkgName)
+		if ok && imported.Imported().Path() == path {
+			_, obj := scope.LookupParent(alias, pos)
+			if obj == imported {
+				return alias + "." + name.Name
+			}
+		}
+	}
+
+	return ""
 }
 
 func (graph *deadCodeGraph) simulation(scan *usageScan) *Program {

@@ -16,6 +16,27 @@ import (
 // original identity tag for effects and returns.
 type literals map[string]uint64
 
+func (p *program) stringValue(v value, k *ssa.Const) value {
+	if k == nil {
+		v.text = p.variable(shortBits)
+		return v
+	}
+
+	// Equal constant results in two bodies may use different SSA nodes.
+	// Only closed comparisons can share the value without exposing storage.
+	text := constant.StringVal(k.Value)
+	if prior, ok := p.constants[text]; ok {
+		return prior
+	}
+
+	v.text = p.class(text)
+	if p.constants != nil {
+		p.constants[text] = v
+	}
+
+	return v
+}
+
 func (p *program) class(text string) word {
 	if p.texts == nil {
 		p.texts = make(literals)

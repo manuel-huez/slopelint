@@ -21,7 +21,7 @@ import (
 // the callers in other packages that instantiate the function with that type.
 // Only constraints with unexported methods matter: exported methods are kept
 // anyway when the package is checked alone.
-func (index declIndex) addConstraintMethodRoots(
+func (index Declarations) addConstraintMethodRoots(
 	pkg *types.Package,
 	params *types.TypeParamList,
 ) {
@@ -45,7 +45,7 @@ func (index declIndex) addConstraintMethodRoots(
 	}
 }
 
-func (index declIndex) addSatisfyingMethodRoots(pkg *types.Package, names []string) {
+func (index Declarations) addSatisfyingMethodRoots(pkg *types.Package, names []string) {
 	scope := pkg.Scope()
 
 	for _, typeName := range scope.Names() {
@@ -954,9 +954,12 @@ func (graph *deadCodeGraph) removable(key string, lost deadCodeEdges, fields map
 		return false
 	}
 
-	switch graph.candidates[key].node.(type) {
+	decl := graph.candidates[key]
+	switch decl.node.(type) {
 	case *ast.FuncDecl, *ast.TypeSpec:
 		return true
+	case *ast.ValueSpec:
+		return decl.singleConst
 	default:
 		return fields[key]
 	}

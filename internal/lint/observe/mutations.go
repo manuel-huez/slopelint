@@ -1,10 +1,12 @@
 package observe
 
 import (
+	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
 	"maps"
+	"path/filepath"
 	"slices"
 
 	"golang.org/x/tools/go/ssa"
@@ -35,8 +37,16 @@ func (r *replay) spend(n int) bool {
 	return r.remaining >= 0
 }
 
+// Reuse the SSA storage index and map capacity across checks inside one
+// function. start clears all values before each invocation. A live test
+// caller and a nested return query must never use the same frame.
+type assertionFrames struct {
+	callers []bindings
+	returns map[*ssa.Function]bindings
+}
+
 type predicate struct {
-	frames       []bindings
+	frames       *assertionFrames
 	given        map[*ssa.Call]*tupleGuard
 	branch       *ssa.If
 	failure      token.Pos
@@ -128,6 +138,8 @@ func (q *assertionQuery) inspect(
 		return
 	}
 
+	var frames assertionFrames
+
 	for _, b := range fn.Blocks {
 		branch, ok := b.Instrs[len(b.Instrs)-1].(*ssa.If)
 		if !ok {
@@ -140,6 +152,7 @@ func (q *assertionQuery) inspect(
 		}
 
 		check := predicate{
+			frames:  &frames,
 			branch:  branch,
 			failure: pos,
 			rejects: reject,
@@ -315,14 +328,16 @@ func (q assertionQuery) compare(
 	// The original evaluation records which calls supplied its facts.
 	// Keep the index local to this one input and assertion.
 	q.original = newReturnFacts(q.resolve, q.limit)
-	q.original.frames = make(map[*ssa.Function]bindings)
+
+	if check.frames.returns == nil {
+		check.frames.returns = make(map[*ssa.Function]bindings)
+	}
+
+	q.original.frames = check.frames.returns
 	q.original.callers = make(map[*ssa.Function][]*ssa.Function)
 
-	// Keep test invocations separate from ordinary calls into the same
-	// function. The caller stays live while a helper is evaluated.
-	check.frames = make([]bindings, len(via)+1)
-	for i := range check.frames {
-		check.frames[i] = newBindings(nil)
+	for len(check.frames.callers) <= len(via) {
+		check.frames.callers = append(check.frames.callers, newBindings(nil))
 	}
 
 	candidates := choicesByDepth{edges: make(map[*ssa.If]outcome)}
@@ -531,7 +546,7 @@ func (q assertionQuery) evaluate(check predicate, via []invocation, r *replay) (
 
 	returns.replay = r
 
-	return check.evaluate(via, check.frames[len(via)].start(returns))
+	return check.evaluate(via, check.frames.callers[len(via)].start(returns))
 }
 
 // An edit can affect the edited function and any of its callers. Only
@@ -578,7 +593,7 @@ func (c predicate) evaluate(via []invocation, p bindings) (bool, bool) {
 			args.overlay(frame.row)
 		}
 
-		callee := c.frames[n-1].start(p.returns).bind(frame.fn, args)
+		callee := c.frames.callers[n-1].start(p.returns).bind(frame.fn, args)
 		callee.argument = func(param *ssa.Parameter, path resultCheckPath) fact {
 			return p.project(frame.argument(param), path)
 		}
@@ -802,4 +817,30 @@ func (edit *Change) reject(
 		edit.Checks,
 		Rejection{TestCheck: check.invocation(root, via), Baseline: baseline},
 	)
+}
+
+// A production-only proof leaves tests open. Warn only when a passing
+// check rejects the same edit, if reached.
+func (change *Change) testWarning(gap Gap) (Gap, bool) {
+	if change.Proof != rejectedProof {
+		return Gap{}, false
+	}
+
+	var first *Rejection
+
+	for i := range change.Checks {
+		check := &change.Checks[i]
+		if check.Baseline == originalPass && (first == nil || compareChecks(*check, *first) < 0) {
+			first = check
+		}
+	}
+
+	if first == nil {
+		return Gap{}, false
+	}
+
+	gap.Message += fmt.Sprintf(". The passing check in %s at %s would fail if reached",
+		first.Test, filepath.Base(first.Check))
+
+	return gap, true
 }

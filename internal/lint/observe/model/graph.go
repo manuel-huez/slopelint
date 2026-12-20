@@ -16,7 +16,9 @@ type program struct {
 	query     Query
 	symbols   map[ssa.Value]value
 	fields    []projection
+	layouts   map[*types.Struct]layout
 	texts     literals
+	constants map[string]value
 	selectors map[*ssa.If]z.Lit
 	active    map[*ssa.Function]bool
 	budget    int
@@ -31,7 +33,17 @@ type projection struct {
 	value value
 }
 
-func (p *program) project(arg *ssa.Parameter, field int, x ssa.Value) value {
+func (f *frame) project(src ssa.Value, field int, x ssa.Value) value {
+	p := f.program
+	if p.layouts != nil {
+		return value{data: p.field(src.Type(), f.get(src).data, field)}
+	}
+
+	arg, ok := src.(*ssa.Parameter)
+	if !ok || !f.root() {
+		return value{}
+	}
+
 	for _, prior := range p.fields {
 		if prior.arg == arg && prior.field == field {
 			return prior.value
@@ -51,6 +63,8 @@ type frame struct {
 	reached  []z.Lit
 	edges    [][2]z.Lit
 	values   map[ssa.Value]value
+	tuples   map[ssa.Value][]value
+	slots    map[ssa.Value]word
 	copies   map[ssa.Value]*ssa.Parameter
 	results  []value
 	returned z.Lit
@@ -95,33 +109,33 @@ func (p *program) build(original *frame) *frame {
 // Inlining is restricted to closed, effect-free calls. If the callee
 // cannot be translated, the instruction must still occur at the same
 // point with the same arguments on both paths.
-func (f *frame) inline(call *ssa.Call) value {
+func (f *frame) inline(call *ssa.Call) []value {
 	p := f.program
-	if p.query.Resolve == nil || p.width(call.Type()) == 0 {
-		return value{}
+	if p.query.Resolve == nil || !p.supports(call.Type()) {
+		return nil
 	}
 
 	fn := p.query.Resolve(call)
 	if fn == nil || p.active[fn] || len(fn.FreeVars) != 0 || len(fn.Blocks) > p.budget ||
 		len(fn.Params) != len(call.Call.Args) {
-		return value{}
+		return nil
 	}
 
 	sub := p.newFrame(fn)
 	for i, param := range fn.Params {
 		arg := call.Call.Args[i]
 		if !types.Identical(param.Type(), arg.Type()) {
-			return value{}
+			return nil
 		}
 
 		sub.values[param] = f.get(arg)
 	}
 
-	if !sub.compile() || len(sub.results) != 1 {
-		return value{}
+	if !sub.compile() {
+		return nil
 	}
 
-	return sub.results[0]
+	return sub.results
 }
 
 func (f *frame) compile() bool {
@@ -263,12 +277,20 @@ func (f *frame) reach(b *ssa.BasicBlock) z.Lit {
 }
 
 func (f *frame) step(ins ssa.Instruction) bool {
+	if f.program.layouts != nil && f.local(ins) {
+		return true
+	}
+
 	if f.copies != nil && f.copiedField(ins) {
 		return true
 	}
 
 	if phi, ok := ins.(*ssa.Phi); ok {
 		f.merge(phi)
+		return true
+	}
+
+	if call, ok := ins.(*ssa.Call); ok && f.call(call) {
 		return true
 	}
 

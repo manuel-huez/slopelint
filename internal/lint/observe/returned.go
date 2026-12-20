@@ -132,9 +132,13 @@ func (p bindings) directResult(
 		parents[fn] = append(parents[fn], call.Parent())
 	}
 
-	args := make(arguments, len(fn.Params))
-	for i, arg := range call.Call.Args {
-		args[i] = p.get(arg)
+	// Most lookups reuse an existing answer. Keep the common case on
+	// the stack and copy the arguments only when recording a new case.
+	var local [6]fact
+
+	args := arguments(local[:0])
+	for _, arg := range call.Call.Args {
+		args = append(args, p.get(arg))
 	}
 
 	key := returnSlot{fn: fn, slot: slot, project: project}
@@ -502,7 +506,7 @@ func (cache *returnFacts) read(key returnSlot, args arguments) normalResult {
 	out := cache.frame(fn).bind(fn, args).normalReturns(key)
 	delete(cache.active, fn)
 
-	cache.known[key] = append(cases, returnCase{args, out})
+	cache.known[key] = append(cases, returnCase{slices.Clone(args), out})
 
 	return out
 }

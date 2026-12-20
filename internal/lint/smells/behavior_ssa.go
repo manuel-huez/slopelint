@@ -31,6 +31,10 @@ type behaviorSSAFunction struct {
 }
 
 type behaviorSSAAnalysis struct {
+	// Named functions remain searchable even when a folded build
+	// constant or a test-only declaration makes their SSA unsuitable
+	// for an equivalence proof.
+	named         map[*Package][]behaviorSSAFunction
 	candidates    map[*Package][]behaviorSSAFunction
 	interfaces    []*types.Interface
 	aliases       map[*ssa.Function]*ssa.Function
@@ -114,6 +118,7 @@ func behaviorComparableSignatures(functions []behaviorSSAFunction) map[string]st
 
 func buildBehaviorSSAAnalysis(pkgs []*Package, program *ssa.Program) *behaviorSSAAnalysis {
 	analysis := &behaviorSSAAnalysis{
+		named:         make(map[*Package][]behaviorSSAFunction, len(pkgs)),
 		candidates:    make(map[*Package][]behaviorSSAFunction, len(pkgs)),
 		interfaces:    behaviorInterfaces(pkgs),
 		aliases:       make(map[*ssa.Function]*ssa.Function),
@@ -127,8 +132,14 @@ func buildBehaviorSSAAnalysis(pkgs []*Package, program *ssa.Program) *behaviorSS
 	for _, pkg := range pkgs {
 		b := behaviorPackage{pkg: pkg}
 
-		analysis.candidates[pkg] = b.behaviorSSAFunctions(program.Package(pkg.TypesPkg))
-		for _, root := range analysis.candidates[pkg] {
+		analysis.named[pkg] = b.behaviorSSAFunctions(program.Package(pkg.TypesPkg))
+		for _, root := range analysis.named[pkg] {
+			decl := root.syntax.(*ast.FuncDecl)
+			if pkg.Excluded[root.obj] || pkg.excludedBody(decl.Body) {
+				continue
+			}
+
+			analysis.candidates[pkg] = append(analysis.candidates[pkg], root)
 			roots = append(roots, root.fn)
 			analysis.objectTargets[FuncObjectKey(root.obj)] = root.fn
 		}
@@ -231,7 +242,7 @@ func (b behaviorPackage) behaviorClosureCandidates(
 
 	for _, fn := range functions {
 		syntax, ok := fn.Syntax().(*ast.FuncLit)
-		if !ok {
+		if !ok || b.pkg.excludedBody(syntax.Body) {
 			continue
 		}
 

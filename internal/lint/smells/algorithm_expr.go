@@ -12,6 +12,219 @@ import (
 	"golang.org/x/tools/go/ssa"
 )
 
+func (m *algorithmModel) result(expr ast.Expr) string {
+	value := m.expr(expr)
+	if !algorithmScalar(m.info.TypeOf(expr)) && !m.facts.utc[value] {
+		// Once the prefix starts, all updates must preserve the invariant
+		// assumed when reading its last element on the next iteration.
+		if m.prefix && m.canonical {
+			return ""
+		}
+
+		m.canonical = false
+	}
+
+	return value
+}
+
+func (m *algorithmModel) supportedBinary(x *ast.BinaryExpr) bool {
+	a, b := m.info.TypeOf(x.X), m.info.TypeOf(x.Y)
+
+	return algorithmScalar(a) && algorithmScalar(b) ||
+		(x.Op == token.EQL || x.Op == token.NEQ) &&
+			m.facts.clock[a.Underlying()] && m.facts.clock[b.Underlying()]
+}
+
+func (m *algorithmModel) record(lit *ast.CompositeLit) string {
+	t := m.info.TypeOf(lit)
+
+	record, ok := t.Underlying().(*types.Struct)
+	if !ok {
+		return ""
+	}
+
+	canonical := true
+	fields := make([]string, 0, len(lit.Elts))
+
+	for i, expr := range lit.Elts {
+		field := record.Field(i)
+		if pair, keyed := expr.(*ast.KeyValueExpr); keyed {
+			field, ok = identObject(m.info, pair.Key).(*types.Var)
+			if !ok {
+				return ""
+			}
+
+			expr = pair.Value
+		}
+
+		if behaviorPointerLike(field.Type()) {
+			return ""
+		}
+
+		value := m.expr(expr)
+		canonical = canonical && (algorithmScalar(field.Type()) || m.facts.utc[value])
+		fields = append(fields, algorithmOp(field.Name(), value))
+	}
+
+	value := algorithmOp(
+		"record"+strconv.Quote(types.TypeString(t, behaviorPackagePath)),
+		fields...)
+	if canonical {
+		m.facts.markUTC(value)
+	}
+
+	return value
+}
+
+func (m *algorithmModel) helperBody(fn *ssa.Function, args []string) (*algorithmModel, []ast.Stmt) {
+	f := m.facts
+	if fn == nil || fn.Pkg == nil || len(args) != len(fn.Params) ||
+		f.remaining == 0 || f.active[fn] {
+		return nil, nil
+	}
+
+	decl, ok := fn.Syntax().(*ast.FuncDecl)
+
+	// objectTargets contains only eligible source declarations.
+	p := f.packages[fn.Pkg.Pkg]
+	if !ok || p == nil || decl.Body == nil || !algorithmBounded(decl.Body.List) {
+		return nil, nil
+	}
+
+	child := f.model(p.TypesInfo, m.analysis)
+	for i, param := range fn.Params {
+		child.values[param.Object()] = args[i]
+	}
+
+	return &child, decl.Body.List
+}
+
+// Every operation in an acyclic helper must be modeled, including local
+// bindings whose results are discarded. Unknown operations stay conditional.
+func (m *algorithmModel) helper(
+	call *ast.CallExpr,
+	fn *ssa.Function,
+	args []string,
+	term string,
+) string {
+	child, body := m.helperBody(fn, args)
+	if child == nil || term == "" {
+		return ""
+	}
+
+	f := m.facts
+	if f.active == nil {
+		f.active = make(map[*ssa.Function]bool)
+	}
+
+	f.remaining--
+
+	f.active[fn] = true
+	defer delete(f.active, fn)
+
+	value := child.flow(body, "")
+	if value == "" || len(child.calls) != 0 {
+		return ""
+	}
+
+	if child.zoneRead == "" && algorithmScalar(m.info.TypeOf(call)) {
+		return value
+	}
+
+	if child.canonical {
+		f.markUTC(term)
+	}
+
+	if child.zoneRead != "" {
+		return m.localRead(call, term)
+	}
+
+	return term
+}
+
+func algorithmEntry(body []ast.Stmt) ast.Expr {
+	if len(body) == 0 {
+		return nil
+	}
+
+	stmt := body[0]
+	if branch, ok := stmt.(*ast.IfStmt); ok {
+		stmt = branch.Init
+	}
+
+	if a, ok := stmt.(*ast.AssignStmt); ok && len(a.Rhs) == 1 {
+		return ast.Unparen(a.Rhs[0])
+	}
+
+	return nil
+}
+
+// A calendar read may initialize time.Local. Keep the enclosing call intact
+// and require identical arguments and execution at loop entry on both sides.
+func (m *algorithmModel) localRead(call *ast.CallExpr, term string) string {
+	if term == "" || m.source != nil && m.entry != call {
+		return ""
+	}
+
+	m.zoneRead = term
+
+	return term
+}
+
+func (m *algorithmModel) timeCall(fn *types.Func, call *ast.CallExpr) string {
+	if fn.Signature().Recv() == nil {
+		return m.utcDate(call)
+	}
+
+	if !algorithmTimeMethod(fn) {
+		return ""
+	}
+
+	args := m.helperArguments(fn, call)
+	if len(args) == 0 {
+		return ""
+	}
+
+	term := algorithmOp("time."+fn.Name(), args...)
+	if algorithmTimeOrder(fn) != token.ILLEGAL {
+		return term
+	}
+
+	switch fn.Name() {
+	case "IsZero":
+		return term
+	case utcName:
+		return m.facts.markUTC(term)
+	case "Year", "Month", "Day":
+		if !m.facts.utc[args[0]] {
+			return m.localRead(call, term)
+		}
+
+		return term
+	case "AddDate":
+		if m.facts.fixedUTC && m.facts.utc[args[0]] {
+			return m.facts.markUTC(term)
+		}
+	}
+
+	return ""
+}
+
+func (m *algorithmModel) utcDate(call *ast.CallExpr) string {
+	last := len(call.Args) - 1
+	if !m.facts.fixedUTC || !isPackageFuncCall(m.info, call, algorithmTimePackage, "Date") ||
+		!algorithmUTC(m.info, call.Args[last]) {
+		return ""
+	}
+
+	args := make([]string, last)
+	for i, arg := range call.Args[:last] {
+		args[i] = m.expr(arg)
+	}
+
+	return m.facts.markUTC(algorithmOp("time.DateUTC", args...))
+}
+
 func algorithmScalar(typ types.Type) bool {
 	basic, ok := typ.Underlying().(*types.Basic)
 	return ok && basic.Info()&(types.IsBoolean|types.IsInteger|types.IsString) != 0
@@ -32,17 +245,13 @@ func (m *algorithmModel) expr(expr ast.Expr) string {
 		return m.field(x)
 	case *ast.CallExpr:
 		return m.call(x)
+	case *ast.CompositeLit:
+		return m.record(x)
 	case *ast.UnaryExpr:
 		return m.unary(x)
 	case *ast.BinaryExpr:
-		if algorithmScalar(m.info.TypeOf(x.X)) && algorithmScalar(m.info.TypeOf(x.Y)) {
-			return algorithmBinary(
-				x.Op,
-				m.info.TypeOf(x),
-				m.expr(x.X),
-				m.expr(x.Y),
-				m.info.Types[x.Y].Value,
-			)
+		if m.supportedBinary(x) {
+			return m.binary(x)
 		}
 	}
 
@@ -89,7 +298,12 @@ func (m *algorithmModel) field(x *ast.SelectorExpr) string {
 		return ""
 	}
 
-	return algorithmOp("."+x.Sel.Name, base)
+	value := algorithmOp("."+x.Sel.Name, base)
+	if m.facts.utc[base] {
+		m.facts.markUTC(value)
+	}
+
+	return value
 }
 
 func (m *algorithmModel) call(call *ast.CallExpr) string {
@@ -97,21 +311,38 @@ func (m *algorithmModel) call(call *ast.CallExpr) string {
 		return "length"
 	}
 
+	if m.info.Types[call.Fun].IsType() && len(call.Args) == 1 &&
+		types.Identical(
+			m.info.TypeOf(call).Underlying(),
+			m.info.TypeOf(call.Args[0]).Underlying(),
+		) {
+		return m.expr(call.Args[0])
+	}
+
 	fn, key, ok := calledFunc(m.info, call)
 	if !ok || behaviorPointerLike(m.info.TypeOf(call)) {
 		return ""
 	}
 
+	if fn.Pkg() != nil && fn.Pkg().Path() == algorithmTimePackage {
+		return m.timeCall(fn, call)
+	}
+
+	return m.userCall(fn, key, call)
+}
+
+func (m *algorithmModel) userCall(fn *types.Func, key string, call *ast.CallExpr) string {
 	if !m.knownHelper(fn, key) {
 		return ""
 	}
 
 	args := m.helperArguments(fn, call)
-	if args == nil {
+	if args == nil || slices.Contains(args, "") {
 		return ""
 	}
 
-	if value := scalarHelper(m.analysis.objectTargets[key], args); value != "" {
+	term := algorithmOp("call"+strconv.Quote(key), args...)
+	if value := m.helper(call, m.analysis.objectTargets[key], args, term); value != "" {
 		return value
 	}
 
@@ -119,7 +350,7 @@ func (m *algorithmModel) call(call *ast.CallExpr) string {
 		m.calls = make(map[*ast.CallExpr]string)
 	}
 
-	m.calls[call] = algorithmOp("call"+strconv.Quote(key), args...)
+	m.calls[call] = term
 
 	return m.calls[call]
 }
@@ -147,76 +378,8 @@ func (m *algorithmModel) helperArguments(fn *types.Func, call *ast.CallExpr) []s
 	return args
 }
 
-// Substitute a straight-line helper only when every instruction is a
-// modeled scalar operation. In particular a discarded call may still
-// mutate state, panic or block, even if its result is constant.
-func scalarHelper(fn *ssa.Function, args []string) string {
-	if fn == nil || len(args) != len(fn.Params) || slices.Contains(args, "") ||
-		algorithmReturn(fn) == nil ||
-		len(fn.Blocks[0].Instrs) > algorithmMaxNodes {
-		return ""
-	}
-
-	values := make(scalarTerms, len(args))
-
-	for i, p := range fn.Params {
-		if !algorithmScalar(p.Type()) {
-			return ""
-		}
-
-		values[p] = args[i]
-	}
-
-	for _, instruction := range fn.Blocks[0].Instrs {
-		if ret, ok := instruction.(*ssa.Return); ok {
-			return values.get(ret.Results[0])
-		}
-
-		v, ok := instruction.(ssa.Value)
-		if !ok {
-			return ""
-		}
-
-		values[v] = values.operation(v)
-		if values[v] == "" {
-			return ""
-		}
-	}
-
-	return ""
-}
-
-type scalarTerms map[ssa.Value]string
-
-func (values scalarTerms) get(v ssa.Value) string {
-	if c, ok := v.(*ssa.Const); ok && c.Value != nil && algorithmScalar(c.Type()) {
-		return c.Value.ExactString()
-	}
-
-	return values[v]
-}
-
-func (values scalarTerms) operation(v ssa.Value) string {
-	switch op := v.(type) {
-	case *ssa.BinOp:
-		var rhs constant.Value
-
-		if c, ok := op.Y.(*ssa.Const); ok {
-			rhs = c.Value
-		}
-
-		return algorithmBinary(op.Op, op.Type(), values.get(op.X), values.get(op.Y), rhs)
-	case *ssa.UnOp:
-		if op.Op == token.NOT {
-			return algorithmOp("!", values.get(op.X))
-		}
-	}
-
-	return ""
-}
-
 // Unknown callees and visible side effects exclude even a conditional
-// match. A known helper still needs a purity and termination assumption.
+// match. Other helpers still need a separate check of every operation.
 func (m algorithmSyntax) knownHelper(fn *types.Func, key string) bool {
 	const effects = behaviorEffectWrite | behaviorEffectDefer | behaviorEffectPanic | behaviorEffectConcurrent
 
@@ -248,22 +411,39 @@ func (m algorithmSyntax) directMethod(x *ast.SelectorExpr) bool {
 // Preserve intermediate integer widths. Two otherwise identical local
 // calculations can overflow at different points.
 func algorithmArithmetic(op string, typ types.Type, x, y string) string {
+	// A string concatenation may allocate or fail. Substitution cannot
+	// duplicate or discard that allocation.
+	if !algorithmInteger(typ) {
+		return ""
+	}
+
 	return algorithmOp(op+types.TypeString(typ.Underlying(), behaviorPackagePath), x, y)
 }
 
-func algorithmBinary(op token.Token, typ types.Type, x, y string, rhs constant.Value) string {
-	switch op.String() {
+func algorithmInteger(t types.Type) bool {
+	b, ok := t.Underlying().(*types.Basic)
+	return ok && b.Info()&types.IsInteger != 0
+}
+
+func (m *algorithmModel) binary(expr *ast.BinaryExpr) string {
+	x, y := m.expr(expr.X), m.expr(expr.Y)
+	op := expr.Op.String()
+
+	switch op {
 	case "/", "%":
 		// Substitution can discard a computed value. Never discard a possible panic.
-		if rhs == nil || rhs.Kind() != constant.Int || constant.Sign(rhs) == 0 {
+		rhs := m.info.Types[expr.Y].Value
+		if rhs == nil || constant.Sign(rhs) == 0 {
 			return ""
 		}
 
 		fallthrough
 	case "+", "-", "*", "&", "|", "^", "&^":
-		return algorithmArithmetic(op.String(), typ, x, y)
-	case "&&", "||", "<", "==":
-		return algorithmOp(op.String(), x, y)
+		return algorithmArithmetic(op, m.info.TypeOf(expr), x, y)
+	case "&&", "||":
+		return m.facts.guard(op, x, y)
+	case "<", "==":
+		return algorithmOp(op, x, y)
 	case ">":
 		return algorithmOp("<", y, x)
 	case "!=":
@@ -277,10 +457,41 @@ func algorithmBinary(op token.Token, typ types.Type, x, y string, rhs constant.V
 	}
 }
 
-func algorithmIf(test, yes, no string) string {
+type algorithmGuard struct {
+	and         bool
+	left, right string
+}
+
+func (f *algorithmFacts) guard(op, left, right string) string {
+	key := algorithmOp(op, left, right)
+	if key == "" {
+		return ""
+	}
+
+	if f.guards == nil {
+		f.guards = make(map[string]algorithmGuard)
+	}
+
+	f.guards[key] = algorithmGuard{op == "&&", left, right}
+
+	return key
+}
+
+// Keep short-circuit evaluation order through local bindings and helper calls.
+// Adjacent guards can then share a transition with one compound condition.
+func (f *algorithmFacts) choose(test, yes, no string) string {
 	for strings.HasPrefix(test, "!(") {
 		test = test[2 : len(test)-1]
 		yes, no = no, yes
+	}
+
+	if g, ok := f.guards[test]; ok {
+		right := f.choose(g.right, yes, no)
+		if g.and {
+			return f.choose(g.left, right, no)
+		}
+
+		return f.choose(g.left, yes, right)
 	}
 
 	return algorithmOp("if", test, yes, no)
@@ -299,35 +510,38 @@ type algorithmComparison struct {
 	op   token.Token
 }
 
-func (m *algorithmModel) order(stmt ast.Stmt) string {
+func (m *algorithmRoot) order(stmt ast.Stmt) string {
 	expr, ok := stmt.(*ast.ExprStmt)
 	if !ok {
 		return ""
 	}
 
 	call, ok := expr.X.(*ast.CallExpr)
-	if !ok || len(call.Args) == 0 || identObject(m.info, call.Args[0]) != m.output {
+	if !ok || len(call.Args) == 0 || identObject(m.model.info, call.Args[0]) != m.model.output {
 		return ""
 	}
 
-	elem := m.output.Type().Underlying().(*types.Slice).Elem()
-	if len(call.Args) == 1 && algorithmScalar(elem) && m.naturalOrder(call) {
+	elem := m.model.output.Type().Underlying().(*types.Slice).Elem()
+	if algorithmScalar(elem) && m.model.naturalOrder(call) {
+		m.ties = !indistinguishableScalar(elem)
 		return algorithmOp("sort", "+")
 	}
 
-	c := algorithmComparator{algorithmSyntax: m.algorithmSyntax, output: m.output}
+	c := algorithmComparator{algorithmSyntax: m.model.algorithmSyntax, output: m.model.output}
 	keys, stable := c.orderKeys(call)
-	m.orderAssumption = c.timeOrder
+	m.timeOrder = c.timeOrder
+	m.orderAssumption = c.timeOrder && !m.model.canonical
 
 	if len(keys) == 0 {
 		return ""
 	}
 
-	if stable {
+	unique := algorithmUniqueKeys(elem, keys, c.timeOrder && m.model.canonical)
+	if stable && !unique {
 		return algorithmOp("stable", keys...)
 	}
 
-	m.ties = !algorithmUniqueKeys(elem, keys)
+	m.ties = !unique
 
 	return algorithmOp("sort", keys...)
 }
@@ -412,9 +626,12 @@ func (c *algorithmComparator) body(arg ast.Expr) []ast.Stmt {
 }
 
 // For an unstable sort, equal keys can be reordered. Equality on *all*
-// integer/string fields makes the tied values indistinguishable.
-func algorithmUniqueKeys(elem types.Type, keys []string) bool {
-	if algorithmScalar(elem) {
+// fields makes the tied values indistinguishable. A time comparison covers
+// the complete field only after proving UTC representation and no monotonic
+// readings on every path that reaches the sort.
+func algorithmUniqueKeys(elem types.Type, keys []string, canonicalTime bool) bool {
+	if indistinguishableScalar(elem) ||
+		canonicalTime && (slices.Contains(keys, "+") || slices.Contains(keys, "-")) {
 		return true
 	}
 
@@ -425,13 +642,21 @@ func algorithmUniqueKeys(elem types.Type, keys []string) bool {
 
 	for field := range obj.Fields() {
 		name := "." + field.Name()
-		if !algorithmScalar(field.Type()) ||
+		if !indistinguishableScalar(field.Type()) &&
+			(algorithmScalar(field.Type()) || !canonicalTime) ||
 			(!slices.Contains(keys, "+"+name) && !slices.Contains(keys, "-"+name)) {
 			return false
 		}
 	}
 
 	return true
+}
+
+// Two equal strings can have distinct backing storage. A stable sort
+// must preserve their order even when their bytes compare equal.
+func indistinguishableScalar(t types.Type) bool {
+	b, ok := t.Underlying().(*types.Basic)
+	return ok && b.Info()&(types.IsInteger|types.IsBoolean) != 0
 }
 
 func (c *algorithmComparator) less(choices []algorithmCase) []string {
@@ -663,13 +888,19 @@ func algorithmReturn(fn *ssa.Function) ssa.Value {
 	return ret.Results[0]
 }
 
-func algorithmTimeOrder(fn *types.Func) token.Token {
-	if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != "time" || fn.Signature().Recv() == nil {
-		return token.ILLEGAL
+func algorithmTimeMethod(fn *types.Func) bool {
+	if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != algorithmTimePackage ||
+		fn.Signature().Recv() == nil {
+		return false
 	}
 
 	recv, ok := types.Unalias(fn.Signature().Recv().Type()).(*types.Named)
-	if !ok || recv.Obj().Name() != "Time" {
+
+	return ok && recv.Obj().Name() == "Time"
+}
+
+func algorithmTimeOrder(fn *types.Func) token.Token {
+	if !algorithmTimeMethod(fn) {
 		return token.ILLEGAL
 	}
 

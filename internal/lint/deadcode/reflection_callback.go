@@ -6,7 +6,7 @@ import (
 	"go/types"
 )
 
-func (typeParams reflectedTypeParams) collectFuncLitArgReflectedTypeParamDecodes(
+func (refl reflectionUses) collectFuncLitArgReflectedTypeParamDecodes(
 	pkg *Package,
 	call *ast.CallExpr,
 	typeParamIndexes map[*types.TypeParam]int,
@@ -14,11 +14,11 @@ func (typeParams reflectedTypeParams) collectFuncLitArgReflectedTypeParamDecodes
 	funcsSeen map[string]struct{},
 	out *[]reflectedTypeParamUse,
 ) {
-	typeParams.inspectInvokedReflectedFuncLitArgCalls(pkg, scope, call, funcsSeen, func(
+	refl.typeParams.inspectInvokedReflectedFuncLitArgCalls(pkg, scope, call, funcsSeen, func(
 		nested *ast.CallExpr,
 		nestedScope *ast.BlockStmt,
 	) {
-		typeParams.collectReflectedDecodeCallTypeParamDecodes(
+		refl.collectReflectedDecodeCallTypeParamDecodes(
 			pkg,
 			nested,
 			typeParamIndexes,

@@ -652,11 +652,13 @@ The estimated lines do NOT include the cost of rewriting the last arm.
 These checks use Go source and types. They do NOT run your program or
 tests, call a model or require a scenario file.
 
-- `behavior_clone` blocks on equivalent supported operations. For example,
-  a loop that skips nonpositive numbers and a loop that adds only positive
-  numbers can compute the same sum. The check compares the initial value,
-  traversal, condition and update. It can follow a simple scalar helper.
-  Slice checks distinguish nil from empty, allocation, ordering and ties.
+- `behavior_clone` blocks on equivalent supported operations. For some
+  loops, Slopelint checks the empty input and proves that one more item
+  preserves equal results. This covers any input length. For example, two
+  interval mergers can start with an empty slice or with the first interval.
+  The check accounts for nil slices, mutations, sorting and ties. Date
+  proofs that need a fixed `time.UTC` require a closed build and check the
+  loaded sources for writes and address-taking.
 - `parametric_clone` blocks when the copies have the same structure and
   differ in a small set of values that can become parameters.
 - `sibling_clone` warns when the steps look alike or a proof needs an
@@ -664,42 +666,55 @@ tests, call a model or require a scenario file.
   order. A callback can inspect its caller. Check those differences
   before sharing code.
 - The same warning can identify different implementations of a pure
-  Boolean or integer decision. For example, two guards can compute the
-  same result as `min(max(x, 0), 20)`. Slopelint compares functions with
-  matching signatures and sampled results. It claims equal results ONLY
-  after ruling out a difference on all inputs. Check that the rules
-  should change together before merging them.
+  decision. Samples pick candidates. A solver then checks for an input
+  that changes **any** return value. It handles supported struct fields,
+  direct calls and multiple results, with both 32-bit and 64-bit machine
+  integers. Unknown effects or an inconclusive solver result prevent an
+  equality claim. Equal rules may still need to change independently.
 
 The normal scan reports findings. To get the detailed report with ONLY
 static checks, run this from the module root.
 
 ```bash
-SLOPELINT_SIMILARITY=off slopelint -explain-branches -json ./...
+SLOPELINT_SIMILARITY=off slopelint -explain-branches -json ./... > report.json
+jq '.branches.combined, (.branches.consolidations[] | select(.implementation))' report.json
 ```
 
-This rebuilds the report even when the diagnostics are cached.
-`branches.consolidations` ranks candidate edits by `netLines`.
-For example, to see the largest five estimates, query the JSON with
-`jq '.branches.consolidations[:5]'`.
+The report reuses successful result comparisons and rewrite checks when
+their inputs match. It still rebuilds the source evidence, so it takes
+longer than a cached scan.
 
 Each entry groups the copies under `groups`. Matching calls can connect
 a group of helpers to their callers. For operation matches, `runs` lists
 the physical lines that match across every member, in source order.
 `section` marks a match inside a function.
 
-`matchedLines` counts the repeated code beyond one shared copy.
-`addedLines` estimates the declarations, calls, returns, exit checks,
-varying arguments, gaps and imports needed to share it. The estimate
-keeps the original function names unless a redirect is established.
-Unmatched work stays in each caller.
+`branches.consolidations` ranks proposals by `netLines`. With no
+`implementation`, this is an estimate based on repeated code
+(`matchedLines`) and the cost of sharing it (`addedLines`).
 
-With a complete set of direct calls, Slopelint can simulate redirecting
-an equivalent function to a visible replacement. It checks which
-declarations lose their last reference, which arguments become fixed
-and which conditions become redundant. `impact` reports that result.
-`netLines` already includes the additional removals. Each simulation
-starts from the original code. Do NOT add independent estimates as a
-deletion guarantee. Rerun after each edit.
+With an `implementation`, Slopelint checked a concrete edit in memory.
+
+- Within a package, it can replace repeated bodies with calls to a
+  shared helper. Types, constants and functions can vary. Slopelint
+  substitutes each caller's arguments back into the helper and checks
+  that the operations and name bindings match the original.
+- With all direct callers available, it can redirect calls to an
+  equivalent function or move it to the package that owns its type.
+  It rechecks references, arguments and guards. `impact` includes
+  possible follow-up changes. ONLY edits in `implementation.edits`
+  count toward measured savings.
+
+Read `proof` and `assumptions` before using an edit. Each range starts at
+`start` and stops before `end` in the original file. Columns count bytes
+from one. Slopelint type-checks the changes and measures formatted,
+nonblank production lines and control statements (`if`, loops, switches
+and `select`). Test edits do NOT count as savings.
+
+Each proposal starts from the original code. `branches.combined` gives
+one measurement when multiple proposals pass a joint type check and
+dependency checks. The behavior evidence applies to each proposal
+separately. Do NOT add the independent counts. Rerun after each edit.
 
 `branches.comparisons` reports the size of the similarity search.
 It indexes functions with at least 6 lines and 20 to 1,536 operations.

@@ -46,6 +46,7 @@ type Package struct {
 	FSet             *token.FileSet
 	TypesPkg         *types.Package
 	TypesInfo        *types.Info
+	Excluded         map[types.Object]bool
 	// ImportedParallelParams returns ParallelParams of a function in another
 	// package; nil when no summaries are available.
 	ImportedParallelParams func(*types.Func) []int

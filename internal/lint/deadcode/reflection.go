@@ -3,6 +3,7 @@ package deadcode
 import (
 	"go/ast"
 	"go/types"
+	"slices"
 )
 
 // These standard library operations can call methods by name without
@@ -88,7 +89,10 @@ func (refl reflectionUses) reflectedUses(
 		}
 	}
 
-	targets := refl.reflectedDecodeTargetTypes(l, fn, call)
+	targets := refl.reflectedDecodeArguments(l.pkg.TypesInfo, fn, call)
+	targets = slices.DeleteFunc(targets, func(target reflectedDecodeTarget) bool {
+		return !target.mapKey && !reflectedDecodeTargetType(target.typ)
+	})
 
 	targets = append(targets, refl.reflectedGenericDecodeTypes(l, fn, call)...)
 	for _, target := range targets {
@@ -157,14 +161,16 @@ func inspectReflectedCalls(node ast.Node, visit func(*ast.CallExpr)) {
 	})
 }
 
-func (refl reflectionUses) reflectedDecodeTargetTypes(
-	l *packageLinter,
+// Keep the argument type before a wrapper converts it to any. Generic callers
+// must defer the pointer check until they know the type arguments.
+func (refl reflectionUses) reflectedDecodeArguments(
+	info *types.Info,
 	fn *types.Func,
 	call *ast.CallExpr,
 ) []reflectedDecodeTarget {
 	codec, ok := reflectedDecodeFuncCodec(fn)
 	if !ok || len(call.Args) == 0 {
-		return refl.wrappers.reflectedWrapperDecodeTargetTypes(l, fn, call)
+		return refl.wrappers.reflectedWrapperDecodeArguments(info, fn, call)
 	}
 
 	argIndex := reflectedDecodeTargetArgIndex(fn, call)
@@ -172,12 +178,7 @@ func (refl reflectionUses) reflectedDecodeTargetTypes(
 		return nil
 	}
 
-	target := call.Args[argIndex]
-
-	typ := reflectedValueType(l.pkg.TypesInfo, target)
-	if !reflectedDecodeTargetType(typ) {
-		return nil
-	}
+	typ := reflectedValueType(info, call.Args[argIndex])
 
 	return []reflectedDecodeTarget{{typ: typ, codec: codec}}
 }

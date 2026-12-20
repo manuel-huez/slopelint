@@ -52,6 +52,7 @@ type Report struct {
 	Removals           []Removal       `json:"removals,omitempty"`
 	Inputs             []InputImpact   `json:"inputs,omitempty"`
 	Consolidations     []Consolidation `json:"consolidations,omitempty"`
+	Combined           *Combined       `json:"combined,omitempty"`
 	Refactorings       []Refactoring   `json:"refactorings,omitempty"`
 	Comparisons        Comparisons     `json:"comparisons"`
 	Changes            []Change        `json:"changes,omitempty"`
@@ -227,7 +228,7 @@ type Comparisons struct {
 	Sections  int `json:"sections"`
 }
 
-// Consolidation estimates one change. A caller and its repeated helpers
+// Consolidation covers one change. A caller and its repeated helpers
 // form separate groups within the same change. Impact includes the original
 // deletion, so its span must not be added to the estimated saving.
 type Consolidation struct {
@@ -236,8 +237,60 @@ type Consolidation struct {
 	Evidence     string          `json:"evidence"`
 	MatchedLines int             `json:"matchedLines"`
 	AddedLines   int             `json:"addedLines"`
-	NetLines     int             `json:"netLines"`
-	Impact       *Removal        `json:"impact,omitempty"`
+	// NetLines is measured when Implementation is present and estimated
+	// otherwise. Do not add a separate graph impact to the measured change.
+	NetLines       int             `json:"netLines"`
+	Impact         *Removal        `json:"impact,omitempty"`
+	Implementation *Implementation `json:"implementation,omitempty"`
+}
+
+// Implementation is one type-checked change to the original source. Line
+// counts refer to nonblank lines in the edited production files only.
+type Implementation struct {
+	Proof       string       `json:"proof"`
+	Assumptions []string     `json:"assumptions,omitempty"`
+	Edits       []SourceEdit `json:"edits"`
+	Measured
+}
+
+// Improves requires a shorter result without adding control statements.
+func (m *Implementation) Improves() bool {
+	return m != nil && m.AfterLines < m.BeforeLines && m.After <= m.Before
+}
+
+// Combined is present only when all published implementations type-check
+// together. Semantic evidence is specific to the individual proposals.
+type Combined struct {
+	Proposals int `json:"proposals"`
+	EditCount int `json:"editCount"`
+	Measured
+}
+
+type Measured struct {
+	BeforeLines int `json:"linesBefore"`
+	AfterLines  int `json:"linesAfter"`
+	DecisionCount
+}
+
+// Reduction describes a measured improvement without including estimates.
+func (m Measured) Reduction() string {
+	text := fmt.Sprintf("reduces nonblank production lines by %d", m.BeforeLines-m.AfterLines)
+	if m.Before > m.After {
+		text += fmt.Sprintf(" and control statements by %d", m.Before-m.After)
+	}
+
+	return text
+}
+
+// SourceEdit replaces [Start, End) in the original file. Columns count bytes.
+type SourceEdit struct {
+	Start string `json:"start"`
+	End   string `json:"end"`
+	Text  string `json:"text"`
+	// Preserve original positions for the combined type check. These
+	// offsets are local to the current compilation.
+	Package  string    `json:"-"`
+	From, To token.Pos `json:"-"`
 }
 
 type FunctionGroup struct {
@@ -377,7 +430,7 @@ func (r Removal) Message() string {
 	}
 
 	if unused.total > 0 || len(r.Cascade) > 0 {
-		text += fmt.Sprintf(" (%d source lines in all)", r.Lines)
+		text += fmt.Sprintf(" (%d source lines affected before replacement)", r.Lines)
 	}
 
 	if len(r.Signatures) > 0 {
@@ -461,32 +514,6 @@ func (r *Report) comparison(change *Change, result model.Result) {
 		change.Counterexample = result.Example
 		r.Counterexamples++
 	}
-}
-
-// A production-only proof leaves tests open. Warn only when a passing
-// check rejects the same edit, if reached.
-func (change *Change) testWarning(gap Gap) (Gap, bool) {
-	if change.Proof != rejectedProof {
-		return Gap{}, false
-	}
-
-	var first *Rejection
-
-	for i := range change.Checks {
-		check := &change.Checks[i]
-		if check.Baseline == originalPass && (first == nil || compareChecks(*check, *first) < 0) {
-			first = check
-		}
-	}
-
-	if first == nil {
-		return Gap{}, false
-	}
-
-	gap.Message += fmt.Sprintf(". The passing check in %s at %s would fail if reached",
-		first.Test, filepath.Base(first.Check))
-
-	return gap, true
 }
 
 // TestCheck locates one invocation of a failure check.

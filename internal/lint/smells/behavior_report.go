@@ -12,7 +12,10 @@ import (
 	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	"github.com/manuel-huez/slopelint/internal/lint/observe"
 	"github.com/manuel-huez/slopelint/internal/lint/observe/model"
+	"github.com/manuel-huez/slopelint/internal/lint/rewrite"
+	"github.com/manuel-huez/slopelint/internal/lint/sharing"
 	"github.com/manuel-huez/slopelint/internal/lint/smells/sibling"
+	"golang.org/x/tools/go/ssa"
 	"golang.org/x/tools/go/types/typeutil"
 )
 
@@ -22,8 +25,11 @@ const SiblingClone = "sibling_clone"
 // Consolidations is collected by the standalone driver. The Go analysis
 // driver cannot distinguish a warning from a blocking diagnostic.
 type Consolidations struct {
-	Comparisons observe.Comparisons
-	Plans       []Plan
+	FixedUTC     bool
+	Reuse        rewrite.Reuse
+	ReuseOutputs func(a, b *ssa.Function) (bool, func())
+	Comparisons  observe.Comparisons
+	Plans        []Plan
 }
 
 // Only equivalent whole functions have a redirect to simulate.
@@ -90,6 +96,14 @@ func (r *behaviorReport) conditional() {
 	r.message += ". Check whether a callback or external call depends on its caller"
 }
 
+func (p *Package) excludedBody(n ast.Node) bool {
+	return astutil.TargetDependent(
+		p.TypesInfo,
+		n,
+		func(obj types.Object) bool { return p.Excluded[obj] },
+	)
+}
+
 func (reports behaviorReports) compare(
 	pkgs []*Package,
 	analysis *behaviorSSAAnalysis,
@@ -99,21 +113,25 @@ func (reports behaviorReports) compare(
 	byDecl := make(map[*ast.FuncDecl]*behaviorCandidate)
 
 	for _, pkg := range pkgs {
-		for _, fn := range analysis.candidates[pkg] {
-			if decl, ok := fn.syntax.(*ast.FuncDecl); ok {
-				byDecl[decl] = &behaviorCandidate{
-					pkg:  pkg,
-					fn:   decl,
-					name: fn.name,
-					pos:  fn.pos.start,
-					end:  fn.pos.end,
-					kind: behaviorCandidateFunction,
-				}
+		for _, fn := range analysis.named[pkg] {
+			decl := fn.syntax.(*ast.FuncDecl)
+			byDecl[decl] = &behaviorCandidate{
+				pkg:  pkg,
+				fn:   decl,
+				name: fn.name,
+				pos:  fn.pos.start,
+				end:  fn.pos.end,
+				kind: behaviorCandidateFunction,
 			}
 		}
 	}
 
-	for _, match := range algorithmMatches(pkgs, analysis) {
+	if plans != nil {
+		plans.Comparisons.Functions = len(byDecl)
+		reports = append(reports, reports.decisions(pkgs, analysis, byDecl, plans)...)
+	}
+
+	for _, match := range algorithmMatches(pkgs, analysis, plans != nil && plans.FixedUTC) {
 		if !match.proven && plans == nil {
 			continue
 		}
@@ -138,11 +156,9 @@ func (reports behaviorReports) compare(
 	}
 
 	if plans != nil {
-		plans.Comparisons.Functions = len(byDecl)
-		reports = append(reports, reports.decisions(pkgs, analysis, byDecl)...)
 		reports = append(
 			reports,
-			reports.siblings(pkgs, analysis, byDecl, &plans.Comparisons, lists)...)
+			reports.siblings(pkgs, analysis, byDecl, plans, lists)...)
 	}
 
 	return reports
@@ -155,6 +171,7 @@ func (reports behaviorReports) decisions(
 	pkgs []*Package,
 	analysis *behaviorSSAAnalysis,
 	byDecl map[*ast.FuncDecl]*behaviorCandidate,
+	plans *Consolidations,
 ) behaviorReports {
 	existing := make(map[*ast.FuncDecl]bool)
 
@@ -172,11 +189,18 @@ func (reports behaviorReports) decisions(
 
 	var choices []candidate
 
+	eligible := make(map[*ssa.Function]bool)
+
 	for _, pkg := range pkgs {
 		for _, fn := range analysis.candidates[pkg] {
 			decl, ok := fn.syntax.(*ast.FuncDecl)
-			if !ok || existing[decl] || !algorithmBounded(decl.Body.List) ||
-				astutil.TargetDependent(pkg.TypesInfo, decl.Body, nil) {
+			if !ok || !algorithmBounded(decl.Body.List) {
+				continue
+			}
+
+			eligible[fn.fn] = true
+
+			if existing[decl] {
 				continue
 			}
 
@@ -189,7 +213,7 @@ func (reports behaviorReports) decisions(
 		return cmp.Or(cmp.Compare(a.lines, b.lines), cmp.Compare(a.fn.name, b.fn.name))
 	})
 
-	index := make(model.Decisions)
+	index := model.Decisions{Eligible: eligible, Reuse: plans.ReuseOutputs}
 
 	var matches behaviorReports
 
@@ -221,23 +245,185 @@ func (reports behaviorReports) decisions(
 	return matches
 }
 
+// Stronger whole-function and block proofs keep their precedence. Compare
+// remaining full implementations before falling back to operation similarity.
+func (existing behaviorReports) sharedBodies(
+	pkgs []*Package,
+	analysis *behaviorSSAAnalysis,
+	byDecl map[*ast.FuncDecl]*behaviorCandidate,
+	skip map[*ast.FuncDecl]bool,
+	reserved map[*token.File]map[int]bool,
+	reuse rewrite.Reuse,
+) behaviorReports {
+	var reports behaviorReports
+
+	fixed := existing.provenFunctions()
+
+	for _, pkg := range pkgs {
+		var decls []*ast.FuncDecl
+
+		for _, fn := range analysis.candidates[pkg] {
+			decl, ok := fn.syntax.(*ast.FuncDecl)
+			if ok && !fixed[decl] {
+				decls = append(decls, decl)
+			}
+		}
+
+		src := rewrite.Package{
+			FSet:      pkg.FSet,
+			Files:     pkg.CompiledFiles,
+			TypesPkg:  pkg.TypesPkg,
+			TypesInfo: pkg.TypesInfo,
+		}
+		for _, match := range sharing.Find(src, decls, funcParamLimit, reuse) {
+			shared := sharedReport(match, byDecl)
+
+			attached := existing.enrich(shared, match)
+			if !attached && slices.ContainsFunc(match.Members, func(fn *ast.FuncDecl) bool {
+				return skip[fn] || touchesReserved(pkg.FSet, fn, reserved)
+			}) {
+				continue
+			}
+
+			for _, decl := range match.Members {
+				skip[decl] = true
+			}
+
+			if !attached {
+				reports = append(reports, shared)
+			}
+		}
+	}
+
+	return reports
+}
+
+func (existing behaviorReports) provenFunctions() map[*ast.FuncDecl]bool {
+	fixed := make(map[*ast.FuncDecl]bool)
+
+	for _, report := range existing {
+		if report.kind == behaviorCloneKind || report.sameDecision {
+			fixed[report.source.fn], fixed[report.target.fn] = true, true
+		}
+	}
+
+	return fixed
+}
+
+// A parametric diagnostic can already own one of the repeated regions.
+// Keep its severity and position. Attach the complete checked edit once.
+func (existing behaviorReports) enrich(shared behaviorReport, match sharing.Match) bool {
+	contains := func(c *behaviorCandidate) bool {
+		return c.pkg == shared.target.pkg &&
+			slices.ContainsFunc(match.Members, func(f *ast.FuncDecl) bool {
+				return f == c.fn || f.Pos() == c.decl
+			})
+	}
+
+	for i := range existing {
+		r := &existing[i]
+		if r.plan != nil || r.sameDecision || r.kind == behaviorCloneKind || !contains(r.target) ||
+			!contains(r.source) {
+			continue
+		}
+
+		plan := r.consolidation()
+		if plan == nil {
+			continue
+		}
+
+		r.plan = plan
+		r.message += fmt.Sprintf(". %s shares %d bodies", match.Name, len(match.Members))
+		p := shared.plan.Proposal
+		p.Kind = r.kind
+		p.Evidence = r.message + ". " + p.Evidence
+		// A block can start on a different line than its function. The
+		// diagnostic location stays first, but the edit covers every body.
+		if plan.Proposal.Groups[0].Siblings[0].Position != p.Groups[0].Siblings[0].Position {
+			p.Groups = append(plan.Proposal.Groups, p.Groups...)
+		}
+
+		plan.Proposal = p
+
+		return true
+	}
+
+	return false
+}
+
+func touchesReserved(
+	set *token.FileSet,
+	fn *ast.FuncDecl,
+	reserved map[*token.File]map[int]bool,
+) bool {
+	f := set.File(fn.Pos())
+	for line := range reserved[f] {
+		if f.Line(fn.Pos()) <= line && line <= f.Line(fn.End()) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func sharedReport(m sharing.Match, byDecl map[*ast.FuncDecl]*behaviorCandidate) behaviorReport {
+	left, right := byDecl[m.Members[0]], byDecl[m.Members[1]]
+
+	group := observe.FunctionGroup{Reference: left.span()}
+	for _, fn := range m.Members[1:] {
+		group.Siblings = append(group.Siblings, byDecl[fn].span())
+	}
+
+	text := fmt.Sprintf(
+		"compare %q with %q at %s. Share %d bodies using %s. Type checking and expansion matched each caller",
+		right.name,
+		left.name,
+		behaviorPositionText(left),
+		len(m.Members),
+		m.Name,
+	)
+	delta := m.Change.BeforeLines - m.Change.AfterLines
+	proposal := observe.Consolidation{
+		Kind:           SiblingClone,
+		Groups:         []observe.FunctionGroup{group},
+		Evidence:       m.Change.Proof,
+		MatchedLines:   m.Repeated,
+		AddedLines:     max(0, m.Repeated-delta),
+		NetLines:       delta,
+		Implementation: m.Change,
+	}
+
+	return behaviorReport{
+		source:  left,
+		target:  right,
+		kind:    SiblingClone,
+		message: text,
+		plan:    &Plan{Proposal: proposal},
+	}
+}
+
 func (reports behaviorReports) siblings(
 	pkgs []*Package,
 	analysis *behaviorSSAAnalysis,
 	byDecl map[*ast.FuncDecl]*behaviorCandidate,
-	stats *observe.Comparisons,
+	plans *Consolidations,
 	lists []*behaviorBlockList,
 ) behaviorReports {
+	// Attach a generated implementation to the same (widest) diagnostic
+	// that will survive removal of overlapping code sections.
+	slices.SortStableFunc(reports, compareReports)
 	skip, reserved := reports.occupied()
+	shared := reports.sharedBodies(pkgs, analysis, byDecl, skip, reserved, plans.Reuse)
+	stats := &plans.Comparisons
 
 	byFunction := make(map[*ast.FuncDecl]*sibling.Function)
 
 	var functions []*sibling.Function
 
 	for _, pkg := range pkgs {
-		for _, fn := range analysis.candidates[pkg] {
-			decl, ok := fn.syntax.(*ast.FuncDecl)
-			if !ok || skip[decl] {
+		for _, fn := range analysis.named[pkg] {
+			decl := fn.syntax.(*ast.FuncDecl)
+			if skip[decl] {
 				continue
 			}
 
@@ -278,7 +464,7 @@ func (reports behaviorReports) siblings(
 		}
 	}
 
-	return siblingReports(sibling.Compare(functions, stats), byDecl)
+	return append(shared, siblingReports(sibling.Compare(functions, stats), byDecl)...)
 }
 
 // Keep whole-function matches and their sections out of the heuristic
@@ -614,7 +800,7 @@ func (r behaviorReport) priority() int {
 	)
 
 	switch {
-	case r.plan != nil:
+	case r.plan != nil && r.plan.Proposal.Implementation == nil:
 		return patterns
 	case r.kind == SiblingClone && r.target.kind == behaviorCandidateBlock:
 		return suggestedFragments
@@ -631,16 +817,18 @@ func (r behaviorReport) priority() int {
 	}
 }
 
+func compareReports(a, b behaviorReport) int {
+	return cmp.Or(
+		cmp.Compare(a.priority(), b.priority()),
+		cmp.Compare(a.parameters, b.parameters),
+		cmp.Compare(b.target.weight, a.target.weight),
+	)
+}
+
 // Prefer a whole function over its fragments and an existing proof over
 // a recommendation. Emit one finding for each covered source region.
 func (reports behaviorReports) findings(plans *Consolidations) map[*Package][]Finding {
-	slices.SortStableFunc(reports, func(a, b behaviorReport) int {
-		return cmp.Or(
-			cmp.Compare(a.priority(), b.priority()),
-			cmp.Compare(a.parameters, b.parameters),
-			cmp.Compare(b.target.weight, a.target.weight),
-		)
-	})
+	slices.SortStableFunc(reports, compareReports)
 
 	covered := make(map[*Package][]behaviorSpan)
 	sinks := make(map[*Package]*findingSink)

@@ -31,7 +31,7 @@ func (refl reflectionUses) reflectedGenericDecodeTypes(
 	}
 
 	// Source inspection wins; name fallback is only for external generic codecs.
-	decodes, inspected := refl.typeParams.reflectedDecodeTypeParamDecodes(fn)
+	decodes, inspected := refl.reflectedDecodeTypeParamDecodes(fn)
 	if !inspected {
 		decodes = refl.typeParams.fallbackGenericDecodeTypeParamDecodes(fn, typeArgs.Len(), l.pkg)
 	}
@@ -290,19 +290,19 @@ func genericFallbackPathBase(path string) string {
 	return path
 }
 
-func (typeParams reflectedTypeParams) reflectedDecodeTypeParamDecodes(
+func (refl reflectionUses) reflectedDecodeTypeParamDecodes(
 	fn *types.Func,
 ) ([]reflectedTypeParamUse, bool) {
-	return typeParams.reflectedDecodeTypeParamDecodesSeen(fn, make(map[string]struct{}))
+	return refl.reflectedDecodeTypeParamDecodesSeen(fn, make(map[string]struct{}))
 }
 
-func (typeParams reflectedTypeParams) reflectedDecodeTypeParamDecodesSeen(
+func (refl reflectionUses) reflectedDecodeTypeParamDecodesSeen(
 	fn *types.Func,
 	funcsSeen map[string]struct{},
 ) ([]reflectedTypeParamUse, bool) {
 	out := make([]reflectedTypeParamUse, 0)
 
-	inspected := typeParams.inspectReflectedFuncTypeParamUsesSeen(
+	inspected := refl.typeParams.inspectReflectedFuncTypeParamUsesSeen(
 		fn,
 		funcsSeen,
 		func(
@@ -311,7 +311,7 @@ func (typeParams reflectedTypeParams) reflectedDecodeTypeParamDecodesSeen(
 			typeParamIndexes map[*types.TypeParam]int,
 			scope *ast.BlockStmt,
 		) {
-			typeParams.collectReflectedDecodeCallTypeParamDecodes(
+			refl.collectReflectedDecodeCallTypeParamDecodes(
 				pkg,
 				call,
 				typeParamIndexes,
@@ -403,7 +403,7 @@ func (typeParams reflectedTypeParams) inspectReflectedFuncTypeParamUsesSeen(
 	return true
 }
 
-func (typeParams reflectedTypeParams) collectReflectedDecodeCallTypeParamDecodes(
+func (refl reflectionUses) collectReflectedDecodeCallTypeParamDecodes(
 	pkg *Package,
 	call *ast.CallExpr,
 	typeParamIndexes map[*types.TypeParam]int,
@@ -411,32 +411,30 @@ func (typeParams reflectedTypeParams) collectReflectedDecodeCallTypeParamDecodes
 	funcsSeen map[string]struct{},
 	out *[]reflectedTypeParamUse,
 ) {
-	if fn, codec, ok := reflectedTargetCall(pkg, call, reflectedDecodeFuncCodec); ok {
-		argIndex := reflectedDecodeTargetArgIndex(fn, call)
-		if argIndex < 0 || argIndex >= len(call.Args) {
-			return
+	fn := calledFunc(pkg.TypesInfo, call)
+	for _, target := range refl.reflectedDecodeArguments(pkg.TypesInfo, fn, call) {
+		context := reflectedDecodeTargetContext
+		if target.mapKey {
+			context = reflectedTextDecodeContext
 		}
 
-		target := call.Args[argIndex]
 		collectReflectedTypeParamDecodes(
-			reflectedValueType(pkg.TypesInfo, target),
-			codec,
+			target.typ,
+			target.codec,
 			typeParamIndexes,
 			out,
-			reflectedDecodeTargetContext,
+			context,
 		)
-
-		return
 	}
 
-	typeParams.collectDelegatedReflectedTypeParamDecodes(
+	refl.collectDelegatedReflectedTypeParamDecodes(
 		pkg,
 		call,
 		typeParamIndexes,
 		funcsSeen,
 		out,
 	)
-	typeParams.collectFuncLitArgReflectedTypeParamDecodes(
+	refl.collectFuncLitArgReflectedTypeParamDecodes(
 		pkg,
 		call,
 		typeParamIndexes,
@@ -446,7 +444,7 @@ func (typeParams reflectedTypeParams) collectReflectedDecodeCallTypeParamDecodes
 	)
 }
 
-func (typeParams reflectedTypeParams) collectDelegatedReflectedTypeParamDecodes(
+func (refl reflectionUses) collectDelegatedReflectedTypeParamDecodes(
 	pkg *Package,
 	call *ast.CallExpr,
 	typeParamIndexes map[*types.TypeParam]int,
@@ -458,9 +456,9 @@ func (typeParams reflectedTypeParams) collectDelegatedReflectedTypeParamDecodes(
 		return
 	}
 
-	decodes, inspected := typeParams.reflectedDecodeTypeParamDecodesSeen(callee, funcsSeen)
+	decodes, inspected := refl.reflectedDecodeTypeParamDecodesSeen(callee, funcsSeen)
 	if !inspected {
-		decodes = typeParams.fallbackGenericDecodeTypeParamDecodes(callee, typeArgs.Len(), pkg)
+		decodes = refl.typeParams.fallbackGenericDecodeTypeParamDecodes(callee, typeArgs.Len(), pkg)
 	}
 
 	for _, decode := range decodes {

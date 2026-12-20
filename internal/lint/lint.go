@@ -158,17 +158,21 @@ type LoadedPackage struct {
 	trimmedDirs map[string]deadcodecheck.SourceDir
 }
 
-func repoDeadCodeIssues(
-	linters []*linter,
-	program *ssa.Program,
-	report *observe.Report,
-) ([]Issue, deadcodecheck.Deletions) {
+func repoDeclarations(linters []*linter) *deadcodecheck.Declarations {
 	pkgs := make([]*deadcodecheck.Package, len(linters))
 	for i, l := range linters {
 		pkgs[i] = l.deadCodePackage()
 	}
 
-	findings, graph := deadcodecheck.Repo(pkgs, program, report)
+	return deadcodecheck.Index(pkgs)
+}
+
+func repoDeadCodeIssues(
+	declarations *deadcodecheck.Declarations,
+	program *ssa.Program,
+	report *observe.Report,
+) ([]Issue, deadcodecheck.Deletions) {
+	findings, graph := declarations.Analyze(program, report)
 
 	var simulate deadcodecheck.Deletions
 
@@ -190,89 +194,6 @@ func repoDeadCodeIssues(
 	}
 
 	return issues, simulate
-}
-
-func simulateChanges(
-	issues []Issue,
-	results map[string]repoPackageLintResult,
-	simulate deadcodecheck.Deletions,
-	report *observe.Report,
-	plans smellcheck.Consolidations,
-) []Issue {
-	merges := make([]deadcodecheck.Merge, len(plans.Plans))
-	if simulate != nil {
-		for i, plan := range plans.Plans {
-			merges[i] = deadcodecheck.Merge{Keep: plan.Keep, Drop: plan.Drop}
-		}
-
-		issues = combineBranchProofs(issues, results, simulate(merges))
-	}
-
-	reportConsolidations(issues, report, plans, merges)
-
-	return issues
-}
-
-type consolidationKey struct {
-	position, kind string
-}
-
-func consolidationIssues(issues []Issue) map[consolidationKey]int {
-	byPosition := make(map[consolidationKey]int)
-
-	for i, issue := range issues {
-		byPosition[consolidationKey{issuePosition(issue).String(), issue.Kind}] = i
-	}
-
-	return byPosition
-}
-
-func keyForConsolidation(p observe.Consolidation) consolidationKey {
-	return consolidationKey{p.Groups[0].Siblings[0].Position, p.Kind}
-}
-
-func reportConsolidations(
-	issues []Issue,
-	report *observe.Report,
-	plans smellcheck.Consolidations,
-	redirects []deadcodecheck.Merge,
-) {
-	if report != nil {
-		report.Comparisons = plans.Comparisons
-	}
-
-	byPosition := consolidationIssues(issues)
-
-	for i, plan := range plans.Plans {
-		proposal := plan.Proposal
-
-		j, ok := byPosition[keyForConsolidation(proposal)]
-		if !ok {
-			continue
-		}
-
-		if impact := redirects[i].Impact; impact != nil {
-			proposal.Impact = impact
-			proposal.AddedLines = 0
-			proposal.MatchedLines = impact.Statements.Lines
-			proposal.NetLines = impact.Lines
-			issues[j].Message += impact.Message()
-		}
-
-		if proposal.NetLines > 0 &&
-			(proposal.Impact == nil || proposal.NetLines == proposal.MatchedLines) {
-			issues[j].Message = strings.TrimSuffix(
-				issues[j].Message,
-				".",
-			) + observe.LineEstimate(
-				proposal.NetLines,
-			)
-		}
-
-		if report != nil {
-			report.Consolidations = append(report.Consolidations, proposal)
-		}
-	}
 }
 
 func applyDeletions(issues []Issue, impacts map[token.Position]observe.Removal) {
@@ -353,14 +274,21 @@ func (l *linter) scanPackageChecks() {
 	pkg := l.smellsPackage()
 	l.addSmellFindings(smellcheck.RunDefault(pkg))
 
+	var decls *deadcodecheck.Declarations
+	if !l.deferRepoChecks || !l.repoDeadCode {
+		decls = repoDeclarations([]*linter{l})
+	}
+
 	if !l.deferRepoChecks {
+		pkg.Excluded = decls.Excluded(0)
 		l.addSmellFindings(smellcheck.RunBehaviorPackage(pkg))
 	}
 
 	l.addSmellFindings(smellcheck.RunPackage(pkg))
 
 	if !l.repoDeadCode {
-		for _, finding := range deadcodecheck.Private(l.deadCodePackage()) {
+		findings, _ := decls.Analyze(nil, nil)
+		for _, finding := range findings {
 			l.sink.report(finding.Pos, finding.Kind, finding.Message)
 		}
 	}

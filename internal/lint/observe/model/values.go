@@ -9,7 +9,7 @@ import (
 	"golang.org/x/tools/go/ssa"
 )
 
-// For booleans and integers, data is the exact Go value. Other values
+// For booleans, integers and packed records, data is exact. Other values
 // carry origin tags. Equal tags guarantee equal values, but unequal tags
 // do NOT imply Go inequality (two pointers might alias, for example).
 // A nil value has tag zero. Size is stable only on a copied header.
@@ -46,9 +46,14 @@ func (p *program) symbol(v ssa.Value) value {
 	t := v.Type()
 
 	k, _ := v.(*ssa.Const)
-	if w := p.width(t); w > 0 {
+	if w := p.dataWidth(t); w > 0 {
 		if k == nil {
 			return value{data: p.variable(w)}
+		}
+
+		if k.Value == nil {
+			// A zero-valued aggregate has no go/constant representation.
+			return value{data: p.literal(0, w)}
 		}
 
 		n, ok := number(k.Value, w, t)
@@ -81,11 +86,7 @@ func (p *program) symbol(v ssa.Value) value {
 
 	v0 := value{data: id, size: p.length(t, k, nilBit)}
 	if t.Underlying() == types.Typ[types.String] {
-		if k != nil {
-			v0.text = p.class(constant.StringVal(k.Value))
-		} else {
-			v0.text = p.variable(shortBits)
-		}
+		return p.stringValue(v0, k)
 	}
 
 	return v0
@@ -144,7 +145,7 @@ func (f *frame) operation(ins ssa.Instruction) value {
 	case *ssa.UnOp:
 		return value{data: f.unary(x)}
 	case *ssa.ChangeType:
-		if p.width(x.Type()) == p.width(x.X.Type()) {
+		if p.dataWidth(x.Type()) == p.dataWidth(x.X.Type()) {
 			return f.get(x.X)
 		}
 	case *ssa.Convert:
@@ -152,12 +153,12 @@ func (f *frame) operation(ins ssa.Instruction) value {
 		if from > 1 && w > 1 {
 			return value{data: p.convert(f.get(x.X).data, w, signed(x.X.Type()))}
 		}
-	case *ssa.Call:
-		return f.call(x)
-	case *ssa.Field:
-		if arg, ok := x.X.(*ssa.Parameter); ok && f.root() {
-			return p.project(arg, x.Field, x)
+	case *ssa.Extract:
+		if tuple := f.tuples[x.Tuple]; tuple != nil {
+			return tuple[x.Index]
 		}
+	case *ssa.Field:
+		return f.project(x.X, x.Field, x)
 	}
 
 	return value{}
@@ -187,7 +188,7 @@ func (f *frame) calculate(x *ssa.BinOp) word {
 	a, b := f.get(x.X), f.get(x.Y)
 	if p.width(x.X.Type()) != 0 {
 		if x.Op == token.SHL || x.Op == token.SHR {
-			return f.shift(x, a.data)
+			return p.shift(x, a.data, b.data)
 		}
 
 		if len(a.data) == len(b.data) {
@@ -197,6 +198,10 @@ func (f *frame) calculate(x *ssa.BinOp) word {
 
 	if x.Op != token.EQL && x.Op != token.NEQ {
 		return nil
+	}
+
+	if p.layoutOf(x.X.Type()) != nil {
+		return p.binary(x, a.data, b.data)
 	}
 	// Compare only to literal nil. Comparing two interface values can panic.
 	if IsNilConstant(x.X) || IsNilConstant(x.Y) {
@@ -213,48 +218,41 @@ func IsNilConstant(v ssa.Value) bool {
 	return ok && k.IsNil()
 }
 
-func (f *frame) shift(x *ssa.BinOp, a word) word {
-	k, ok := x.Y.(*ssa.Const)
-	if !ok {
-		return nil
+func (f *frame) call(call *ssa.Call) bool {
+	if fn, ok := call.Call.Value.(*ssa.Builtin); ok {
+		v := f.builtin(call, fn.Name())
+		if v.data == nil {
+			return false
+		}
+
+		f.values[call] = v
+
+		return true
 	}
 
-	n, ok := constant.Uint64Val(k.Value)
-	if !ok {
-		return nil
+	results := f.inline(call)
+	switch len(results) {
+	case 0:
+		return false
+	case 1:
+		f.values[call] = results[0]
+	default:
+		// Keep each component's origin, nil state and length until Extract.
+		if f.tuples == nil {
+			f.tuples = make(map[ssa.Value][]value)
+		}
+
+		f.tuples[call] = results
 	}
 
-	d := int(min(n, uint64(len(a))))
-	if x.Op == token.SHL {
-		return append(f.program.literal(0, d), a[:len(a)-d]...)
-	}
-
-	fill := f.program.F
-	if signed(x.X.Type()) {
-		fill = a[len(a)-1]
-	}
-
-	out := make(word, len(a))
-
-	copied := copy(out, a[d:])
-	for i := copied; i < len(out); i++ {
-		out[i] = fill
-	}
-
-	return out
+	return true
 }
 
-func (f *frame) call(call *ssa.Call) value {
+func (f *frame) builtin(call *ssa.Call, name string) value {
 	p := f.program
-
-	fn, ok := call.Call.Value.(*ssa.Builtin)
-	if !ok {
-		return f.inline(call)
-	}
-
 	args := call.Call.Args
 
-	switch fn.Name() {
+	switch name {
 	case "len":
 		return value{data: f.get(args[0]).size}
 	case "min", "max":
@@ -266,12 +264,14 @@ func (f *frame) call(call *ssa.Call) value {
 		for _, arg := range args[1:] {
 			b := f.get(arg).data
 
-			take := p.less(a, b, signed(call.Type()))
-			if fn.Name() == "max" {
-				take = take.Not()
+			// Keep the first integer on ties. Use the same comparison
+			// as an explicit update on a strictly better candidate.
+			x, y := b, a
+			if name == "max" {
+				x, y = a, b
 			}
 
-			a = p.selectBits(take, a, b)
+			a = p.selectBits(p.less(x, y, signed(call.Type())), b, a)
 		}
 
 		return value{data: a}
@@ -337,7 +337,7 @@ func (f *frame) copiedField(ins ssa.Instruction) bool {
 
 		if addr, ok := x.X.(*ssa.FieldAddr); ok {
 			if arg := f.copies[addr.X]; arg != nil {
-				f.values[x] = f.program.project(arg, addr.Field, x)
+				f.values[x] = f.project(arg, addr.Field, x)
 				return true
 			}
 		}

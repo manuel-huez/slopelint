@@ -21,14 +21,15 @@ const (
 )
 
 type deadCodeDecl struct {
-	obj      types.Object
-	node     ast.Node
-	owner    string
-	name     string
-	kind     string
-	pos      token.Pos
-	exported bool
-	pkg      *Package
+	obj         types.Object
+	node        ast.Node
+	owner       string
+	name        string
+	kind        string
+	pos         token.Pos
+	exported    bool
+	singleConst bool
+	pkg         *Package
 }
 
 type deadCodeGraph struct {

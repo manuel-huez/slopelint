@@ -6,6 +6,7 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"math/bits"
 	"slices"
 	"strconv"
 
@@ -212,29 +213,148 @@ func (c *circuit) sum(a, b word, op token.Token) word {
 }
 
 func (c *circuit) binary(x *ssa.BinOp, a, b word) word {
-	op := x.Op
-	if op == token.ADD || op == token.SUB {
-		return c.sum(a, b, op)
-	}
+	// Only integer and comparison operators can reach this expression.
+	//exhaustive:ignore
+	switch x.Op {
+	case token.ADD, token.SUB:
+		return c.sum(a, b, x.Op)
+	case token.MUL:
+		if _, ok := x.X.(*ssa.Const); ok {
+			a, b = b, a
+		}
 
-	if op == token.EQL || op == token.NEQ {
+		return c.product(a, b)
+	case token.QUO, token.REM:
+		return c.division(x, a)
+	case token.EQL, token.NEQ:
 		diff := c.different(a, b)
-		if op == token.EQL {
+		if x.Op == token.EQL {
 			diff = diff.Not()
 		}
 
 		return word{diff}
-	}
-
-	if op == token.GTR || op == token.LEQ {
+	case token.GTR, token.LEQ:
 		return c.ordered(b, a, x)
-	}
-
-	if op == token.LSS || op == token.GEQ {
+	case token.LSS, token.GEQ:
 		return c.ordered(a, b, x)
+	default:
+		return c.bitwise(x.Op, a, b)
+	}
+}
+
+// Keep only the low Go-width bits of every partial product. A wide product
+// of two unknown words would consume most of a circuit on its own.
+func (c *circuit) product(a, b word) word {
+	out := c.literal(0, len(a))
+	for i, bit := range b {
+		if bit == c.F {
+			continue
+		}
+
+		if bit != c.T && len(a) > shortBits {
+			return nil
+		}
+
+		part := make(word, len(a)-i)
+		for j := range part {
+			part[j] = c.And(bit, a[j])
+		}
+
+		copy(out[i:], c.sum(out[i:], part, token.ADD))
 	}
 
-	return c.bitwise(op, a, b)
+	return out
+}
+
+// Division by a fixed power of two cannot panic. For negative dividends,
+// add the discarded-bit mask before the shift so Go truncates toward zero.
+func (c *circuit) division(x *ssa.BinOp, a word) word {
+	k, ok := x.Y.(*ssa.Const)
+	if !ok {
+		return nil
+	}
+
+	n, ok := number(k.Value, len(a), k.Type())
+	if !ok {
+		return nil
+	}
+
+	negative := constant.Sign(k.Value) < 0
+	if negative {
+		n = -n
+	}
+
+	if bits.OnesCount64(n) != 1 {
+		return nil
+	}
+
+	adjusted := a
+	if signed(x.X.Type()) {
+		bias := c.selectBits(a[len(a)-1], c.literal(n-1, len(a)), c.literal(0, len(a)))
+		adjusted = c.sum(a, bias, token.ADD)
+	}
+
+	d := bits.TrailingZeros64(n)
+
+	q := c.shifted(adjusted, d, token.SHR, x.X.Type())
+	if x.Op == token.REM {
+		return c.sum(a, c.shifted(q, d, token.SHL, x.X.Type()), token.SUB)
+	}
+
+	if negative {
+		return c.sum(c.literal(0, len(a)), q, token.SUB)
+	}
+
+	return q
+}
+
+func (c *circuit) shift(x *ssa.BinOp, a, count word) word {
+	t := x.X.Type()
+
+	if k, ok := x.Y.(*ssa.Const); ok {
+		n, valid := constant.Uint64Val(k.Value)
+		if !valid {
+			return nil
+		}
+
+		return c.shifted(a, int(min(n, uint64(len(a)))), x.Op, t)
+	}
+
+	// A negative shift panics. Unsigned counts can exceed the word width
+	// and must never wrap around modulo that width.
+	if c.width(x.Y.Type()) == 0 || signed(x.Y.Type()) {
+		return nil
+	}
+
+	for i, bit := range count {
+		if 1<<i >= len(a) {
+			return c.selectBits(c.Ors(count[i:]...), c.shifted(a, len(a), x.Op, t), a)
+		}
+
+		a = c.selectBits(bit, c.shifted(a, 1<<i, x.Op, t), a)
+	}
+
+	return a
+}
+
+func (c *circuit) shifted(a word, d int, op token.Token, t types.Type) word {
+	if op == token.SHL {
+		return append(c.literal(0, d), a[:len(a)-d]...)
+	}
+
+	fill := c.F
+	if signed(t) {
+		fill = a[len(a)-1]
+	}
+
+	out := make(word, len(a))
+
+	copied := copy(out, a[d:])
+	for i := copied; i < len(out); i++ {
+		out[i] = fill
+	}
+
+	return out
 }
 
 func (c *circuit) ordered(a, b word, x *ssa.BinOp) word {

@@ -41,7 +41,7 @@ func mergeImpacts(t *testing.T, dir string, limit int, pairs ...[2]string) []dea
 
 	_, program := smellcheck.RunBehaviorRepo(sources, nil)
 	report := new(observe.Report)
-	_, simulate := repoDeadCodeIssues(linters, program, report)
+	_, simulate := repoDeadCodeIssues(repoDeclarations(linters), program, report)
 	merges := make([]deadcodecheck.Merge, len(pairs))
 
 	for i, pair := range pairs {
@@ -182,7 +182,7 @@ import (
  native "example.com/sample/core"
 )
 func main() {
- println(native.Keep(), lib.Drop(), lib.Local(), lib.Indirect())
+ println(native.Keep(), lib.Drop(), lib.Local(), lib.Indirect(),lib.Run(),lib.Promoted())
 }
 `)
 	writeFile(t, filepath.Join(dir, "core", "core.go"), `package core
@@ -196,18 +196,38 @@ func sole() int { return 1 }
 func wrapper() int { return sole() }
 func Local() int {
  hidden := hidden()
- return hidden + localDrop() + wrapper()
+ return hidden + localDrop() + wrapper() + indirect()
 }
+func indirect() int { return wrapper() }
 func Indirect() int { f:=callback; return f() }
 func callback() int { return 1 }
+var dynamic func() int
+func init(){dynamic=via}
+func via() int {return localDrop()}
+func Run() int {return dynamic()}
+type Inner struct{}
+func (Inner) invoke() int {return localDrop()}
+type Outer struct{Inner}
+func Promoted()int{return Outer{}.invoke()}
 `)
+	writeFile(
+		t,
+		filepath.Join(dir, "lib", "lib_test.go"),
+		"package lib\nfunc(Outer) invoke()int{return 1}",
+	)
 
-	const private = "hidden"
+	const (
+		private = "hidden"
+		sole    = "sole"
+		local   = "localDrop"
+	)
 
 	edits := mergeImpacts(t, dir, defaultMaxStates,
-		[2]string{mergeKeep, mergeDrop}, [2]string{"sole", "wrapper"},
-		[2]string{mergeKeep, "localDrop"}, [2]string{private, "localDrop"},
-		[2]string{private, mergeDrop}, [2]string{private, "callback"})
+		[2]string{mergeKeep, mergeDrop}, [2]string{sole, "wrapper"},
+		[2]string{mergeKeep, local}, [2]string{private, local},
+		[2]string{private, mergeDrop}, [2]string{private, "callback"},
+		[2]string{"wrapper", sole}, [2]string{"indirect", sole},
+		[2]string{"Run", local}, [2]string{"Promoted", local}, [2]string{mergeKeep, "Promoted"})
 	if edits[0].Impact == nil {
 		t.Fatal("the caller already imports the target package with a local name")
 	}
@@ -220,5 +240,128 @@ func callback() int { return 1 }
 		if edit.Impact != nil {
 			t.Errorf("unavailable target or indirect use of %s: %+v", edit.Drop.Name, edit.Impact)
 		}
+	}
+}
+
+func TestClosedWorldMergeRejectsJointRecursion(t *testing.T) {
+	t.Parallel()
+	dir := newTestModule(t)
+	writeTestMain(t, dir, "println(lib.Add(1),lib.First(1),lib.Other(1),lib.Last(1))")
+	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
+func Add(n int) int { return Last(n)+1 }
+func First(n int) int { return n+1 }
+func Other(n int) int { return First(n)-1 }
+func Last(n int) int { return n }`)
+
+	edits := mergeImpacts(
+		t,
+		dir,
+		defaultMaxStates,
+		[2]string{"Add", "First"},
+		[2]string{"Other", "Last"},
+	)
+	if edits[0].Impact == nil || edits[1].Impact == nil || deadcodecheck.Independent(edits) {
+		t.Fatal("only the combined redirects should fail")
+	}
+}
+
+func TestMovedFilterUsesCommonTypeOwner(t *testing.T) {
+	t.Parallel()
+	dir := newTestModule(t)
+	writeFile(t, filepath.Join(dir, "main.go"), `package main
+import (
+ "example.com/sample/a"
+ "example.com/sample/b"
+ "example.com/sample/model"
+)
+func main(){
+ xs:=[]model.Number{0,3,-1}
+ println(len(a.Run(xs)),len(b.Filter(xs)),b.Code)
+}
+`)
+	modelPath := filepath.Join(dir, "model", "model.go")
+
+	const model = `package model
+import "slices"
+type Number int
+var _ = slices.Sort[[]int]
+`
+	writeFile(t, modelPath, model)
+	writeFile(
+		t,
+		filepath.Join(dir, "model", "number.go"),
+		"package model\nfunc(n Number) Value() int { return int(n) }\n",
+	)
+	writeFile(t, filepath.Join(dir, "a", "a.go"), `package a
+import "example.com/sample/model"
+import "slices"
+var _ = slices.Sort[[]int]
+func Run(in []model.Number) []model.Number { return local(in) }
+func local(in []model.Number) []model.Number {
+ out:=make([]model.Number,0,len(in))
+ for _,v:=range in {
+  if v>0 { out=append(out,v) }
+ }
+ slices.Sort(out)
+ return out
+}
+`)
+	writeFile(t, filepath.Join(dir, "b", "b.go"), `package b
+import "example.com/sample/model"
+import "slices"
+var _ = slices.Sort[[]int]
+const Code model.Number = 4
+func positive(n model.Number) bool {return n>0}
+func Filter(in []model.Number) []model.Number {
+ out:=make([]model.Number,0,len(in))
+ for i:=range in {
+  if !positive(in[i]) { continue }
+  out=append(out,in[i])
+ }
+ slices.Sort(out)
+ return out
+}
+`)
+	writeFile(t, filepath.Join(dir, "b", "external_test.go"), `package b_test
+import (
+ "testing"
+ "example.com/sample/b"
+ "example.com/sample/model"
+)
+func TestFilter(t *testing.T){
+ if len(b.Filter([]model.Number{b.Code}))!=1{t.Error("count")}
+}
+`)
+
+	pair := "local/Filter"
+
+	result := algorithmFindings(t, dir)[pair]
+	if result.Implementation == nil || result.NetLines <= 0 {
+		t.Fatalf("no edit in the shared owner: %+v", result)
+	}
+
+	var moved, external string
+
+	for _, e := range result.Implementation.Edits {
+		switch {
+		case strings.Contains(e.Start, "number.go:"):
+			moved += e.Text
+		case strings.Contains(e.Start, "external_test.go:"):
+			external += e.Text
+		}
+	}
+
+	if !strings.Contains(moved, "func Filter(in []Number)") ||
+		!strings.Contains(moved, "func positive(") ||
+		!strings.Contains(moved, `import "slices"`) ||
+		external != "model.Filter" {
+		t.Fatalf("missing declaration or test: %+v", result.Implementation.Edits)
+	}
+
+	writeFile(t, modelPath, model+"func positive(n Number)bool{return n<0}\n")
+
+	if collision := algorithmFindings(t, dir)[pair]; collision.Implementation != nil ||
+		collision.Impact != nil {
+		t.Fatalf("cannot move across a conflicting predicate: %+v", collision)
 	}
 }

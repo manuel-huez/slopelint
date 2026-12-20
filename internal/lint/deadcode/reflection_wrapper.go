@@ -31,8 +31,8 @@ type reflectedWrapperSummary struct {
 	inspected bool
 }
 
-func (wrappers reflectedWrappers) reflectedWrapperDecodeTargetTypes(
-	l *packageLinter,
+func (wrappers reflectedWrappers) reflectedWrapperDecodeArguments(
+	info *types.Info,
 	fn *types.Func,
 	call *ast.CallExpr,
 ) []reflectedDecodeTarget {
@@ -47,13 +47,8 @@ func (wrappers reflectedWrappers) reflectedWrapperDecodeTargetTypes(
 			continue
 		}
 
-		typ := reflectedValueType(l.pkg.TypesInfo, call.Args[use.index])
-		if !use.mapKey && !reflectedDecodeTargetType(typ) {
-			continue
-		}
-
 		out = append(out, reflectedDecodeTarget{
-			typ:    typ,
+			typ:    reflectedValueType(info, call.Args[use.index]),
 			codec:  use.codec,
 			mapKey: use.mapKey,
 		})

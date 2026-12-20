@@ -2,6 +2,7 @@ package lint
 
 import (
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -16,8 +17,20 @@ func algorithmFindings(t *testing.T, dir string) map[string]observe.Consolidatio
 	t.Helper()
 
 	var report observe.Report
-	lintInDirWithOptions(t, dir, Options{BranchReport: &report})
+	if _, err := LintRepository(
+		t.Context(),
+		[]string{allPackagesPattern},
+		dir,
+		Options{ClosedWorld: true, BranchReport: &report},
+		nil,
+	); err != nil {
+		t.Fatal(err)
+	}
 
+	return byPair(report)
+}
+
+func byPair(report observe.Report) map[string]observe.Consolidation {
 	results := make(map[string]observe.Consolidation)
 
 	for _, change := range report.Consolidations {
@@ -39,12 +52,82 @@ func algorithmFindings(t *testing.T, dir string) map[string]observe.Consolidatio
 	return results
 }
 
+func checkAlgorithmMatch(
+	t *testing.T,
+	pair string,
+	got observe.Consolidation,
+	kind string,
+	evidence ...string,
+) {
+	t.Helper()
+
+	if got.Kind != kind {
+		t.Errorf("%s got %q, want %q in %q", pair, got.Kind, kind, got.Evidence)
+	}
+
+	for _, part := range evidence {
+		if !strings.Contains(got.Evidence, part) {
+			t.Errorf("%s missing %q in %q", pair, part, got.Evidence)
+		}
+	}
+}
+
 func TestAlgorithmSliceFoldsAndGuards(t *testing.T) {
 	t.Parallel()
 
 	dir := newTestModule(t)
+	writeFile(t, filepath.Join(dir, "cfg", "cfg.go"), `package cfg
+import "strconv"
+const Width = strconv.IntSize
+const Stable = 64
+`)
 	writeFile(t, filepath.Join(dir, "example.go"), `package example
-import ("sort"; "slices"; "cmp")
+import ("sort"; "slices"; "cmp"; "time"; "strconv";"example.com/sample/cfg")
+const width = strconv.IntSize
+const imported = cfg.Width
+func indirectWidth(in []int)int{
+ var s int
+ for _,x:=range in {if x>imported{s+=x}}
+ return s
+}
+func stableWidth(in []int)int{
+ var s int
+ for _,x:=range in {if x>cfg.Stable{s+=x}}
+ return s
+}
+func nativeWidth(in []int)int{
+ var s int
+ for _,x:=range in {if x>width{s+=x}}
+ return s
+}
+func fixedWidth(in []int)int{
+ s:=0
+ for i:=range in {if in[i]<=64{continue}; s+=in[i]}
+ return s
+}
+type textPair struct { Left,Right string }
+func sharedText(in []string)[]textPair{
+ var out []textPair
+ for _,v:=range in {s:=v+"x";out=append(out,textPair{s,s})}
+ return out
+}
+func separateText(in []string)[]textPair{
+ var out []textPair
+ for i:=range in {out=append(out,textPair{in[i]+"x",in[i]+"x"})}
+ return out
+}
+func natural(in []string)[]string{
+ var out []string
+ for _,v:=range in {out=append(out,v)}
+ sort.Strings(out)
+ return out
+}
+func stable(in []string)[]string{
+ var out []string
+ for i:=range in {out=append(out,in[i])}
+ sort.SliceStable(out,func(a,b int)bool{return out[a]<out[b]})
+ return out
+}
 func positive(x []int) []int {
  out := make([]int,0,len(x))
  for _, v := range x { if v > 0 { out = append(out,v) } }
@@ -123,6 +206,43 @@ func includesEqual(x []int, n int) int {
  for _, v := range x { if v >= n { s += v } }
  return s
 }
+func boundedSum(x []int, n int) int {
+ var s int
+ for _, v := range x { if v>n && v<50 { s += v } }
+ return s
+}
+func skipped(x []int, n int) int {
+ s := 0
+ for i := range x { v:=x[i]; if v<=n || v>=50 { continue }; s = s+v }
+ return s
+}
+func keep(v, n int) bool { return n<v && v<50 }
+func boundHelper(x []int, n int) int {
+ var s int
+ for i := range x { ok:=keep(x[i], n); if ok { s += x[i] } }
+ return s
+}
+func includesLimit(x []int, n int) int {
+ var s int
+ for _, v := range x { if v<=n { continue }; if v>50 { continue }; s += v }
+ return s
+}
+func year(t time.Time) int { return t.Year() }
+func readZone(xs []time.Time, include bool) int {
+ var s int
+ for _, v := range xs { y:=year(v); if include { s+=y } }
+ return s
+}
+func readAtEntry(xs []time.Time, include bool) int {
+ s:=0
+ for i := range xs { if y:=year(xs[i]); include { s=s+y } }
+ return s
+}
+func skippedRead(xs []time.Time, include bool) int {
+ s:=0
+ for i := range xs { if !include { continue }; s=s+year(xs[i]) }
+ return s
+}
 func counted(x []int, n int) int {
  s := 0
  for i := 1; i < len(x); i++ { if x[i] > n { s += x[i] } }
@@ -142,6 +262,37 @@ func nilResult(x []int) []int {
  var out []int
  for _, v := range x { if v > 0 { out = append(out,v) } }
  slices.Sort(out)
+ return out
+}
+func seededUnique(xs []int) []int {
+ var a []int
+ for _, v := range xs { a = append(a,v) }
+ if len(a)==0 { return nil }
+ sort.Ints(a)
+ out:=a[:1]
+ for _, v := range a[1:] { if v!=out[len(out)-1] { out=append(out,v) } }
+ return out
+}
+func shortCircuit(xs []int) []int {
+ var a []int
+ for i := range xs { a = append(a,xs[i]) }
+ if len(a)==0 { return nil }
+ slices.Sort(a)
+ out:=a[:0]
+ for _, v := range a { if len(out)==0 || v!=out[len(out)-1] { out=append(out,v) } }
+ return out
+}
+func first(v, ignored int) int { return v }
+func readsEmpty(xs []int) []int {
+ var a []int
+ for _, v := range xs { a = append(a,v) }
+ if len(a)==0 { return nil }
+ slices.Sort(a)
+ out:=a[:0]
+ for _, v := range a {
+  if len(out)==0 { out=append(out,first(v,out[len(out)-1])); continue }
+  if v!=out[len(out)-1] { out=append(out,v) }
+ }
  return out
 }
 type record struct {rank, id int}
@@ -190,6 +341,8 @@ func nanDiffers(f float64) int { if f <= 10 { return 0 }; return 10 }
 	results := algorithmFindings(t, dir)
 	for _, pair := range []string{
 		"positive/guarded", "sum/alternate", "sum/factored", "bounded/inverted", "combine/lengthLoop",
+		"boundedSum/skipped", "boundedSum/boundHelper", "readZone/readAtEntry",
+		"seededUnique/shortCircuit", "stableWidth/fixedWidth",
 	} {
 		if results[pair].Kind != exactAlgorithmKind {
 			t.Errorf("missing proof for %s", pair)
@@ -206,6 +359,9 @@ func nanDiffers(f float64) int { if f <= 10 { return 0 }; return 10 }
 		"sum/includesEqual", "sum/counted", "transformed/mutatingInit",
 		"rounded/nanDiffers", "narrow/wide", "byRank/overflow", "countedFirst/readFirst",
 		"tagNarrow/tagWide", "sum/reversed", "combine/shorter", "combine/canPanic",
+		"boundedSum/includesLimit", "readZone/skippedRead", "seededUnique/readsEmpty",
+		"sharedText/separateText", "natural/stable", "nativeWidth/fixedWidth",
+		"indirectWidth/fixedWidth", "indirectWidth/stableWidth",
 	} {
 		if result := results[pair]; result.Kind != "" {
 			t.Errorf("unexpected match for %s in %q", pair, result.Evidence)
@@ -215,15 +371,20 @@ func nanDiffers(f float64) int { if f <= 10 { return 0 }; return 10 }
 
 func TestAlgorithmSortedPrefix(t *testing.T) {
 	t.Parallel()
+
 	dir := newTestModule(t)
-	writeFile(t, filepath.Join(dir, "domain", "domain.go"), `package domain
+
+	const domain = `package domain
 import "time"
 type tick time.Time
 func (d tick) instant() time.Time { return time.Time(d) }
 func (d tick) Earlier(u tick) bool { return d.instant().Before(u.instant()) }
 func (d tick) Later(u tick) bool { return d.instant().After(u.instant()) }
 func (d tick) Same(u tick) bool { return d.instant().Equal(u.instant()) }
-func (d tick) Shift(n int) tick { return tick(d.instant().AddDate(0,0,n)) }
+func (d tick) Shift(n int) tick {
+ shifted := d.instant().AddDate(0,0,n)
+ return tick(time.Date(shifted.Year(), shifted.Month(), shifted.Day(), 0,0,0,0,time.UTC))
+}
 func midnight(t time.Time) tick {
  if t.IsZero() { return tick(time.Time{}) }
  return tick(time.Date(t.Year(), t.Month(), t.Day(), 0,0,0,0,time.UTC))
@@ -231,7 +392,10 @@ func midnight(t time.Time) tick {
 type Segment struct { Lo,Hi tick }
 func (s Segment) Clean() Segment { return Segment{midnight(s.Lo.instant()),midnight(s.Hi.instant())} }
 func (s Segment) Empty() bool { return s.Lo == tick(time.Time{}) && s.Hi == tick(time.Time{}) }
-`)
+`
+
+	domainPath := filepath.Join(dir, "domain", "domain.go")
+	writeFile(t, domainPath, domain)
 	writeFile(t, filepath.Join(dir, "first", "a.go"), `package first
 import ("sort";"example.com/sample/domain")
 func combine(src []domain.Segment) []domain.Segment {
@@ -290,6 +454,11 @@ func seeded(src []domain.Segment) []domain.Segment {
 	src.WriteString(header + second)
 
 	for _, change := range [][3]string{
+		{"suffix", "for i := 1; i < len(a); i++ {\n  v := a[i]", "for _, v := range a[1:] {"},
+		{"relativeIndex", "for i := 1; i < len(a); i++ {", "for i := range a[1:] {"},
+		{"clipped", "a[:1]", "a[:1:1]"},
+		{"alias", "make([]domain.Segment,0,len(src))", "src[:0]"},
+		{"inputWrite", "out[n].Hi =", "a[i].Hi ="},
 		{"gap", "Shift(1)", "Shift(2)"},
 		{"copyOnly", "out[n].Hi =", "prev.Hi ="},
 		{"nonNil", "return nil", "return a"},
@@ -308,22 +477,78 @@ func seeded(src []domain.Segment) []domain.Segment {
 
 	results := algorithmFindings(t, dir)
 
-	match := results["combine/seeded"]
-	if match.Kind != smells.SiblingClone || !strings.Contains(match.Evidence, "equal sort keys") ||
-		!strings.Contains(
-			match.Evidence,
-			"helpers",
-		) || !strings.Contains(match.Evidence, "terminate") ||
-		!strings.Contains(match.Evidence, "time values") ||
-		!strings.Contains(match.Evidence, "example.com/sample/first/") {
-		t.Errorf("unexpected conditional match %q", match.Evidence)
+	const (
+		seeded = "combine/seeded"
+		order  = "time values"
+	)
+
+	checkAlgorithmMatch(t, seeded, results[seeded], smells.SiblingClone,
+		"equal sort keys", "helpers", "terminate", order, "example.com/sample/first/")
+
+	writeFile(t, filepath.Join(dir, "main.go"), `package main
+import (_ "example.com/sample/first"; _ "example.com/sample/second")
+func main() {}
+`)
+	results = algorithmFindings(t, dir)
+
+	proven := []string{seeded, "combine/suffix"}
+	for _, pair := range proven {
+		checkAlgorithmMatch(t, pair, results[pair], exactAlgorithmKind, "UTC", "compacted prefix")
 	}
 
 	for pair, result := range results {
-		if strings.HasPrefix(pair, "combine/") && pair != "combine/seeded" {
+		if strings.HasPrefix(pair, "combine/") && !slices.Contains(proven, pair) {
 			t.Errorf("unexpected match for %s in %q", pair, result.Evidence)
 		}
 	}
+
+	for _, test := range []struct{ name, code, want string }{
+		{"writeUTC", domain + "func init() { time.UTC = time.Local }", order},
+		{"addressUTC", domain + "var location = &time.UTC", order},
+		{"customLocation", strings.ReplaceAll(domain, "time.UTC", "time.Local"), order},
+		{"rawBranch", strings.Replace(domain,
+			"if t.IsZero()", "if t.Year()==2025 { return tick(t) }; if t.IsZero()", 1), order},
+		{"lostField", strings.NewReplacer(
+			"Lo,Hi tick", "Lo,Hi tick; Tag int",
+			"s.Hi.instant())}", "s.Hi.instant()),s.Tag}",
+		).Replace(domain), "equal sort keys"},
+		{"recursive", strings.Replace(domain, "return s.Lo ==",
+			"if s.Lo == tick(time.Time{}) { return s.Empty() }; return s.Lo ==", 1), "terminate"},
+		{"panic", strings.Replace(domain,
+			"if t.IsZero()", "_ = 1/(t.Year()-2025); if t.IsZero()", 1), "helpers"},
+		{"write", strings.Replace(domain, "return d.instant().Before",
+			"count++; return d.instant().Before", 1) + "var count int", ""},
+	} {
+		writeFile(t, domainPath, test.code)
+
+		kind := smells.SiblingClone
+		if test.want == "" {
+			kind = ""
+		}
+
+		checkAlgorithmMatch(t, test.name, algorithmFindings(t, dir)[seeded], kind, test.want)
+	}
+
+	writeFile(t, domainPath, domain)
+	writeFile(t, filepath.Join(dir, "other", "go.mod"), "module example.com/other\n\ngo 1.23\n")
+	writeFile(
+		t,
+		filepath.Join(dir, "other", "init.go"),
+		"package other\nimport \"time\"\nfunc init(){time.UTC=nil}\n",
+	)
+	writeFile(
+		t,
+		filepath.Join(dir, "go.mod"),
+		"module example.com/sample\n\ngo 1.23\nrequire example.com/other v0.0.0\nreplace example.com/other => ./other\n",
+	)
+	writeFile(t, filepath.Join(dir, "import.go"), "package main\nimport _ \"example.com/other\"\n")
+	checkAlgorithmMatch(
+		t,
+		"imported init",
+		algorithmFindings(t, dir)[seeded],
+		smells.SiblingClone,
+		order,
+	)
 }
 
 func TestAlgorithmEquivalentDecisions(t *testing.T) {
@@ -360,7 +585,23 @@ func Narrow(x int)int{
 }
 `)
 
-	results := algorithmFindings(t, dir)
+	cache := t.TempDir()
+	initial := cachedProposals(t, dir, cache, false)
+	// Force fresh verification of the callers, leaving the decision
+	// functions unchanged so their individual proofs can still replay.
+	writeFile(t, filepath.Join(dir, "main_extra.go"), "package main\nconst revision=1\n")
+
+	again := cachedProposals(t, dir, cache, true)
+	if again.Combined == nil || !reflect.DeepEqual(initial.Combined, again.Combined) ||
+		again.Combined.Proposals != 2 {
+		t.Fatalf(
+			"expected a single measured result for both redirects, got %+v and %+v",
+			initial.Combined,
+			again.Combined,
+		)
+	}
+
+	results := byPair(again)
 
 	pairs := []string{"Clip/Limit", "Clip/Long"}
 	for _, pair := range pairs {
@@ -395,7 +636,10 @@ func Apply(items []int) int {
  }
  return sum
 }
-func positive(item int) bool { return item > 0 }
+const (zero = iota; one)
+type limit = int
+const floor limit = zero
+func positive(item int) bool { return item > floor }
 func Filter(xs []int) int {
  total := 0
  for i := range xs {
@@ -417,19 +661,22 @@ func FirstClass(xs []int) int {
 	findings := algorithmFindings(t, dir)
 
 	result := findings["Apply/Filter"]
-	if result.Kind != exactAlgorithmKind || result.Impact == nil ||
-		len(result.Impact.Unused) != 1 ||
-		result.Impact.Unused[0].Name != "positive" ||
-		result.NetLines != result.MatchedLines+1 {
+	if result.Kind != exactAlgorithmKind || result.Impact == nil || result.Implementation == nil {
+		t.Fatalf("missing checked implementation: %+v", result)
+	}
+
+	if len(result.Implementation.Edits) != 5 ||
+		!slices.Equal(spanNames(result.Impact.Unused), []string{"limit", "floor", "positive"}) ||
+		result.Impact.Lines != result.MatchedLines+3 ||
+		result.NetLines != result.Implementation.BeforeLines-result.Implementation.AfterLines {
 		t.Fatalf(
-			"the surviving loop inlines the predicate, so the helper loses its last use: %+v",
+			"remove the predicate, constant and type alias, preserving the iota group: %+v",
 			result,
 		)
 	}
 
 	alias := findings["Apply/FirstClass"]
-	if alias.Kind != exactAlgorithmKind || alias.Impact != nil || alias.AddedLines == 0 ||
-		alias.NetLines >= alias.MatchedLines {
+	if alias.Impact != nil || alias.Implementation != nil {
 		t.Fatalf("function value can keep the declaration live: %+v", alias)
 	}
 }

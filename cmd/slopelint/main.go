@@ -369,6 +369,38 @@ func writeRemovals(b *strings.Builder, removals []observe.Removal) {
 	}
 }
 
+func writeConsolidations(b *strings.Builder, report *observe.Report) {
+	if len(report.Consolidations) > 0 {
+		first := report.Consolidations[0]
+		checked := 0
+
+		for _, c := range report.Consolidations {
+			if c.Implementation != nil {
+				checked++
+			}
+		}
+
+		fmt.Fprintf(
+			b,
+			"  %d consolidation proposals, %d with type-checked edits. Largest projected saving is %d lines at %s. See branches.consolidations with -json\n",
+			len(report.Consolidations),
+			checked,
+			first.NetLines,
+			first.Groups[0].Siblings[0].Position,
+		)
+
+		if c := report.Combined; c != nil {
+			fmt.Fprintf(
+				b,
+				"  %d proposals (%d source edits) type-check together. The combined change %s\n",
+				c.Proposals,
+				c.EditCount,
+				c.Reduction(),
+			)
+		}
+	}
+}
+
 func writeBranchReport(out io.Writer, report *observe.Report) error {
 	var b strings.Builder
 	if search := report.Comparisons; search.Functions > 0 {
@@ -386,16 +418,7 @@ func writeBranchReport(out io.Writer, report *observe.Report) error {
 		}
 	}
 
-	if len(report.Consolidations) > 0 {
-		first := report.Consolidations[0]
-		fmt.Fprintf(
-			&b,
-			"  %d consolidation estimates. Largest estimated saving is %d lines at %s. See branches.consolidations with -json\n",
-			len(report.Consolidations),
-			first.NetLines,
-			first.Groups[0].Siblings[0].Position,
-		)
-	}
+	writeConsolidations(&b, report)
 
 	if report.Unavailable != "" {
 		_, err := fmt.Fprintln(out, b.String()+report.Unavailable)

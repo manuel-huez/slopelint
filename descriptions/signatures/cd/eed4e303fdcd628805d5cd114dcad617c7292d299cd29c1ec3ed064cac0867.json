@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds allocation and write definitions that can reach a read.","flow_signature":"Checks instruction order, walks backward from the read, and records the first allocation or matching write on each path.","boundary_signature":"Returns nil when the allocation does not precede the read."}

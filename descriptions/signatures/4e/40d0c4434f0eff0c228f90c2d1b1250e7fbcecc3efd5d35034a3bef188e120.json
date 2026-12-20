@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the outer frame and value for a parameter or free variable.","flow_signature":"Parameters resolve through actual arguments; free variables resolve through lexical bindings.","boundary_signature":"Unmatched values return nil for both results."}

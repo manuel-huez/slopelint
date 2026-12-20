@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a value has a stable instance across execution.","flow_signature":"Parameters and free variables pass; instruction values pass when their block does not repeat.","boundary_signature":"All other value kinds return false."}

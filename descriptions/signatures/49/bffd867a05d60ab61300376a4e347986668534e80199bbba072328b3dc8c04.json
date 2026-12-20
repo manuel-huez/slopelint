@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Convert an integer literal to an integer index when possible.","flow_signature":"Literal text is parsed as a base ten integer; successful conversion returns the parsed value.","boundary_signature":"Noninteger literals and conversion errors return -1."}

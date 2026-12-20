@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a value is known to be non-nil.","flow_signature":"Checks the value form and delegates sentinel, cancellation, or error-call cases to their respective checks.","boundary_signature":"Returns false for unhandled value forms."}

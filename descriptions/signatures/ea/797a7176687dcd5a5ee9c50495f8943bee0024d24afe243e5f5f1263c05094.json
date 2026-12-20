@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognizes the standard context interface type.","flow_signature":"The input is unaliased and must be named Context from a package with path context.","boundary_signature":"Aliases are accepted after unaliasing; other package paths or names return false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return the name of a top-level function from the slices package.","flow_signature":"A nonnil function with a package-qualified function object and no receiver yields its name.","boundary_signature":"Other functions return an empty string."}

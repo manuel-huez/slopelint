@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Order source spans by location, position, and name, returning the first comparison result.","flow_signature":"Filename, line, column, position, then name comparisons determine the lexicographic result.","boundary_signature":"Later fields are compared only when all earlier fields are equal."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a value controls a branch whose selected arm contains an instruction.","flow_signature":"Referrers are scanned for an if using the value as its condition and an arm containing the instruction.","boundary_signature":"No qualifying branch use returns false."}

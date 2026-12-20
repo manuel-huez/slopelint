@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the indexed function for a directly resolved concrete method.","flow_signature":"Method lookup must yield a function with a one-step path before its origin name resolves in definitions.","boundary_signature":"Non-function results and paths of any other length return nil."}

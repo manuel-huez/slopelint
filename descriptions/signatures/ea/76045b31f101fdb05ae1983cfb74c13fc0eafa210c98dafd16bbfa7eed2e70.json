@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolves a field projection into its resulting type and remaining projection.","flow_signature":"Walks struct fields by index, updating the type and projection until no field remains.","boundary_signature":"Returns nil values when a type is not a struct or an index exceeds field count."}

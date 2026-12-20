@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Tracks the receive value selected by a select instruction.","flow_signature":"Receive states advance result slots; the matching case may yield zero, then its channel is followed.","boundary_signature":"Unsupported result slots are marked unknown."}

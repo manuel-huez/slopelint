@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Walk tuple extracts for an aliased projection slot.","flow_signature":"Alias eligibility gates referrer scanning; extracts with the requested index are walked using the path.","boundary_signature":"A path without aliases returns without scanning tuple referrers."}

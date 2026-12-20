@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Tracks a received value through the flow and follows its source.","flow_signature":"The flow is marked queued and through the instruction; receive is added to the path before following the source value.","boundary_signature":""}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a slice view is used only for length or element reads.","flow_signature":"Accepts length calls and index addresses whose uses are dereferences, then returns true if every reference qualifies.","boundary_signature":"Any other view reference or index-address use returns false."}

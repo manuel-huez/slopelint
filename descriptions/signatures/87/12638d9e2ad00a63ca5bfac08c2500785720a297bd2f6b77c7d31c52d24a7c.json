@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Registers a callback and schedules it for each current arrival.","flow_signature":"Appends the callback to uses, then enqueues one callback invocation for every stored value.","boundary_signature":"An empty value list registers the callback without scheduling invocations."}

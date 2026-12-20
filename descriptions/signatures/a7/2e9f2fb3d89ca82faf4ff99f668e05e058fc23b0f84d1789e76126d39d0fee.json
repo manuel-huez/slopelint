@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a type fits the remaining shape budget and package rule.","flow_signature":"Each type spends budget, then its unaliased form is accepted, recursively checked, or delegated as unnamed.","boundary_signature":"Returns false once the decremented budget is below zero."}

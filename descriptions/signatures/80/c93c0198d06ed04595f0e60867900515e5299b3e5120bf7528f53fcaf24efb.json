@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Bind a demand to an actual argument and continue tracing from its parent frame.","flow_signature":"Simple extracts bind partners, filters reset, the parent frame is set, then tracing follows the actual.","boundary_signature":"Only a simple extract triggers partner binding."}

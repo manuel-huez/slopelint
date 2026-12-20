@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Processes a demand by following its value's recognized SSA form.","flow_signature":"Shared demands stop; recognized values dispatch to handlers, while other forms use the load handler.","boundary_signature":"Interface changes follow the source value with an updated demand."}

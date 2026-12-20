@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Substitutes a call output demand using returns or a summary.","flow_signature":"Uses return substitution for aliasing paths; otherwise clears filters, builds an output summary, and binds each arrival.","boundary_signature":"Aliasing paths bypass summary construction and bind through returns."}

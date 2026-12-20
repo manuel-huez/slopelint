@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the named owner type for an eligible pointer type.","flow_signature":"An unaliased pointer element is resolved to a named package type with no type arguments.","boundary_signature":"Returns nil for non-pointers, unresolved types, non-package types, or generic types."}

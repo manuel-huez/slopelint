@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Tracks slice element demand, reports unknown collections, and processes mutations.","flow_signature":"Requires an element path; nonzero length creates a nil element demand before mutation tracking.","boundary_signature":"Missing or non-element paths report an unknown collection and stop."}

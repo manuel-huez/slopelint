@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Detect whether deferred calls may recover during function execution.","flow_signature":"Deferred calls skip unlocks, then inspect definitions and recovery behavior for each callee.","boundary_signature":"Missing definitions, empty bodies, or recovery calls return true."}

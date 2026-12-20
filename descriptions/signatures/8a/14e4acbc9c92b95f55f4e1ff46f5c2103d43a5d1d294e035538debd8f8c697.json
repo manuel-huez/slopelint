@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether a tuple's second extracted value is tested at an instruction.","flow_signature":"Scans tuple uses and accepts an extraction at index one when the test matches the instruction.","boundary_signature":"Returns false when no matching extraction is tested."}

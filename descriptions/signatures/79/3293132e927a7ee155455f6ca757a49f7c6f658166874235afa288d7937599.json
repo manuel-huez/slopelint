@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether successor traversal from a block can reach that block again.","flow_signature":"Successor blocks are visited once, and traversal returns true when it reaches the root block.","boundary_signature":"Returns false when traversal exhausts successors without reaching the root."}

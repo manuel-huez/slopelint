@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Marks a reference unsafe and reports an unknown result when not read-only.","flow_signature":"Sets the unsafe flag, then records demand and reason only when read-only mode is off.","boundary_signature":"Read-only mode suppresses unknown reporting while still marking the reference unsafe."}

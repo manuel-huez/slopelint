@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Walks references reachable from a demand's input, value, and path.","flow_signature":"A reference walker is initialized with the stream, demand, and empty seen set, then started at the demand.","boundary_signature":""}

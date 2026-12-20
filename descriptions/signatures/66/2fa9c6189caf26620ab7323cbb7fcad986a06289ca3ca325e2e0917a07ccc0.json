@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Tracks an address value through a projection path.","flow_signature":"An indirect demand adds the step, adds pointer indirection when needed, sets the base, then follows.","boundary_signature":"A missing or non-indirect path is marked unknown as an escaped address."}

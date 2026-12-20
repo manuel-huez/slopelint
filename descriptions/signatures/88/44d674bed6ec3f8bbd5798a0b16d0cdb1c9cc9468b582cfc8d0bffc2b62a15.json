@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Processes type arguments from available package instances to identify boxed types.","flow_signature":"Packages with type information contribute each instance type argument to the boxing analysis.","boundary_signature":"Nil packages and packages without type information are skipped."}

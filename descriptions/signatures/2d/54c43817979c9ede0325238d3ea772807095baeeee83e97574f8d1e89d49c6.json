@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return a value after following stored values through unary operations.","flow_signature":"Repeatedly unwraps unary operations with stored values, then returns the first value that cannot be simplified.","boundary_signature":"Stops when the value is not unary or its stored value is nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns indexed methods whose receiver types may match a call receiver.","flow_signature":"Methods sharing the call method identifier are filtered by possible receiver compatibility and returned.","boundary_signature":""}

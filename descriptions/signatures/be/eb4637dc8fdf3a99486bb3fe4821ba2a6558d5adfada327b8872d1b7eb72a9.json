@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Add a name to the route’s production or test input records.","flow_signature":"Test status selects input and rejection lists; the name is added, and rejected when not accepted.","boundary_signature":"Rejected names are also retained in the corresponding rejected list."}

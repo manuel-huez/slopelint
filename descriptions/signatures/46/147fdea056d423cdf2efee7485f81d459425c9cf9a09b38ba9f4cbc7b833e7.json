@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Walks a value when the projection identifies an addressed field.","flow_signature":"Removes an indirect path part, checks for a field part, then walks the value with an indirect projection.","boundary_signature":"Does nothing when the remaining path is nil or does not begin with a field."}

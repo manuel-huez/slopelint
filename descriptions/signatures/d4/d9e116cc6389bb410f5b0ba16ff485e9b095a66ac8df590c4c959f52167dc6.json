@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolves an unindexed function body to its declaration when possible.","flow_signature":"Nil or already indexed functions return directly; otherwise a function object looks up its origin name in definitions.","boundary_signature":"A missing function object or absent definition returns nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return the value stored into a local allocation before a read.","flow_signature":"A dereference of an allocation is checked for one local definition; its store value is returned.","boundary_signature":"Nonallocation roots, other operators, or missing definitions return nil."}

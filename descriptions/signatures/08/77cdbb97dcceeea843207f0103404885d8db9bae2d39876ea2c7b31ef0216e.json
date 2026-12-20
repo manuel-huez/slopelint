@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether an aliased value is read-only.","flow_signature":"Accepts captured reads; otherwise walks the indirect alias path in read-only mode and returns whether it stayed safe.","boundary_signature":"Any unsafe use makes the result false."}

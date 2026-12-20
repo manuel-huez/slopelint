@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Process queued work until it is empty, fails, or exceeds its remaining budget.","flow_signature":"Each iteration consumes one budget unit, removes the first callback, and invokes it.","boundary_signature":"Nonpositive budget marks failure and returns before processing another callback."}

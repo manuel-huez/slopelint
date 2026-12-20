@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the argument for a parameter in its matching call frame.","flow_signature":"Requires a call and matching parent function, then looks up the parameter index and returns that argument.","boundary_signature":"Missing call or mismatched parent returns nil and false."}

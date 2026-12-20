@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a stored constructor error has safe initialization history.","flow_signature":"A constructor call value starts a backward instruction walk; any unsafe operation marks a conflict.","boundary_signature":"Non-call values and calls that are not constructors return false."}

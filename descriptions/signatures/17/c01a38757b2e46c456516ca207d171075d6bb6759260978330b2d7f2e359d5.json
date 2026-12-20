@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a function parameter has the requested canonical type.","flow_signature":"Each parameter type is canonicalized and compared by type identity with the requested type.","boundary_signature":"No matching parameter returns false."}

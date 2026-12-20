@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a basic block contains a call that exits a test.","flow_signature":"Uses a cached result when present; otherwise scans instructions, stores the exit-call result, and returns it.","boundary_signature":"The scan matches call instructions only when the test-exit check succeeds."}

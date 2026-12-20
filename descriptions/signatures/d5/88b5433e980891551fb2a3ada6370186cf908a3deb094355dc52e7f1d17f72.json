@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Tracks returned aliases through the caller when a closed call site exists.","flow_signature":"Checks returned value type and alias path, then follows the call result or matching tuple extraction.","boundary_signature":"A missing caller or call value records an escape and stops processing."}

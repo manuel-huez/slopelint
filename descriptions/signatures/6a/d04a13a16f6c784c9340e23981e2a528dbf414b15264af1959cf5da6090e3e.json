@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extends a pending block list with successors or possible predecessors.","flow_signature":"Appends all successors for forward traversal; otherwise appends predecessors whose edge is possible.","boundary_signature":"Backward traversal omits predecessors with impossible edges."}

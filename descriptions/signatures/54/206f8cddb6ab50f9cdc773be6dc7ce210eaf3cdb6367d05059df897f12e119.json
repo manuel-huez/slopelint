@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether a test-ending function has no receiver or a concrete receiver.","flow_signature":"Test-ending status is required, then the receiver is checked for absence or non-interface type.","boundary_signature":"Functions that do not end a test return false."}

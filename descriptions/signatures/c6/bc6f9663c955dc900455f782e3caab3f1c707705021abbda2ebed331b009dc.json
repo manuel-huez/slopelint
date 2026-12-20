@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds result targets for a method call and traces their returned values.","flow_signature":"Marks the call, checks concrete and selected methods, then substitutes each inferred target.","boundary_signature":"Reports an unknown result when no target choices are found."}

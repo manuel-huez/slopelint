@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a borrow remains live when a read is reached.","flow_signature":"Instructions are walked backward from the read, stopping at the borrow start and checking for shrink or access conflicts.","boundary_signature":"Encountering a shrink or active access marks a conflict path."}

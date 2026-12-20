@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Forwards a recipient through a call when its root is a parameter of the caller.","flow_signature":"The matching parameter index selects a call argument, which becomes a receiver or unboxed root.","boundary_signature":"Returns an empty recipient when the root or argument does not match."}

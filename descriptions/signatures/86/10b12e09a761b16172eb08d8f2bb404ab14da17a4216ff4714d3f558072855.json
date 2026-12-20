@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a write for a canonical state type and returns its state variant.","flow_signature":"Checks state shape, canonicalizes the default type, gets or creates its variant, then appends the write span.","boundary_signature":"An invalid state shape marks the slot open and returns nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a call follows cancellation of its context.","flow_signature":"The error context must be standard; a Done method call received earlier makes the result true.","boundary_signature":"Missing context, references, or standard context type returns false."}

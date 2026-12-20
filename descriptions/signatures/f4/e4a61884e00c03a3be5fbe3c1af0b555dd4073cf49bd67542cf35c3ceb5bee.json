@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a function captures a value of the owner type or its pointer.","flow_signature":"Each free variable type is canonicalized and compared for identity with the type and pointer type.","boundary_signature":"No matching free variable returns false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Enter a direct callee or closure when a call target is known.","flow_signature":"Invoked calls stop; callable values resolve to functions or closures and enter their target.","boundary_signature":"Invoke calls, unresolved values, or failed closure entry return nil."}

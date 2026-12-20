@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a call exits a test through its invoke or static target.","flow_signature":"Invokes require an observed test-ending method and valid receiver; static targets use the concrete exit check.","boundary_signature":"Missing static targets and failed invoke checks return false."}

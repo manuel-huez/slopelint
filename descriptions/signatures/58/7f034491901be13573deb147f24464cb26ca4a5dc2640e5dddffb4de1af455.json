@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"test","boundary_signature":"","contract_signature":"A test-only nil rejection is attributed to tests, not production.","scenario_signature":"A package-level test initializer sends a zero-valued job to a worker.","oracle_signature":"Check that production rejections are empty and test rejections contain only nil."}

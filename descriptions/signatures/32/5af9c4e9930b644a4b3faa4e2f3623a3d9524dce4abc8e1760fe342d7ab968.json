@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether a store writes a local with one write and only captured reads.","flow_signature":"Requires an allocated address, collects its uses, then checks write count and exposed reads.","boundary_signature":"Returns false when the store address is not an allocation."}

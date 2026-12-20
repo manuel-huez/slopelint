@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a call is recognized as an error constructor.","flow_signature":"A call's static callee is resolved, its function object is read, and the constructor predicate decides the result.","boundary_signature":"Calls without a static callee return false."}

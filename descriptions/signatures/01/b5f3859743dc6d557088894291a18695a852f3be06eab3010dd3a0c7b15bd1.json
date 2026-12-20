@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Orders state origins by type, reason, source, and test order.","flow_signature":"Compares type first, then reason, source position, and test order, returning the first nonzero comparison.","boundary_signature":"Returns zero when all four comparisons are equal."}

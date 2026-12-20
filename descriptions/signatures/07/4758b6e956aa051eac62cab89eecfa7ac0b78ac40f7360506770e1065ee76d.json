@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a store is an initial store for a field allocation.","flow_signature":"Allocation and store must share a block, and all relevant references must follow the store.","boundary_signature":"A later same-field address reference makes the store non-initial."}

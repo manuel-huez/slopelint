@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Processes the zero value of an allocation's pointed-to element type.","flow_signature":"Builds a nil constant using the allocated pointer element type, assigns it to the demand, then processes zero.","boundary_signature":""}

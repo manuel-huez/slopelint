@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Routes a type check and reports its delivery when the route permits removal.","flow_signature":"Type inputs produce a route; unresolved eligible routes are traced, then described and checked for reporting.","boundary_signature":"Tracing is skipped for target-dependent or compile-only owners."}

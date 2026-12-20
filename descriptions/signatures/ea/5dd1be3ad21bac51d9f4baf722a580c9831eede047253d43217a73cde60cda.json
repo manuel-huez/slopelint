@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Deliver queued transfers using frames scoped to the target function.","flow_signature":"Each transfer's frame chain is copied, choice targets are updated, then inputs are delivered.","boundary_signature":"Nil frames bind to nil; repeated frames reuse their existing scoped copy."}

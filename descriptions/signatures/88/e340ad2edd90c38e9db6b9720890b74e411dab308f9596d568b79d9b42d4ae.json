@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Write a report summary and return the writer’s error result.","flow_signature":"Report fields select summary lines; the function builds text, writes it, and returns the write error.","boundary_signature":"Unavailable text causes an early write and return before later report sections."}

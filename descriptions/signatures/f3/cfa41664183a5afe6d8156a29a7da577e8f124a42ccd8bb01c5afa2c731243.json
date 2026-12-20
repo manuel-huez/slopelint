@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Continues a demand when a qualifying asserted type can pass its guard.","flow_signature":"Demand guards are searched for a concrete state assertion; matching input arrivals can enable following the demand.","boundary_signature":"Follows immediately when no qualifying assertion is found."}

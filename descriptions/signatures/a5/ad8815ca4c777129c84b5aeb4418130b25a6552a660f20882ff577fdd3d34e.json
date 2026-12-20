@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds a valid record copy from a composite literal, or returns nil when checks fail.","flow_signature":"Checks literal shape and source records, builds a field mapping, then attaches the literal instance.","boundary_signature":"Rejects projected mappings when the source has no private reads."}

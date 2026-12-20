@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether tuples differ in length or contain a disjoint type pair.","flow_signature":"Tuple lengths are compared first, then corresponding element types are tested for disjointness.","boundary_signature":"Returns false only when lengths match and every pair is not disjoint."}

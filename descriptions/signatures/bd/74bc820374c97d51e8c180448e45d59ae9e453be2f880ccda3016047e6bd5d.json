@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decide whether a slice bound stays within the measured slice length.","flow_signature":"Slice high bounds pass directly in simple cases; otherwise an added one needs a positive less-than guard.","boundary_signature":"A high bound of length plus one requires a matching guard."}

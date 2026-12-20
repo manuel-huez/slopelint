@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a function contains a recover builtin call.","flow_signature":"Function blocks and instructions are scanned until a call's builtin name matches recover.","boundary_signature":"Returns false when no matching builtin call exists."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a recipient may be an owner.","flow_signature":"An allocation uses initial recipient checks, while a call inspects returned allocations and other roots remain possible owners.","boundary_signature":"An unresolved, recovering, or blockless callee returns true immediately."}

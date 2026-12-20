@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the queue projection when the demand path has the required shape.","flow_signature":"Checks root identity, field and indirect path parts, then accepts an element or receive tail.","boundary_signature":"Returns nil when any required root, path segment, or tail condition fails."}

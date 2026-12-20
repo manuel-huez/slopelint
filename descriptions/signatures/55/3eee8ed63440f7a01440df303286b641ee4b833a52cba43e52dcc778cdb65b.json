@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognize supported built-in uses and process slice operations.","flow_signature":"A call's built-in name selects direct handling; other calls fall through to slice-use handling.","boundary_signature":"Length, capacity, and close are accepted without further handling here."}

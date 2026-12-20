@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record reads across frame boundaries as borrow observations.","flow_signature":"A start instruction and read are traced through caller frames, adding boundary and final borrows.","boundary_signature":"A nil start records nothing; absent reads stop the final borrow."}

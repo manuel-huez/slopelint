@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report whether a function implements the call’s method on its value type.","flow_signature":"Function object must be a function; then implementation is checked using method and value type.","boundary_signature":"A non-function object returns false without checking implementation."}

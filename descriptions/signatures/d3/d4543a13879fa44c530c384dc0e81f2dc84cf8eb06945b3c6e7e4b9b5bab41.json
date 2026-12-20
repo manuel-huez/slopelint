@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies selected standard library calls that may look up methods.","flow_signature":"Package path selects reflection, template, or RPC names; only listed names return true.","boundary_signature":"Nil package paths and all unlisted package or function names return false."}

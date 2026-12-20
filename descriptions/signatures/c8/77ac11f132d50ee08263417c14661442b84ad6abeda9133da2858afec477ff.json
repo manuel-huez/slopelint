@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Traces a callback call's result or records an unknown function result.","flow_signature":"Resolves the callee from the demand and site, then traces the requested result slot.","boundary_signature":"A nil callee records an unknown result and stops tracing."}

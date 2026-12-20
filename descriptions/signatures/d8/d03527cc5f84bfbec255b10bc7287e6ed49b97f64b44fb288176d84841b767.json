@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Selects field addresses whose unboxed roots may be owners.","flow_signature":"Each reference updates the recipient root from its base; possible owners are appended in input order.","boundary_signature":"No qualifying references produces a non-nil empty slice."}

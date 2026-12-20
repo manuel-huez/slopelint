@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognize collection paths and analyze slice mutations or array contents.","flow_signature":"Allocation fields must identify an element; slice elements trigger mutation flow, while arrays trigger array analysis.","boundary_signature":"Unresolved element types report unknown collection state."}

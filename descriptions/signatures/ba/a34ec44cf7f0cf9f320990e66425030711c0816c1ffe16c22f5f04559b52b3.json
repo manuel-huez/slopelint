@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Accepts a named package struct with fields suitable for plain record mapping.","flow_signature":"The named type must be non-generic, non-empty, and have no embedded, blank, or tagged fields.","boundary_signature":"Non-package types and structs with excluded field forms return nil."}

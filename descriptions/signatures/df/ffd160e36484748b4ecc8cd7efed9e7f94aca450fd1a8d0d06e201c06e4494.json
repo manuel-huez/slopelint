@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Indexes pointers, instructions, and operands across a function body.","flow_signature":"Parameters, free variables, block instructions, instruction values, and operands are passed to indexing handlers.","boundary_signature":""}

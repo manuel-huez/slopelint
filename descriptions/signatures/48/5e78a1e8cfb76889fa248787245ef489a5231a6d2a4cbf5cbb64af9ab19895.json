@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether a type is the target record without carrying state.","flow_signature":"The unaliased named type must match the record, then every struct field is checked.","boundary_signature":"Any field carrying state makes the result false."}

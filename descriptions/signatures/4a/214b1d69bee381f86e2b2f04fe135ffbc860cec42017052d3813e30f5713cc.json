@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a function call ends a test or exits the current goroutine.","flow_signature":"Checks testing methods against a fixed name set; otherwise matches a non-nil runtime Goexit function.","boundary_signature":"Testing methods outside the listed set return false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report whether a type provides a recognized formatting or error method.","flow_signature":"Method lookup checks String, GoString, Format, and Error, returning true on the first match.","boundary_signature":"Returns false when none of the four method lookups finds an object."}

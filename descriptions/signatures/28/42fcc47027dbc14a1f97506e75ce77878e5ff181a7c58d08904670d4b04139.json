@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the source of a zero-high slice or the first append argument.","flow_signature":"Checks for a slice with constant high bound zero or an append builtin call, then returns its source.","boundary_signature":"Other values and slices with nonzero or unknown high bounds return nil."}

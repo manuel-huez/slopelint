@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a call argument by index when that argument exists.","flow_signature":"Invoke receiver occupies index zero; remaining indices address arguments, which are returned when in range.","boundary_signature":"Negative or out-of-range indices return nil and false."}

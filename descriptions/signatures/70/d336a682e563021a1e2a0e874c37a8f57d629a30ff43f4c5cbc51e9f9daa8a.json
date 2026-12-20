@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Processes a queue demand and reports whether the stream handled it.","flow_signature":"Queue demand resolves a field, updates a cached plan or computes writers, then applies planned writes.","boundary_signature":"Returns false without changing flow state when the demand has no queue field."}

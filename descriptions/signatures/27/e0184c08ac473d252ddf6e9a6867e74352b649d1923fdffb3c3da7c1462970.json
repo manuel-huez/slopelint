@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolve a value to its frame and callable source when possible.","flow_signature":"Unboxes values, follows parameters and fields, resolves captured or global values, then handles calls.","boundary_signature":"Returns nil values when resolution fails or a projected path reaches another value."}

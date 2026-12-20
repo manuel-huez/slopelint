@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects guard findings and findings produced by four edit families.","flow_signature":"State, representation, workflow, and scenario-aware layer edits are converted to findings and appended after guards.","boundary_signature":"The returned slice starts with existing guards and may be empty."}

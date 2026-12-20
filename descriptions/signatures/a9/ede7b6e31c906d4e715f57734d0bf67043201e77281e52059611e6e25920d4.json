@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether one instruction precedes another in its function.","flow_signature":"Different parents fail; otherwise blocks use dominance and shared blocks compare instruction indexes.","boundary_signature":"Instructions in different functions return false."}

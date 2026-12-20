@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return the slice argument measured by a recognized length builtin call.","flow_signature":"A call to the length builtin with a slice argument returns that argument; other forms return nil.","boundary_signature":"Only slice arguments qualify; array and string arguments return nil."}

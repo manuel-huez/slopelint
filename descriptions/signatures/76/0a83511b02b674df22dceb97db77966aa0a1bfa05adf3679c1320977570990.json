@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the constant value when an SSA value is an integer literal.","flow_signature":"A constant with a non-nil integer value returns that value; other inputs return nil.","boundary_signature":"Nil constant values and non-integer constants return nil."}

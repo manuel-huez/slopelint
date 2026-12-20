@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether an instruction calls a function marked active.","flow_signature":"A call instruction resolves its static callee definition and tests that function in the active map.","boundary_signature":"Non-call instructions return false."}

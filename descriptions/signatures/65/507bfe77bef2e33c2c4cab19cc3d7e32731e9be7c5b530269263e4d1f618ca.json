@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a send site when a channel exists, then follows the demand.","flow_signature":"A nonnil channel marks the location and send tuple; every case then continues through the stream.","boundary_signature":"A nil channel skips send tracking but still follows the demand."}

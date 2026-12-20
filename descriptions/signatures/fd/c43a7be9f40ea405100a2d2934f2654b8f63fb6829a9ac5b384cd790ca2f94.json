@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a planned write or delivers the demand through the output flow.","flow_signature":"When a plan exists, appends the demand and channel transfer; otherwise delegates delivery to the output flow.","boundary_signature":"The plan path returns before output flow delivery."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Registers a function and its nested functions for call indexing.","flow_signature":"Function metadata is stored, top-level definitions and methods are indexed, then anonymous children are registered.","boundary_signature":"Nil functions and functions with existing file metadata are ignored."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether every instruction in a sequence belongs to the allowed read-only set.","flow_signature":"Scans instructions and accepts binary operations, branches, field addresses, and debug references.","boundary_signature":"Returns false at the first instruction outside the allowed set."}

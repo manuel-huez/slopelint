@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a call passes a value to a suitable static function parameter.","flow_signature":"A defined callee with blocks is checked for matching arguments and canonical pointer parameter types.","boundary_signature":"Returns false when the callee is absent or has no blocks."}

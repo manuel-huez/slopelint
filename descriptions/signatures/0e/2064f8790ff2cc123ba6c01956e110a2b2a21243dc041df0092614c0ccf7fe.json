@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Find the single store definition that reaches a local read.","flow_signature":"Collected allocation writes must have only captured reads, then one preceding reaching store is returned.","boundary_signature":"Missing, multiple, nil-store, or later definitions produce an empty definition."}

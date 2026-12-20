@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Mark channel storage as escaping when receive-path storage is shared.","flow_signature":"Checks receive projection and choice root, then escapes unless the stored channel has one referrer.","boundary_signature":"Does nothing for missing paths, other projections, or absent choice roots."}

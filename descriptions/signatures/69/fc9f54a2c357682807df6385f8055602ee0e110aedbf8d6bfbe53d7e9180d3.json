@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Index selected SSA instructions as calls, fields, boxed types, or closure bodies.","flow_signature":"Dispatches calls, field addresses, interface boxes, and closures to indexing actions.","boundary_signature":"Records field addresses only when the derived field key is nonempty."}

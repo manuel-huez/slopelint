@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a new arrival to the stream and schedules its registered uses.","flow_signature":"The arrival inherits the stream test flag, is deduplicated, then stored and enqueued for each use.","boundary_signature":"Duplicate arrivals cause no storage or scheduling."}

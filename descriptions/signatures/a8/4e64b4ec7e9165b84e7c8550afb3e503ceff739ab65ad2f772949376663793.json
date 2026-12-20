@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether every reference to a value meets allowed use conditions.","flow_signature":"References are checked by use kind; permitted fields, captures, and owner calls continue.","boundary_signature":"Any unrecognized or disallowed reference makes the value not confined."}

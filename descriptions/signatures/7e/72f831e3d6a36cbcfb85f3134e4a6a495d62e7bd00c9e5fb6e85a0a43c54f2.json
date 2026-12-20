@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Walks references to a value captured by a closure.","flow_signature":"A child closure frame is created; each binding equal to the value walks its corresponding free variable.","boundary_signature":"Repeated matching bindings each trigger a walk."}

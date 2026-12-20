@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Follows a captured value through its lexical closure binding.","flow_signature":"Looks up the binding, assigns it and the closure location, switches to lexical context, then follows.","boundary_signature":"An unbound capture reports unknown and stops."}

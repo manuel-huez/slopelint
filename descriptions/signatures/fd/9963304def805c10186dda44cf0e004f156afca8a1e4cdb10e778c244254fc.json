@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a non-nil type matches any accepted type after canonicalization.","flow_signature":"The candidate and each accepted type are canonicalized and compared for type identity.","boundary_signature":"A nil candidate returns false."}

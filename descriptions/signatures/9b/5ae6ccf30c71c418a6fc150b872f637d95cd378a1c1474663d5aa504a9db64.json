@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognizes a paired tuple extraction and records its condition role.","flow_signature":"Checks a distinct extraction from the same tuple, then records select, unary, or call pairing.","boundary_signature":"Rejects non-extractions, different tuples, equal indexes, and unsupported tuple types."}

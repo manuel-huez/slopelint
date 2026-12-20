@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identify paths whose indirect step leads to an element or receive projection.","flow_signature":"The path must contain an indirect step followed by an element or receive step.","boundary_signature":"Returns false when either required path step is absent."}

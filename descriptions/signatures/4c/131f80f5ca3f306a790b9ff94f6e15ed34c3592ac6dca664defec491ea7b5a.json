@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Trace select channel operations and handle matching receive cases.","flow_signature":"Select states are sent for analysis; receive-only cases matching the value use the current receive slot.","boundary_signature":"Receive slots advance only across receive-only cases."}

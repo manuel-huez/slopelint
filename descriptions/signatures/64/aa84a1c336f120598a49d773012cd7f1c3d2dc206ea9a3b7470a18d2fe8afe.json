@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record a call as a shrink operation when its use qualifies.","flow_signature":"Queue and single-referrer checks identify an in-place store, then observe and append the call.","boundary_signature":"Nil queue or call, multiple referrers, or a nonqualifying store returns false."}

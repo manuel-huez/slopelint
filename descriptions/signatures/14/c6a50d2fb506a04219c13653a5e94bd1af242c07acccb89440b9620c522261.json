@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether one branch side exits before a join that dominates an instruction.","flow_signature":"Selects the requested successor and opposite join, then checks exit shape and dominance.","boundary_signature":"Requires the exit to stop the test and have exactly one successor, the join."}

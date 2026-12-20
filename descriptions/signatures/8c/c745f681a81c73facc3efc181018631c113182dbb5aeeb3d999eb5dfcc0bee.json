@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Writes consolidation counts, projected savings, and combined edit results to a builder.","flow_signature":"Nonempty proposals determine counts and first entry details; available combined data adds a second line.","boundary_signature":"Empty proposal lists produce no output."}

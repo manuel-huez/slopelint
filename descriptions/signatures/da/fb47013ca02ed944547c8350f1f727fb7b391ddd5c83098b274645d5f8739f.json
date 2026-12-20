@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks multiple proposed implementations together and stores improving combined results.","flow_signature":"Implementation edits are grouped by package; more than one implementation triggers a combined check.","boundary_signature":"One or fewer implementations returns without checking."}

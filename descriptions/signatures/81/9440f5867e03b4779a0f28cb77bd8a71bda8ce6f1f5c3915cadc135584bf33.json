@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a behavior report describing a matched pair and its proposed consolidation.","flow_signature":"Matched declarations supply spans, names, proof, and line counts for a sibling clone proposal.","boundary_signature":""}

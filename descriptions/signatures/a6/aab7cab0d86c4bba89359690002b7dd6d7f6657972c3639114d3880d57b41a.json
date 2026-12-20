@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates an implementation change for removing, moving, and redirecting a declaration.","flow_signature":"Owner lookup and source edits must succeed before imports are cleared and changed packages are checked.","boundary_signature":"Missing owners or failed edits or redirects return nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a summary of reductions in production lines and control statements.","flow_signature":"Before and after counts produce a line difference, with a control statement difference when counts fall.","boundary_signature":""}

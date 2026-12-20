@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records selected issue kinds as proofs at their file positions.","flow_signature":"Issues with merge, redundant condition, guard, or branch kinds map positions to proof kinds.","boundary_signature":"An existing proof at a position is preserved when recording a redundant branch."}

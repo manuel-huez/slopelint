@@ -394,6 +394,48 @@ func ValueOrigin(v ssa.Value) (ssa.Value, []int) {
 	return newBindings(nil).memory().supplier(v, nil, instructionBudget)
 }
 
+// CapturedValue follows a read-only closure binding to its single
+// initializer. The closure must capture the same cell for its lifetime.
+func CapturedValue(v ssa.Value) (ssa.Value, *ssa.MakeClosure) {
+	read, ok := v.(*ssa.UnOp)
+	if !ok {
+		return nil, nil
+	}
+
+	free, ok := read.X.(*ssa.FreeVar)
+	if !ok {
+		return nil, nil
+	}
+
+	return capturedOrigin(free)
+}
+
+func capturedOrigin(free *ssa.FreeVar) (ssa.Value, *ssa.MakeClosure) {
+	fn := free.Parent()
+
+	uses := fn.Referrers()
+	if uses == nil || len(*uses) != 1 {
+		return nil, nil
+	}
+
+	binding, ok := (*uses)[0].(*ssa.MakeClosure)
+	if !ok || binding.Fn != fn || len(binding.Bindings) != len(fn.FreeVars) {
+		return nil, nil
+	}
+
+	cell, ok := binding.Bindings[slices.Index(fn.FreeVars, free)].(*ssa.Alloc)
+	if !ok {
+		return nil, nil
+	}
+
+	src, ok := newBindings(nil).memory().record(cell).source(binding, nil)
+	if !ok || src.store == nil || len(src.updates) != 0 {
+		return nil, nil
+	}
+
+	return src.store.Val, binding
+}
+
 // ResultStores lists distinct writes that contribute to one aggregate
 // load or to the only view of a fresh array. Aliased, ambiguous or
 // overwritten storage cannot establish an output dependency.

@@ -75,7 +75,7 @@ func (c predicate) errorOnly() (*ssa.Call, int) {
 		return nil, 0
 	}
 
-	site, slot := resultCallSlot(v)
+	site, slot := ResultCallSlot(v)
 	if site == nil || !observesOnly(site, v) {
 		return nil, 0
 	}
@@ -222,7 +222,7 @@ func (p bindings) errorSource(b *ssa.BasicBlock, slot int, seen []bool) *ssa.Cal
 		return nil
 	}
 
-	call, _ := resultCallSlot(ret.Results[slot])
+	call, _ := ResultCallSlot(ret.Results[slot])
 	if call == nil || seen[call.Block().Index] || !call.Pos().IsValid() {
 		return nil
 	}

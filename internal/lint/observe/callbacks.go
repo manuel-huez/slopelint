@@ -5,6 +5,7 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"iter"
 
 	"golang.org/x/tools/go/ssa"
 )
@@ -36,6 +37,107 @@ func (d *Routine) IndexCallbacks(names []*ast.Ident) {
 
 	if len(names) != 0 {
 		d.indexNamedCallbacks(names)
+	}
+}
+
+// CapturedInputs associates a captured initializer with uses that can
+// invoke its closure. Creation alone does not run the closure.
+func (s Scenarios) CapturedInputs(read *ssa.UnOp) iter.Seq2[ssa.Value, *ssa.BasicBlock] {
+	return func(yield func(ssa.Value, *ssa.BasicBlock) bool) {
+		origin, binding := CapturedValue(read)
+		if origin == nil {
+			return
+		}
+
+		for _, ref := range *binding.Referrers() {
+			if call, ok := ref.(*ssa.Call); ok && s.invokes(call, binding) &&
+				!yield(origin, call.Block()) {
+				return
+			}
+		}
+	}
+}
+
+func (s Scenarios) invokes(call *ssa.Call, callback *ssa.MakeClosure) bool {
+	if call.Call.Value == callback {
+		return true
+	}
+
+	fn := s.Callee(call)
+	if fn == nil {
+		return false
+	}
+
+	path, ok := s.OpenReturns().Enter(call, fn)
+	if !ok {
+		return false
+	}
+
+	for i, arg := range call.Call.Args {
+		if arg != callback {
+			continue
+		}
+
+		p := fn.Params[i]
+		for _, use := range *p.Referrers() {
+			if invoke, ok := use.(ssa.CallInstruction); ok && invoke.Common().Value == p &&
+				path.Reaches(invoke.Block()) {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+func (p ReturnPath) bindCaptures(fn *ssa.Function, values bindings) ReturnPath {
+	for _, free := range fn.FreeVars {
+		origin, _ := capturedOrigin(free)
+		if origin == nil {
+			continue
+		}
+
+		for _, use := range *free.Referrers() {
+			if read, ok := use.(*ssa.UnOp); ok {
+				values.values[read] = p.env.get(origin)
+			}
+		}
+	}
+
+	route := paths{Routine: &Routine{Function: fn}}
+
+	return ReturnPath{env: values, blocks: route.route(values)}
+}
+
+// CallbackPaths checks where the enclosing closure can run for the
+// selected supplier. Passing a closure on can leave its arguments open.
+func (p ReturnPath) CallbackPaths(call *ssa.Call, binding *ssa.MakeClosure) iter.Seq[ReturnPath] {
+	return func(yield func(ReturnPath) bool) {
+		if binding == nil {
+			if p.Reaches(call.Block()) {
+				yield(p)
+			}
+
+			return
+		}
+
+		for _, use := range *binding.Referrers() {
+			invoke, ok := use.(*ssa.Call)
+			if !ok || !p.Reaches(invoke.Block()) {
+				continue
+			}
+
+			var path ReturnPath
+			if invoke.Call.Value == binding {
+				path, ok = p.Enter(invoke, call.Parent())
+			} else {
+				path = p.bindCaptures(call.Parent(), newBindings(p.env.returns))
+			}
+
+			if ok && path.Reaches(call.Block()) && !yield(path) {
+				return
+			}
+		}
 	}
 }
 

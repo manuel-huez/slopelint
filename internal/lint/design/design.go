@@ -29,6 +29,7 @@ type index struct {
 	calls       map[string]*invocation
 	dispatch    observe.DispatchInputs
 	stateStores map[string][]*ssa.Store
+	instances   map[string][]typeArguments
 	*declarations
 	functions []*function
 	fields    map[string]deadcode.Field
@@ -93,6 +94,11 @@ func Analyze(program *deadcode.Program, report *observe.Report) []deadcode.Findi
 	return d.findings(program.Scenarios, report)
 }
 
+func packageType(t *types.Named) bool {
+	o := t.Obj()
+	return o.Pkg() != nil && o.Parent() == o.Pkg().Scope()
+}
+
 // Export data can supply distinct go/types objects for one package
 // declaration. Keep aliases, local declarations and instantiations apart.
 func (d *declarations) named(t types.Type) *types.Named {
@@ -102,7 +108,7 @@ func (d *declarations) named(t types.Type) *types.Named {
 	}
 
 	o := named.Obj()
-	if o.Pkg() == nil || o.Parent() != o.Pkg().Scope() || named.TypeArgs().Len() > 0 {
+	if !packageType(named) || named.TypeArgs().Len() > 0 {
 		return named
 	}
 

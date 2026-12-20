@@ -86,8 +86,6 @@ type returnFrame struct {
 	owner  *function
 	caller *returnFrame
 	site   *ssa.Call
-	exit   *ssa.Return
-	use    returnUse
 	seen   map[returnUse]bool
 }
 
@@ -200,19 +198,15 @@ func (f *returnFrame) value(v ssa.Value, block, next *ssa.BasicBlock) {
 // Cross a call boundary with the requested result or the corresponding
 // argument. A returned parameter belongs to this invocation alone.
 func (f *returnFrame) transfer(use returnUse) {
-	switch x := use.value.(type) {
-	case *ssa.Call:
-		f.call(x, use, 0)
-	case *ssa.Extract:
-		if call, ok := x.Tuple.(*ssa.Call); ok {
-			f.call(call, use, x.Index)
-		}
-	case *ssa.Parameter:
-		if f.caller != nil {
-			i := slices.Index(x.Parent().Params, x)
-			if i >= 0 && i < len(f.site.Call.Args) {
-				f.caller.value(f.site.Call.Args[i], f.site.Block(), nil)
-			}
+	if call, slot := observe.ResultCallSlot(use.value); call != nil {
+		f.call(call, use, slot)
+		return
+	}
+
+	if p, ok := use.value.(*ssa.Parameter); ok && f.caller != nil {
+		i := slices.Index(p.Parent().Params, p)
+		if i >= 0 && i < len(f.site.Call.Args) {
+			f.caller.value(f.site.Call.Args[i], f.site.Block(), nil)
 		}
 	}
 }
@@ -247,68 +241,21 @@ func (f *returnFrame) call(call *ssa.Call, use returnUse, slot int) {
 		return
 	}
 
-	child := f.child(call)
-	if child == nil {
+	next := f.byFunc[f.program.Scenarios.Callee(call)]
+	if next == nil || next.routine.TargetDependent {
 		return
 	}
 
-	child.use = use
-	for _, block := range child.owner.routine.Function.Blocks {
-		exit, ok := block.Instrs[len(block.Instrs)-1].(*ssa.Return)
-		if ok && slot < len(exit.Results) && child.admits(exit) {
-			child.exit = exit
-			clear(child.seen)
-			child.value(exit.Results[slot], block, nil)
+	for path, out := range f.path.Results(call, next.routine.Function, slot, use.block, use.next) {
+		child := returnFrame{
+			path:        path,
+			outputTrace: f.outputTrace,
+			owner:       next,
+			caller:      f,
+			site:        call,
+			seen:        make(map[returnUse]bool),
 		}
-	}
-}
-
-// A wrapper can forward both results to a caller that checks only the
-// status. Keep the chosen return together through the entire chain.
-func (f *returnFrame) admits(exit *ssa.Return) bool {
-	path := f.path
-	if !path.Reaches(exit.Block()) {
-		return false
-	}
-
-	for step := f; step.caller != nil && len(exit.Results) > 1; step = step.caller {
-		path = path.AtCaller(step.site, exit)
-
-		use := step.use
-		if !path.Reaches(use.block) || use.next != nil && !path.Edge(use.block, use.next) {
-			return false
-		}
-
-		exit = step.caller.exit
-	}
-
-	return true
-}
-
-func (f *returnFrame) child(call *ssa.Call) *returnFrame {
-	next := f.byFunc[f.program.Scenarios.Callee(call)]
-	if next == nil || next.routine.TargetDependent {
-		return nil
-	}
-
-	for frame := f; frame != nil; frame = frame.caller {
-		if next == frame.owner {
-			return nil
-		}
-	}
-
-	path, ok := f.path.Through(call, &next.routine)
-	if !ok {
-		return nil
-	}
-
-	return &returnFrame{
-		path:        path,
-		outputTrace: f.outputTrace,
-		owner:       next,
-		caller:      f,
-		site:        call,
-		seen:        make(map[returnUse]bool),
+		child.value(out, path.ExitBlock(), nil)
 	}
 }
 
@@ -332,7 +279,7 @@ func (f *returnFrame) stores(v ssa.Value, read ssa.Instruction) {
 
 func (f *returnFrame) write(addr *ssa.FieldAddr, v ssa.Value) {
 	t := f.path.DynamicType(v)
-	if t == nil || !addr.Pos().IsValid() {
+	if t == nil || !addr.Pos().IsValid() || !stateShape(t, false) {
 		return
 	}
 

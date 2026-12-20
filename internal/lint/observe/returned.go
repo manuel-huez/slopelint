@@ -4,6 +4,7 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"iter"
 	"maps"
 	"slices"
 	"strings"
@@ -87,7 +88,7 @@ func newReturnFacts(resolve callResolver, limit int) *returnFacts {
 }
 
 func (p bindings) result(v ssa.Value) fact {
-	call, slot := resultCallSlot(v)
+	call, slot := ResultCallSlot(v)
 	if call == nil {
 		return fact{}
 	}
@@ -237,8 +238,23 @@ func (env bindings) enterCall(call *ssa.Call, fn *ssa.Function) (bindings, bool)
 // ReturnPath keeps actual arguments and reachable blocks together as
 // an output is traced across nested helper calls.
 type ReturnPath struct {
-	env    bindings
-	blocks []bool
+	env      bindings
+	blocks   []bool
+	incoming *returnSite
+}
+
+// Keep the selected exit with the call. A forwarded status can be
+// checked several wrappers above the value it governs.
+type returnSite struct {
+	parent    *returnSite
+	inputs    map[ssa.Value]fact
+	call      *ssa.Call
+	exit      *ssa.Return
+	use, next *ssa.BasicBlock
+}
+
+func (s Scenarios) OpenReturns() ReturnPath {
+	return ReturnPath{env: newBindings(s.returns)}
 }
 
 func (s Scenarios) Accepted(r *Routine, check *ssa.TypeAssert) ReturnPath {
@@ -257,19 +273,115 @@ func (s Scenarios) Accepted(r *Routine, check *ssa.TypeAssert) ReturnPath {
 
 	p := paths{Routine: r}
 
-	return ReturnPath{values, p.route(values)}
+	return ReturnPath{env: values, blocks: p.route(values)}
 }
 
-func (p ReturnPath) Through(call *ssa.Call, next *Routine) (ReturnPath, bool) {
-	values, ok := p.env.enterCall(call, next.Function)
+// ProductionReturns reuses the call-specific paths already visited by
+// branch analysis. An open root has no incoming argument constraints.
+func (s Scenarios) ProductionReturns(call *ssa.Call) iter.Seq[ReturnPath] {
+	return func(yield func(ReturnPath) bool) {
+		fn := call.Parent()
+
+		r := s.suite[fn]
+		if r == nil {
+			yield(s.OpenReturns())
+			return
+		}
+
+		for _, input := range r.production.inputs {
+			env := newBindings(s.returns).bind(fn, input.args)
+			if input.reaches(call) && !yield(ReturnPath{env: env, blocks: input.blocks}) {
+				return
+			}
+		}
+	}
+}
+
+func (p ReturnPath) Enter(call *ssa.Call, fn *ssa.Function) (ReturnPath, bool) {
+	if fn.Recover != nil || len(fn.Blocks) == 0 || call.Parent() == fn {
+		return ReturnPath{}, false
+	}
+
+	for in := p.incoming; in != nil; in = in.parent {
+		if in.call.Parent() == fn {
+			return ReturnPath{}, false
+		}
+	}
+
+	values, ok := p.env.enterCall(call, fn)
 	if !ok {
 		return ReturnPath{}, false
 	}
 
-	route := paths{Routine: next}
-
-	return ReturnPath{values, route.route(values)}, true
+	return p.bindCaptures(fn, values), true
 }
+
+// Results filters return tuples by the actual arguments and by the
+// caller path that uses one of their values. A phi use also needs the
+// selected predecessor edge. Callback targets come from the caller.
+func (p ReturnPath) Results(
+	call *ssa.Call,
+	fn *ssa.Function,
+	slot int,
+	use, next *ssa.BasicBlock,
+) iter.Seq2[ReturnPath, ssa.Value] {
+	return func(yield func(ReturnPath, ssa.Value) bool) {
+		child, ok := p.Enter(call, fn)
+		if !ok || call.Parent() != use.Parent() {
+			return
+		}
+
+		for _, block := range fn.Blocks {
+			exit, ok := block.Instrs[len(block.Instrs)-1].(*ssa.Return)
+			if !ok || slot >= len(exit.Results) || !child.Reaches(block) {
+				continue
+			}
+
+			child.incoming = &returnSite{p.incoming, p.env.values, call, exit, use, next}
+			if child.admits() && !yield(child, exit.Results[slot]) {
+				return
+			}
+		}
+	}
+}
+
+// A cached intermediate may have used a different result at this
+// call. Only inputs and unchanged captures survive selection of an exit.
+func (site *returnSite) restore(values bindings) {
+	fn := site.call.Parent()
+	for _, param := range fn.Params {
+		if v, ok := site.inputs[param]; ok {
+			values.values[param] = v
+		}
+	}
+
+	for _, free := range fn.FreeVars {
+		for _, use := range *free.Referrers() {
+			if read, ok := use.(*ssa.UnOp); ok {
+				if v, ok := site.inputs[read]; ok {
+					values.values[read] = v
+				}
+			}
+		}
+	}
+}
+
+func (p ReturnPath) admits() bool {
+	for site := p.incoming; site != nil; site = site.parent {
+		values := p.env.atExit(site.call, site.exit)
+		site.restore(values)
+		caller := paths{Routine: &Routine{Function: site.call.Parent()}}
+
+		p = ReturnPath{env: values, blocks: caller.route(values)}
+		if !p.Reaches(site.use) || site.next != nil && !p.Edge(site.use, site.next) {
+			return false
+		}
+	}
+
+	return true
+}
+
+func (p ReturnPath) ExitBlock() *ssa.BasicBlock { return p.incoming.exit.Block() }
 
 func (p ReturnPath) Reaches(b *ssa.BasicBlock) bool { return p.blocks[b.Index] }
 
@@ -278,15 +390,6 @@ func (p ReturnPath) DynamicType(v ssa.Value) types.Type { return p.env.get(v).dy
 
 func (p ReturnPath) Edge(from, to *ssa.BasicBlock) bool {
 	return p.Reaches(from) && p.env.possibleEdge(from, to)
-}
-
-// AtCaller recomputes reachability for the selected return alone. The
-// previous evaluation may have cached a join over several return values.
-func (p ReturnPath) AtCaller(call *ssa.Call, exit *ssa.Return) ReturnPath {
-	values := p.env.atExit(call, exit)
-	caller := paths{Routine: &Routine{Function: call.Parent()}}
-
-	return ReturnPath{values, caller.route(values)}
 }
 
 // A returned slice can be built by successive appends to the same

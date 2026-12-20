@@ -34,38 +34,40 @@ func (d *index) stateReaders() map[string]*stateSlot {
 	for _, owner := range d.functions {
 		for _, block := range owner.routine.Function.Blocks {
 			for _, ins := range block.Instrs {
-				if store, ok := ins.(*ssa.Store); ok {
-					d.stateStore(store)
-					continue
-				}
-
-				if call, ok := ins.(ssa.CallInstruction); ok && call.Common().IsInvoke() {
-					d.invoke(owner, call)
-					continue
-				}
-
-				check, ok := ins.(*ssa.TypeAssert)
-				if !ok || !check.Pos().IsValid() || types.IsInterface(check.AssertedType) {
-					continue
-				}
-
-				for field := range d.stateSources(check.X).fields {
-					slot := slots[field]
-					if slot == nil {
-						slot = &stateSlot{
-							key:     field,
-							readers: make(map[*function][]*ssa.TypeAssert),
-						}
-						slots[field] = slot
+				switch x := ins.(type) {
+				case *ssa.Store:
+					d.stateStore(x)
+				case ssa.CallInstruction:
+					if x.Common().IsInvoke() {
+						d.invoke(owner, x)
+					} else {
+						d.instance(owner, x)
 					}
-
-					slot.readers[owner] = append(slot.readers[owner], check)
+				case *ssa.TypeAssert:
+					d.stateReader(slots, owner, x)
 				}
 			}
 		}
 	}
 
 	return slots
+}
+
+func (d *index) stateReader(slots map[string]*stateSlot, owner *function, check *ssa.TypeAssert) {
+	if !check.Pos().IsValid() || types.IsInterface(check.AssertedType) ||
+		!stateShape(check.AssertedType, false) {
+		return
+	}
+
+	for field := range d.stateSources(check.X, check.Block()).fields {
+		slot := slots[field]
+		if slot == nil {
+			slot = &stateSlot{key: field, readers: make(map[*function][]*ssa.TypeAssert)}
+			slots[field] = slot
+		}
+
+		slot.readers[owner] = append(slot.readers[owner], check)
+	}
 }
 
 func (d *index) narrowStates() []edit {
@@ -122,7 +124,7 @@ func (d *index) stateStore(store *ssa.Store) {
 	}
 
 	switch store.Val.(type) {
-	case *ssa.Parameter, *ssa.Phi, *ssa.ChangeInterface:
+	case *ssa.Parameter, *ssa.Phi, *ssa.ChangeInterface, *ssa.Extract, *ssa.Call:
 		if key := deadcode.FieldKey(addr.X.Type(), []int{addr.Field}); key != "" {
 			d.stateStores[key] = append(d.stateStores[key], store)
 		}
@@ -130,36 +132,42 @@ func (d *index) stateStore(store *ssa.Store) {
 }
 
 type stateOrigin struct {
-	value ssa.Value
-	site  *observe.CallSite
+	returnUse
+	site *observe.CallSite
+}
+
+type stateSupply struct {
+	typ  types.Type
+	site *observe.CallSite
+	exit *ssa.BasicBlock
 }
 
 type stateOrigins struct {
 	fields   map[string]bool
-	concrete []stateOrigin
+	concrete []stateSupply
+	results  []stateOrigin
 }
 
 // Follow interface copies and actual arguments back to named fields or
 // a concrete input. This identifies possible suppliers, never a proof
 // that one particular write reaches a switch.
-func (d *index) stateSources(start ssa.Value) stateOrigins {
+func (d *declarations) stateSources(start ssa.Value, use *ssa.BasicBlock) stateOrigins {
 	var sources stateOrigins
 
-	seen := make(map[ssa.Value]bool)
-	stack := []stateOrigin{{value: start}}
+	seen := make(map[stateOrigin]bool)
 
+	stack := []stateOrigin{{returnUse{value: start, block: use}, nil}}
 	for len(stack) > 0 {
 		last := len(stack) - 1
 		current := stack[last]
 		stack = stack[:last]
 
-		value := current.value
-		if seen[value] {
+		if seen[current] {
 			continue
 		}
 
-		seen[value] = true
-		if key := stateField(value); key != "" {
+		seen[current] = true
+		if key := stateField(current.value); key != "" {
 			if sources.fields == nil {
 				sources.fields = make(map[string]bool)
 			}
@@ -169,23 +177,42 @@ func (d *index) stateSources(start ssa.Value) stateOrigins {
 			continue
 		}
 
-		switch x := value.(type) {
-		case *ssa.ChangeInterface:
-			stack = append(stack, stateOrigin{x.X, current.site})
-		case *ssa.Phi:
-			for _, edge := range x.Edges {
-				stack = append(stack, stateOrigin{edge, current.site})
-			}
-		case *ssa.Parameter:
-			stack = d.appendInputs(stack, x)
-		case *ssa.MakeInterface:
-			if !types.IsInterface(x.X.Type()) {
-				sources.concrete = append(sources.concrete, stateOrigin{x.X, current.site})
-			}
-		}
+		stack = sources.follow(d, current, stack)
 	}
 
 	return sources
+}
+
+func (s *stateOrigins) follow(
+	d *declarations,
+	input stateOrigin,
+	stack []stateOrigin,
+) []stateOrigin {
+	switch x := input.value.(type) {
+	case *ssa.ChangeInterface:
+		input.value = x.X
+		stack = append(stack, input)
+	case *ssa.Phi:
+		for i, edge := range x.Edges {
+			input.returnUse = returnUse{edge, x.Block().Preds[i], x.Block()}
+			stack = append(stack, input)
+		}
+	case *ssa.Parameter:
+		stack = d.appendInputs(stack, x)
+	case *ssa.MakeInterface:
+		if !types.IsInterface(x.X.Type()) {
+			s.concrete = append(s.concrete, stateSupply{typ: x.X.Type(), site: input.site})
+		}
+	case *ssa.UnOp:
+		for origin, at := range d.program.Scenarios.CapturedInputs(x) {
+			input.returnUse = returnUse{value: origin, block: at}
+			stack = append(stack, input)
+		}
+	case *ssa.Call, *ssa.Extract:
+		s.results = append(s.results, input)
+	}
+
+	return stack
 }
 
 func stateField(value ssa.Value) string {
@@ -201,7 +228,7 @@ func stateField(value ssa.Value) string {
 	return ""
 }
 
-func (d *index) appendInputs(stack []stateOrigin, param *ssa.Parameter) []stateOrigin {
+func (d *declarations) appendInputs(stack []stateOrigin, param *ssa.Parameter) []stateOrigin {
 	fn := param.Parent()
 	if target := d.byFunc[fn]; target != nil {
 		i := slices.Index(fn.Params, param)
@@ -210,7 +237,13 @@ func (d *index) appendInputs(stack []stateOrigin, param *ssa.Parameter) []stateO
 			site := &target.routine.Calls[j]
 			if site.Production && !site.Test && !site.TargetDependent && i >= 0 &&
 				len(fn.Params) == len(site.Call.Call.Args) {
-				stack = append(stack, stateOrigin{site.Call.Call.Args[i], site})
+				stack = append(
+					stack,
+					stateOrigin{
+						returnUse{value: site.Call.Call.Args[i], block: site.Call.Block()},
+						site,
+					},
+				)
 			}
 		}
 	}
@@ -243,26 +276,44 @@ func (d *index) stateWriters(key string, slot *stateSlot, seen map[string]bool) 
 			continue
 		}
 
-		slot.addWrite(d.declarations, site, site.Value)
+		slot.addWrite(d, site, site.Value)
 	}
 
 	for _, store := range d.stateStores[key] {
-		sources := d.stateSources(store.Val)
+		sources := d.stateSources(store.Val, store.Block())
 		for field := range sources.fields {
 			d.stateWriters(field, slot, seen)
+		}
+
+		for _, result := range sources.results {
+			sources.returned(d.declarations, result)
 		}
 
 		slot.supplied(d.declarations, store, sources.concrete)
 	}
 }
 
-func (s *stateSlot) supplied(d *declarations, store *ssa.Store, inputs []stateOrigin) {
+func (s *stateSlot) supplied(d *declarations, store *ssa.Store, inputs []stateSupply) {
 	owner := d.byFunc[store.Parent()]
 	at := store.Addr.Pos()
 	write := observe.Lines(nil).Add(owner.pkg.FSet, owner.name(), at, at+1)
 
 	for _, input := range inputs {
-		v := s.write(d, input.value.Type(), write)
+		v := s.write(d, input.typ, write)
+		if v == nil {
+			continue
+		}
+
+		if b := input.exit; b != nil {
+			at := b.Instrs[len(b.Instrs)-1].Pos()
+			if owner := d.byFunc[observe.Enclosing(b.Parent())]; owner != nil && at.IsValid() {
+				v.Inputs = append(
+					v.Inputs,
+					observe.Lines(nil).Add(owner.pkg.FSet, owner.name(), at, at+1),
+				)
+			}
+		}
+
 		if site := input.site; site != nil && site.Call.Pos().IsValid() {
 			pos := site.Call.Pos()
 			name := observe.Enclosing(site.Call.Parent()).Name()
@@ -298,7 +349,7 @@ func (s *stateSlot) addTest(site deadcode.Write) {
 	}
 }
 
-func (s *stateSlot) addWrite(d *declarations, site deadcode.Write, value ast.Expr) {
+func (s *stateSlot) addWrite(d *index, site deadcode.Write, value ast.Expr) {
 	info := site.Pkg.TypesInfo
 	raw := ast.Unparen(value)
 
@@ -313,15 +364,29 @@ func (s *stateSlot) addWrite(d *declarations, site deadcode.Write, value ast.Exp
 	}
 
 	t := info.TypeOf(raw)
+	if site.Func != nil {
+		fn, _ := info.Defs[site.Func.Name].(*types.Func)
+		if fn != nil &&
+			(fn.Signature().TypeParams().Len() > 0 || fn.Signature().RecvTypeParams().Len() > 0) {
+			s.genericWrite(d, fn, t, spanOf(site.Pkg, value, site.Caller))
+			return
+		}
+	}
+
 	if t == nil || types.IsInterface(t) || info.Types[raw].IsNil() {
 		s.open = true
 		return
 	}
 
-	s.write(d, t, spanOf(site.Pkg, value, site.Caller))
+	s.write(d.declarations, t, spanOf(site.Pkg, value, site.Caller))
 }
 
 func (s *stateSlot) write(d *declarations, t types.Type, write observe.Span) *observe.StateVariant {
+	if !stateShape(t, false) {
+		s.open = true
+		return nil
+	}
+
 	typ := d.stateType(types.Default(t))
 
 	variant, _ := s.variants.At(typ).(*observe.StateVariant)
@@ -334,29 +399,6 @@ func (s *stateSlot) write(d *declarations, t types.Type, write observe.Span) *ob
 
 	return variant
 }
-
-// The typeutil map checks Go type identity, including nested aliases
-// and local declarations. Resolve copied package identities before lookup.
-func (d *declarations) stateType(t types.Type) types.Type {
-	raw := types.Unalias(t)
-	switch x := raw.(type) {
-	case *types.Pointer:
-		return types.NewPointer(d.stateType(x.Elem()))
-	case *types.Slice:
-		return types.NewSlice(d.stateType(x.Elem()))
-	case *types.Array:
-		return types.NewArray(d.stateType(x.Elem()), x.Len())
-	case *types.Map:
-		return types.NewMap(d.stateType(x.Key()), d.stateType(x.Elem()))
-	case *types.Chan:
-		return types.NewChan(x.Dir(), d.stateType(x.Elem()))
-	case *types.Named:
-		return d.named(x)
-	}
-
-	return raw
-}
-func stateTypeName(t types.Type) string { return types.TypeString(types.Unalias(t), nil) }
 
 func (s *stateSlot) acceptedTypes(d *declarations) int {
 	consumers := 0
@@ -415,13 +457,22 @@ func (s *stateSlot) proposal(d *index, decl deadcode.Field) (edit, bool) {
 
 	s.routes(d, &p, decl.Owner)
 	slices.SortFunc(p.Tests, bySource)
+
 	p.Action = fmt.Sprintf(
-		"%s carries %d observed concrete types. Assertions in %d functions match %d of them. Consider typed variants",
-		decl.Name,
-		len(p.Variants),
+		"%d functions check the type of %s. Their assertions match %d of %d concrete types seen in writes. Consider a typed argument",
 		consumers,
+		decl.Name,
 		covered,
+		len(p.Variants),
 	)
+	if len(p.Variants) == 1 {
+		p.Action = fmt.Sprintf(
+			"%d functions check %s for %s. Consider a typed argument",
+			consumers,
+			decl.Name,
+			p.Variants[0].Type,
+		)
+	}
 
 	for _, family := range p.Families {
 		p.Steps = append(

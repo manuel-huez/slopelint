@@ -694,8 +694,10 @@ Use `-explain-branches -json` to inspect `branches.refactorings`.
 Each entry identifies the target, the change to consider and its limits.
 
 - `narrow_state` links concrete writes to type assertions on the same
-  field. The `inputs` of a variant show calls that pass a concrete value
-  through an interface argument to a writer.
+  field. The `inputs` of a variant show calls, type arguments and
+  helper or callback returns that can supply the write. A returned
+  status can prevent a value from reaching the write. Slopelint uses
+  the checked generic signature and skips unresolved local types.
   Compare `variants` with `routes`. A matching type alone does NOT
   prove delivery. Routes separate production inputs from test inputs,
   flag rejections and mark incomplete inputs as `unresolved`. A

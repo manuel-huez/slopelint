@@ -302,7 +302,7 @@ func (uses *booleanUses) binding(value ssa.Value, info *types.Info) types.Object
 
 // Go SSA represents a single result as the call itself and a selected
 // result of a tuple as an Extract whose index is the result slot.
-func resultCallSlot(value ssa.Value) (*ssa.Call, int) {
+func ResultCallSlot(value ssa.Value) (*ssa.Call, int) {
 	slot := 0
 	if item, ok := value.(*ssa.Extract); ok {
 		value, slot = item.Tuple, item.Index

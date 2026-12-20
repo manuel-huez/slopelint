@@ -147,7 +147,7 @@ func (sites assertions) typeSwitch(info *types.Info, stmt *ast.TypeSwitchStmt) {
 
 		for _, e := range branch.List {
 			t := info.TypeOf(e)
-			if !info.Types[e].IsType() || types.IsInterface(t) {
+			if !info.Types[e].IsType() || types.IsInterface(t) || !stateShape(t, false) {
 				g.partial = true
 				continue
 			}

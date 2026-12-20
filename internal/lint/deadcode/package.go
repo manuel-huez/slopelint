@@ -344,7 +344,7 @@ func (graph *deadCodeGraph) simulation(scan *usageScan) *Program {
 		sim.index(
 			key,
 			root.pkg,
-			observe.Routine{Body: body, Arms: root.pkg.Arms},
+			observe.Routine{Body: body, Arms: root.pkg.Arms, Limit: root.pkg.MaxStates},
 		)
 	}
 

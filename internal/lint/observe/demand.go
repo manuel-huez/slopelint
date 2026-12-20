@@ -205,7 +205,7 @@ func (p bindings) project(v ssa.Value, q resultCheckPath) fact {
 		return p.argument(param, q)
 	}
 
-	call, slot := resultCallSlot(origin)
+	call, slot := ResultCallSlot(origin)
 	if call == nil {
 		return fact{}
 	}
@@ -273,7 +273,7 @@ func (frame invocation) argument(param *ssa.Parameter) ssa.Value {
 }
 
 func (q assertionQuery) returnedBy(v ssa.Value) returnSlot {
-	call, slot := resultCallSlot(v)
+	call, slot := ResultCallSlot(v)
 	if call == nil {
 		return returnSlot{}
 	}

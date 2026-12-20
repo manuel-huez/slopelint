@@ -186,8 +186,7 @@ type recordCopy struct {
 }
 
 func plainRecord(name *types.Named) *types.Named {
-	if name == nil || name.Obj().Pkg() == nil || name.Obj().Parent() != name.Obj().Pkg().Scope() ||
-		name.TypeParams().Len() != 0 {
+	if name == nil || !packageType(name) || name.TypeParams().Len() != 0 {
 		return nil
 	}
 

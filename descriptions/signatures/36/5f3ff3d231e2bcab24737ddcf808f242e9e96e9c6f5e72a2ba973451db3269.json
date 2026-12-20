@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Stores merge impact for each requested keep and drop pair.","flow_signature":"Owner sites are indexed by declaration, then each pair receives the result of its merge.","boundary_signature":"An empty merge list leaves the simulation unchanged."}

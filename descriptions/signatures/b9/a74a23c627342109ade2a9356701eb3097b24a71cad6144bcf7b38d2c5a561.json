@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Selects the opposite boolean or nil contract from a rejected fact.","flow_signature":"Boolean facts choose the opposite truth branch; non-nil facts choose the nil branch.","boundary_signature":"Facts that are neither boolean nor non-nil return nil and empty text."}

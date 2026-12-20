@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Aligns two row sequences and returns paired row positions with substitutions and gaps.","flow_signature":"Two row lists are traced, paired positions are filtered and matched, then retained pairs are returned in order.","boundary_signature":""}

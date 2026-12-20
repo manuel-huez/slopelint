@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Refines a state using a call result contract when a binding exists.","flow_signature":"A call binding is found, always-applicable rules run, then matching scalar contracts refine the state.","boundary_signature":"Missing bindings return nil and false; failed rules return nil and true."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Converts supported unary expressions into algorithm operation descriptions.","flow_signature":"Logical negation wraps its operand; an address of the last indexed item yields a pointer marker.","boundary_signature":"Other unary operators return an empty string."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a cascade with fresh state maps and links to the simulation.","flow_signature":"Simulation state supplies the original data while each cascade collection starts empty.","boundary_signature":""}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Updates function memory summaries until a pass makes no summary changes.","flow_signature":"Each component function recomputes memory; any unequal summary is stored and controls another pass.","boundary_signature":"A nonrecursive component stops after one pass even when summaries change."}

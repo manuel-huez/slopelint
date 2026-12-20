@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a bound fact when a unary comparison resolves to an argument.","flow_signature":"Comparison references resolve to an argument, then its indexed fact receives a bound.","boundary_signature":"The zero-struct test uses a zero representation instead of true."}

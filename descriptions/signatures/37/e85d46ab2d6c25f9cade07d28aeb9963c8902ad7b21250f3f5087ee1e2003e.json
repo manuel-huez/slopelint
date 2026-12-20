@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds an interned term for a supported struct literal, or returns nil.","flow_signature":"Literal type and elements are checked; field values are built and linked into a term.","boundary_signature":"Non-struct types, excess elements, or unpreserved field values return nil."}

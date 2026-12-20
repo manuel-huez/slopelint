@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Refines a state for a boolean call result and reports whether refinement succeeds.","flow_signature":"Boolean calls refine the result to true or false as requested; nonboolean calls produce failure.","boundary_signature":"A nonboolean call returns nil states and false."}

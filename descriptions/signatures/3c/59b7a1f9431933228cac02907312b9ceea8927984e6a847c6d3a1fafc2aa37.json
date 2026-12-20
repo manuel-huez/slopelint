@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines linked families into matches with group counts and shared evidence.","flow_signature":"Root and group families are traversed once, then their descriptions and counts form matches.","boundary_signature":"A partial first member sets the match start position."}

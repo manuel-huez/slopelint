@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a rejection condition and fact from a simple conditional return.","flow_signature":"A qualifying if statement supplies its condition and selected return expression fact.","boundary_signature":"Init, else, multiple body statements, or an invalid return slot produce nil and empty facts."}

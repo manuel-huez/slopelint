@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a candidate's base filename and line number when its position is valid.","flow_signature":"A source position is resolved without adjusted columns, then formatted as filename and line.","boundary_signature":"Invalid positions return the unknown-position marker."}

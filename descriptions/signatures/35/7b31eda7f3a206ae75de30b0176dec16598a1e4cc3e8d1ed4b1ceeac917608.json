@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts each nonempty step label at most once per sequence.","flow_signature":"Tracks labels seen within each sequence and increments their frequency once before returning the map.","boundary_signature":"Empty labels do not count; map iteration order is unspecified."}

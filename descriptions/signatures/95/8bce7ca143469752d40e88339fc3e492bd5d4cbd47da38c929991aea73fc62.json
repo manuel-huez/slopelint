@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds marked comments and source lines containing code.","flow_signature":"Source bytes are scanned; marked comments and distinct code line numbers are collected in scan order.","boundary_signature":"Only line comments with the marker are returned; comment-only lines do not count as code."}

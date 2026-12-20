@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns unique guard contracts in key-sorted order, or nil for empty input.","flow_signature":"Contracts overwrite by key in a map; sorted keys determine the output slice order.","boundary_signature":"Empty input returns nil; duplicate keys retain the last encountered contract."}

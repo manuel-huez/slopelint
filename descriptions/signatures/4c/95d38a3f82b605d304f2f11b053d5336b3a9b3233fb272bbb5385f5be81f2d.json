@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds argument facts and merges observed call facts when available.","flow_signature":"Site arguments create base facts; observed source facts add non-nil status and fill missing values before return.","boundary_signature":"Absent or unobserved sources leave the base facts unchanged."}

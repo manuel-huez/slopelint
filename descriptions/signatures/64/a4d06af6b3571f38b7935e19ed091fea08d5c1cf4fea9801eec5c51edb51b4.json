@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns runs of shared source lines with reference and sibling line numbers.","flow_signature":"Shared rows map to member line numbers; adjacent rows extend the last run, otherwise a new run is appended.","boundary_signature":"No shared rows returns a nil slice."}

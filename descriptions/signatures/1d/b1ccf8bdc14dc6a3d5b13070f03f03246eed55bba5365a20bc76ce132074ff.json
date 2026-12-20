@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Visits refinable caller owners once and queues owners reached through their calls.","flow_signature":"Dequeues owners, skips seen or non-refinable entries, then visits and conditionally queues linked owners.","boundary_signature":"A failed visit prevents traversal of that owner's call sites."}

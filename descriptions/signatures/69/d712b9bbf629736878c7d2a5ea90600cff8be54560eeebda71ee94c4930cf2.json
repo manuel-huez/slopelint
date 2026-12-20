@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds known state facts about an argument to its parameter facts.","flow_signature":"A resolvable argument contributes exact, non-nil, non-empty, and struct field facts when available.","boundary_signature":"An argument without a symbol leaves the supplied facts unchanged."}

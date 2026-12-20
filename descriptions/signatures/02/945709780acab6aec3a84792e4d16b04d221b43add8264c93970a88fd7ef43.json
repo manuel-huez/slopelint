@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether an identifier is the callee of its enclosing call.","flow_signature":"Stack parents are scanned backward through selector, parenthesis, and index wrappers; the nearest call decides the result.","boundary_signature":"Any other parent stops the scan and returns false."}

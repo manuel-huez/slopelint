@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a cached or derived binding for a call result validation.","flow_signature":"Missing analysis data or guards yields an empty binding; otherwise guards produce and cache a result.","boundary_signature":"No pure-value state or no guards returns an empty binding."}

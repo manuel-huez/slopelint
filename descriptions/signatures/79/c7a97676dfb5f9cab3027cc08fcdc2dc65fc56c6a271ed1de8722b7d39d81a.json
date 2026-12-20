@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a canonical key for supported objects and reports whether one was produced.","flow_signature":"Object kind selects a key from value, type, path, behavior summary, or object identity.","boundary_signature":"Unknown object kinds return an empty key with false."}

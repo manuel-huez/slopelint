@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Summarizes memory reads and writes caused by one call.","flow_signature":"Call target type selects builtin, aliased function, external function, or unknown memory effects.","boundary_signature":"An unrecognized target returns any-memory effects immediately."}

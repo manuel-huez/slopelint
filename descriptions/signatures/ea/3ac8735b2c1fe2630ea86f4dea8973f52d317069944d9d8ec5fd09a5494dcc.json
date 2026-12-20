@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records source steps with line and column locations for a function body.","flow_signature":"AST nodes become symbol or operation steps, with closing steps added as nested nodes end.","boundary_signature":"Traversal stops after the step count exceeds the maximum; empty step kinds are skipped."}

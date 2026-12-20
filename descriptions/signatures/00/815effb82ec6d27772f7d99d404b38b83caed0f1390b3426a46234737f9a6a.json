@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds uncalled family roots and links between distinct call-related families.","flow_signature":"Calls map declarations to owners, record qualifying cross-family links, and mark targets as called.","boundary_signature":"Families marked called are excluded from the returned root list."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Describes aligned rows from two regions as a scored opportunity.","flow_signature":"Each left row is matched with its right peer; the result records rows and scores equal operations.","boundary_signature":"Zero operations make the score division invalid; no guard is applied."}

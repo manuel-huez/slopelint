@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the full function span or a span covering a selected region.","flow_signature":"Whole regions return the function span; other regions use start position and final row line.","boundary_signature":"Partial span line count includes both endpoint lines."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Encodes a function's steps into shape, detail, feature keys, and rows.","flow_signature":"Each step maps its kind and optional key to dictionary IDs, then fingerprints and lines are derived.","boundary_signature":"An empty step key makes detail use the shape ID."}

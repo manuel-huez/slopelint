@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decides whether an opportunity has enough distinctive evidence.","flow_signature":"Statement, row, and cost thresholds gate sorted common names; frequency counts or a uniform template can qualify.","boundary_signature":"Two uncommon names suffice; one can qualify at detail 70 or higher."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Converts supported binary operators into normalized expression strings.","flow_signature":"Operator tokens select arithmetic or logical forms; reversed comparisons swap operands and unsupported tokens return empty text.","boundary_signature":""}

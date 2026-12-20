@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Visits differing paired call targets until the callback stops iteration.","flow_signature":"Shared rows and steps are scanned; each distinct nonnil peer call is passed to the callback.","boundary_signature":"A false callback result stops traversal immediately."}

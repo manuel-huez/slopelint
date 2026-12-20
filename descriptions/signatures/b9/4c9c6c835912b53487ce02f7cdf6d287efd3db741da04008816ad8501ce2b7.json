@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Create an interned length term for values whose type copies length information.","flow_signature":"A nonnil term with a qualifying type becomes an interned function term using the built-in length object.","boundary_signature":"Nil terms and types that do not copy length return nil."}

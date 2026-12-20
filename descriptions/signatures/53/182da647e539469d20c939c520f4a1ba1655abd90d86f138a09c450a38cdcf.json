@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether element keys uniquely identify scalar or fully keyed struct values.","flow_signature":"Scalar elements pass; structs pass only when every field is scalar and has a signed key.","boundary_signature":"Non-scalar, non-struct elements return false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extracts modeled receiver and argument expressions, or returns nil when unsupported.","flow_signature":"Method calls require a direct selector; arguments are converted unless any has a pointer-like type.","boundary_signature":"A receiver method without a direct method selector returns nil."}

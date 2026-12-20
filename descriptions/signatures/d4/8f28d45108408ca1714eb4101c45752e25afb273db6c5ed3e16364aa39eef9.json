@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Encodes supported binary operations and logical negation from an SSA value.","flow_signature":"Binary values encode both operands; logical not encodes its operand, while other unary values yield empty text.","boundary_signature":"Unary operators other than logical not are unsupported."}

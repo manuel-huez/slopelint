@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps supported time receiver methods to comparison tokens.","flow_signature":"A time package method on a named Time receiver maps Before, After, and Equal to tokens.","boundary_signature":"Returns ILLEGAL for nil or non-time functions, other receivers, and unrecognized methods."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a call uses one of three recognized natural-order sort functions.","flow_signature":"Call metadata is checked for slices.Sort, sort.Ints, or sort.Strings; any match returns true.","boundary_signature":"Only those package function calls qualify; all other calls return false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds an expression for supported assignments and arithmetic updates.","flow_signature":"Assignment uses the value expression; add, subtract, and multiply updates combine state with that value.","boundary_signature":"Other operators return an empty string."}

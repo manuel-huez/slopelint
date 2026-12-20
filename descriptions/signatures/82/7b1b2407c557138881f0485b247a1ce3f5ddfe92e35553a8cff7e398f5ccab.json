@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns ordered result keys when every algorithm choice fits supported comparison patterns.","flow_signature":"Choice results yield keys; tests must match relations, with a special final equality case.","boundary_signature":"Empty keys or unsupported tests return nil."}

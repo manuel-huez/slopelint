@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extracts a comparison relation from supported scalar expressions or direct methods.","flow_signature":"Scalar binary comparisons or one-argument direct method calls produce a paired relation.","boundary_signature":"Unsupported expression shapes return an empty comparison."}

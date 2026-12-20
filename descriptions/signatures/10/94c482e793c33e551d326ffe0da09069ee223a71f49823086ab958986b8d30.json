@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the sole result value from a single-block function.","flow_signature":"A one-block function with a final return containing one result yields that value.","boundary_signature":"Returns nil for multiple blocks, a non-return final instruction, or a result count other than one."}

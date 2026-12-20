@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Simulates the effects of a branch cut and returns the resulting removal record.","flow_signature":"A new cascade applies the root cut, tracks source lines, then finishes using the package state limit.","boundary_signature":"The state limit comes from the root site's package."}

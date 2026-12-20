@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Refines affected owners and rechecks results after input changes propagate.","flow_signature":"Dirty owners are ordered and cleared, refined when eligible, then their unremoved outgoing targets become dirty.","boundary_signature":"Result rechecking runs only when at least one owner changed."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognizes supported slice-operation sequences and returns their key and description.","flow_signature":"Statements may mark empty-nil behavior, then require ordering and optionally a guarded compacting pair.","boundary_signature":"Unsupported order or pair shapes return two empty strings."}

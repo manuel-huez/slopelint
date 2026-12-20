@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Groups sequence steps into lines and attaches matching unit boundaries.","flow_signature":"Steps with equal line numbers form rows, reserved status is accumulated, then unit endpoints are attached.","boundary_signature":"Units with either endpoint absent from the line map are skipped."}

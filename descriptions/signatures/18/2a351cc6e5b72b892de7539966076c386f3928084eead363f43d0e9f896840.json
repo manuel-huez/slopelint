@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a selector directly names a single-step method value.","flow_signature":"Selection lookup must succeed, have method-value kind, be non-indirect, and have one index.","boundary_signature":"Missing selections return false."}

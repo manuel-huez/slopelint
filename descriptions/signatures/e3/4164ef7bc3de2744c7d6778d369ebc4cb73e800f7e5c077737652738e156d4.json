@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Marks a source range loop and records its index and item roles.","flow_signature":"A defining range over the source stores the key as index and optional value as item.","boundary_signature":"Returns false unless the loop defines variables and ranges over the source."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates pure value tracking state and initializes query write and use data.","flow_signature":"Query and files initialize tracking maps; collected writes populate indirect writes before the tracker returns.","boundary_signature":""}

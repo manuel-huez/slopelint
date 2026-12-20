@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a uniquely reported issue with its position, kind, message, and file set.","flow_signature":"A new position-kind-message combination appends an issue; an already reported combination leaves the issue list unchanged.","boundary_signature":"Duplicate reports are ignored."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolves an eligible method receiver through embedded fields into a term.","flow_signature":"Selected method calls trace receiver fields, returning the built receiver when every step is valid.","boundary_signature":"Indirect selections and invalid field paths return nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Stores a term reference and records conditional terms as choices.","flow_signature":"The reference map is initialized when nil, then the term maps to its reference.","boundary_signature":"Terms with the conditional operator are also appended to the choices slice."}

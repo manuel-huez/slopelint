@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the visible effects assigned to a call expression.","flow_signature":"Type conversions yield none; builtins and resolved functions use effect rules, else opaque call effects apply.","boundary_signature":"Unresolved non-builtin calls receive call and opaque effects."}

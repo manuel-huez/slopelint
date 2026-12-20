@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a stable key string for a named type and its type arguments.","flow_signature":"Package path and type name are joined, then position and argument keys are appended when applicable.","boundary_signature":"Unpackaged types use the builtin package label."}

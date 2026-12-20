@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps an AST node to a sibling step for comparison.","flow_signature":"Node type selects an empty step, literal, loop, call summary, or node tag.","boundary_signature":"Calls without a direct function callee use the node tag and omit call details."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Scores matching lines by shared nonempty step keys.","flow_signature":"Equal shapes start at one, then each matching nonempty key adds one.","boundary_signature":"Different shapes receive zero weight."}

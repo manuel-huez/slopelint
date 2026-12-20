@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a matcher with bit masks for each operation position.","flow_signature":"Input operations allocate masks by operation and set their indexed bits; matcher stores size and row.","boundary_signature":"Empty input creates zero-length masks and row storage."}

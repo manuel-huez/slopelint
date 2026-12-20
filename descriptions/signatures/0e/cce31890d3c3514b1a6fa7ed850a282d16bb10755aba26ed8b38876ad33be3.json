@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a left line's opening step pairs with the right line.","flow_signature":"Each left step either opens nothing or searches kept rows for an opening line matched through peer indices.","boundary_signature":"A step with no opening line succeeds immediately; no match returns false."}

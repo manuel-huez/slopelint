@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Produces an exact reference key for supported SSA values, or reports unsupported values.","flow_signature":"Value type selects constant, global, builtin, or function key construction; supported values return true.","boundary_signature":"Unsupported value types return an empty key and false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the token position of a region's first step.","flow_signature":"The region start selects a row and its first step supplies filename, line, and column for the returned position.","boundary_signature":"The code assumes the selected row contains at least one step."}

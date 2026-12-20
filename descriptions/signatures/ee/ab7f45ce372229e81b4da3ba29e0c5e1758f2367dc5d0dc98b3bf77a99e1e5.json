@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a position, kind, and message combination is newly added.","flow_signature":"Position fields, kind, and message form a null-separated key passed to the insertion check.","boundary_signature":"Position lookup excludes adjusted positions by passing false to PositionFor."}

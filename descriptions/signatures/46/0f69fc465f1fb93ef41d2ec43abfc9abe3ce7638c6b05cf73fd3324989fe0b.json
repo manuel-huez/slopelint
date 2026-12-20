@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds nested return cases from ordered tests and their result expressions.","flow_signature":"Cases are processed backward, combining tested returns with a final fallback result.","boundary_signature":"A testless case outside the final position returns an empty string."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects repository issues after behavior analysis and returns them or an error.","flow_signature":"Package inputs build linters, then repo checks and simulations produce cached issues.","boundary_signature":"Returns nil issues when package loading or flow checking fails."}

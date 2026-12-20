@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies functions that are the two supported sort slice operations.","flow_signature":"A nonnil function with package path sort matches when its name is Slice or SliceStable.","boundary_signature":"Nil functions or functions without a package return false."}

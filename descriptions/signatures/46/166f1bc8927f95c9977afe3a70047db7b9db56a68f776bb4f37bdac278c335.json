@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Calculates the cost of an opportunity from its components.","flow_signature":"Caller lines, substitutions, conflicts, and gaps are added; differing packages add one more.","boundary_signature":"Equal package identities add no package penalty."}

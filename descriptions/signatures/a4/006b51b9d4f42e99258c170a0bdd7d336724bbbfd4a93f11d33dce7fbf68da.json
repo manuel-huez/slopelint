@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognizes compacting an output prefix and describes its loop.","flow_signature":"An initializer slice of the output must start at zero; its high bound selects the loop start.","boundary_signature":"Unsupported slices or bounds return an empty string without changing the model."}

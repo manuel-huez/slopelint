@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Encodes one statement into behavior metadata and mode-specific hash keys.","flow_signature":"A statement is inspected and measured, then rendered per key mode and hashed.","boundary_signature":"Hash write errors are ignored."}

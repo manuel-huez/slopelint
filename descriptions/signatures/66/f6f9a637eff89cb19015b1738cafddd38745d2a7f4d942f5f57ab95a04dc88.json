@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records an observation for a call with a known target.","flow_signature":"Call lookup finds a target; then the call and target are marked observed and recorded with state.","boundary_signature":"Calls without a target return without recording."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Orders two opportunities by savings, scores, and source positions.","flow_signature":"Comparison checks net row savings, detail and shape scores, then function indices and range bounds.","boundary_signature":""}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts source lines covered by a candidate body.","flow_signature":"An empty body returns zero; otherwise first and final statement positions determine the inclusive line count.","boundary_signature":"A nonempty body counts both endpoint lines."}

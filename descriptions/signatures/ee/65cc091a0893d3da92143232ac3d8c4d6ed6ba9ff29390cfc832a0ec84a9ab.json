@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Rechecks affected callers and records fixed results and pending branch cuts.","flow_signature":"Changed owners are walked; consequences queue unseen guards and fixed slots update result mappings.","boundary_signature":"Test calls and removed calls have no owner."}

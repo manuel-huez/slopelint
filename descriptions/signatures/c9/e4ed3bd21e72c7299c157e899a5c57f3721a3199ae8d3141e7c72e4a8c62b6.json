@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns bound contracts for each ordered guard using the supplied evidence.","flow_signature":"Guard order determines the output sequence, pairing each comparison with the same evidence value.","boundary_signature":"No guards produce an empty slice with zero length."}

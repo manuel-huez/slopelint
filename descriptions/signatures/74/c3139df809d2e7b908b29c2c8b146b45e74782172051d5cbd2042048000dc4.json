@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Assigns each behavior report a priority based on its plan and candidate kinds.","flow_signature":"Plan presence and report or target kinds select one of seven ordered priority values.","boundary_signature":"A nonnil plan takes precedence over every report kind and target kind."}

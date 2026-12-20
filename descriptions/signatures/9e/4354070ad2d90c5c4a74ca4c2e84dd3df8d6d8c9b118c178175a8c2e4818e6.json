@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Filters issues matched by ignore rules and marks those rules used.","flow_signature":"Each issue checks cleaned file and line rule, then file rule; unmatched issues remain.","boundary_signature":"Nil or empty ignore sets return the original issue slice."}

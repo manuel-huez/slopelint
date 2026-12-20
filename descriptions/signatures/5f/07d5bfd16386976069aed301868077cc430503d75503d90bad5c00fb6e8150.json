@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates reports for matched function candidates and records comparison counts.","flow_signature":"Packages map declarations; algorithm matches produce reports, then optional plans add sibling reports.","boundary_signature":"Unproven matches are skipped when no consolidation plan exists."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a type encoder with parameter bindings and encoded constraints.","flow_signature":"Binds receiver and function type parameters, then builds constraint text when any parameters exist.","boundary_signature":"Leaves bounds empty when no type parameters are bound."}

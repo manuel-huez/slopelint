@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds caller facts for eligible functions and callbacks across package files.","flow_signature":"Package files skip tests; declarations become targets, then use indexing populates caller facts.","boundary_signature":"Functions without bodies or resolved function objects are skipped."}

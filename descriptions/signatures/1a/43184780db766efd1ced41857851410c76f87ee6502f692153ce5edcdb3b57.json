@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds comparator statements from a literal or supported direct function target.","flow_signature":"Comparator input resolves to a literal body or bounded declaration, with its first two parameters stored.","boundary_signature":"Methods, missing targets, and unbounded declarations return nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a canonical object token with type detail when its kind needs a value hole.","flow_signature":"Object identity and call status produce a key; unsupported objects append an unknown marker.","boundary_signature":"Boolean constants and non-named type aliases use the key without a hole."}

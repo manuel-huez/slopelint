@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognizes a specific empty-guard append-and-continue seed pattern.","flow_signature":"A guard must be an uninitialized if without else and empty condition; its body must match the pair pattern.","boundary_signature":"Any failed guard or body condition returns false."}

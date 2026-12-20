@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the nearest enclosing function body found in a node stack.","flow_signature":"Nodes are scanned from the end; the first function declaration or literal supplies its body.","boundary_signature":"No enclosing function node returns nil."}

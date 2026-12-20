@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a statement body is nonempty and within the node limit.","flow_signature":"A nonempty body is traversed in preorder and accepted while its node count does not exceed the limit.","boundary_signature":"Empty bodies and counts above the maximum return false."}

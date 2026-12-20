@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decides whether an option checks a rule in repository scope.","flow_signature":"Rule identity and severity select fixed outcomes or use the repository dead-code option.","boundary_signature":"The similarity issue kind is always excluded; sibling clones are always included."}

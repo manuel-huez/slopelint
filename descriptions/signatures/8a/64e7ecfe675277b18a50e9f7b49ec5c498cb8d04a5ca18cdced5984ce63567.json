@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a shared line run directly precedes the given lines.","flow_signature":"Reference and sibling offsets are compared with the run length; all matches yield true.","boundary_signature":"A sibling mismatch returns false; sibling length is not checked against run entries."}

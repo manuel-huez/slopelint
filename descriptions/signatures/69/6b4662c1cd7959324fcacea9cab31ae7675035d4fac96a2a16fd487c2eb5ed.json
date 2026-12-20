@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a type's underlying basic type is boolean, integer, or string.","flow_signature":"The underlying type is checked as basic, then its information bits are tested against three categories.","boundary_signature":"Non-basic types return false."}

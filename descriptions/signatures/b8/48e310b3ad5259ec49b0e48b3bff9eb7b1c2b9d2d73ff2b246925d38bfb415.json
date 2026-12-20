@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds a named field symbol within a struct symbol and reports success.","flow_signature":"Underlying struct fields are scanned by name, then a child symbol and field type are returned.","boundary_signature":"Non-struct types or missing field names return an empty symbol and false."}

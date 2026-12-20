@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds newly unreferenced names after lost dependency edges.","flow_signature":"Reverse dependencies initialize once, downstream regions repeat until empty or field-type dropping stops.","boundary_signature":"An empty downstream region returns nil results for both returned values."}

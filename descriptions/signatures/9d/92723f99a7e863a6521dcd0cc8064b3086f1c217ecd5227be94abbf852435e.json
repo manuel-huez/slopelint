@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns shared values from two ordered integer slices.","flow_signature":"Two sorted slices advance the smaller head and append equal heads until either slice ends.","boundary_signature":"An empty first slice returns the second slice directly, including nil or empty form."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether an assignment rebinds the tracked item and returns a boolean.","flow_signature":"Assignment token, left-side count, stay state, and tracked item value must all match.","boundary_signature":"Returns false unless the assignment has one left side and the tail stays."}

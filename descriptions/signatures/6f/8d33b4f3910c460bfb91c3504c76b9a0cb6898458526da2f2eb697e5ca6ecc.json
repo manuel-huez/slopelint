@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns extraction cost for an eligible statement section, or zero cost.","flow_signature":"Section bounds and extractability are checked; block cost must exceed kept statements before extraction cost returns.","boundary_signature":"Reversed or oversized spans return zero cost."}

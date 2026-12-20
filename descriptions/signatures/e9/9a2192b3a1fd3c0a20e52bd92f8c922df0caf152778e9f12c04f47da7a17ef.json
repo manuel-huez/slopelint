@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Produces package findings from prioritized reports and optional consolidation plans.","flow_signature":"Sorted reports skip disallowed or covered targets, then add findings and plans for each package.","boundary_signature":"Sibling clone reports are skipped when plans are nil."}

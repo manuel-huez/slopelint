@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps selected issue positions to their last matching index.","flow_signature":"Recognized clone issue kinds assign each position string to its current issue index.","boundary_signature":"Later issues at the same position overwrite earlier indices."}

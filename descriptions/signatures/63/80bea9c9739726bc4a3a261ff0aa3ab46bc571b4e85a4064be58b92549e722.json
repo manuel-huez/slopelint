@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolves a parameter or field path into a term and readable symbol.","flow_signature":"A named parameter path follows fields or length, then records an input fact for ordered types.","boundary_signature":"Blank names, invalid paths, or written values needed for length return no term."}

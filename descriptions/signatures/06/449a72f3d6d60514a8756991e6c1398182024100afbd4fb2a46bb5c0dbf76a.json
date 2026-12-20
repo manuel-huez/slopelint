@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognizes a closure passed to a supported slice sorting call.","flow_signature":"A single returned comparison and enclosing call are checked, then the called function is tested.","boundary_signature":"Empty stacks, multiple statements, or unsupported comparisons return false."}

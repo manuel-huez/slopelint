@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a flow representation for an if statement and following statements.","flow_signature":"An initializer is bound first; otherwise branch and continuation flows combine through the condition.","boundary_signature":"An absent else uses the following flow as its alternate."}

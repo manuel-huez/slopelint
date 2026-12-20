@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a type can have a nil value.","flow_signature":"Underlying type categories determine true for pointer-like types and unsafe pointers, and false otherwise.","boundary_signature":"Named types are judged by their underlying type."}

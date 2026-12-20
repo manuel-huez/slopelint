@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a literal constraint matching text size and, when nonempty, its class.","flow_signature":"Byte length equality gates the result; nonempty text also requires matching encoded text class.","boundary_signature":"Empty text checks size only."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports the bit width for supported basic types and tracks native integer use.","flow_signature":"Uses a type, returns one for booleans, zero for unsupported types, or an integer width.","boundary_signature":"Untyped integers return zero; native integer kinds set the native flag."}

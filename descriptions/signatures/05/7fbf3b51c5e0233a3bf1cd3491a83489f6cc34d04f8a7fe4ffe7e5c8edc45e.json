@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Merge phi edges into one value for the current frame.","flow_signature":"A shared value may seed the merge; dominated predecessors are skipped, and remaining edges select values before storage.","boundary_signature":"Edges whose predecessor is dominated by the phi block are ignored."}

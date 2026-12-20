@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns joined production call arguments for an eligible routine, or nil.","flow_signature":"Routine eligibility and call arity gate joins; at least one unremoved production call is required.","boundary_signature":"Compile-only, indirect, malformed, or test-only calls yield nil."}

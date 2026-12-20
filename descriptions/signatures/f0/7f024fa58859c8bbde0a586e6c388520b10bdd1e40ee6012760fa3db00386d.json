@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a frame with empty per-block state and an initially false return condition.","flow_signature":"The function determines block-sized reach and edge arrays; value storage starts empty and returned state is false.","boundary_signature":"Array lengths equal the number of function blocks."}

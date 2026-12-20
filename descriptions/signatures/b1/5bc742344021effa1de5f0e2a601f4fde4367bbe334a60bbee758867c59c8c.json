@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks assertion inputs and updates evaluation, trace, and obstacle report counts.","flow_signature":"Assertion state scans caller paths, compares roots within a budget, then records report outcomes.","boundary_signature":"No report or no visited caller returns before report counters change."}

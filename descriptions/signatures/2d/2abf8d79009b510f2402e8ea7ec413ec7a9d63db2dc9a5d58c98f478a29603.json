@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines observable effects and output differences into a disagreement condition.","flow_signature":"Effect, return, loop, and returned-result differences join into one symbolic literal.","boundary_signature":"Result comparisons are included only when the original frame returned."}

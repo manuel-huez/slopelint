@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Retrieve a value from the frame or shared program state.","flow_signature":"Stored values return directly; missing values mark the program invalid when parented, then use shared state.","boundary_signature":"An uncached value with a parent marks the program invalid."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return predecessor counts for each function block, adjusted for root cuts.","flow_signature":"Block predecessor counts are copied by index, then each root cut decrements its header count.","boundary_signature":"Cuts are applied only for root frames; repeated header cuts decrement repeatedly."}

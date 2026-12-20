@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Gets the reachability literal for a predecessor edge entering a block.","flow_signature":"The first successor match selects edge zero; otherwise edge one supplies the literal.","boundary_signature":"Only successor index zero is checked explicitly."}

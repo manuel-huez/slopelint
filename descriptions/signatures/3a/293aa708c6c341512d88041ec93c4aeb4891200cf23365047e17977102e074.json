@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a gap describing a branch choice that preserves analyzed test behavior.","flow_signature":"Routine and guard data populate file, position, kind, and a message with the chosen outcome and label.","boundary_signature":"The message limits its claim to analyzed test inputs."}

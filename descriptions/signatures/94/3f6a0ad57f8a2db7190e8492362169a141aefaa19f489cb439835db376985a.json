@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Joins predecessor values only when all considered paths share one literal.","flow_signature":"Phi edges skip unvisited or omitted predecessors, then matching nonempty literals form the result.","boundary_signature":"Any empty or differing literal returns an empty input."}

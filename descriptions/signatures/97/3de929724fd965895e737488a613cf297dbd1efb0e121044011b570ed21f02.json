@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects an indexed address part when its index is a supported constant.","flow_signature":"A nonconstant index checks read-only fields; a constant index is converted and passed to part collection.","boundary_signature":"Unsupported constant indexes return false."}

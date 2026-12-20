@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report whether a type has an underlying signed integer basic type.","flow_signature":"The underlying type must be basic, include integer information, and exclude unsigned information.","boundary_signature":"Returns false for non-basic types and unsigned integer types."}

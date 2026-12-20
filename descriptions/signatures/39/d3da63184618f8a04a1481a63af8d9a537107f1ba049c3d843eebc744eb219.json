@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the argument of a supported length or capacity builtin call.","flow_signature":"Builtin name and argument underlying type select the first argument or nil.","boundary_signature":"Only map, slice, channel, and basic argument types qualify."}

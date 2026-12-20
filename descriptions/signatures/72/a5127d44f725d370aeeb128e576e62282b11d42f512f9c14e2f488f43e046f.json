@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Apply a supported bitwise operation to paired word bits.","flow_signature":"AND_NOT complements the second word and uses AND; a matching gate processes each pair into the output word.","boundary_signature":"An unsupported operation returns nil."}

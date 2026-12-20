@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether an expression compares a selected value with zero.","flow_signature":"Uses two expressions, unwraps parentheses and an eligible zero-length call, then checks identity and zero value.","boundary_signature":"A one-argument call that fails the zero-length check returns false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a cached symbolic value or creates and stores one for an SSA value.","flow_signature":"A symbol map lookup returns an existing value; otherwise symbol conversion is stored and returned.","boundary_signature":"The conversion and map update occur only on a cache miss."}

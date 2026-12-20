@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return the bitwise word result of addition or subtraction.","flow_signature":"Each bit combines operands and carry with XOR, AND, and OR; subtraction complements the second operand.","boundary_signature":"Indexes the second word using the first word length; shorter second words can panic."}

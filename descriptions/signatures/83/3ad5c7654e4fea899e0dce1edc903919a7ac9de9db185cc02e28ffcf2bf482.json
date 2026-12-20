@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Solves the comparison constraints under assumptions and a domain condition.","flow_signature":"Roots initialize a cached solver once; assumptions and domain are applied before a bounded solve attempt.","boundary_signature":"Solver construction occurs only when no solver is already cached."}

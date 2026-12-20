@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether recorded branch proofs supersede an issue.","flow_signature":"A proof at a valid guard supersedes first; otherwise a position proof must differ from the issue kind.","boundary_signature":"A matching position kind does not supersede the issue."}

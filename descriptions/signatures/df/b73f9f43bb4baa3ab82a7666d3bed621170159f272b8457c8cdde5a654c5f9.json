@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Converts a constant into a width-valid integer value when its kind fits.","flow_signature":"Width and constant kind select boolean, signed, or unsigned conversion with range checks.","boundary_signature":"Nil constants, zero width, and invalid kinds return zero with false."}

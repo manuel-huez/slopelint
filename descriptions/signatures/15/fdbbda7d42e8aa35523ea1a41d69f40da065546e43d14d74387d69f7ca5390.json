@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combines two results by requiring both widths to satisfy each reported condition.","flow_signature":"Boolean fields are ANDed pairwise; the example comes from the receiver unless absent, then from the other result.","boundary_signature":"The receiver's non-nil example takes precedence."}

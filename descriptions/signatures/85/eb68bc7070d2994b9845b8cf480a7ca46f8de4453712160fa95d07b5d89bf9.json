@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a compiled frame for a function or returns nil when unavailable.","flow_signature":"Parameters and free variables receive shared values, copies are found, and compilation determines success.","boundary_signature":"Returns nil when the first block exceeds budget or compilation fails."}

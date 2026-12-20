@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds an input changed to a literal or derives an input from a field.","flow_signature":"Type changes recurse; calls and extracts return newly literal values, otherwise field input is used.","boundary_signature":"A literal is returned only when the prior value had no literal."}

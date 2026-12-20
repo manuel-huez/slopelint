@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a routine copy containing only production call sites.","flow_signature":"If any call site is non-production, a cloned call list removes those sites before the routine is returned.","boundary_signature":"The original call list is left unchanged when filtering is needed."}

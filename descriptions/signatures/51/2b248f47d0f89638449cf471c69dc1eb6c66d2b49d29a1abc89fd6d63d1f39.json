@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Drops selected graph references and records roots lost by the cut.","flow_signature":"A branch cut filters references, tracks root ownership, then merges remaining dropped keys.","boundary_signature":"Returns false when filtering drops no references."}

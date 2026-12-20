@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a forwarded input from a call's static function result or an empty input.","flow_signature":"Resolves the call's static function, then looks up the requested result slot and returns it.","boundary_signature":"A missing static function produces an empty input."}

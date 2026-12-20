@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates an example of changed results for supplied readable inputs.","flow_signature":"Uses a read predicate to collect argument and result values, then returns only differing results.","boundary_signature":"Returns nil for missing readable values or when before and after results match."}

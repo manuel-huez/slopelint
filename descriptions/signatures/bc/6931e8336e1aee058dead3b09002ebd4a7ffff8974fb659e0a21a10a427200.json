@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Shares tested branch decisions and fixes arms for excluded expressions.","flow_signature":"Tested condition choices merge into known decisions; exclusions with positive line counts update matching arms.","boundary_signature":"Exclusions with zero lines do not update arms."}

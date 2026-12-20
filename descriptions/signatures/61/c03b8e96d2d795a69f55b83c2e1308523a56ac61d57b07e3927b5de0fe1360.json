@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Produce a word for supported unary operations on a nonzero-width operand.","flow_signature":"Operand width gates evaluation; subtraction negates through addition, while NOT and XOR complement bits.","boundary_signature":"Zero-width operands and unsupported operators return nil."}

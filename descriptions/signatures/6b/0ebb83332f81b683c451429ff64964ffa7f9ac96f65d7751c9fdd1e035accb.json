@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether an unexported function is a directly used production method.","flow_signature":"Export status and owner lookup gate a check for non compile-only routine production calls.","boundary_signature":"Exported functions always return false."}

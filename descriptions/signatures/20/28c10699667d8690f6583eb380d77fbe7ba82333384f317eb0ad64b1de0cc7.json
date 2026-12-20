@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Assigns each text a compact literal identifier and returns its encoded literal.","flow_signature":"Text lookup reuses an identifier or allocates the next one, then encodes it at fixed width.","boundary_signature":"Identifier overflow marks the program invalid."}

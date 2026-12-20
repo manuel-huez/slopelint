@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns input evidence for a value when it matches a recognized zero-field access.","flow_signature":"Field values, dereferenced field addresses, type changes, and qualifying calls map to selected or zero inputs.","boundary_signature":"Nil field and unmatched forms return an empty input."}

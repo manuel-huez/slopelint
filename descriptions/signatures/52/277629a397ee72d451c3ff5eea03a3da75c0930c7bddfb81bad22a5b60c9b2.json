@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Merge direct call argument facts into joined parameter states.","flow_signature":"Each direct value is matched to its parameter, optionally updated, then merged or forwarded into state.","boundary_signature":"Failed merges or forwarding delete the parameter; absent states are skipped."}

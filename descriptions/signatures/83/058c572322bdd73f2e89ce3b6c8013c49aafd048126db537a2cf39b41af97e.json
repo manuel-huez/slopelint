@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates and returns a program configured for a query and its branch selectors.","flow_signature":"Width and limit configure circuit state and budget; each query branch receives a fresh selector literal.","boundary_signature":"Selector map iteration order is unspecified."}

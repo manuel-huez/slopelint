@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates and stores choices for an alternative branch, optionally adding source details.","flow_signature":"Uses a routine and alternative, rejects switch cases, fills choices, stores them, then returns them.","boundary_signature":"Switch case alternatives return nil without storing choices."}

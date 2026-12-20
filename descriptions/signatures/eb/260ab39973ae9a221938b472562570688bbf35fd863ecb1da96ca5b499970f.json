@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies reachable code that remains kept or is still covered by tests.","flow_signature":"Region keys inspect outside reverse parents and test references; reachability expands from kept and tested keys.","boundary_signature":"A parent edge marked lost cannot keep a region key."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return a literal that describes whether two words differ.","flow_signature":"Unequal lengths return true; equal lengths combine XOR differences for unequal bit literals, starting from false.","boundary_signature":"Words with different lengths return true immediately."}

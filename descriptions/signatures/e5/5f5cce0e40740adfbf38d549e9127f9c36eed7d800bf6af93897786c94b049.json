@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Copies original call inputs from owners reached through forwarding callers.","flow_signature":"Dirty owners seed caller traversal; calls with a parameter argument select the parent owner and copy its inputs.","boundary_signature":"Calls without a parameter argument provide no owner."}

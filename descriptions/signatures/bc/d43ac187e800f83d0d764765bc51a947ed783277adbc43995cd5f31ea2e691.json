@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a reader for one usable difference lane, when one exists.","flow_signature":"Opaque lanes are removed from available lanes, then the least significant remaining lane drives the returned reader.","boundary_signature":"Zero lanes or no usable lanes returns nil."}

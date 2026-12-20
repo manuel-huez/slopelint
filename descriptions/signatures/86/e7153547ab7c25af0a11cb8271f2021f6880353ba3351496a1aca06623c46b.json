@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Selects each component of a value using a symbolic condition.","flow_signature":"Condition chooses between corresponding data, size, and text bit sequences to form the result.","boundary_signature":""}

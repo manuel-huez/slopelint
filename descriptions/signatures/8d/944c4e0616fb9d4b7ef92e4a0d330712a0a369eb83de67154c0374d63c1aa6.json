@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Format a word as a boolean or base ten integer string.","flow_signature":"One bit formats as boolean; longer words are read and formatted as unsigned or signed decimal.","boundary_signature":"Signed formatting sign-extends using the word length; it does not apply to one-bit words."}

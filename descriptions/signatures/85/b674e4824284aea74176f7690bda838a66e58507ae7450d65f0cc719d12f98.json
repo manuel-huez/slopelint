@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reads a variable substitution and reverses it for a negative input literal.","flow_signature":"Variable lookup returns the stored literal, negating it only when nonnull and input is negative.","boundary_signature":"A null substitution remains null."}

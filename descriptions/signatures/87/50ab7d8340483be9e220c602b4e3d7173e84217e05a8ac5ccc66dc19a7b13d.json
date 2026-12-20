@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Add reachable test source spans to removal test or helper records.","flow_signature":"Test references find reachable callers; available bodies yield spans classified by whether they are entries.","boundary_signature":"No references return immediately; missing source bodies are skipped."}

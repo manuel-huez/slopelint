@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates an input cascade with production call facts and a field selector.","flow_signature":"Missing production facts aggregate owner inputs, then configure a new cascade for the requested field key.","boundary_signature":"Production facts are initialized only once."}

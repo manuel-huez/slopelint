@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a value differs between its original and changed forms within a reachable path.","flow_signature":"Reachability is combined with the distinctness of original and changed values to produce a literal.","boundary_signature":""}

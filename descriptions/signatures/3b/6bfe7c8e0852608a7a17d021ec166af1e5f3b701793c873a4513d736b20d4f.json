@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether an SSA value yields a known boolean decision.","flow_signature":"Value kind selects comparison or zero check; otherwise a true or false literal builds the decision.","boundary_signature":"Unknown or nonboolean literals return an empty decision."}

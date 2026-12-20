@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognize supported zero tests for a field selection.","flow_signature":"A direct identifier receiver permits negated selection checks or equality expressions compared with zero.","boundary_signature":"Indirect receivers and operators other than NOT or equality return false."}

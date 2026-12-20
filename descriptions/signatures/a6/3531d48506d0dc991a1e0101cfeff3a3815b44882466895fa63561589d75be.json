@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects valid field site spans into sorted production read and test assignment lists.","flow_signature":"Each evaluated site selects a position, classifies use by test status, then appends and sorts spans.","boundary_signature":"Unevaluated sites and invalid positions add no spans."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds active outgoing call targets to the dirty set for a function.","flow_signature":"Outgoing calls are visited; each call not marked removed contributes its target to the dirty set.","boundary_signature":"Removed calls do not add their targets."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record root ownership and test graph links for target keys.","flow_signature":"Each target gains a root owner, then entrypoint status selects root insertion or keyed edge updates.","boundary_signature":"An empty entrypoint key copies targets to test roots and creates no keyed edges."}

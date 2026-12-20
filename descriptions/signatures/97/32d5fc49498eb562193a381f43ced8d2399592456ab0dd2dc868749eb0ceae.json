@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a branch has one fixed choice across production and tests.","flow_signature":"The parent branch selects a routine; existing routines return whether combined choices differ from either.","boundary_signature":"Missing routine data returns false."}

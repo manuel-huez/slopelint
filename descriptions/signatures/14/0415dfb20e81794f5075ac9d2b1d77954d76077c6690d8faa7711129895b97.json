@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Applies pending input impact and returns a removal when it has visible changes.","flow_signature":"The first pending cut is applied, results are finished, exposed lines are removed, and new lines are recorded.","boundary_signature":"Returns nil when line and signature counts are both zero."}

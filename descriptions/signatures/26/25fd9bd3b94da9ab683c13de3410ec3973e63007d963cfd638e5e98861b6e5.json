@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collect branch alternatives with valid located guards.","flow_signature":"Blocks ending in conditional branches produce compared arms; located guard positions qualify alternatives for output.","boundary_signature":"Branches without a valid guard position are omitted."}

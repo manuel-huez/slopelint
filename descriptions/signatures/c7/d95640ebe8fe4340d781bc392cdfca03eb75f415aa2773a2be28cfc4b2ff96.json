@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a redundant-condition arm for an expression only when it has no existing entry.","flow_signature":"Checks expression coverage, then stores an arm with the supplied keep value and callee plus expression position.","boundary_signature":"Existing expression entries remain unchanged."}

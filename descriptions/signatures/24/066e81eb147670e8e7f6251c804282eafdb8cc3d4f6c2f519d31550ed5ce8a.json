@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Gets or stores a symbolic value for a parameter field projection.","flow_signature":"An existing matching projection is reused; otherwise the input value becomes shared and is recorded.","boundary_signature":"Matching requires the same parameter and field index."}

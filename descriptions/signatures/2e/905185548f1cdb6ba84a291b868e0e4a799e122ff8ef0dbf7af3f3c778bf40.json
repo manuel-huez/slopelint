@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Create a fixed-width word representing an unsigned integer.","flow_signature":"Each output position starts false and becomes true when the corresponding integer bit is set.","boundary_signature":"Bits beyond the requested width are not represented."}

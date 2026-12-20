@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a declaration span to exposed source lines and returns that span.","flow_signature":"An available input supplies exposed lines and may receive the declaration name before span creation.","boundary_signature":"Without an input, no exposed lines or dependency field are changed."}

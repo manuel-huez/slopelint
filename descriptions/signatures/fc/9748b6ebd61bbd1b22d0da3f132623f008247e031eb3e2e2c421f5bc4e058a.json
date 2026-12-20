@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Transfers a block's final instruction into reachability edges or exit effects.","flow_signature":"If, jump, return, and panic instructions update edge or exit state; unsupported endings stop transfer.","boundary_signature":"A panic delegates to a barrier and returns its result."}

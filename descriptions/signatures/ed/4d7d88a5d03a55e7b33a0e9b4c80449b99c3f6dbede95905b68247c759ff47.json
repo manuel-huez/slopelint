@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Produces an ordered comparison word using signedness and the requested inequality operation.","flow_signature":"Operands are compared with type signedness; greater-or-equal and less-or-equal invert the less-than result.","boundary_signature":""}

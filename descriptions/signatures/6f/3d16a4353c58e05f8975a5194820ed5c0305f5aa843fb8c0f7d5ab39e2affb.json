@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Provides a zero input for a selected struct field when its type is supported.","flow_signature":"Uses a type, field index, and selector predicate, then returns a typed zero or empty input.","boundary_signature":"Float and complex basic fields receive explicit zero constants."}

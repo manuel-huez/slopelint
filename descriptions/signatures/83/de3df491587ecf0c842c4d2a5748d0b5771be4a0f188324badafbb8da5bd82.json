@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records removal results for each excluded arm of a live function.","flow_signature":"A live function key enables exclusion scanning, then each arm position maps to a chained cut removal.","boundary_signature":"An empty live function key returns without changing results."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record a proof category and report whether it is recognized.","flow_signature":"Proof categories increment their matching report counter; other categories use the equivalent-for field.","boundary_signature":"Unknown categories return false when equivalent-for is empty."}

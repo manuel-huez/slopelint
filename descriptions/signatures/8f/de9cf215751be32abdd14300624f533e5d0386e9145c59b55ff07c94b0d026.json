@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Build and compare original and changed program frames for a query.","flow_signature":"A bounded program cuts loops and builds original then changed frames; matching result counts allow frame comparison.","boundary_signature":"Nil frames or different result counts return nil."}

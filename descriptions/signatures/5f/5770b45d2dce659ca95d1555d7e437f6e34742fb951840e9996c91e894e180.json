@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns evidence for test inputs, or a test assignment summary for the writers.","flow_signature":"Test writers are found first; eligible guard sites are checked for live-function signature evidence before the summary is built.","boundary_signature":"No test writers yields an empty string."}

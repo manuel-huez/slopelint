@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds newly unused graph items after repeatedly dropping affected field types.","flow_signature":"Dependency indexing precedes downstream region scans; unreferenced items return when field dropping stops.","boundary_signature":"An empty downstream region returns nil results."}

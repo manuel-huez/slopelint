@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a cascade with references to simulation facts and initialized empty tracking maps.","flow_signature":"Copies simulation and call facts into a new cascade, then allocates maps for exclusions, changes, and tracking state.","boundary_signature":""}

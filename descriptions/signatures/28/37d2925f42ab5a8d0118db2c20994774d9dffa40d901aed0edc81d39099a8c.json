@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Appends matching removal messages to issues when impact data exists.","flow_signature":"Each issue selects a position, looks up removal impact, and appends its message when kinds match.","boundary_signature":"An empty impact map returns without changing issues."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds a result call slot when a branch tests only an error result against nil.","flow_signature":"Branch comparison, error type, sole uses, and call observation are checked before returning the call and slot.","boundary_signature":"Any failed check returns nil and zero."}

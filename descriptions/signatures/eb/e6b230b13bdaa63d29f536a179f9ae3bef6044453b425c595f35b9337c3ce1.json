@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records concrete types supplied through generic function instances.","flow_signature":"Generic type and matching instances produce concrete writes with instance source locations.","boundary_signature":"Marks the state open; skips nil, untyped nil, and nil or interface instance types."}

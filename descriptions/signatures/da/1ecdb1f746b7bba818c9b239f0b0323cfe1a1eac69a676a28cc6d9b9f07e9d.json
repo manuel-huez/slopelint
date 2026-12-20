@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolves a type using function arguments or returns nil when no mapping applies.","flow_signature":"Type parameters map by index; matching signature parameters map to the function parameter type.","boundary_signature":"Unmatched compound or unsupported types return nil."}

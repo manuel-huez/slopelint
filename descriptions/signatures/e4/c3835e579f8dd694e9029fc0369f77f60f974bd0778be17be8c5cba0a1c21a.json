@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Enters a function’s return path when its call environment can be resolved.","flow_signature":"Call and function checks precede environment entry, then routing yields a new path.","boundary_signature":"Rejects recovery functions, empty bodies, recursion, and failed environment entry."}

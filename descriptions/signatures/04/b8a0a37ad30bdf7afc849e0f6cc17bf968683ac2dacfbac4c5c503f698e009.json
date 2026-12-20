@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Associates state fields with valid concrete type assertion readers.","flow_signature":"Each source field gets a slot, then the assertion is appended under its owning function.","boundary_signature":"Invalid positions and interface asserted types are ignored."}

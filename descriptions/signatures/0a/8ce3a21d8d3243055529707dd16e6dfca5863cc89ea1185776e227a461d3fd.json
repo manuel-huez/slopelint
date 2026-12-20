@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects state slots while indexing stores, calls, and type assertions.","flow_signature":"Function instructions route stores, calls, and assertions to their matching index handlers, then return slots.","boundary_signature":""}

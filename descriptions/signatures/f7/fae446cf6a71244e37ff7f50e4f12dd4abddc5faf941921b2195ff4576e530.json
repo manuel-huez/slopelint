@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects eligible production call arguments bound to a parameter.","flow_signature":"The parameter index selects arguments from calls with matching arity and eligible call flags.","boundary_signature":"Calls marked test or target dependent, or with mismatched arity, are excluded."}

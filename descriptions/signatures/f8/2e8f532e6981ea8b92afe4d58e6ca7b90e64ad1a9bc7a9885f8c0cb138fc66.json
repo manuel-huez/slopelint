@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether each incoming call path reaches its recorded use and edge.","flow_signature":"Each incoming site rebuilds caller bindings and routes them, then checks reachability and the next edge.","boundary_signature":"Returns false at the first unreachable use or missing required edge."}

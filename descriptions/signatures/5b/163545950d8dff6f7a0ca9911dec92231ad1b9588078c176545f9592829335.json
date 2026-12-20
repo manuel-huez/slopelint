@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Tracks possible origins of a state value and records concrete types or result uses.","flow_signature":"Origin values add upstream inputs, branch edges, concrete types, or result uses to tracking state.","boundary_signature":""}

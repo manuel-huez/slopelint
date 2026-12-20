@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds state field origins reachable from a starting value and use block.","flow_signature":"A stack tracks unseen value and block pairs, records field keys, and follows other origins.","boundary_signature":"Seen origin pairs are skipped."}

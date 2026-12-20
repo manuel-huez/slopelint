@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies a call result used only as an error comparison against nil.","flow_signature":"A matching equality or inequality branch must compare a sole-use builtin error result with nil.","boundary_signature":"Returns no call when the branch, use chain, or result observation fails any check."}

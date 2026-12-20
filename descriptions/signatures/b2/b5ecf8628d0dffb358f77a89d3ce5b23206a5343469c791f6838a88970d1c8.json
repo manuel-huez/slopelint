@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a concrete type write or marks the state slot open.","flow_signature":"The value type is unwrapped through interface conversions, then generic handling or a concrete write is selected.","boundary_signature":"Nil, unknown, or interface types mark the slot open."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the valid call that supplies a non-nil returned result.","flow_signature":"Return block, result slot, and seen calls determine whether the returned call is usable.","boundary_signature":"Returns nil unless the result is non-nil and the call is unseen with a valid position."}

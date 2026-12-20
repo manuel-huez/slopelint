@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records interface-valued field stores when their values have selected SSA forms.","flow_signature":"A valid field address and interface value pass type checks, then a field key indexes the store.","boundary_signature":"Stores with other value forms or invalid field keys are ignored."}

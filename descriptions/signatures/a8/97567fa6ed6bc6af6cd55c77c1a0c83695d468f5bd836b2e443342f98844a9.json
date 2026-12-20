@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects concrete dynamic types returned through a call chain for an input origin.","flow_signature":"Each result path checks nested calls, unwraps captured values, and records non-interface dynamic types.","boundary_signature":"Following stops when the remaining call depth is zero."}

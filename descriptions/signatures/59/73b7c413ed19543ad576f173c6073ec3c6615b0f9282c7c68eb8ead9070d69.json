@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a call can invoke a given closure.","flow_signature":"Call target or callback argument is checked against reachable invocation uses of its parameter.","boundary_signature":"Returns false when the callee path cannot be entered or no matching reachable invocation exists."}

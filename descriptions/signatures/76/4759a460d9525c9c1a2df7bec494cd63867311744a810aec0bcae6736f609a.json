@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Yields captured values with blocks for calls that invoke their binding.","flow_signature":"A captured origin and binding are found, then matching call referrers yield the origin and block.","boundary_signature":"Stops if the origin is absent or the yield callback returns false."}

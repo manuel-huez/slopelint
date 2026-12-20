@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Transfers a return use to its call result or caller argument.","flow_signature":"Result calls trace through the call; parameter values map to the matching caller argument.","boundary_signature":"Parameter transfer requires a caller and an argument index within bounds."}

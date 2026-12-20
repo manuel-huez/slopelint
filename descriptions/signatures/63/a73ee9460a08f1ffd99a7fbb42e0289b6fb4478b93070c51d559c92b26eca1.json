@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the function and result slot that returned a value, or an empty slot.","flow_signature":"A value's call and slot are resolved, then the function result count validates the slot.","boundary_signature":"Missing calls, unresolved functions, and out-of-range slots return an empty slot."}

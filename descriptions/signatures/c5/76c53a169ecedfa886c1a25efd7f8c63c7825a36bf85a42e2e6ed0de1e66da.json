@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a representation for supported SSA operations, returning empty when unsupported.","flow_signature":"SSA value is checked for binary or logical negation, then its operands form an operation representation.","boundary_signature":"Only logical negation is handled for unary operations."}

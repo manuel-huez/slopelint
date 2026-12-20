@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Derives a scalar expression representation or returns an empty string when unsupported.","flow_signature":"Expression input is unparenthesized, then constants and supported syntax are evaluated into a representation.","boundary_signature":"Unsupported expression forms return an empty string."}

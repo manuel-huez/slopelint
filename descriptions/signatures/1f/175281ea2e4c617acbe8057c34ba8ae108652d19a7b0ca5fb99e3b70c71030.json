@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognizes qualifying range loops and records their index and item roles.","flow_signature":"Range loop must define variables and range over the source or its length, then records bindings.","boundary_signature":"Other range forms return false without recording loop bindings."}

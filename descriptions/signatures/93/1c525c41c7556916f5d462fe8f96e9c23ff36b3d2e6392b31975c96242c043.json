@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a cascade using production call inputs and a field match rule.","flow_signature":"Builds cached production facts when absent, copies them into a new cascade, then sets its field and input edit rules.","boundary_signature":"Production facts are initialized only once."}

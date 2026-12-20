@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds named struct fields used by a composite literal.","flow_signature":"Literal type resolution enables field traversal, which collects nonempty field keys into a set.","boundary_signature":"Returns nil when the type is not both named and a struct."}

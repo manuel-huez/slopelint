@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a workflow body once and records its name, evidence, and matched rows.","flow_signature":"New bodies contribute a qualified name; rows are oriented, common rows advance the stage, and steps are recorded.","boundary_signature":"A body already in the group returns without changes."}

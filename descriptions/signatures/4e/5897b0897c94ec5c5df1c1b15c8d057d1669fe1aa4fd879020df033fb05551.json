@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Yields each owned package and routine until the callback stops iteration.","flow_signature":"Calls the callback for owners in order and returns immediately when it yields false.","boundary_signature":"An empty owner list causes no callback calls."}

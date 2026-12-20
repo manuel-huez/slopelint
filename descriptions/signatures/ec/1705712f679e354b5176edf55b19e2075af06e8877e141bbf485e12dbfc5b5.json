@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return stores that reach a read in an ordered, unambiguous local record.","flow_signature":"Ambiguous or mismatched views stop traversal; ordered base writes and sorted child writes are gathered.","boundary_signature":"Unordered base writes add no stores."}

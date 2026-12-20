@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns sorted source ranges shared by every body group.","flow_signature":"Starts with the first group's cuts, intersects each later group's ranges, then sorts by start position.","boundary_signature":"Empty groups cause an index panic; touching ranges are excluded."}

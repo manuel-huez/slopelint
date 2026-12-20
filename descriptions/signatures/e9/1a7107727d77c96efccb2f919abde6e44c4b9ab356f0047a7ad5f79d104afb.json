@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Create a child return frame when a call has a safe traversable callee path.","flow_signature":"Callee lookup rejects dependent or recursive targets; a traversable path creates a frame linked to its caller.","boundary_signature":"Returns nil when lookup, recursion, or path traversal fails."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps each issue position and kind pair to its last issue index.","flow_signature":"Issues are traversed in order and each position-kind key is assigned the current index.","boundary_signature":"Repeated keys overwrite earlier indices; an empty input returns an empty map."}

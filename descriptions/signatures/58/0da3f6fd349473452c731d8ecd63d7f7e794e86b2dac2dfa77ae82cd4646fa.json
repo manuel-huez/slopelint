@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts distinct source lines covered by a collection of spans.","flow_signature":"Adds each span line, using its filename and start line offset, to a set and returns the set size.","boundary_signature":"Overlapping spans count each filename and line pair once."}

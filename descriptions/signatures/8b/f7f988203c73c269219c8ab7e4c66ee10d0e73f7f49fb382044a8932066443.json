@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether every composite literal element has a constant value.","flow_signature":"Key-value elements use their values; any element without a recorded constant makes the check false.","boundary_signature":"An empty element list returns true."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the indexed function called by a statically resolved call.","flow_signature":"Static callee resolution supplies a full name used to look up the function index entry.","boundary_signature":"Returns nil when static callee resolution fails."}

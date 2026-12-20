@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates child bindings from call arguments when parameter and argument counts match.","flow_signature":"Matching argument values populate corresponding child parameters, and the child bindings are returned with success.","boundary_signature":"Arity mismatch returns empty bindings and false."}

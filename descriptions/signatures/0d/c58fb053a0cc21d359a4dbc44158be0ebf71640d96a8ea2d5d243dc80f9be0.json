@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds reachable test functions and helpers to a removal result.","flow_signature":"Indexes test callers when needed, sorts reachable references, then appends source spans for known test bodies.","boundary_signature":"Skips references without a matching source body."}

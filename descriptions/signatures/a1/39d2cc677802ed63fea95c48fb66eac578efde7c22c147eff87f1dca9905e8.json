@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a struct field label for a value and field index.","flow_signature":"Pointer types are dereferenced, then a valid struct index returns the field name with a leading dot.","boundary_signature":"Returns an empty string for non-struct types or indices at least the field count."}

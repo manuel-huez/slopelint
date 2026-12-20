@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a workflow field identifier for a field value or address.","flow_signature":"A pointer load is unwrapped, then field values and addresses map through their base and index.","boundary_signature":"Other values return an empty string."}

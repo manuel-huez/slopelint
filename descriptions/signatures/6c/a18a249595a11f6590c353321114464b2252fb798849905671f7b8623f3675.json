@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects dead-code findings from four proposal families.","flow_signature":"State, representation, workflow, and layer proposals each become findings in sequence.","boundary_signature":"Returns an empty slice when all proposal families are empty."}

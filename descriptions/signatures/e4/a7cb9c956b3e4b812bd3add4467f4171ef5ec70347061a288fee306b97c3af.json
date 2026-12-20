@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the method name for an invoked or statically resolved receiver call.","flow_signature":"Invoke calls use the declared method; other calls use a static callee name only when it has a receiver.","boundary_signature":"Calls without either method form return an empty string."}

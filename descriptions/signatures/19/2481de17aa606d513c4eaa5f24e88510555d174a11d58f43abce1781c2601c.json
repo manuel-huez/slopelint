@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns test spans and helper spans linked to given functions.","flow_signature":"A cascade tracks tests, gathers test dependencies, then concatenates test and helper spans.","boundary_signature":""}

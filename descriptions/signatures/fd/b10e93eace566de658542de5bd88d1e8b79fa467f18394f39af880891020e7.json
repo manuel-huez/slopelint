@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Track record values through supported local storage operations.","flow_signature":"Non-heap allocations, local field addresses, stores, and local pointer loads update slot mappings.","boundary_signature":"Heap allocations and unsupported instructions return false."}

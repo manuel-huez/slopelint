@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the source position associated with a workflow step instruction.","flow_signature":"If conditions use condition position or extracted tuple position; stores use address position; other instructions use their position.","boundary_signature":""}

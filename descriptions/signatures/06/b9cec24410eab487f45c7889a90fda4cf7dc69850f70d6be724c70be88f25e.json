@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether a call's returned values satisfy outer and inner conditions.","flow_signature":"Bindings enter the call, test inner conditions, bind return results, then test outer conditions.","boundary_signature":"Returns false when call entry or inner conditions fail."}

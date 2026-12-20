@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Compare two facts recursively while consuming a shared comparison budget.","flow_signature":"A positive remaining budget is decremented before scalar fields and nested maps are compared.","boundary_signature":"Returns false without decrementing when the remaining budget is zero."}

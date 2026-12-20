@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns bypassed functions and spans while keeping the source type object in the cascade.","flow_signature":"Source and destination types plus converters initialize a cascade, which produces functions and spans.","boundary_signature":""}

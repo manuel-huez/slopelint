@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Rechecks impact from functions affected by recorded cuts.","flow_signature":"Nonempty cuts select indexed functions with matching routine functions, then pass those roots and cuts to impact analysis.","boundary_signature":"Empty cuts return without impact analysis."}

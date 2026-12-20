@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether known branch values agree with the requested choices.","flow_signature":"For each branch choice, compare a known condition value with the requested value; return true if none differ.","boundary_signature":"Unknown condition values do not reject a choice."}

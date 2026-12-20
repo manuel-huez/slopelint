@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return the route for a scenario where an asserted value has a known non-nil type.","flow_signature":"Bindings mark the asserted value with its type and non-nil fact; route calculation returns the path.","boundary_signature":""}

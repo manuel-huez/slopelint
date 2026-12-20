@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return the expression string for a sole kept constant return, or an empty string.","flow_signature":"Require one kept return statement with one result and a known constant value, then format the expression.","boundary_signature":"Any failed condition returns an empty string."}

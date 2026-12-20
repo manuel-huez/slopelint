@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Indexes reachable test callers and their reverse call relationships.","flow_signature":"Test entries seed reachability after required edges are merged, then reachable edges populate callers.","boundary_signature":"Clones edge maps only when a source has required edges."}

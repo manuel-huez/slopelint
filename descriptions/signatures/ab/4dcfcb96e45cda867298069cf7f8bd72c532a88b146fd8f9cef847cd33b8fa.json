@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records an exclusion span for a node under its owning function.","flow_signature":"The owner's function receives an exclusion containing the node's start and end positions.","boundary_signature":""}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Create a source span and optionally add its covered lines to a set.","flow_signature":"Source positions define inclusive first and last lines, which are added before the span is returned.","boundary_signature":"An end position on the first line still yields a one-line span."}

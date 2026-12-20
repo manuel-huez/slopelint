@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Drops eligible struct parameter options when no group uses each parameter.","flow_signature":"A single-chain plan checks core parameters; unused struct parameters are passed to the option dropper.","boundary_signature":"Chains with other than one entry return without dropping options."}

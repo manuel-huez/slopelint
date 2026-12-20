@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Write a branch analysis summary and return any output write error.","flow_signature":"Report fields build a conditional text summary, then the writer receives the accumulated text.","boundary_signature":"Unavailable text is written immediately, and later report sections are skipped."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record a concrete state write variant or mark the state open.","flow_signature":"Strip interface conversions, inspect the resulting type, then create or update its variant with a write span.","boundary_signature":"Nil, interface, or nil-valued writes mark state open and add no variant span."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a declaration span and the first exposed dependency name.","flow_signature":"Exposed lines are reused when input exists; an unset dependency receives the declaration name.","boundary_signature":"Without input, no exposed lines or dependency name are updated."}

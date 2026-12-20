@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Count supported decision nodes unless the body contains disallowed control flow.","flow_signature":"AST traversal counts conditional, switch, loop, and range nodes; excluded constructs or empty returns fail the result.","boundary_signature":"Failure returns zero and false immediately."}

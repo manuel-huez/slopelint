@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether record slots match positions and underlying types match.","flow_signature":"Each slot must use its loop index as field index before underlying types are compared for identity.","boundary_signature":"Returns false immediately when any slot field index differs from its position."}

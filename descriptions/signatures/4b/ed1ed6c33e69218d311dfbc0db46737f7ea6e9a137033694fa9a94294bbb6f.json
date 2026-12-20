@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Map each reached conditional branch to its outcome for supplied arguments.","flow_signature":"Argument bindings evaluate reached if conditions; each eligible test maps to its derived branch outcome.","boundary_signature":"Unreached blocks and blocks without a terminal if are skipped."}

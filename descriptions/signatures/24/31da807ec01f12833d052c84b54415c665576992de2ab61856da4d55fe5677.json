@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Tracks active type representations used in production declarations.","flow_signature":"Walks package declarations and expressions, checks active representations, then removes representations that reject a use.","boundary_signature":"Returns early when no active representations remain."}

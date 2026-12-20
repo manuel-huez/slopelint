@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Add call input bindings for direct values or bound record fields.","flow_signature":"A direct fact binding is appended first; otherwise struct fields with bindings are added when fields qualify.","boundary_signature":"Adds nothing when no direct or eligible field bindings exist."}

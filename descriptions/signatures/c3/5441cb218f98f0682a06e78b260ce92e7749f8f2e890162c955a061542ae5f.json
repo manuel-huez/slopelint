@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return findings for live candidate fields and sort reported input impacts.","flow_signature":"Candidate declarations are filtered by liveness and field kind; matching scan results are collected and impacts sorted.","boundary_signature":"Input impacts are sorted only when a report is present."}

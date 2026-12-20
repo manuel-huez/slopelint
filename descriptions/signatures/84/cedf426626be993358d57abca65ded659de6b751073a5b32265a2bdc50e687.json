@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps removable input comparison positions to eligible conditional statements.","flow_signature":"The function body scan keeps if statements without init or else whose unwrapped condition is a removable comparison.","boundary_signature":"If statements with init or else are skipped."}

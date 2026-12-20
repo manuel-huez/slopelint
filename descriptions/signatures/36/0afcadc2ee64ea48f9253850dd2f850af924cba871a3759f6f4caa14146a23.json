@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Computes and records the impact of common cuts and eligible parameter removals.","flow_signature":"Functions and common cuts are gathered, options are dropped, then the plan impact is calculated.","boundary_signature":""}

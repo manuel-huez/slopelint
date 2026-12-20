@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return stores for an allocated value at a read, or nil when no record is available.","flow_signature":"An SSA value must be an allocation with a memory record; that record supplies stores at the read.","boundary_signature":"Non-allocation values and missing memory records return nil."}

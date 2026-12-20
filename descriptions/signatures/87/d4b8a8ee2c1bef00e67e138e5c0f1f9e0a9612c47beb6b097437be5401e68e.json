@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records construction and field use sites for a named struct literal.","flow_signature":"A literal's named struct fields map to keys and record assignment or field set usage.","boundary_signature":"Skips unnamed or non-struct types; records construction only outside tests with elements."}

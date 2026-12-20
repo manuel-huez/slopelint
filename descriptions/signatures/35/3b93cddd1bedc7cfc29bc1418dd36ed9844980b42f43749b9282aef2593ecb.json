@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether a type is the record and carries no tracked fields.","flow_signature":"Unaliased type must match the record; each underlying struct field is checked for carried state.","boundary_signature":"A nonmatching record or any carried field returns false."}

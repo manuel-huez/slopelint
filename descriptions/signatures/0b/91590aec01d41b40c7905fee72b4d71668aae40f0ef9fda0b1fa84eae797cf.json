@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a test span for a write value or its selector.","flow_signature":"The selector takes precedence over the value, and a nonnil node produces a span.","boundary_signature":"Adds no span when both the selector and value are nil."}

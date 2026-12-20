@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return the key for a selected struct field, or an empty string.","flow_signature":"The field owner is resolved from the type and path, then its final field name supplies the key.","boundary_signature":"Returns an empty string when no struct field owner is found."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Find state fields feeding a value through supported SSA relationships.","flow_signature":"A stack visits each value once; state fields are recorded, while interfaces, phi edges, and parameters add inputs.","boundary_signature":"Returns nil when no state field is found."}

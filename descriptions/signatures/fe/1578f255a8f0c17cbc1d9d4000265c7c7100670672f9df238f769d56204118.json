@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates an empty cascade with initialized tracking collections.","flow_signature":"Program facts seed the cascade, while maps and edge collections start empty for later tracking.","boundary_signature":""}

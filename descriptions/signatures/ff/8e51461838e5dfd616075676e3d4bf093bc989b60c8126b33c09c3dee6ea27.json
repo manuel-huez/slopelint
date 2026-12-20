@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Add shared workflow pairs once enough clients meet the threshold.","flow_signature":"Clients within the fanout limit form ordered pairs; each count reaching threshold marks its pair.","boundary_signature":"Client counts above the fanout limit leave both maps unchanged."}

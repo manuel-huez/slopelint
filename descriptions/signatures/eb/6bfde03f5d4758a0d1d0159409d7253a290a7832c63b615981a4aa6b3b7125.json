@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Find the expression assigned to a field site or return nil.","flow_signature":"A literal wins; otherwise matching left sides in an aligned assignment select the paired right side.","boundary_signature":"Returns nil when no literal or matching aligned assignment exists."}

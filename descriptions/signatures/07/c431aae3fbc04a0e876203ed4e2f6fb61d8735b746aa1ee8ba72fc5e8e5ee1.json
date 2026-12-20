@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a type contains a record or another known carrier type.","flow_signature":"A type graph walk follows pointers, arrays, slices, and struct fields until a carrier is found.","boundary_signature":"On failure, caches false for visited unaliased types; cycles stop when revisited."}

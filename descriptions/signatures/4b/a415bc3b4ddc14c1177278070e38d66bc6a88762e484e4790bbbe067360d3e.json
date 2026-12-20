@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a known boolean, string, or numeric constant is zero.","flow_signature":"Constant kind selects false, empty string, or zero-sign checks; unknown and other kinds return false.","boundary_signature":"Unknown constants and unhandled kinds return false."}

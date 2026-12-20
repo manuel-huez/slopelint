@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Build matching workflow rows and account for unmatched variants between them.","flow_signature":"Each matched child adds gap variants, paired rows, child rows, and score before advancing both sequences.","boundary_signature":"Remaining trailing steps become variants after matching ends."}

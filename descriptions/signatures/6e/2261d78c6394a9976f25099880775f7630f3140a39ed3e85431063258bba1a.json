@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognizes a valid field mapping and returns its record copy.","flow_signature":"Slots must match output width, input argument one, unique fields, and identical field types.","boundary_signature":"Rejects unused non-basic input fields; allows unused fields with basic underlying types."}

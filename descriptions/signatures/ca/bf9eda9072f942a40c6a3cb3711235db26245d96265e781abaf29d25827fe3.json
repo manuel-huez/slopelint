@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether common match rows overlap steps covered by another workflow group.","flow_signature":"Each common row checks both steps' parent functions and reports overlap when a different prior group covers either.","boundary_signature":"Rows without common steps are ignored."}

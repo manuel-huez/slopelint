@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Describes an SSA conditional branch and its field-based action.","flow_signature":"Comma-ok type assertions supply detail; a recognized field read sets branch action and anchor.","boundary_signature":"Unrecognized field reads leave action and anchor unset."}

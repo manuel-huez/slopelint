@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the declared object bound to a Boolean SSA value.","flow_signature":"Returns a parameter object directly, or finds an assignment by value position and tuple slot, then returns its definition.","boundary_signature":"Returns nil when the selected assignment slot is outside the left side."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Produces a readable label for an SSA value.","flow_signature":"Value kind selects field, constant, operation, tuple, call, callback, interface, parameter, or type text.","boundary_signature":"Unknown value kinds produce only their type string."}

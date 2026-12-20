@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds type assertion outcomes from branch choices to call-view facts.","flow_signature":"Flow outcomes are augmented where a branch condition extracts comma-ok status from a type assertion.","boundary_signature":"Ignores conditions without index-one extraction from a type assertion."}

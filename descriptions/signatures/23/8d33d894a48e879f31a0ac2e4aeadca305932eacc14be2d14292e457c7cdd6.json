@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Yield mapped record copies or literal-derived copies in function order.","flow_signature":"For each function, yield its mapping if present; otherwise scan body literals and yield derived copies.","boundary_signature":"A false yield result stops iteration immediately."}

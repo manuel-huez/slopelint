@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports simulated removals and applies requested merges to the program.","flow_signature":"Packages and production functions produce removals, which are optionally sorted into a report before merging.","boundary_signature":"Nil packages and packages without arms are skipped."}

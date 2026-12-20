@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Sets impact results for each requested owner merge.","flow_signature":"Owner declarations map to branch owners, then each merge pair receives its merge result as impact.","boundary_signature":"Does nothing when the merge list is empty."}

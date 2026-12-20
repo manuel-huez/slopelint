@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extract a fact from an SSA tuple value or comma-ok type assertion.","flow_signature":"Call tuples use call values; second comma-ok assertion results use assertion facts; other extracts select indexed fields.","boundary_signature":"Assertion handling requires index one and comma-ok form."}

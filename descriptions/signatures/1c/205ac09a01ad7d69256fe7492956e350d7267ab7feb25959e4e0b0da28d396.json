@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a program model from scanned usage and graph data for later analysis.","flow_signature":"Scan and graph data populate indexes, field flags, root routines, and baseline signatures.","boundary_signature":"Only live functions and named main or init roots enter the routine index."}

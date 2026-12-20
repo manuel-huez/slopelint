@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Create a workflow group with its site, body set, evidence maps, and refactoring plan.","flow_signature":"A workflow body and steps provide the owner site; the group stores site metadata and a plan spanning the function.","boundary_signature":""}

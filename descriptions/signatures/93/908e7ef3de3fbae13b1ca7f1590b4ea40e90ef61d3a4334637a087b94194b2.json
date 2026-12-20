@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records removable option parameters and matching call-site literals.","flow_signature":"A parameter and call sites identify its declaration and simple option literals, which are added as removals.","boundary_signature":"Test calls and calls with mismatched argument counts are skipped."}

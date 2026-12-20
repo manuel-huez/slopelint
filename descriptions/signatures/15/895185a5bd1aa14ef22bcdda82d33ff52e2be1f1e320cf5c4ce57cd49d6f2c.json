@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Marks an owner as dropped and records its removed source span.","flow_signature":"Sets the dropped entry, accumulates whether any owner is exported, then appends the owner's function span.","boundary_signature":""}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds source evidence for a node using its owning function name.","flow_signature":"The owner package and node form a span, which is appended to plan evidence.","boundary_signature":""}

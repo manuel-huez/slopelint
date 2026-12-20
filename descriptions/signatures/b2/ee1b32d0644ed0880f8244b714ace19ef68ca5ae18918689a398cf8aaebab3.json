@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether a source package is visible from the given package.","flow_signature":"Compare package paths for equality, or require an exported source and a matching import path.","boundary_signature":"A non-exported source from another package is not visible."}

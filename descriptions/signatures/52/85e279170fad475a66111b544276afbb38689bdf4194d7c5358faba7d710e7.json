@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the highest scoring aligned match among eligible path pairs, or returns nil.","flow_signature":"Cached comparisons return directly; otherwise traced overlapping paths are aligned and the greatest score is cached.","boundary_signature":"Ancestor pairs and nonoverlapping paths cache nil."}

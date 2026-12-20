@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a specialized call record with caller location, bindings, retained spans, and unused parameters.","flow_signature":"Call site and projected state supply location, inputs, constant, and test status; kept spans and unused names are appended.","boundary_signature":""}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Find the rejection branch when an if condition directly checks a result object.","flow_signature":"Unparenthesized negation swaps the other branch; a matching result identifier returns that branch node.","boundary_signature":"Returns nil unless the condition is the result identifier."}

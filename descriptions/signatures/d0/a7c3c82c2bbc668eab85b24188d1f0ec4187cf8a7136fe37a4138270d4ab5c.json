@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a switch has a removable input and constant case labels.","flow_signature":"A tagged removable expression and constant values for every case label produce true.","boundary_signature":"Returns false for a missing tag, a nonremovable tag, or any case label without a value."}

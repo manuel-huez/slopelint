@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a source span named for an AST node within a package file set.","flow_signature":"The package file set and node start and end positions define the named span.","boundary_signature":""}

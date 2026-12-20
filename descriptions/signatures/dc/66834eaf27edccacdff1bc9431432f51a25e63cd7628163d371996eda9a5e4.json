@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Transfers call, tuple-result, and parameter values across return frames.","flow_signature":"Value kind selects call tracing, tuple extraction tracing, or caller argument lookup by parameter index.","boundary_signature":"Parameter transfer requires a caller and an in-range argument index."}

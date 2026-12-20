@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a field key for recognized field reads or dereferenced field addresses.","flow_signature":"Matches a field value or a dereference of a field address, then builds a key from its type and index.","boundary_signature":"Returns an empty string for all other value forms."}

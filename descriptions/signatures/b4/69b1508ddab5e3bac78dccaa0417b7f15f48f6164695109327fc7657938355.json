@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Applies a branch cut and returns its removal cascade.","flow_signature":"Creates a line set, applies the root cut, then finishes the cascade using the package state limit.","boundary_signature":""}

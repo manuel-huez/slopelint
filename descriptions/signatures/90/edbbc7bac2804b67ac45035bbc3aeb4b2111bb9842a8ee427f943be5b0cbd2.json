@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Yields fields that have collected write sites.","flow_signature":"Scanned site groups resolve field ownership, mark indirect writes, collect writes, and yield nonempty results.","boundary_signature":"Stops immediately when the yield callback returns false."}

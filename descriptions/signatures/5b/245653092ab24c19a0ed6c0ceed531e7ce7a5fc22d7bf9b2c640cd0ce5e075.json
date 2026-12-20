@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Routes work through a function and forwards reachable calls to successor work.","flow_signature":"Input arguments bind to function parameters, routing produces blocks, and reachable call edges receive forwarded work.","boundary_signature":""}

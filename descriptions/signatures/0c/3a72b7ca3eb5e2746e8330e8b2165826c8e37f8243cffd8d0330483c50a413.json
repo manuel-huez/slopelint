@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a removal plan for replacing one branch owner with another.","flow_signature":"Two owners pass eligibility checks, then call sites and dependents update before the plan returns.","boundary_signature":"Returns nil for nil, identical, or ineligible owners."}

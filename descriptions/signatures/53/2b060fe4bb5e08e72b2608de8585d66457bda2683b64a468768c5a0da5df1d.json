@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Traces workflow effects across function blocks and stores discovered anchors.","flow_signature":"Builds effect steps by block, then walks from the first block with a fixed path budget.","boundary_signature":"Returns immediately when anchors were already initialized."}

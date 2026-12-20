@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Analyze a program and return its reported dead code findings.","flow_signature":"Program packages and functions populate an index; functions are sorted before scenarios and report produce findings.","boundary_signature":""}

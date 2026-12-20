@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Projects call inputs into known branch conditions and switch cases.","flow_signature":"Call arguments map to parameters, then outcome facts select conditions and cases for the projection.","boundary_signature":"Function literals are skipped during syntax inspection."}

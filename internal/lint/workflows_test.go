@@ -193,7 +193,41 @@ func TestWorkflowRejectsUnrelatedAndOutOfOrderEffects(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
 type Record struct{ A,B,C,D,X,Y,Z,H,I,J int; Flag bool }
 func Run(t *Record) {
- pathA(t); pathB(t); reverseA(t); reverseB(t); shareA(t); shareB(t); freshA(t); freshB(t); first(t); second(t)
+ pathA(t); pathB(t); reverseA(t); reverseB(t); shareA(t); shareB(t); freshA(t); freshB(t); first(t); second(t); twiceA(t); twiceB(t); unrelatedA(t,&Record{}); unrelatedB(t,&Record{}); exprA(t); exprB(t)
+}
+func clone(t *Record)*Record{return t}
+func exprA(t *Record){write(read(clone(t)))}
+func exprB(t *Record){write(read(clone(t)))}
+func read(t *Record) *Record{return t}
+func write(t *Record){println(t.X)}
+func audit(t *Record){println(t.B)}
+func unrelatedA(t,other *Record){
+ audit(t)
+ _=read(t)
+ token:=read(other)
+ write(token)
+}
+func unrelatedB(t,other *Record){
+ audit(t)
+ _=read(t)
+ token:=read(other)
+ write(token)
+}
+func load(t *Record)int{return t.X}
+func partA(t *Record)int{return load(t)}
+func partB(t *Record)int{return load(t)}
+func save(x int){println(x)}
+func twiceA(t *Record){
+ begin(t)
+ x:=partA(t)
+ _=partA(&Record{})
+ save(x)
+}
+func twiceB(t *Record){
+ begin(t)
+ _=partB(t)
+ x:=partB(&Record{})
+ save(x)
 }
 func begin(t *Record) { println(t.Flag) }
 func end(t *Record) { println(t.X) }

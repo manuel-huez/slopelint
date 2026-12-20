@@ -3,7 +3,6 @@ package design
 import (
 	"fmt"
 	"go/token"
-	"go/types"
 	"slices"
 	"strings"
 
@@ -13,190 +12,126 @@ import (
 
 type workflowGroup struct {
 	edit
-	bodies   map[*ssa.Function]*workflowBody
-	names    []string
-	members  map[*workflowBody]bool
-	evidence map[ssa.Instruction]bool
-	hooks    map[int]bool
+	search *workflowSearch
+	seen   map[ssa.Instruction]bool
+	names  []string
+	field  string
 }
 
-func (s *workflowSearch) proposals(matches []*workflowMatch) []edit {
-	covered := make(map[*ssa.Function]*workflowGroup)
-	groups := make(map[string]*workflowGroup)
+func (s *workflowSearch) proposal(f *workflowFamily) edit {
+	first := f.members[0]
+	g := workflowGroup{search: s, seen: make(map[ssa.Instruction]bool)}
+	g.pkg, g.pos = first.root.owner.pkg, first.root.fn.Pos()
 
-	var ordered []*workflowGroup
+	g.plan = observe.Refactoring{Kind: RepeatedWorkflow, Workflow: new(observe.WorkflowPlan)}
+	for _, step := range first.shared {
+		g.plan.Steps = append(g.plan.Steps, step.action)
+	}
 
-	for _, m := range matches {
-		var steps []string
+	for _, edge := range f.links {
+		g.plan.Workflow.Connections = append(g.plan.Workflow.Connections, edge.describe())
+	}
 
-		for _, row := range m.rows {
-			if row.common() {
-				steps = append(steps, row.a.action)
-			}
+	for _, e := range f.reuse {
+		g.plan.Workflow.SharedInputs = append(g.plan.Workflow.SharedInputs, e.describe())
+	}
+
+	for i, member := range f.members {
+		g.collect(member, i)
+	}
+
+	g.plan.Target = g.plan.Workflow.Members[0]
+	g.plan.Tests = s.program.TestReferences(g.functions())
+
+	parts := g.compare(f)
+	if first.output != nil {
+		g.outputFields(f, parts)
+	}
+
+	g.estimate(f, parts)
+
+	return g.finish(first.shared)
+}
+
+// A callback is part of the test evidence for the declaration that
+// contains it. Keep the actual callback location for the finding.
+func (g *workflowGroup) functions() []*ssa.Function {
+	var functions []*ssa.Function
+
+	seen := make(map[*ssa.Function]bool)
+	for ins := range g.seen {
+		fn := observe.Enclosing(ins.Parent())
+		if !seen[fn] {
+			seen[fn] = true
+			functions = append(functions, fn)
 		}
+	}
 
-		key := strings.Join(steps, "\n")
+	return functions
+}
 
-		group := groups[key]
-		if m.overlaps(covered, group) {
+func (g *workflowGroup) collect(l workflowLane, index int) {
+	g.names = append(g.names, l.root.label())
+	span := l.root.member()
+	w := g.plan.Workflow
+
+	w.Members = append(w.Members, span)
+	if index > 0 {
+		g.plan.Evidence = append(g.plan.Evidence, span)
+	}
+
+	for _, step := range l.path {
+		if g.seen[step.ins] {
 			continue
 		}
 
-		if group == nil {
-			group = s.newWorkflowGroup(m.left, steps)
-			groups[key] = group
-			ordered = append(ordered, group)
+		g.seen[step.ins] = true
+		g.record(step)
+
+		if site, ok := step.ins.(ssa.CallInstruction); ok {
+			g.registered(site)
 		}
+	}
+}
 
-		group.add(m.left, m)
-		group.add(m.right, m)
+// Show the body bound at this site separately from the ordered steps.
+// In particular an append in a visitor can be repeated or skipped.
+func (g *workflowGroup) registered(site ssa.CallInstruction) {
+	for _, b := range g.search.callbacks[site] {
+		span := b.member()
+		if paths := b.trace(); len(paths) == 1 {
+			var actions []string
+			for _, step := range paths[0].steps {
+				actions = append(actions, step.description())
+			}
 
-		for _, row := range m.rows {
-			if row.common() {
-				covered[row.a.ins.Parent()] = group
-				covered[row.b.ins.Parent()] = group
+			if len(actions) > 0 {
+				span.Name += " can " + strings.Join(actions, ", ")
 			}
 		}
-	}
-
-	edits := make([]edit, 0, len(ordered))
-	for _, g := range ordered {
-		var functions []*ssa.Function
-
-		seen := make(map[*ssa.Function]bool)
-
-		for ins := range g.evidence {
-			fn := ins.Parent()
-			if !seen[fn] {
-				seen[fn] = true
-				functions = append(functions, fn)
-			}
-		}
-
-		g.plan.Tests = s.program.TestReferences(functions)
-		edits = append(edits, g.finish())
-	}
-
-	return edits
-}
-
-func (m *workflowMatch) overlaps(
-	covered map[*ssa.Function]*workflowGroup,
-	group *workflowGroup,
-) bool {
-	for _, row := range m.rows {
-		if !row.common() {
-			continue
-		}
-
-		for _, step := range []*workflowStep{row.a, row.b} {
-			if previous := covered[step.ins.Parent()]; previous != nil && previous != group {
-				return true
-			}
-		}
-	}
-
-	return false
-}
-
-func (s *workflowSearch) newWorkflowGroup(root *workflowBody, steps []string) *workflowGroup {
-	site := root.owner
-	g := &workflowGroup{
-		bodies:   s.bodies,
-		members:  make(map[*workflowBody]bool),
-		evidence: make(map[ssa.Instruction]bool),
-		hooks:    make(map[int]bool),
-	}
-	g.pkg, g.pos = site.pkg, site.fn.Name.Pos()
-	g.plan = observe.Refactoring{
-		Kind:   RepeatedWorkflow,
-		Target: spanOf(site.pkg, site.fn, root.owner.routine.Function.String()),
-		Steps:  steps,
-	}
-
-	return g
-}
-
-func (g *workflowGroup) add(body *workflowBody, m *workflowMatch) {
-	if g.members[body] {
-		return
-	}
-
-	g.members[body] = true
-	fn := body.owner.routine.Function
-
-	qualifier := body.owner.pkg.TypesPkg.Name()
-	if recv := fn.Signature.Recv(); recv != nil {
-		qualifier = types.TypeString(
-			recv.Type(),
-			func(pkg *types.Package) string { return pkg.Name() },
-		)
-	}
-
-	g.names = append(g.names, qualifier+"."+fn.Name())
-	if len(g.names) > 1 {
-		site := body.owner
-		g.plan.Evidence = append(g.plan.Evidence, spanOf(site.pkg, site.fn, fn.String()))
-	}
-
-	stage := 0
-
-	for _, row := range m.rows {
-		if body == m.right {
-			row.a, row.b = row.b, row.a
-		}
-
-		if row.a == nil {
-			continue
-		}
-
-		if row.common() {
-			stage++
-		}
-
-		g.record(row, stage)
-	}
-}
-
-func (g *workflowGroup) record(row workflowRow, stage int) {
-	step := row.a
-	if g.evidence[step.ins] {
-		return
-	}
-
-	g.evidence[step.ins] = true
-	fn := step.ins.Parent()
-	description := strings.TrimSpace(step.action + " " + step.detail)
-	label := fn.String() + " " + description
-
-	// SSA instructions retain positions in the source package's own
-	// file set. The shared program's file set can describe another file.
-	files := g.bodies[fn].owner.routine.Files
-	if pos := step.position(); pos.IsValid() && files.File(pos) != nil {
-		span := observe.Lines(nil).Add(files, label, pos, pos+1)
 
 		g.plan.Evidence = append(g.plan.Evidence, span)
-		if row.common() && len(g.names) > 1 && step.anchor {
-			switch step.ins.(type) {
-			case *ssa.Call, *ssa.Store:
-				g.plan.Removed = append(g.plan.Removed, span)
-			}
-		}
+	}
+}
+
+func (g *workflowGroup) record(step *workflowStep) {
+	fn := step.owner()
+	// Each package owns its file set. Interpreting positions in the
+	// shared SSA program's file set can point to an unrelated package.
+	files := g.search.bodies[fn].owner.routine.Files
+
+	pos := step.position()
+	if !pos.IsValid() || files.File(pos) == nil {
+		return
 	}
 
-	if !row.common() {
-		position := "before step 1"
-		if stage > 0 {
-			position = fmt.Sprintf("after step %d", stage)
-		}
+	label := fn.String() + " " + step.description()
+	span := observe.Lines(nil).Add(files, label, pos, pos+1)
+	g.plan.Evidence = append(g.plan.Evidence, span)
+}
 
-		g.plan.Differences = append(g.plan.Differences, position+", "+label)
-		if row.b == nil {
-			g.hooks[stage] = true
-		}
-	} else if step.detail != row.b.detail {
-		g.plan.Differences = append(g.plan.Differences, fmt.Sprintf("at step %d, %s", stage, label))
-	}
+func (step *workflowStep) description() string {
+	return strings.TrimSpace(step.action + " " + step.detail)
 }
 
 func (step *workflowStep) position() token.Pos {
@@ -214,27 +149,24 @@ func (step *workflowStep) position() token.Pos {
 	}
 }
 
-func (g *workflowGroup) finish() edit {
-	// Keep the first implementation. Charge a shared function header
-	// and closing brace, each caller, and one adapter per distinct gap.
-	const signatureLines = 2
-
-	g.plan.AddedLines = signatureLines + len(g.names) + len(g.hooks)
-
-	// Keep the diagnostic short. The report retains fully qualified names
-	// and every operation, including repeated calls.
+func (g *workflowGroup) action(steps []*workflowStep) string {
 	const examples = 3
 
 	var calls []string
 
-	for _, step := range g.plan.Steps {
-		if name, ok := strings.CutPrefix(step, "call "); ok {
-			name = name[strings.LastIndexByte(name, '.')+1:]
+	for _, step := range steps {
+		if !step.anchor {
+			continue
+		}
+
+		if call, ok := step.ins.(ssa.CallInstruction); ok {
+			name := call.Common().StaticCallee().Object().Name()
 			if !slices.Contains(calls, name) {
 				calls = append(calls, name)
-				if len(calls) == examples {
-					break
-				}
+			}
+
+			if len(calls) == examples {
+				break
 			}
 		}
 	}
@@ -244,12 +176,66 @@ func (g *workflowGroup) finish() edit {
 		members += fmt.Sprintf(" and %d more", len(g.names)-examples)
 	}
 
-	g.plan.Action = members + " repeat ordered steps including " +
-		strings.Join(calls, ", ") + ". Compare state changes, callbacks and failure handling"
+	action := members + " repeat ordered steps including " + strings.Join(calls, ", ")
+	if g.field != "" {
+		return action + ". Check why only some implementations set " + g.field
+	}
+
+	return action
+}
+func (g *workflowGroup) finish(steps []*workflowStep) edit {
+	w := g.plan.Workflow
+
+	g.plan.AddedLines = len(w.Additions)
+	if w.FirstStep != 0 {
+		steps = steps[w.FirstStep-1 : w.LastStep]
+	}
+
+	g.plan.Action = g.action(steps)
+
 	g.plan.Limits = []string{
-		"Shows one path through each implementation and at most one loop iteration. Check callback effects and error ordering.",
-		"Counts one source line per repeated call or store beyond the first implementation. Adds a helper boundary, callers and adapters for gaps.",
+		"One path per implementation, with at most one loop iteration. Registration does NOT imply execution. Check alternate exits, aliases and cleanup order.",
+	}
+	if w.Limit != "" {
+		g.plan.Limits = append(g.plan.Limits, w.Limit)
+	}
+
+	if w.FirstStep != 0 {
+		if g.field == "" && w.Limit != "" {
+			g.plan.Action += ". Keep deferred cleanup with the caller"
+		}
+
+		g.plan.Limits = append(
+			g.plan.Limits,
+			"Retain member 1 as the template. Count each repeated line once. Each entry in workflow.additions costs one line. Verify the proposed boundary before sharing.",
+		)
 	}
 
 	return g.edit
+}
+
+// Only one-line charges for repeated source are shared between plans.
+// An overlap does not lower the cost of either independent proposal.
+func markWorkflowOverlaps(edits []edit) {
+	type line struct {
+		file string
+		n    int
+	}
+
+	owners := make(map[line][]*observe.WorkflowPlan)
+
+	for _, e := range edits {
+		for _, span := range e.plan.Removed {
+			key := line{span.Start.Filename, span.Start.Line}
+			owners[key] = append(owners[key], e.plan.Workflow)
+		}
+	}
+
+	for _, plans := range owners {
+		if len(plans) > 1 {
+			for _, w := range plans {
+				w.OverlappingLines++
+			}
+		}
+	}
 }

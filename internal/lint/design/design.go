@@ -153,7 +153,9 @@ func (e edit) finding(report *observe.Report) deadcode.Finding {
 	}
 
 	message := strings.TrimSuffix(p.Action, ".")
-	if p.Kind != NarrowState {
+	if p.Workflow != nil && p.Workflow.FirstStep == 0 {
+		message += ". " + p.Workflow.Limit
+	} else if p.Kind != NarrowState {
 		message += observe.LineEstimate(p.NetLines)
 	}
 

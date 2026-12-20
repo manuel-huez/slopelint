@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"go/ast"
 	"go/token"
-	"maps"
 	"slices"
 
 	"github.com/manuel-huez/slopelint/internal/lint/deadcode"
@@ -32,13 +31,15 @@ const allPaths pathSet = (1 << workflowPaths) - 1
 type comparison struct {
 	workflowPair
 	a, b pathSet
+	root bool
 }
 
 type workflowMatch struct {
 	a, b workflowPath
 	workflowPair
-	rows  []workflowRow
-	score int
+	rows      []workflowRow
+	score     int
+	qualified bool
 }
 
 // A row is either one shared operation, a pair of different helper
@@ -48,13 +49,15 @@ type workflowRow struct {
 }
 
 func (r workflowRow) common() bool {
-	return r.a != nil && r.b != nil && r.a.action == r.b.action
+	return r.a != nil && r.b != nil && r.a.action != "" && r.a.action == r.b.action
 }
 
 type workflowSearch struct {
-	program *deadcode.Program
-	bodies  map[*ssa.Function]*workflowBody
-	cache   [workflowDepth + 1]map[comparison]*workflowMatch
+	program   *deadcode.Program
+	bodies    map[*ssa.Function]*workflowBody
+	clients   map[string][]*workflowBody
+	callbacks map[ssa.CallInstruction][]*workflowBody
+	cache     [workflowDepth + 1]map[comparison]*workflowMatch
 }
 
 func (d *index) workflows() []edit {
@@ -63,17 +66,7 @@ func (d *index) workflows() []edit {
 		search.cache[i] = make(map[comparison]*workflowMatch)
 	}
 
-	decls := make(map[*ast.FuncDecl]*workflowBody)
-
-	for _, owner := range d.functions {
-		fn := owner.routine.Function
-		if len(fn.Blocks) > 0 && len(fn.Blocks) <= workflowBlocks {
-			b := &workflowBody{owner: owner}
-			decls[owner.fn], search.bodies[fn] = b, b
-		}
-	}
-
-	search.link()
+	decls := search.index(d.declarations, d.functions)
 
 	pairs := search.seeds(d.fields, decls)
 	if len(pairs) == 0 {
@@ -82,20 +75,29 @@ func (d *index) workflows() []edit {
 
 	var matches []*workflowMatch
 
+	visited := make(map[workflowPair]bool)
+
 	for depth := 0; depth <= workflowDepth; depth++ {
 		next := make(map[workflowPair]bool)
 
 		for pair := range pairs {
-			if !pair.related() {
+			if visited[pair] {
 				continue
 			}
 
-			m := search.compare(comparison{pair, allPaths, allPaths}, workflowDepth)
-			if m.substantial() {
+			visited[pair] = true
+			if !search.related(pair, workflowDepth) {
+				continue
+			}
+
+			matches = search.recordMatches(matches, pair)
+
+			m, related := search.match(pair)
+			if m != nil {
 				matches = append(matches, m)
 			}
 
-			if depth < workflowDepth && m != nil {
+			if depth < workflowDepth && related {
 				pair.callers(next)
 			}
 		}
@@ -107,12 +109,35 @@ func (d *index) workflows() []edit {
 	slices.SortFunc(matches, func(a, b *workflowMatch) int {
 		return cmp.Or(
 			cmp.Compare(b.score, a.score),
-			cmp.Compare(a.left.owner.key, b.left.owner.key),
-			cmp.Compare(a.right.owner.key, b.right.owner.key),
+			cmp.Compare(a.left.key(), b.left.key()),
+			cmp.Compare(a.right.key(), b.right.key()),
 		)
 	})
 
 	return search.proposals(matches)
+}
+
+// Distinct implementations of a helper can be much larger than the
+// common caller. Keep the helper as a variation when inlining it would
+// obscure the workflow around it.
+func (s *workflowSearch) match(pair workflowPair) (*workflowMatch, bool) {
+	key := comparison{workflowPair: pair, a: allPaths, b: allPaths, root: true}
+	for depth := workflowDepth; depth >= 0; depth-- {
+		m := s.compare(key, depth)
+		if m == nil {
+			continue
+		}
+
+		if m.qualified {
+			return m, true
+		}
+
+		if m.score < workflowStages {
+			return nil, true
+		}
+	}
+
+	return nil, s.cache[0][key] != nil
 }
 
 // Start at the state being changed, not a popular operation such as
@@ -126,7 +151,7 @@ func (s *workflowSearch) seeds(
 
 	common := make(map[workflowPair]int)
 	for _, field := range fields {
-		meet(common, pairs, workflowFieldSites(field, decls), workflowFields)
+		meet(common, pairs, s.fieldSites(field, decls), workflowFields)
 	}
 
 	// A repeated protocol can also be expressed entirely by calls. Index
@@ -134,11 +159,21 @@ func (s *workflowSearch) seeds(
 	// functions, or let a single popular helper generate a quadratic pass.
 	clear(common)
 
-	for _, operation := range s.bodies {
-		if len(operation.parents) > 1 && len(operation.parents) <= workflowFanout {
-			meet(common, pairs, slices.Collect(maps.Keys(operation.parents)), workflowCalls)
+	for _, clients := range s.clients {
+		meet(common, pairs, clients, workflowCalls)
+	}
+
+	// A caller can contain one of the shared operations directly and
+	// delegate the rest to private helpers.
+	clear(common)
+
+	for _, clients := range s.clients {
+		if len(clients) > 1 && len(clients) <= workflowFanout {
+			meet(common, pairs, includingCallers(clients), workflowStages)
 		}
 	}
+
+	s.linkedClients(pairs)
 
 	return pairs
 }
@@ -157,15 +192,19 @@ func meet(
 		for _, b := range clients[i+1:] {
 			pair := orderedWorkflow(a, b)
 
-			common[pair]++
-			if common[pair] >= threshold {
-				pairs[pair] = true
+			if threshold > 1 {
+				common[pair]++
+				if common[pair] < threshold {
+					continue
+				}
 			}
+
+			pairs[pair] = true
 		}
 	}
 }
 
-func workflowFieldSites(
+func (s *workflowSearch) fieldSites(
 	field deadcode.Field,
 	decls map[*ast.FuncDecl]*workflowBody,
 ) []*workflowBody {
@@ -173,8 +212,15 @@ func workflowFieldSites(
 
 	for _, site := range field.Sites {
 		b := decls[site.Func]
-		if b == nil || site.Test || site.Selector == nil || site.InClosure {
+		if b == nil || site.Test || site.Selector == nil {
 			continue
+		}
+
+		if site.InClosure {
+			b = s.nestedWrite(b.fn, site.Selector.Pos())
+			if b == nil {
+				continue
+			}
 		}
 
 		if b.writes == nil {
@@ -191,40 +237,11 @@ func workflowFieldSites(
 }
 
 func orderedWorkflow(a, b *workflowBody) workflowPair {
-	if a.owner.key > b.owner.key {
+	if a.key() > b.key() {
 		return workflowPair{b, a}
 	}
 
 	return workflowPair{a, b}
-}
-
-func (s *workflowSearch) link() {
-	for fn, b := range s.bodies {
-		for _, block := range fn.Blocks {
-			for _, ins := range block.Instrs {
-				call, ok := ins.(*ssa.Call)
-				if !ok {
-					continue
-				}
-
-				callee := s.bodies[s.program.Scenarios.Callee(call)]
-				if callee == nil || callee == b {
-					continue
-				}
-
-				if b.calls == nil {
-					b.calls = make(map[*ssa.Call]*workflowBody)
-				}
-
-				b.calls[call] = callee
-				if callee.parents == nil {
-					callee.parents = make(map[*workflowBody]bool)
-				}
-
-				callee.parents[b] = true
-			}
-		}
-	}
 }
 
 func (p workflowPair) callers(next map[workflowPair]bool) {
@@ -249,15 +266,18 @@ func (s *workflowSearch) compare(pair comparison, depth int) *workflowMatch {
 
 	var best *workflowMatch
 
+	left := s.outlined(pair.left, pair.right, pair.a, depth)
+	right := s.outlined(pair.right, pair.left, pair.b, depth)
+
 	// Most pairs of paths are discarded. Keep the winning alignment
 	// intact and reuse the other row buffer for the next comparison.
 	trial := &workflowMatch{workflowPair: pair.workflowPair}
-	for i, a := range pair.left.paths {
+	for i, a := range pair.left.trace() {
 		if pair.a&(1<<i) == 0 {
 			continue
 		}
 
-		for j, b := range pair.right.paths {
+		for j, b := range pair.right.trace() {
 			if pair.b&(1<<j) == 0 {
 				continue
 			}
@@ -265,8 +285,8 @@ func (s *workflowSearch) compare(pair comparison, depth int) *workflowMatch {
 			trial.a, trial.b = a, b
 
 			trial.rows, trial.score = trial.rows[:0], 0
-			if s.align(trial, a.steps, b.steps, depth) &&
-				(best == nil || trial.score > best.score) {
+			if s.align(trial, left[i].steps, right[j].steps, depth) &&
+				trial.preferred(best, pair.root) {
 				trial, best = best, trial
 				if trial == nil {
 					trial = &workflowMatch{workflowPair: pair.workflowPair}
@@ -280,6 +300,43 @@ func (s *workflowSearch) compare(pair comparison, depth int) *workflowMatch {
 	return best
 }
 
+// A longer path without a shared data dependency must not hide a
+// shorter qualifying path. A helper can still contribute a single
+// operation to its caller, so keep its best unfiltered alignment.
+func (m *workflowMatch) preferred(best *workflowMatch, root bool) bool {
+	better := m.betterThan(best)
+	if !root {
+		return better
+	}
+
+	if !better && best.qualified {
+		return false
+	}
+
+	m.qualified = m.score >= workflowStages && newFamily(m.aligned()) != nil
+	if best != nil && m.qualified != best.qualified {
+		return m.qualified
+	}
+
+	return better
+}
+
+// A failed and a completed path may contain exactly the same calls.
+// Prefer the path returning their useful value to a zero/error exit.
+func (m *workflowMatch) betterThan(best *workflowMatch) bool {
+	if best == nil || m.score != best.score {
+		return best == nil || m.score > best.score
+	}
+
+	// On equal outputs, prefer the implementation with fewer unrelated
+	// steps. A single loop iteration can otherwise hide a shorter path
+	// to the very same return and result dependency.
+	return cmp.Or(
+		cmp.Compare(m.a.outputs+m.b.outputs, best.a.outputs+best.b.outputs),
+		cmp.Compare(len(best.rows), len(m.rows)),
+	) > 0
+}
+
 // Match common operations in control-flow order. Unique work can occur
 // anywhere between them. A shared operation moved across another is
 // not an ordered match. Descend only between the same two anchors.
@@ -288,7 +345,7 @@ func (s *workflowSearch) align(m *workflowMatch, a, b []*workflowStep, depth int
 	local := false
 
 	for i, step := range a {
-		if !step.anchor || !m.right.anchors[step.action] {
+		if !step.anchor {
 			continue
 		}
 
@@ -329,7 +386,7 @@ func (s *workflowSearch) gap(m *workflowMatch, a, b []*workflowStep, depth int) 
 		}
 
 		m.variants(a[start:i], b[:at])
-		m.rows = append(m.rows, workflowRow{x, b[at]})
+		m.rows = append(m.rows, workflowRow{x.enter(child.a.exit), b[at].enter(child.b.exit)})
 		m.rows = append(m.rows, child.rows...)
 		m.score += child.score
 		start, b = i+1, b[at+1:]
@@ -338,13 +395,23 @@ func (s *workflowSearch) gap(m *workflowMatch, a, b []*workflowStep, depth int) 
 	m.variants(a[start:], b)
 }
 
+// Bind a particular call site to its selected exit. The same SSA
+// instruction may have different results on another path.
+func (step workflowStep) enter(exit *ssa.Return) *workflowStep {
+	step.exit = exit
+	return &step
+}
+
 // Check errors, collection operations and variants only after anchoring
 // helper calls. An error check before a helper is different from one
 // after it and must not prevent comparing the helpers themselves.
 func (m *workflowMatch) variants(a, b []*workflowStep) {
 	for _, x := range a {
 		if !x.anchor && x.action != "" {
-			i := slices.IndexFunc(b, func(y *workflowStep) bool { return x.action == y.action })
+			i := slices.IndexFunc(
+				b,
+				func(y *workflowStep) bool { return !y.anchor && x.action == y.action },
+			)
 			if i >= 0 {
 				m.rightOnly(b[:i])
 				m.rows = append(m.rows, workflowRow{x, b[i]})
@@ -388,7 +455,7 @@ func (s *workflowSearch) child(
 		}
 
 		pair := workflowPair{left, right}
-		if !pair.related() {
+		if !s.related(pair, depth-1) {
 			continue
 		}
 
@@ -402,7 +469,7 @@ func (s *workflowSearch) child(
 		}
 
 		m := s.compare(key, depth-1)
-		if m != nil && (best == nil || m.score > best.score) {
+		if m != nil && m.betterThan(best) {
 			best, at = m, j
 		}
 	}
@@ -411,7 +478,12 @@ func (s *workflowSearch) child(
 }
 
 func (b *workflowBody) called(step *workflowStep) *workflowBody {
+	if step.exit != nil {
+		return nil
+	}
+
 	call, _ := step.ins.(*ssa.Call)
+
 	return b.calls[call]
 }
 
@@ -427,12 +499,12 @@ func (s *workflowSearch) allowed(
 
 	// The same invocation occurs on several paths. Bind each child exit
 	// once, then compare the caller conditions using that same binding.
-	paths := s.bodies[call.Parent()].paths
+	paths := s.bodies[call.Parent()].trace()
 	for _, outer := range paths {
 		outer.allowed[call] = 0
 	}
 
-	for i, path := range child.paths {
+	for i, path := range child.trace() {
 		permits := s.program.Scenarios.CompatibleExit(call, path.exit, path.choices)
 		if permits == nil {
 			continue
@@ -448,130 +520,90 @@ func (s *workflowSearch) allowed(
 	return parent.allowed[call]
 }
 
-// Evaluate the caller's arguments and the helper's possible exits only
-// after finding a shared operation. Most pairs have no common step.
-func (p workflowPair) related() bool {
-	if p.left.parents[p.right] || p.right.parents[p.left] {
+// The same operations can live on opposite sides of a helper
+// boundary. Match an inlined operation against a direct one, but do
+// not compare a caller with its own implementation.
+func (s *workflowSearch) related(pair workflowPair, depth int) bool {
+	a, b := pair.left, pair.right
+	if a == b || !s.possible(a) || !s.possible(b) || a.parents[b] || b.parents[a] {
 		return false
 	}
 
-	p.left.trace()
-	p.right.trace()
+	a.trace()
+	b.trace()
 
-	for key := range p.left.anchors {
-		if p.right.anchors[key] {
+	return a.contributes(b, depth) || b.contributes(a, depth)
+}
+
+func (b *workflowBody) contributes(other *workflowBody, depth int) bool {
+	if found, ok := b.matchesBody[depth][other]; ok {
+		return found
+	}
+
+	if b.matchesBody[depth] == nil {
+		b.matchesBody[depth] = map[*workflowBody]bool{}
+	}
+
+	result := b.sharesOperation(other, depth)
+	b.matchesBody[depth][other] = result
+
+	return result
+}
+
+func (b *workflowBody) sharesOperation(other *workflowBody, depth int) bool {
+	b.trace()
+
+	for action := range b.anchors {
+		if other.anchors[action] {
 			return true
 		}
 	}
 
-	return false
-}
-
-func (r workflowRow) anchored() bool {
-	return r.common() && r.a.anchor && r.b.anchor
-}
-
-// A few matching calls in long, different workflows are incidental.
-// Require at least half the operations in the two paths to align. Each
-// matched operation accounts for one operation in each implementation.
-func (m *workflowMatch) sharedCore() bool {
-	common, other := 0, 0
-
-	for _, r := range m.rows {
-		// Returning a result is structural, not a shared operation.
-		if _, ok := cmp.Or(r.a, r.b).ins.(*ssa.Return); ok {
-			continue
-		}
-
-		if r.common() {
-			common += 2
-			continue
-		}
-
-		if r.a != nil {
-			other++
-		}
-
-		if r.b != nil {
-			other++
-		}
-	}
-
-	return common >= other
-}
-
-func (m *workflowMatch) substantial() bool {
-	if m == nil || m.score < workflowStages || !m.sharedCore() {
-		return false
-	}
-
-	fields := make(map[string]bool)
-	calls := make(map[*ssa.Function]bool)
-	bodies := make(map[*ssa.Function]bool)
-
-	for _, r := range m.rows {
-		if !r.anchored() {
-			continue
-		}
-
-		switch r.a.ins.(type) {
-		case *ssa.Call:
-			calls[r.a.call] = true
-		case *ssa.Store:
-			fields[r.a.action] = true
-		}
-
-		bodies[r.a.ins.Parent()] = true
-	}
-
-	if len(bodies) <= 1 || len(calls) < workflowCalls {
-		return false
-	}
-
-	return len(fields) >= workflowFields || len(calls) >= workflowStages && m.connected()
-}
-
-// In a call-only protocol, require an actual result to be consumed by
-// the same later operation on both paths. Matching a series of method
-// names on unrelated receivers would group independent work.
-func (m *workflowMatch) connected() bool {
-	paired := make(map[*ssa.Call]*ssa.Call)
-
-	for _, row := range m.rows {
-		if !row.anchored() {
-			continue
-		}
-
-		left, ok := row.a.ins.(*ssa.Call)
-
-		right, other := row.b.ins.(*ssa.Call)
-		if !ok || !other || len(left.Call.Args) != len(right.Call.Args) {
-			continue
-		}
-
-		for i, arg := range left.Call.Args {
-			a, output := producedBy(arg)
-
-			b, slot := producedBy(right.Call.Args[i])
-			if a != nil && b != nil && output == slot && paired[a] == b {
+	if depth > 0 {
+		for _, child := range b.calls {
+			if child != other && child.onlyCaller() == b && child.contributes(other, depth-1) {
 				return true
 			}
 		}
-
-		paired[left] = right
 	}
 
 	return false
 }
 
-func producedBy(v ssa.Value) (*ssa.Call, int) {
-	slot := 0
-	if part, ok := v.(*ssa.Extract); ok {
-		slot = part.Index
-		v = part.Tuple
+func (m *workflowMatch) aligned() (workflowLane, workflowLane) {
+	makeLane := func(b *workflowBody) workflowLane {
+		return workflowLane{
+			root:   b,
+			path:   make([]*workflowStep, 0, len(m.rows)),
+			shared: make([]*workflowStep, 0, m.score),
+		}
 	}
 
-	call, _ := v.(*ssa.Call)
+	a, b := makeLane(m.left), makeLane(m.right)
+	for _, row := range m.rows {
+		if row.a != nil {
+			a.path = append(a.path, row.a)
+		}
 
-	return call, slot
+		if row.b != nil {
+			b.path = append(b.path, row.b)
+		}
+
+		if row.common() {
+			if row.differentOutputs() {
+				return workflowLane{}, workflowLane{}
+			}
+
+			a.shared = append(a.shared, row.a)
+			b.shared = append(b.shared, row.b)
+		}
+	}
+
+	if left := a.constructor(); left.output != nil {
+		if right := b.constructor(); right.output != nil {
+			return left, right
+		}
+	}
+
+	return a, b
 }

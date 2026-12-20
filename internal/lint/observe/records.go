@@ -388,10 +388,11 @@ func (p storage) loadOrigin(read *ssa.UnOp, selected []int) (ssa.Value, []int) {
 	return src.store.Val, src.path
 }
 
-// ValueOrigin follows local copies and reads back to an unchanged
-// value plus its field or index path. Aliased storage loses its origin.
-func ValueOrigin(v ssa.Value) (ssa.Value, []int) {
-	return newBindings(nil).memory().supplier(v, nil, instructionBudget)
+// ValueOrigin follows a value or its selected fields back through local
+// copies to the supplying value and remaining path. Aliased storage loses
+// its origin. Pass the caller selection when crossing a helper return.
+func ValueOrigin(v ssa.Value, selected ...int) (ssa.Value, []int) {
+	return newBindings(nil).memory().supplier(v, selected, instructionBudget)
 }
 
 // CapturedValue follows a read-only closure binding to its single
@@ -434,6 +435,75 @@ func capturedOrigin(free *ssa.FreeVar) (ssa.Value, *ssa.MakeClosure) {
 	}
 
 	return src.store.Val, binding
+}
+
+// ExclusiveResult checks that the only read or view of a fresh record
+// goes straight to the specified consumer. Looking only at the writes
+// is insufficient for a field containing a pointer or a slice.
+func ExclusiveResult(root ssa.Value, read, use ssa.Instruction) bool {
+	a, local := root.(*ssa.Alloc)
+
+	view, ok := read.(ssa.Value)
+	if !local || !ok || use == nil || read.Block() != use.Block() {
+		return false
+	}
+
+	refs := view.Referrers()
+	if refs == nil || len(*refs) != 1 || (*refs)[0] != use {
+		return false
+	}
+
+	budget := instructionBudget
+
+	return onlyResultRead(a, read, &budget)
+}
+
+func onlyResultRead(addr ssa.Value, read ssa.Instruction, budget *int) bool {
+	for _, ref := range *addr.Referrers() {
+		*budget--
+		if *budget < 0 {
+			return false
+		}
+
+		if ref == read {
+			continue
+		}
+
+		switch op := ref.(type) {
+		case *ssa.Store:
+			if op.Addr != addr {
+				return false
+			}
+		case *ssa.FieldAddr, *ssa.IndexAddr:
+			if !onlyResultRead(op.(ssa.Value), read, budget) {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+
+	return true
+}
+
+// AddressedResult recognizes a single initializer passed by address
+// into an aggregate. It describes the value at that store only. The
+// allocation must have no other reads, writes or aliases.
+func AddressedResult(use *ssa.Store) ssa.Value {
+	cell, ok := use.Val.(*ssa.Alloc)
+	if !ok || cell.Block() != use.Block() || len(*cell.Referrers()) != 2 {
+		return nil
+	}
+
+	for _, ins := range *cell.Referrers() {
+		store, ok := ins.(*ssa.Store)
+		if ok && store != use && store.Addr == cell && store.Block() == use.Block() &&
+			instructionBefore(store, use) {
+			return store.Val
+		}
+	}
+
+	return nil
 }
 
 // ResultStores lists distinct writes that contribute to one aggregate

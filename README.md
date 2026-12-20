@@ -138,7 +138,7 @@ than the typed Go rules.
 | `sibling_clone` | Similar Go functions and sections, including distinct algorithms proved to return the same value. Standalone warning. | ✅ | – | – |
 | `narrow_state` | Interface values that consumers repeatedly unpack into concrete types | ✅ | – | – |
 | `pass_through_record` | Intermediate records that pass fields between representations | ✅ | – | – |
-| `repeated_workflow` | Shared steps across chains of different helpers | ✅ | – | – |
+| `repeated_workflow` | Shared work across Go functions, helpers and callbacks | ✅ | – | – |
 | `specialize_layer` | Helpers that simplify when specialized for their callers | ✅ | – | – |
 | `dead_code`, `local_field` | Unreachable declarations, fields never set or never read in production, fields one function could keep as a local | ✅ | – | – |
 | `untested_path` | A production path with no in-process route from Go tests | ✅ | – | – |
@@ -737,11 +737,12 @@ Each entry identifies the target, the change to consider and its limits.
   It identifies the converters and types that lose their uses if
   consumers use the original fields. Keep validation unless the
   original values already pass it on every supported path.
-- `repeated_workflow` aligns ordered calls and state changes across
-  different helpers. Compare `steps` with `differences`, especially
-  error handling, side effects and callbacks. The search follows up to
-  two helper levels and 16 paths per function, with at most one loop
-  iteration. A shared path does NOT establish identical behavior.
+- `repeated_workflow` finds ordered steps in functions, helpers and
+  callbacks. A family needs a result passed between related calls or
+  a common sequence of state updates across helpers. Calls with the
+  same names alone are insufficient. A complete struct literal can
+  form a family even when its callers do different work. Its calls
+  must fill the same fields of the same named type in the same order.
 - `specialize_layer` substitutes actual arguments through a helper and
   its forwarders. Inspect `callers` for fixed inputs, expressions that
   must still run and code that each caller keeps. Slopelint warns
@@ -756,6 +757,31 @@ Line estimates count each affected source line once per alternative
 and charge for replacement code. A shared workflow can cost more
 lines than it saves. Slopelint omits a net estimate for a new typed
 boundary. Recheck after each change instead of adding estimates.
+
+#### Reading a repeated workflow
+
+1. Compare `steps` with `workflow.members`. Each member contributes one
+   possible path. A callback registration does NOT prove execution.
+2. Read `workflow.connections` to see which result supplies which
+   argument or field. `sharedInputs` distinguishes reuse of a value
+   from separate reads of one location. Preserve those reads.
+   Each entry in `variations` lists values in member order.
+   Check literal configuration, inputs, field presence, behavior and
+   results separately. An omitted field may have a valid default.
+3. Use `firstStep` and `lastStep` as inclusive, one-based positions
+   in `steps`. The estimate keeps member 1 as the template. Compare
+   `removed` with the calls, parameters, callbacks and returns in
+   `workflow.additions`. Each addition costs one line. `overlappingLines`
+   counts repeated lines also priced by another workflow. If no range
+   is given, `limit` explains why there is no estimate. An early exit
+   in one caller can prevent sharing a section that spans that exit.
+
+The search follows up to two helper levels and 16 paths per function.
+It limits each function to 128 basic blocks and each direct path to
+64 steps and one loop iteration. For operations with more than 32
+callers, the search uses matching data flow and can sample pairs.
+It can miss matches. A warning does NOT prove equivalent behavior or
+that a line can be deleted.
 
 ### Directives
 

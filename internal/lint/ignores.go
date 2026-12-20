@@ -362,8 +362,8 @@ var ruleGuides = map[string]ruleGuide{
 		"Map the input directly to its consumers if the intermediate record owns no other behavior.",
 	},
 	"repeated_workflow": {
-		"Shared work spread across different chains of helpers",
-		"Share the common steps if ordering, failures and cleanup allow it. Keep distinct behavior explicit.",
+		"Shared work across Go functions, helpers and callbacks",
+		"Compare the inputs, effects, failure paths and sharing costs. Keep distinct behavior and cleanup order intact.",
 	},
 	"specialize_layer": {
 		"Helpers whose callers select simpler implementations",

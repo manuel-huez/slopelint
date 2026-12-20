@@ -75,12 +75,36 @@ type Refactoring struct {
 	Routes      []StateRoute      `json:"routes,omitempty"`
 	Variants    []StateVariant    `json:"variants,omitempty"`
 	Callers     []SpecializedCall `json:"callers,omitempty"`
+	Workflow    *WorkflowPlan     `json:"workflow,omitempty"`
 	*DecisionCount
 	Impact       *Removal `json:"impact,omitempty"`
 	Removed      []Span   `json:"removed,omitempty"`
 	RemovedLines int      `json:"removedLines,omitempty"`
 	AddedLines   int      `json:"addedLines,omitempty"`
 	NetLines     int      `json:"netLines,omitempty"`
+}
+
+// WorkflowPlan describes an extraction from the first member. The steps
+// of that member supply the common body. Every addition is one new line
+// in the proposed helper or a caller, not an edit to the program.
+type WorkflowPlan struct {
+	Limit            string              `json:"limit,omitempty"`
+	OverlappingLines int                 `json:"overlappingLines,omitempty"`
+	FirstStep        int                 `json:"firstStep,omitempty"`
+	LastStep         int                 `json:"lastStep,omitempty"`
+	Members          []Span              `json:"members"`
+	Connections      []string            `json:"connections,omitempty"`
+	SharedInputs     []string            `json:"sharedInputs,omitempty"`
+	Variations       []WorkflowVariation `json:"variations,omitempty"`
+	Additions        []string            `json:"additions,omitempty"`
+}
+
+// WorkflowVariation compares a single argument, field, exit or intervening
+// operation. Values are in the same order as WorkflowPlan.Members.
+type WorkflowVariation struct {
+	At     string   `json:"at"`
+	Kind   string   `json:"kind"`
+	Values []string `json:"values"`
 }
 
 // DecisionCount compares the original layer with all projected copies.

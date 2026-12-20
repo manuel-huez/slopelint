@@ -1,9 +1,11 @@
 package design
 
 import (
+	"go/ast"
 	"go/token"
 	"go/types"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/manuel-huez/slopelint/internal/lint/deadcode"
@@ -21,15 +23,21 @@ const (
 // Keep direct calls in their caller. Only distinct implementations of a
 // stage can supply more evidence by descending into their bodies.
 type workflowBody struct {
-	owner   *function
-	writes  map[token.Pos]string
-	parents map[*workflowBody]bool
-	anchors map[string]bool
-	calls   map[*ssa.Call]*workflowBody
-	paths   []workflowPath
+	owner       *function
+	fn          *ssa.Function
+	uses        []callbackUse
+	operations  map[ssa.CallInstruction]string
+	writes      map[token.Pos]string
+	parents     map[*workflowBody]bool
+	anchors     map[string]bool
+	matchesBody [workflowDepth + 1]map[*workflowBody]bool
+	calls       map[*ssa.Call]*workflowBody
+	paths       []workflowPath
+	records     []*workflowOutput
 }
 
 type workflowPath struct {
+	outputs int
 	allowed map[*ssa.Call]pathSet
 	steps   []*workflowStep
 	exit    *ssa.Return
@@ -39,20 +47,26 @@ type workflowPath struct {
 type workflowStep struct {
 	taken bool
 	ins   ssa.Instruction
-	call  *ssa.Function
+	exit  *ssa.Return
 	// An empty action is evidence of a difference only. Error handling
 	// can match, but does not count toward the minimum distinct anchors.
 	action, detail string
 	anchor         bool
+	inputs         []workflowPort
+	call           *ast.CallExpr
+	statement      ast.Node
+	literal        *ast.CompositeLit
+	output         *workflowOutput
+	outputIndex    int
 }
 
-func (b *workflowBody) trace() {
+func (b *workflowBody) trace() []workflowPath {
 	if b.anchors != nil {
-		return
+		return b.paths
 	}
 
 	b.anchors = make(map[string]bool)
-	fn := b.owner.routine.Function
+	fn := b.fn
 	stages := make([][]*workflowStep, len(fn.Blocks))
 
 	for _, block := range fn.Blocks {
@@ -62,14 +76,22 @@ func (b *workflowBody) trace() {
 				continue
 			}
 
-			step.ins = ins
 			stages[block.Index] = append(stages[block.Index], step)
 		}
 	}
 
 	walk := workflowWalk{body: b, stages: stages, budget: workflowBlocks * workflowPaths}
 	walk.visit(fn.Blocks[0], nil)
+	b.indexRecords()
+
+	return b.paths
 }
+
+func (b *workflowBody) matches(step *workflowStep) bool {
+	return step.anchor && b.anchors[step.action]
+}
+
+func (step *workflowStep) owner() *ssa.Function { return step.ins.Parent() }
 
 type workflowWalk struct {
 	body   *workflowBody
@@ -96,23 +118,7 @@ func (w *workflowWalk) visit(block *ssa.BasicBlock, path []*workflowStep) {
 
 	last := block.Instrs[len(block.Instrs)-1]
 	if exit, ok := last.(*ssa.Return); ok {
-		selected := workflowPath{
-			allowed: make(map[*ssa.Call]pathSet),
-			steps:   slices.Clone(path),
-			exit:    exit,
-			choices: make(map[*ssa.If]bool),
-		}
-		for _, step := range path {
-			if condition, ok := step.ins.(*ssa.If); ok {
-				selected.choices[condition] = step.taken
-			}
-
-			if step.anchor {
-				w.body.anchors[step.action] = true
-			}
-		}
-
-		w.body.paths = append(w.body.paths, selected)
+		w.body.addPath(path, exit)
 
 		return
 	}
@@ -133,6 +139,28 @@ func (w *workflowWalk) visit(block *ssa.BasicBlock, path []*workflowStep) {
 	w.active[block.Index] = false
 }
 
+func (b *workflowBody) addPath(path []*workflowStep, exit *ssa.Return) {
+	selected := workflowPath{
+		allowed: make(map[*ssa.Call]pathSet),
+		steps:   slices.Clone(path),
+		exit:    exit,
+		choices: make(map[*ssa.If]bool),
+	}
+	selected.outputs = returnedValues(exit)
+
+	for _, step := range path {
+		if condition, ok := step.ins.(*ssa.If); ok {
+			selected.choices[condition] = step.taken
+		}
+
+		if step.anchor {
+			b.anchors[step.action] = true
+		}
+	}
+
+	b.paths = append(b.paths, selected)
+}
+
 // Keep one iteration before the exit. For nested loops the next
 // block may itself be the outer loop's active header.
 func (w *workflowWalk) exitLoop(block *ssa.BasicBlock, path []*workflowStep) {
@@ -147,25 +175,25 @@ func (b *workflowBody) effect(ins ssa.Instruction) *workflowStep {
 	switch op := ins.(type) {
 	case *ssa.UnOp:
 		if op.Op == token.ARROW {
-			return &workflowStep{detail: "receive from " + workflowValue(op.X)}
+			return &workflowStep{ins: op, detail: "receive from " + workflowValue(op.X)}
 		}
 	case *ssa.Select:
-		return &workflowStep{detail: "select on channels"}
+		return &workflowStep{ins: op, detail: "select on channels"}
 	case *ssa.Call:
-		return workflowInvocation(op.Common(), b.calls[op] != nil)
+		return workflowInvocation(op, b.operations[op])
 	case *ssa.Panic:
-		return &workflowStep{detail: "panic " + workflowValue(op.X)}
+		return &workflowStep{ins: op, detail: "panic " + workflowValue(op.X)}
 	case *ssa.Defer:
-		return &workflowStep{detail: "defer " + workflowCallName(op.Common())}
+		return b.schedule("defer ", op)
 	case *ssa.Go:
-		return &workflowStep{detail: "start goroutine " + workflowCallName(op.Common())}
+		return b.schedule("start goroutine ", op)
 	case *ssa.Send:
-		return &workflowStep{
+		return &workflowStep{ins: op,
 			action: "send on channel",
 			detail: workflowValue(op.Chan) + " <- " + workflowValue(op.X),
 		}
 	case *ssa.MapUpdate:
-		return &workflowStep{
+		return &workflowStep{ins: op,
 			action: "update map",
 			detail: workflowValue(op.Map) + "[" + workflowValue(op.Key) + "] = " +
 				workflowValue(op.Value),
@@ -177,6 +205,37 @@ func (b *workflowBody) effect(ins ssa.Instruction) *workflowStep {
 	}
 
 	return nil
+}
+
+// A registration is observable in sequence. It never substitutes for
+// the execution of the deferred function or goroutine.
+func (b *workflowBody) schedule(action string, site ssa.CallInstruction) *workflowStep {
+	c := site.Common()
+	if name := b.operations[site]; name != "" {
+		return &workflowStep{ins: site,
+			action: action + name,
+			detail: workflowValues(c.Args),
+			anchor: slices.ContainsFunc(c.Args, workflowInput),
+		}
+	}
+
+	return &workflowStep{
+		ins:    site,
+		detail: action + workflowCallName(c) + " " + workflowValues(c.Args),
+	}
+}
+
+func returnedValues(exit *ssa.Return) int {
+	count := 0
+
+	for _, result := range exit.Results {
+		if _, constant := result.(*ssa.Const); !constant &&
+			!types.Identical(result.Type(), types.Universe.Lookup("error").Type()) {
+			count++
+		}
+	}
+
+	return count
 }
 
 func resultStep(exit *ssa.Return) *workflowStep {
@@ -193,37 +252,46 @@ func resultStep(exit *ssa.Return) *workflowStep {
 		}
 	}
 
-	return &workflowStep{action: action, detail: workflowValues(exit.Results)}
+	return &workflowStep{ins: exit, action: action, detail: workflowValues(exit.Results)}
 }
 
 // Shared external calls remain visible but cannot identify a workflow
 // owned by this program on their own.
-func workflowInvocation(c *ssa.CallCommon, local bool) *workflowStep {
+func workflowInvocation(call *ssa.Call, local string) *workflowStep {
+	c := call.Common()
 	if fn, ok := c.Value.(*ssa.Builtin); ok {
 		switch fn.Name() {
 		case "print", "println":
-			return &workflowStep{detail: fn.Name() + " " + workflowValues(c.Args)}
+			return &workflowStep{ins: call, detail: fn.Name() + " " + workflowValues(c.Args)}
 		case "append", "clear", "copy", "delete", "close":
-			return &workflowStep{action: fn.Name(), detail: workflowValues(c.Args)}
+			return &workflowStep{ins: call, action: fn.Name(), detail: workflowValues(c.Args)}
 		}
 
 		return nil
 	}
 
 	if c.IsInvoke() {
-		return &workflowStep{detail: "interface dispatch " + workflowCallName(c)}
+		return &workflowStep{ins: call, detail: "interface dispatch " + workflowCallName(c)}
 	}
 
 	fn := c.StaticCallee()
 	if fn == nil || fn.Object() == nil || fn.Parent() != nil {
-		return &workflowStep{detail: "callback " + workflowCallName(c)}
+		return &workflowStep{ins: call, detail: "callback " + workflowCallName(c)}
 	}
 
-	return &workflowStep{
-		action: "call " + workflowCallName(c),
-		detail: workflowValues(c.Args),
-		call:   fn,
-		anchor: local && slices.ContainsFunc(c.Args, workflowInput),
+	name := workflowCallName(c)
+
+	detail := workflowValues(c.Args)
+	if local != "" && fn.TypeArgs() != nil {
+		detail = name + " " + detail
+		name = local
+	}
+
+	return &workflowStep{ins: call,
+		action: "call " + name,
+		detail: detail,
+		anchor: local != "" &&
+			(slices.ContainsFunc(c.Args, workflowInput) || producesRecord(c.Signature().Results())),
 	}
 }
 
@@ -240,13 +308,31 @@ func workflowValues(values []ssa.Value) string {
 // value. Comparisons of errors, formatting and primitive-only calls
 // still appear in the evidence but cannot establish a workflow.
 func workflowInput(v ssa.Value) bool {
-	if workflowRead(v) != "" {
+	v = unpackValue(v)
+	if call, _ := observe.ResultCallSlot(v); call != nil || workflowRead(v) != "" {
 		return true
 	}
 
-	raw := types.Unalias(v.Type())
-	if ptr, ok := raw.(*types.Pointer); ok {
-		raw = types.Unalias(ptr.Elem())
+	return namedData(v.Type())
+}
+
+func producesRecord(tuple *types.Tuple) bool {
+	for item := range tuple.Variables() {
+		if namedData(item.Type()) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func namedData(t types.Type) bool {
+	raw := types.Unalias(t)
+	switch container := raw.(type) {
+	case *types.Pointer:
+		raw = types.Unalias(container.Elem())
+	case *types.Slice:
+		raw = types.Unalias(container.Elem())
 	}
 
 	named, _ := raw.(*types.Named)
@@ -278,7 +364,7 @@ func (b *workflowBody) store(store *ssa.Store) *workflowStep {
 			}
 		}
 
-		return &workflowStep{
+		return &workflowStep{ins: store,
 			detail: "write through " + workflowValue(store.Addr) + " = " + workflowValue(store.Val),
 		}
 	}
@@ -295,7 +381,7 @@ func (b *workflowBody) store(store *ssa.Store) *workflowStep {
 		op = "clear "
 	}
 
-	return &workflowStep{
+	return &workflowStep{ins: store,
 		action: op + field, detail: "to " + workflowValue(store.Val), anchor: true,
 	}
 }
@@ -317,7 +403,7 @@ func (body *workflowBody) test(test *ssa.If, branch int) *workflowStep {
 
 	cmp, ok := test.Cond.(*ssa.BinOp)
 	if !ok {
-		return workflowDispatch(test, branch)
+		return body.testValue(test, branch)
 	}
 
 	step := &workflowStep{ins: test, detail: "conditional branch"}
@@ -344,7 +430,7 @@ func (body *workflowBody) test(test *ssa.If, branch int) *workflowStep {
 		step.anchor = true
 	} else {
 		operands := []string{"check", workflowValue(cmp.X), op.String(), workflowValue(cmp.Y)}
-		step.detail = strings.Join(operands, " ")
+		step.detail = strings.Join(operands, " ") + otherExit(b.Succs[1-branch])
 	}
 
 	return step
@@ -373,6 +459,38 @@ func workflowDispatch(test *ssa.If, branch int) *workflowStep {
 	}
 
 	return step
+}
+
+func (body *workflowBody) testValue(test *ssa.If, branch int) *workflowStep {
+	step := workflowDispatch(test, branch)
+	if step.action != "" {
+		return step
+	}
+
+	detail := workflowValue(test.Cond)
+	if branch != 0 {
+		detail = "not " + detail
+	}
+
+	if call, slot := observe.ResultCallSlot(
+		test.Cond,
+	); call != nil &&
+		call.Call.StaticCallee() != nil {
+		step.action = "check " + detail + " result " + strconv.Itoa(slot+1)
+		step.detail = otherExit(test.Block().Succs[1-branch])
+	} else {
+		step.detail = detail + otherExit(test.Block().Succs[1-branch])
+	}
+
+	return step
+}
+
+func otherExit(b *ssa.BasicBlock) string {
+	if result, ok := b.Instrs[len(b.Instrs)-1].(*ssa.Return); ok {
+		return ", otherwise return " + workflowValues(result.Results)
+	}
+
+	return ""
 }
 
 // Retain the other arm of a checked error when it exits immediately.
@@ -426,12 +544,14 @@ func workflowValue(v ssa.Value) string {
 	switch v := v.(type) {
 	case *ssa.Const:
 		return constantLabel(v)
-	case *ssa.BinOp, *ssa.UnOp:
+	case *ssa.BinOp:
 		return v.String()
+	case *ssa.UnOp:
+		return loadedValue(v)
 	case *ssa.Extract:
 		return workflowValue(v.Tuple)
 	case *ssa.Call:
-		return "from " + workflowCallName(v.Common())
+		return callResult(v)
 	case *ssa.Function:
 		return "callback " + v.String()
 	case *ssa.MakeClosure:
@@ -445,9 +565,29 @@ func workflowValue(v ssa.Value) string {
 	}
 }
 
+func loadedValue(v *ssa.UnOp) string {
+	if global, ok := v.X.(*ssa.Global); ok {
+		return global.String()
+	}
+
+	if free, ok := v.X.(*ssa.FreeVar); ok {
+		return "captured " + free.Name() + " (" + v.Type().String() + ")"
+	}
+
+	return v.Type().String()
+}
+
+func callResult(call *ssa.Call) string {
+	if fn, ok := call.Call.Value.(*ssa.Builtin); ok {
+		return fn.Name() + "(" + workflowValues(call.Call.Args) + ")"
+	}
+
+	return "from " + workflowCallName(call.Common())
+}
+
 func constantLabel(v *ssa.Const) string {
 	if v.Value != nil {
-		return v.Value.String()
+		return v.Value.ExactString()
 	}
 
 	if v.IsNil() {

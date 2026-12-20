@@ -812,6 +812,9 @@ func (c *callerFacts) seedState(target *callerTarget, facts []paramFact) (caller
 	st := newState()
 	name := target.name
 	texts := make([]string, 0, len(facts))
+	orderProof := &evidence{callers: name}
+
+	var bounds []string
 
 	add := func(sym symbol, value Scalar, equal bool, pos token.Pos) bool {
 		op := "!="
@@ -840,8 +843,10 @@ func (c *callerFacts) seedState(target *callerTarget, facts []paramFact) (caller
 		}
 
 		for _, bound := range fact.bounds {
-			if cmp, text, ok := c.bindBound(target.sig, param, bound); ok {
-				st.order = st.order.with(assumption{comparison: cmp})
+			if cmp, text, ok := c.bindBound(&st, target.sig, param, bound); ok {
+				st.order = st.order.with(assumption{comparison: cmp, caller: orderProof})
+
+				bounds = append(bounds, text)
 
 				if quoted := strconv.Quote(text); !slices.Contains(texts, quoted) {
 					texts = append(texts, quoted)
@@ -849,6 +854,9 @@ func (c *callerFacts) seedState(target *callerTarget, facts []paramFact) (caller
 			}
 		}
 	}
+
+	// A transitive comparison can need more than the last edge visited.
+	orderProof.text = strings.Join(bounds, " && ")
 
 	return callerSeed{
 		state: st,
@@ -865,17 +873,11 @@ func (f paramFact) seed(param *types.Var, add func(symbol, Scalar, bool, token.P
 	sym := symbolForObject(param)
 
 	for _, field := range f.fields {
-		obj, index, indirect := types.LookupFieldOrMethod(
-			param.Type(),
-			false,
-			param.Pkg(),
-			field.field,
-		)
-		if _, field := obj.(*types.Var); !field || indirect || len(index) != 1 {
+		child, ok := parameterField(param, sym, field.field)
+		if !ok {
 			continue
 		}
 
-		child := sym.child(field.field, obj.Type())
 		if !add(child, field.value, field.equal, param.Pos()) {
 			return false
 		}
@@ -891,6 +893,15 @@ func (f paramFact) seed(param *types.Var, add func(symbol, Scalar, bool, token.P
 	default:
 		return true
 	}
+}
+
+func parameterField(param *types.Var, base symbol, name string) (symbol, bool) {
+	obj, index, indirect := types.LookupFieldOrMethod(param.Type(), false, param.Pkg(), name)
+	if _, field := obj.(*types.Var); !field || indirect || len(index) != 1 {
+		return symbol{}, false
+	}
+
+	return base.child(name, obj.Type()), true
 }
 
 func (c *callerFacts) decisionsFor(body *ast.BlockStmt, start state) decisions {

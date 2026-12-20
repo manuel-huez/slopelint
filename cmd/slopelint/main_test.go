@@ -236,7 +236,7 @@ func TestManual(t *testing.T) {
 	text := stderr.String()
 	for _, want := range []string{"[error] unassigned_input", `field "option.unset"`,
 		"[warning] test_only_input", "[error] untested_path", `production function "visit"`,
-		"[error] unasserted_branch", "1 becomes 0", "errors=3 warnings=6"} {
+		"[error] unasserted_branch", "1 becomes 0", "errors=3 warnings=7"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("missing %q in:\n%s", want, text)
 		}
@@ -301,7 +301,13 @@ func checkInputWarnings(t *testing.T, data string) {
 			`"extra > 0" is false`,
 			`"audit == nil" is false`,
 		},
-		"test_only_input": {"config.manual", "config.fixture", "option.viaTest", "option.unset"},
+		"test_only_input": {
+			"config.manual",
+			"config.fixture",
+			"option.viaTest",
+			"option.unset",
+		},
+		"test_only_parameter": {`parameter "extra" of "choose" always receives 0 in production`},
 	}
 	for kind, checks := range want {
 		messages := strings.Join(got[kind], "\n")

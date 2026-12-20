@@ -97,6 +97,14 @@ func mergeStates(states []state) state {
 
 func commonFact(states []state, key string) fact {
 	first := states[0].facts[key]
+
+	out := fact{input: first.input}
+	if first.input != nil && slices.ContainsFunc(states[1:], func(st state) bool {
+		return st.facts[key].input != first.input
+	}) {
+		out.input = nil
+	}
+
 	same := true
 
 	for _, st := range states {
@@ -105,7 +113,7 @@ func commonFact(states []state, key string) fact {
 			// A path that knows only exclusions bounds the set of possible
 			// shared facts. Test its exclusions against every path, including
 			// any that fixed the variable to a different exact value.
-			out := fact{not: maps.Clone(f.not)}
+			out.not = maps.Clone(f.not)
 			maps.DeleteFunc(out.not, func(value Scalar, _ evidence) bool {
 				return slices.ContainsFunc(states, func(st state) bool {
 					return !st.facts[key].excludes(value)
@@ -119,10 +127,10 @@ func commonFact(states []state, key string) fact {
 	}
 
 	if same {
-		return first
+		out.exact = first.exact
 	}
 
-	return fact{}
+	return out
 }
 
 func (f fact) excludes(value Scalar) bool {

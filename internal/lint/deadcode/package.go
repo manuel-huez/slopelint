@@ -17,6 +17,7 @@ const (
 // Finding is one dead-code diagnostic with its source file set.
 type Finding struct {
 	Pos     token.Pos
+	Guard   token.Position
 	Kind    string
 	Message string
 	FSet    *token.FileSet

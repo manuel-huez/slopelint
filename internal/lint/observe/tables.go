@@ -99,7 +99,7 @@ func guaranteedNonNil(info *types.Info, arg ast.Expr, typ types.Type) bool {
 	return ok
 }
 
-// Table recognizes a direct range over a literal array or slice,
+// Table recognizes a direct range over a literal array, slice or map,
 // including an enclosing loop around a t.Run closure. Keep each row
 // together and never combine values from different cases.
 func (in *Invocation) Table(
@@ -142,7 +142,7 @@ func rangeTable(
 	loop *ast.RangeStmt,
 	scope ast.Node,
 	limit int,
-) (*ast.CompositeLit, types.Object) {
+) (*literalTable, types.Object) {
 	id, ok := loop.Value.(*ast.Ident)
 	if !ok || id.Name == "_" || loop.Tok != token.DEFINE {
 		return nil, nil
@@ -234,7 +234,14 @@ func singleInitializer(n ast.Node) ast.Expr {
 	return nil
 }
 
-func literalRows(info *types.Info, expr ast.Expr, limit int) *ast.CompositeLit {
+// A row number is a source index. A map has no implied iteration order.
+// Only an indexed loop can use the exit of an earlier row during replay.
+type literalTable struct {
+	at   token.Pos
+	rows []ast.Expr
+}
+
+func literalRows(info *types.Info, expr ast.Expr, limit int) *literalTable {
 	table, ok := ast.Unparen(expr).(*ast.CompositeLit)
 	if !ok || len(table.Elts) > limit {
 		return nil
@@ -247,6 +254,8 @@ func literalRows(info *types.Info, expr ast.Expr, limit int) *ast.CompositeLit {
 		if t.Len() != int64(len(table.Elts)) {
 			return nil
 		}
+	case *types.Map:
+		return mapRows(info, table)
 	default:
 		return nil
 	}
@@ -257,7 +266,28 @@ func literalRows(info *types.Info, expr ast.Expr, limit int) *ast.CompositeLit {
 		}
 	}
 
-	return table
+	return &literalTable{table.Lbrace, table.Elts}
+}
+
+// With compile-time string keys Go rejects duplicate entries. Dynamic
+// keys might overwrite another row before iteration.
+func mapRows(info *types.Info, table *ast.CompositeLit) *literalTable {
+	rows := make([]ast.Expr, 0, len(table.Elts))
+	for _, elt := range table.Elts {
+		pair, ok := elt.(*ast.KeyValueExpr)
+		if !ok {
+			return nil
+		}
+
+		key := info.Types[pair.Key].Value
+		if key == nil || key.Kind() != constant.String {
+			return nil
+		}
+
+		rows = append(rows, pair.Value)
+	}
+
+	return &literalTable{table.Lbrace, rows}
 }
 
 // Do not attribute a filtered row to a conditional call. Closures
@@ -405,7 +435,7 @@ func readsColumn(parent ast.Node, pos token.Pos) bool {
 func (in *Invocation) projectRows(
 	info *types.Info,
 	call *ast.CallExpr,
-	table *ast.CompositeLit,
+	table *literalTable,
 	columns map[int]column,
 	target func(types.Object) bool,
 ) [][]Input {
@@ -414,8 +444,8 @@ func (in *Invocation) projectRows(
 		return nil
 	}
 
-	rows := make([][]Input, 0, len(table.Elts))
-	for _, elt := range table.Elts {
+	rows := make([][]Input, 0, len(table.rows))
+	for _, elt := range table.rows {
 		values := slices.Clone(in.Args)
 
 		for i, col := range columns {
@@ -498,10 +528,7 @@ type tableRows struct {
 // production. Always select the input and expectation from the same
 // immutable row. A nested test callback must capture a fresh row.
 func (q assertionQuery) tableRows(fn *ssa.Function, info *types.Info, at token.Pos) tableRows {
-	root := fn
-	for root.Parent() != nil {
-		root = root.Parent()
-	}
+	root := Enclosing(fn)
 
 	if root.Syntax() == nil || info == nil {
 		return tableRows{}
@@ -517,13 +544,13 @@ func (q assertionQuery) tableRows(fn *ssa.Function, info *types.Info, at token.P
 		return tableRows{}
 	}
 
-	cols := columnReads(info, loop.Body, fn, row, table.Lbrace)
+	cols := columnReads(info, loop.Body, fn, row, table.at)
 	if len(cols) == 0 {
 		return tableRows{}
 	}
 
 	return tableRows{
-		header: tableHeader(fn, table.Lbrace),
+		header: tableHeader(fn, table.at),
 		values: bindRows(info, table, cols, q.target),
 	}
 }
@@ -650,6 +677,12 @@ func columnPosition(v ssa.Value) token.Pos {
 		return op.Pos()
 	case *ssa.Index:
 		return op.X.Pos()
+	case *ssa.Extract:
+		if next, ok := op.Tuple.(*ssa.Next); ok && !next.IsString && op.Index == 2 {
+			if iter, ok := next.Iter.(*ssa.Range); ok {
+				return iter.X.Pos()
+			}
+		}
 	case *ssa.UnOp:
 		if op.Op != token.MUL {
 			return token.NoPos
@@ -668,13 +701,13 @@ func columnPosition(v ssa.Value) token.Pos {
 
 func bindRows(
 	info *types.Info,
-	table *ast.CompositeLit,
+	table *literalTable,
 	cols map[ssa.Value]column,
 	target func(types.Object) bool,
 ) []map[ssa.Value]fact {
 	var rows []map[ssa.Value]fact
 
-	for _, expr := range table.Elts {
+	for _, expr := range table.rows {
 		row := make(map[ssa.Value]fact, len(cols))
 		for v, col := range cols {
 			row[v] = fact{Input: col.input(info, expr, target)}

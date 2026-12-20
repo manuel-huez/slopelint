@@ -164,9 +164,10 @@ func (opts Options) checksRepoRule(rule string) bool {
 
 	switch rule {
 	case "duplicate_test_case",
+		"ineffective_assertion",
 		"unused_result",
 		"unasserted_result",
-		"constant_result",
+		constantResultKind,
 		"unassigned_input",
 		"untested_path",
 		untestedBranchKind,
@@ -439,9 +440,6 @@ func lintRepoPackageInputs(
 	}
 
 	issues = append(issues, behaviorIssues...)
-	if opts.repoDeadCode {
-		issues = preferBranchProofs(issues)
-	}
 
 	sortIssues(issues)
 
@@ -521,7 +519,7 @@ func repoBehaviorIssues(
 	}
 
 	if simulate != nil {
-		applyDeletions(issues, simulate())
+		issues = combineBranchProofs(issues, results, simulate())
 	}
 
 	storeRepoBehaviorCache(cache, files, issues)

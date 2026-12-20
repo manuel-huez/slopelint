@@ -327,7 +327,7 @@ func main(){
 		var got []string
 
 		for _, issue := range issues {
-			if issue.Kind == "constant_result" {
+			if issue.Kind == constantResultKind {
 				if RuleSeverity(issue.Kind) != SeverityError {
 					t.Errorf("constant result should block")
 				}
@@ -479,7 +479,7 @@ func TestRead(t *testing.T){
 
 		for _, issue := range issues {
 			if slices.Contains(
-				[]string{"api_overkill", "constant_result", "bool_mode_param"},
+				[]string{"api_overkill", constantResultKind, "bool_mode_param"},
 				issue.Kind,
 			) {
 				messages = append(messages, issue.Message)
@@ -509,6 +509,7 @@ func TestRead(t *testing.T){
 	fixed := slices.Concat(common, []string{
 		`parameter "size" of "run" always receives 64`,
 		`parameter "limit" of "Read" always receives 64`,
+		`result 1 of "Read" is always 65`,
 		`result 2 of "Read" is always nil`,
 		`result 1 of "run" is always nil`,
 	})

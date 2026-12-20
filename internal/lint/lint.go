@@ -176,6 +176,7 @@ func repoDeadCodeIssues(
 			Kind:    finding.Kind,
 			Message: finding.Message,
 			fset:    finding.FSet,
+			guard:   finding.Guard,
 		})
 	}
 
@@ -188,7 +189,12 @@ func applyDeletions(issues []Issue, impacts map[token.Position]observe.Removal) 
 	}
 
 	for i, issue := range issues {
-		if hit, ok := impacts[issueFilePosition(issue)]; ok && hit.Kind == issue.Kind {
+		pos := issue.guard
+		if !pos.IsValid() {
+			pos = issueFilePosition(issue)
+		}
+
+		if hit, ok := impacts[pos]; ok && hit.Kind == issue.Kind {
 			issues[i].Message += hit.Message()
 		}
 	}
@@ -338,9 +344,12 @@ type Issue struct {
 	Message  string
 	fset     *token.FileSet
 	position token.Position
+	guard    token.Position // Physical condition referenced from another position.
 }
 
 const (
+	apiOverkillKind      = "api_overkill"
+	constantResultKind   = "constant_result"
 	untestedBranchKind   = "untested_branch"
 	unassertedBranchKind = "unasserted_branch"
 	redundantBranchKind  = "redundant_branch"
@@ -353,34 +362,62 @@ const (
 // Warnings identify differences in usage that may be intentional.
 func RuleSeverity(kind string) string {
 	switch kind {
-	case "test_only_input", "test_only_guard", "test_only_result":
+	case "test_only_input",
+		"test_only_guard",
+		"test_only_result",
+		"test_only_parameter",
+		"masked_test_case":
 		return SeverityWarning
 	}
 
 	return SeverityError
 }
 
-// Combine package, flow and repository findings at the exact same guard,
-// including replayed positions. Never ask for a test of a redundant branch.
-func preferBranchProofs(issues []Issue) []Issue {
-	stronger := make(map[token.Position]string)
+type branchProofs map[token.Position]string
 
+func (proofs branchProofs) record(issues []Issue) {
 	for _, issue := range issues {
 		switch issue.Kind {
-		case "control_flow_merge", "redundant_guard":
-			stronger[issueFilePosition(issue)] = issue.Kind
+		case "control_flow_merge", "redundant_condition", "redundant_guard":
+			proofs[issueFilePosition(issue)] = issue.Kind
 		case redundantBranchKind:
 			pos := issueFilePosition(issue)
-			if stronger[pos] == "" {
-				stronger[pos] = issue.Kind
+			if proofs[pos] == "" {
+				proofs[pos] = issue.Kind
 			}
 		}
 	}
+}
+
+// A test gap points at the statement, but a flow proof can point at the
+// condition after an initializer. Match both exact positions before caching
+// the diagnostics. Even adjacent guards on the same line are independent.
+func combineBranchProofs(
+	issues []Issue,
+	packages map[string]repoPackageLintResult,
+	impacts map[token.Position]observe.Removal,
+) []Issue {
+	applyDeletions(issues, impacts)
+
+	stronger := make(branchProofs)
+	for pos, cut := range impacts {
+		stronger[pos] = cut.Kind
+	}
+
+	for _, pkg := range packages {
+		stronger.record(pkg.issues)
+	}
+
+	stronger.record(issues)
 
 	return slices.DeleteFunc(issues, func(issue Issue) bool {
 		if issue.Kind != untestedBranchKind && issue.Kind != unassertedBranchKind &&
 			issue.Kind != redundantBranchKind {
 			return false
+		}
+
+		if issue.guard.IsValid() && stronger[issue.guard] != "" {
+			return true
 		}
 
 		kind := stronger[issueFilePosition(issue)]

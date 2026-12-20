@@ -140,26 +140,24 @@ func Repo(pkgs []*Package, program *ssa.Program, report *observe.Report) ([]Find
 	graph.indexConstants(pkgs)
 
 	scan := graph.scanUses(pkgs, mode, live)
-	scan.signatures.propagate(graph)
+	scan.signatures.propagate(graph.candidates)
 
 	findings := graph.findings(live, scan.testRefs)
-
-	signatures := graph.signatureFindings(scan.signatures)
 
 	var simulate Deletions
 
 	if mode == deadCodeRepo {
 		findings = append(findings, graph.testFindings(live, scan, report)...)
 		graph.tests.references = scan.testRefs
-		sim := graph.simulation(scan.signatures)
+		sim := graph.simulation(scan)
 		simulate = func() map[token.Position]observe.Removal {
 			return sim.simulateAll(pkgs, report)
 		}
+	} else {
+		findings = append(findings, graph.signatureFindings(scan.signatures)...)
 	}
 
-	findings = append(findings, graph.fieldFindings(scan, live, mode)...)
-
-	return append(findings, signatures...), simulate
+	return append(findings, graph.fieldFindings(scan, live, mode)...), simulate
 }
 
 func (graph *deadCodeGraph) addCandidate(key string, decl deadCodeDecl) {
@@ -173,6 +171,7 @@ type usageScan struct {
 	signatures   *signatureScan
 	sites        map[string][]fieldSite
 	testRefs     map[string]string
+	testReadAll  map[string]struct{}
 	readAll      map[string]struct{}
 	writeAll     map[string]struct{}
 	overwritten  map[string]struct{}
@@ -202,7 +201,7 @@ func (graph *deadCodeGraph) scanUses(
 	pkgs = slices.DeleteFunc(slices.Clone(pkgs), func(pkg *Package) bool { return pkg == nil })
 
 	for _, pkg := range pkgs {
-		graph.tests.index(pkg, scan.signatures)
+		scan.signatures.indexTests(pkg, graph.tests)
 
 		for _, decl := range pkg.ProductionDecls {
 			scan.visitDecl(fieldSite{pkg: pkg}, decl, nil)
@@ -218,6 +217,7 @@ func (graph *deadCodeGraph) scanUses(
 		}
 	}
 
+	scan.testReadAll = scan.readAll
 	scan.readAll = readAll
 
 	if mode == deadCodePrivate {
@@ -249,8 +249,13 @@ func (scan *usageScan) visitDecl(site fieldSite, decl ast.Decl, tests *testGraph
 	var unevaluatedEnd token.Pos
 
 	ast.PreorderStack(decl, nil, func(n ast.Node, stack []ast.Node) bool {
-		if n.Pos() >= unevaluatedEnd && l.constantCall(n) {
-			unevaluatedEnd = n.End()
+		if call, ok := n.(*ast.CallExpr); ok {
+			// A generic value can have a non-constant layout.
+			scan.layoutUse(site.pkg.TypesInfo, call)
+
+			if l.constantCall(call) {
+				unevaluatedEnd = max(unevaluatedEnd, call.End())
+			}
 		}
 
 		scan.signatures.noteTarget(site, n)
@@ -275,7 +280,7 @@ func (scan *usageScan) visitDecl(site fieldSite, decl ast.Decl, tests *testGraph
 	})
 
 	if tests != nil {
-		tests.declaration(site, refs)
+		tests.declaration(site, refs, required)
 		scan.testReferences(site, refs, required)
 	}
 }
@@ -302,7 +307,9 @@ type resultUse struct {
 }
 
 type signatureScan struct {
+	constants *observe.Constants
 	lookup    observe.Lookup
+	reported  map[*ssa.Function][]int
 	callbacks map[*ast.FuncDecl][]*ast.Ident
 	dependent map[string]bool
 	modes     map[*types.Var]int
@@ -315,16 +322,16 @@ type signatureScan struct {
 }
 
 type signatureUse struct {
-	reported   []int
-	helper     *fieldSite
-	incomplete bool
-	clients    []observe.Invocation
-	calls      []observe.CallSite
-	tests      []fieldSite
-	params     *types.Tuple
-	slots      []resultUse
-	fixed      bool
-	caller     string
+	helper      *fieldSite
+	incomplete  bool
+	unevaluated bool
+	clients     []observe.Invocation
+	calls       []observe.CallSite
+	tests       []fieldSite
+	params      *types.Tuple
+	slots       []resultUse
+	fixed       bool
+	caller      string
 }
 
 func (graph *deadCodeGraph) signatureCandidates(
@@ -333,6 +340,7 @@ func (graph *deadCodeGraph) signatureCandidates(
 ) *signatureScan {
 	scan := &signatureScan{
 		lookup:    graph.sourceBody,
+		reported:  make(map[*ssa.Function][]int),
 		callbacks: make(map[*ast.FuncDecl][]*ast.Ident),
 		dependent: graph.targetDependent,
 		modes:     make(map[*types.Var]int),
@@ -342,6 +350,7 @@ func (graph *deadCodeGraph) signatureCandidates(
 		functions: make(map[string]*signatureUse),
 		methods:   make(map[string]bool),
 	}
+	scan.constants = observe.NewConstants(graph.sourceBody, scan.inputs)
 
 	for key, decl := range graph.candidates {
 		fn, ok := decl.obj.(*types.Func)
@@ -476,8 +485,14 @@ func (call resultCall) recordSignature(sig *signatureUse) {
 		invocation = call.recordInputs(sig)
 	}
 
-	if call.scan.calls.program != nil && !site.unevaluated {
-		call.recordSite(sig, invocation)
+	if call.scan.calls.program != nil {
+		if site.unevaluated {
+			// This signature must still type-check. No SSA call can
+			// account for the arguments of an unevaluated operand.
+			sig.unevaluated = true
+		} else {
+			call.recordSite(sig, invocation)
+		}
 	}
 
 	if len(sig.slots) == 0 {
@@ -780,7 +795,7 @@ func (call resultCall) forward(use *resultUse, slot int) bool {
 		return false
 	}
 
-	targets, known := uses.ReturnedThrough(ssaCall, slot)
+	targets, known := uses.ReturnedThrough(ssaCall, slot, nil)
 	if !known {
 		return false
 	}
@@ -883,7 +898,7 @@ func blankTarget(parent ast.Node, value ast.Expr, index int) bool {
 // A result can have multiple consumers and be forwarded around a cycle.
 // Each fact is added at most once to any position. A real production
 // observation or an uncertain signature always vetoes a finding.
-func (scan *signatureScan) propagate(graph *deadCodeGraph) {
+func (scan *signatureScan) propagate(candidates map[string]deadCodeDecl) {
 	var pending []*resultUse
 
 	for _, key := range slices.Sorted(maps.Keys(scan.functions)) {
@@ -892,7 +907,7 @@ func (scan *signatureScan) propagate(graph *deadCodeGraph) {
 			continue
 		}
 
-		fn := graph.candidates[key].obj.(*types.Func)
+		fn := candidates[key].obj.(*types.Func)
 
 		sig.fixed = sig.fixed || scan.dynamicMethod(fn)
 		if sig.fixed || sig.caller == "" {
@@ -968,9 +983,9 @@ func (graph *deadCodeGraph) guardedGroup(
 		group := deadCodeGroup{root: graph.candidates[key]}
 		group.include(group.root, tests[key])
 
-		changed, _ := graph.newlyUnused(deadCodeEdges{key: graph.edges[key]})
-		for _, decl := range changed {
-			group.include(decl, tests[deadCodeObjectKey(decl.obj)])
+		changed, _ := graph.newlyUnused(deadCodeEdges{key: graph.edges[key]}, nil)
+		for _, child := range changed {
+			group.include(graph.candidates[child], tests[child])
 		}
 
 		if group.lines > largest.lines {

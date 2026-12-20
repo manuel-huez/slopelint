@@ -78,6 +78,9 @@ type exactFact struct {
 type fact struct {
 	exact *exactFact
 	not   map[Scalar]evidence
+	// The original argument is immutable, even when the variable holding
+	// it can be reassigned. A write drops this link just like an exact fact.
+	input *term
 }
 
 // Diagnostics use the first piece of evidence for the same fact.
@@ -87,11 +90,12 @@ func (f fact) same(other fact) bool {
 		return false
 	}
 
-	return maps.EqualFunc(f.not, other.not, func(evidence, evidence) bool { return true })
+	return f.input == other.input &&
+		maps.EqualFunc(f.not, other.not, func(evidence, evidence) bool { return true })
 }
 
 func (f fact) empty() bool {
-	return f.exact == nil && len(f.not) == 0
+	return f.input == nil && f.exact == nil && len(f.not) == 0
 }
 
 type state struct {

@@ -107,10 +107,8 @@ func (p *pureValues) collectWrites(files []*ast.File) map[string]struct{} {
 			p.record(n)
 
 			if x := q.addressed(n); x != nil {
-				p.markWrite(x)
-
-				if sym, ok := q.symbolOf(x); ok {
-					out[sym.root] = struct{}{}
+				if v := p.markWrite(x); v != nil {
+					out[symbolForObject(v).root] = struct{}{}
 				}
 			}
 

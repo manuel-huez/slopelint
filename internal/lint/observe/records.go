@@ -8,11 +8,11 @@ import (
 	"golang.org/x/tools/go/ssa"
 )
 
-// Structs and arrays copy by value. Keep zero fields implicit so a
-// large record need not materialize every unused field or element.
+// Keep zero fields implicit so a large record, array or result tuple
+// need not materialize every unused field or element.
 func zeroFact(t types.Type) fact {
 	switch t.Underlying().(type) {
-	case *types.Struct, *types.Array:
+	case *types.Struct, *types.Array, *types.Tuple:
 		return fact{zeroFields: true}
 	}
 

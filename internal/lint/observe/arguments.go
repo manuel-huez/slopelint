@@ -1,9 +1,11 @@
 package observe
 
 import (
+	"fmt"
 	"go/ast"
 	"go/constant"
 	"go/types"
+	"path/filepath"
 	"slices"
 
 	"github.com/manuel-huez/slopelint/internal/lint/astutil"
@@ -85,7 +87,7 @@ func (a Arguments) Forget(params *types.Tuple) {
 // and edited programs must use the same treatment of SSA forwarding and
 // unevaluated operands. Only the set of omitted calls can differ.
 func (d Routine) CallInputs(removed map[*ssa.Call]bool) Arguments {
-	if !d.direct() {
+	if d.CompileOnlyUse || !d.direct() {
 		return nil
 	}
 
@@ -351,11 +353,191 @@ type Field struct {
 	Value Input
 }
 
+// CompareInputs keeps production separate until a test either supplies a
+// different value or agrees with every caller. Only the latter can strengthen
+// the signature and return proofs. An unknown argument does neither.
+func (s Scenarios) CompareInputs(c *Constants) []Gap {
+	s.requireAllSites(s.ordered)
+
+	var out []Gap
+
+	for _, r := range s.ordered {
+		if !r.completeInputs() || r.TestOnly || r.CompileOnlyUse {
+			continue
+		}
+
+		out = r.refineParameters(c.inputs, out)
+		r.shareResults(s.returns, c)
+	}
+
+	return out
+}
+
+// A check can be redundant for every call even though callers disagree
+// on an argument. Keep only scalar results shared by all normal exits
+// of all production and test inputs. A missing result vetoes the join.
+func (r *routine) shareResults(results *returnFacts, c *Constants) {
+	fn := r.Function
+	if fn.Recover != nil {
+		return
+	}
+
+	all := slices.Concat(r.production.inputs, r.tests.inputs)
+
+	for slot := range fn.Signature.Results().Len() {
+		key := returnSlot{fn: fn, slot: slot}
+
+		var common string
+
+		for _, in := range all {
+			v := results.read(key, in.args).value
+			if v.literal == "" || v.aggregate() || common != "" && v.literal != common {
+				common = ""
+				break
+			}
+
+			common = v.literal
+		}
+
+		if common != "" {
+			c.proven[resultSlot{fn, slot}] = common
+		}
+	}
+}
+
+// Iterate the declared parameters. SSA also includes the receiver.
+func (r *routine) refineParameters(fixed Arguments, out []Gap) []Gap {
+	sig := r.Function.Signature
+	params := sig.Params()
+
+	offset := len(r.Function.Params) - params.Len()
+	for i := range params.Len() {
+		obj := params.At(i)
+		if obj.Name() == "" || obj.Name() == "_" || sig.Variadic() && i == params.Len()-1 {
+			continue
+		}
+
+		if _, ok := fixed.Fixed(obj); ok {
+			continue
+		}
+
+		slot := i + offset
+
+		value, different := r.compareParameter(slot)
+		if different == nil {
+			if value.literal != "" {
+				fixed[obj] = &argument{fixed: value}
+			}
+
+			continue
+		}
+
+		if site := different.testCaller(); site != nil {
+			out = append(out, r.parameterGap(obj, value, different.args[slot].Input, site))
+		}
+	}
+
+	return out
+}
+
+func (r *routine) completeInputs() bool {
+	return r.Callers != nil && !r.partial && !r.production.open && !r.tests.open &&
+		len(r.production.inputs) != 0
+}
+
+func (r *routine) compareParameter(slot int) (Input, *sample) {
+	first := r.production.inputs[0].args[slot].Input
+	if first.Value == nil && !first.IsNil() {
+		return Input{}, nil
+	}
+
+	for _, in := range r.production.inputs[1:] {
+		if in.args[slot].literal != first.literal {
+			return Input{}, nil
+		}
+	}
+
+	common := first
+
+	for _, in := range r.tests.inputs {
+		x := in.args[slot].Input
+		if x.literal == first.literal {
+			continue
+		}
+
+		if x.Value != nil && first.Value != nil || x.NonNil && first.IsNil() {
+			return first, in
+		}
+
+		common = Input{}
+	}
+
+	return common, nil
+}
+
+// Each incoming sample identifies a real call site. Follow a forwarded
+// argument back to test code, including a literal table in a fixture.
+func (in *sample) testCaller() *CallSite {
+	limit := instructionBudget
+	seen := make(map[*sample]bool)
+
+	work := []*sample{in}
+	for len(work) != 0 && limit > 0 {
+		next := work[0]
+		work = work[1:]
+
+		if seen[next] {
+			continue
+		}
+
+		seen[next] = true
+		limit--
+
+		for _, c := range next.clients {
+			if c.site.Test {
+				return c.site
+			}
+
+			if c.caller != nil {
+				work = append(work, c.caller)
+			}
+		}
+	}
+
+	return nil
+}
+
+func (r *routine) parameterGap(param *types.Var, prod, test Input, site *CallSite) Gap {
+	fn := Enclosing(site.Call.Parent())
+
+	v := test.Text()
+	if test.NonNil {
+		v = "a non-nil value"
+	} else if v == prod.Text() {
+		v = "a different string"
+	}
+
+	pos := site.Files.PositionFor(site.Call.Pos(), false)
+
+	return Gap{
+		Files: r.Files, Pos: param.Pos(), Kind: "test_only_parameter",
+		Message: fmt.Sprintf(
+			"parameter %q of %q always receives %s in production. A test call in %s at %s:%d leads to %s. Check whether the option belongs in the production API",
+			param.Name(),
+			r.Function.Name(),
+			prod.Text(),
+			fn.Name(),
+			filepath.Base(pos.Filename),
+			pos.Line,
+			v,
+		),
+	}
+}
+
 // Supplement syntax-based guard checks with facts that survive every
 // reachable call in both graphs. Retain the original examples separately.
 func (r *routine) shareInputs(fixed Arguments) {
-	if r.Callers == nil || r.partial || r.production.open || r.tests.open ||
-		len(r.production.inputs) == 0 {
+	if !r.completeInputs() {
 		return
 	}
 

@@ -17,27 +17,34 @@ import (
 // A duplicate needs the same setup, calls and checks on repeatable
 // data. Matching coverage or matching return values are not sufficient.
 type caseProof struct {
+	info  *types.Info
 	files *token.FileSet
 	pos   token.Pos
 	name  string
 	shape *caseTerm
 }
 
-func (s Scenarios) duplicateTests(target func(types.Object) bool) []Gap {
+type caseKey struct {
+	info  *types.Info
+	shape *caseTerm
+}
+
+// RecheckTests compares the original, distinct test cases after removing
+// parameters that have lost all uses in one deletion chain.
+type RecheckTests func(map[*types.Var]bool) []RepeatedTest
+
+// DuplicateTests indexes the cases once, for both current and proposed code.
+func (s Scenarios) DuplicateTests(target func(types.Object) bool) ([]Gap, RecheckTests) {
 	index := caseIndex{
-		calls:    repeatableCalls{s.lookup, make(map[*ssa.Function]bool)},
-		verified: make(map[*caseTerm]bool),
-		target:   target,
-		helpers:  make(map[*types.Func]Routine),
-		terms:    make(map[caseTerm]*caseTerm),
+		calls:     repeatableCalls{s.lookup, make(map[*ssa.Function]bool)},
+		verified:  make(map[*caseTerm]bool),
+		target:    target,
+		helpers:   make(map[*types.Func]Routine),
+		caseTerms: make(caseTerms),
+		byParam:   make(map[*types.Var][]int),
 	}
 
-	type match struct {
-		info  *types.Info
-		shape *caseTerm
-	}
-
-	seen := make(map[match]caseProof)
+	seen := make(map[caseKey]caseProof)
 
 	var out []Gap
 
@@ -50,11 +57,13 @@ func (s Scenarios) duplicateTests(target func(types.Object) bool) []Gap {
 		}
 
 		for _, proof := range cases {
-			key := match{d.Info, proof.shape}
+			key := caseKey{d.Info, proof.shape}
 
 			first, dup := seen[key]
 			if !dup {
 				seen[key] = proof
+				index.remember(proof)
+
 				continue
 			}
 
@@ -82,7 +91,101 @@ func (s Scenarios) duplicateTests(target func(types.Object) bool) []Gap {
 		}
 	}
 
-	return out
+	return out, index.after
+}
+
+// Record each affected test once, even when it uses one argument in
+// several assertions. Walk the shared expression graph, not its expansion.
+func (index *caseIndex) remember(proof caseProof) {
+	id := len(index.distinct)
+	index.distinct = append(index.distinct, proof)
+	seen := make(map[*caseTerm]bool)
+
+	work := []*caseTerm{proof.shape}
+	for len(work) != 0 {
+		t := work[len(work)-1]
+		work = work[:len(work)-1]
+
+		if t == nil || seen[t] {
+			continue
+		}
+
+		seen[t] = true
+		work = append(work, t.left, t.right)
+
+		if param, ok := t.object.(*types.Var); ok {
+			ids := index.byParam[param]
+			if len(ids) == 0 || ids[len(ids)-1] != id {
+				index.byParam[param] = append(ids, id)
+			}
+		}
+	}
+}
+
+// Erase only constant arguments. Other expressions can contain a call
+// or panic even if the callee no longer reads the parameter.
+func (index *caseIndex) after(unused map[*types.Var]bool) []RepeatedTest {
+	affected := make(map[int]bool)
+
+	for slot := range unused {
+		for _, id := range index.byParam[slot] {
+			affected[id] = true
+		}
+	}
+
+	if len(affected) <= 1 {
+		return nil
+	}
+
+	var matches []RepeatedTest
+
+	seen := make(map[caseKey]caseProof)
+	rewrite := make(map[*caseTerm]*caseTerm)
+	terms := make(caseTerms)
+
+	for _, id := range slices.Sorted(maps.Keys(affected)) {
+		proof := index.distinct[id]
+		shape := terms.without(proof.shape, unused, rewrite)
+		key := caseKey{proof.info, shape}
+
+		first, dup := seen[key]
+		if !dup {
+			seen[key] = proof
+			continue
+		}
+
+		if index.repeatable(proof.shape) {
+			matches = append(matches, RepeatedTest{
+				Name:     proof.name,
+				Position: proof.files.PositionFor(proof.pos, false).String(),
+				SameAs:   first.name,
+				Original: first.files.PositionFor(first.pos, false).String(),
+			})
+		}
+	}
+
+	return matches
+}
+
+func (terms caseTerms) without(
+	term *caseTerm, unused map[*types.Var]bool, rewrite map[*caseTerm]*caseTerm,
+) *caseTerm {
+	if term == nil || rewrite[term] != nil {
+		return rewrite[term]
+	}
+
+	updated := *term
+	updated.left = terms.without(term.left, unused, rewrite)
+
+	if param, ok := term.object.(*types.Var); ok && unused[param] {
+		updated.right = nil
+	} else {
+		updated.right = terms.without(term.right, unused, rewrite)
+	}
+
+	rewrite[term] = terms.intern(updated)
+
+	return rewrite[term]
 }
 
 // NamedTest identifies a Go test with one *testing.T parameter.
@@ -170,7 +273,7 @@ func (index *caseIndex) cases(d Routine) []caseProof {
 		return nil
 	}
 
-	first := caseProof{files: d.Files, pos: fn.Name.Pos(), name: fn.Name.Name}
+	first := caseProof{info: d.Info, files: d.Files, pos: fn.Name.Pos(), name: fn.Name.Name}
 	if loop, ok := body[0].(*ast.RangeStmt); ok && len(body) == 1 {
 		return c.tableCases(first, loop)
 	}
@@ -256,7 +359,7 @@ func (c testCase) tableCases(first caseProof, loop *ast.RangeStmt) []caseProof {
 
 	var all []caseProof
 
-	for row, elt := range table.Elts {
+	for row, elt := range table.rows {
 		item := first
 		item.name += fmt.Sprintf(" row %d", row+1)
 
@@ -396,7 +499,7 @@ func (c *testCase) helper(call *ast.CallExpr) bool {
 type caseTerm struct {
 	op          token.Token
 	typ         types.Type
-	fn          types.Object
+	object      types.Object
 	literal     string
 	left, right *caseTerm
 	depends     bool
@@ -404,19 +507,23 @@ type caseTerm struct {
 }
 
 type caseIndex struct {
+	caseTerms
+	distinct []caseProof
+	byParam  map[*types.Var][]int
 	calls    repeatableCalls
 	target   func(types.Object) bool
 	helpers  map[*types.Func]Routine
-	terms    map[caseTerm]*caseTerm
 	verified map[*caseTerm]bool
 }
 
-func (index *caseIndex) intern(term caseTerm) *caseTerm {
-	if found := index.terms[term]; found != nil {
+type caseTerms map[caseTerm]*caseTerm
+
+func (terms caseTerms) intern(term caseTerm) *caseTerm {
+	if found := terms[term]; found != nil {
 		return found
 	}
 
-	index.terms[term] = &term
+	terms[term] = &term
 
 	return &term
 }
@@ -527,28 +634,44 @@ func (c *testCase) productionCall(call *ast.CallExpr) *caseTerm {
 		query = c.info.TypeOf(call.Args[0]).Underlying() == types.Typ[types.String]
 	}
 
+	var params *types.Tuple
+
 	depends := !query
-	if depends && (fn == nil || fn.Signature().Recv() != nil ||
-		fn.Signature().TypeParams().Len() != 0 || c.index.calls.lookup.Stable(fn) == nil) {
-		return nil
+	if depends {
+		if fn == nil || fn.Signature().Recv() != nil || fn.Signature().TypeParams().Len() != 0 {
+			return nil
+		}
+
+		body := c.index.calls.lookup.Stable(fn)
+		if body == nil {
+			return nil
+		}
+
+		params = body.Signature.Params()
 	}
 
 	var args *caseTerm
 
-	for _, arg := range call.Args {
+	for i, arg := range call.Args {
 		v := c.expression(arg)
 		if v == nil {
 			return nil
 		}
 
 		depends = depends || v.depends
-		args = c.index.intern(caseTerm{op: token.COMMA, left: args, right: v})
+
+		argument := caseTerm{op: token.COMMA, left: args, right: v}
+		if i < params.Len() && v.literal != "" {
+			argument.object = params.At(i)
+		}
+
+		args = c.index.intern(argument)
 	}
 
 	// Identify the invocation by its place in the sequence. Two calls
 	// with identical inputs can return distinct errors.
 	c.events = c.index.intern(
-		caseTerm{op: token.LPAREN, fn: obj, left: c.events, right: args, depends: depends},
+		caseTerm{op: token.LPAREN, object: obj, left: c.events, right: args, depends: depends},
 	)
 
 	return c.events
@@ -666,7 +789,7 @@ func (c *testCase) assertion(stmt *ast.IfStmt) bool {
 		}
 	}
 
-	c.events = c.index.intern(caseTerm{op: token.IF, fn: fn, left: before, right: condition})
+	c.events = c.index.intern(caseTerm{op: token.IF, object: fn, left: before, right: condition})
 	c.asserted = true
 
 	return true
@@ -684,7 +807,7 @@ func (index *caseIndex) repeatable(t *caseTerm) bool {
 	}
 
 	ok := index.repeatable(t.left) && index.repeatable(t.right)
-	if fn, isFunc := t.fn.(*types.Func); ok && isFunc && t.op == token.LPAREN {
+	if fn, isFunc := t.object.(*types.Func); ok && isFunc && t.op == token.LPAREN {
 		if _, query := stringFunction(fn); !query {
 			ok = index.calls.accepts(fn)
 		}
@@ -787,15 +910,6 @@ func (calls repeatableCalls) repeatable(ins ssa.Instruction) bool {
 	switch op := ins.(type) {
 	case *ssa.If, *ssa.Return, *ssa.Jump, *ssa.DebugRef:
 		return true
-	case *ssa.Convert:
-		from, ok := op.X.Type().Underlying().(*types.Basic)
-		if !ok {
-			return false
-		}
-
-		to, ok := op.Type().Underlying().(*types.Basic)
-
-		return ok && from.Info()&to.Info()&types.IsInteger != 0
 	case *ssa.Call:
 		fn := staticFunc(op)
 		// errors.New always creates a distinct error from a string.

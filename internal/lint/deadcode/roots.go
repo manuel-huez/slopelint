@@ -21,7 +21,7 @@ import (
 // the callers in other packages that instantiate the function with that type.
 // Only constraints with unexported methods matter: exported methods are kept
 // anyway when the package is checked alone.
-func (graph *deadCodeGraph) addConstraintMethodRoots(
+func (index declIndex) addConstraintMethodRoots(
 	pkg *types.Package,
 	params *types.TypeParamList,
 ) {
@@ -40,12 +40,12 @@ func (graph *deadCodeGraph) addConstraintMethodRoots(
 		}
 
 		if len(names) > 0 {
-			graph.addSatisfyingMethodRoots(pkg, names)
+			index.addSatisfyingMethodRoots(pkg, names)
 		}
 	}
 }
 
-func (graph *deadCodeGraph) addSatisfyingMethodRoots(pkg *types.Package, names []string) {
+func (index declIndex) addSatisfyingMethodRoots(pkg *types.Package, names []string) {
 	scope := pkg.Scope()
 
 	for _, typeName := range scope.Names() {
@@ -70,7 +70,7 @@ func (graph *deadCodeGraph) addSatisfyingMethodRoots(pkg *types.Package, names [
 		}
 
 		for _, key := range keys {
-			graph.rootKeys[key] = struct{}{}
+			index.graph.rootKeys[key] = struct{}{}
 		}
 	}
 }
@@ -83,8 +83,17 @@ type testGraph struct {
 	roots      map[string]struct{}
 	edges      deadCodeEdges
 	uses       *useCollector
-	methods    map[string]*types.Func
+	sources    map[string]testBody
 	inactive   map[ast.Node]bool
+	recheck    observe.RecheckTests
+}
+
+// A source-only reference still needs a declaration after an edit.
+// It must never add a path from a test to an executable branch.
+type testBody struct {
+	site     fieldSite
+	required map[string]struct{}
+	entry    bool
 }
 
 func (graph *deadCodeGraph) collectRoots(uses *useCollector) {
@@ -94,7 +103,7 @@ func (graph *deadCodeGraph) collectRoots(uses *useCollector) {
 			roots:   maps.Clone(graph.rootKeys),
 			edges:   make(deadCodeEdges),
 			uses:    uses,
-			methods: make(map[string]*types.Func),
+			sources: make(map[string]testBody),
 		}
 	}
 
@@ -142,7 +151,7 @@ func (graph *deadCodeGraph) recordRoot(root deadCodeRootUse, targets map[string]
 
 // Keep references in helpers, even in separate support packages, attached
 // to their declaration. An unused helper is not a test of its callees.
-func (tests *testGraph) declaration(site fieldSite, refs map[string]struct{}) {
+func (tests *testGraph) declaration(site fieldSite, refs, required map[string]struct{}) {
 	fn := site.fn
 	if fn == nil || fn.Name.Name == initFuncName {
 		maps.Copy(tests.roots, refs)
@@ -155,12 +164,18 @@ func (tests *testGraph) declaration(site fieldSite, refs map[string]struct{}) {
 		return
 	}
 
-	if fn.Recv != nil {
-		tests.methods[key], _ = site.pkg.TypesInfo.Defs[fn.Name].(*types.Func)
-	} else if site.testEntry() {
+	entry := fn.Recv == nil && site.testEntry()
+	if entry {
 		tests.roots[key] = struct{}{}
+	} else if fn.Recv == nil && strings.HasPrefix(fn.Name.Name, "Example") {
+		_, entry = tests.roots[key]
 	}
 
+	if len(required) == 0 {
+		required = nil
+	}
+
+	tests.sources[key] = testBody{site: site, required: required, entry: entry}
 	tests.edges[key] = refs
 }
 
@@ -175,7 +190,7 @@ func (site fieldSite) testEntry() bool {
 // Index test bodies as well as helpers. A test can itself register
 // callbacks. Entry points are still open callers, regardless of who
 // references them in the source.
-func (tests *testGraph) index(pkg *Package, scan *signatureScan) {
+func (scan *signatureScan) indexTests(pkg *Package, tests *testGraph) {
 	if tests == nil || len(pkg.TestDecls) == 0 {
 		return
 	}
@@ -228,7 +243,13 @@ func (graph *deadCodeGraph) testEdges(scan *usageScan) deadCodeEdges {
 
 	// External packages can discover optional methods on test doubles
 	// even when neither the caller nor its declared interface names them.
-	for key, fn := range tests.methods {
+	for key, body := range tests.sources {
+		site := body.site
+		if site.fn.Recv == nil {
+			continue
+		}
+
+		fn, _ := site.pkg.TypesInfo.Defs[site.fn.Name].(*types.Func)
 		if fn != nil && (fn.Exported() || scan.signatures.dynamicMethod(fn)) {
 			tests.roots[key] = struct{}{}
 		}
@@ -359,10 +380,31 @@ func (graph *deadCodeGraph) testFindings(
 		})
 	}
 
-	for _, gap := range cases.Branches(scan.signatures.inputs, graph.tests.inactive, scan.signatures.target) {
+	signatures := scan.signatures
+	gaps, recheck := cases.DuplicateTests(signatures.target)
+	graph.tests.recheck = recheck
+
+	gaps = append(gaps, cases.CompareInputs(signatures.constants)...)
+	out = append(out, graph.signatureFindings(signatures)...)
+
+	gaps = append(
+		gaps,
+		cases.Branches(
+			signatures.inputs,
+			graph.tests.inactive,
+			signatures.target,
+			signatures.reported,
+		)...)
+	for _, gap := range gaps {
 		out = append(
 			out,
-			Finding{Kind: gap.Kind, Pos: gap.Pos, FSet: gap.Files, Message: gap.Message},
+			Finding{
+				Kind:    gap.Kind,
+				Pos:     gap.Pos,
+				FSet:    gap.Files,
+				Message: gap.Message,
+				Guard:   gap.Guard,
+			},
 		)
 	}
 
@@ -382,7 +424,7 @@ func (call resultCall) recordSite(sig *signatureUse, invocation observe.Invocati
 	}
 
 	sig.calls = append(sig.calls, observe.CallSite{
-		Call: value, Files: site.pkg.FSet, Info: site.pkg.TypesInfo,
+		Call: value, Files: site.pkg.FSet, Info: site.pkg.TypesInfo, Arms: site.pkg.Arms,
 		Test: site.test, Rows: invocation.Rows, Direct: invocation.Args,
 	})
 }
@@ -463,8 +505,9 @@ func (graph *deadCodeGraph) routines(
 
 func (graph *deadCodeGraph) routine(key string, sig *signatureUse) observe.Routine {
 	var r observe.Routine
+
 	if sig != nil {
-		r.Reported = sig.reported
+		r.CompileOnlyUse = sig.unevaluated
 		if _, root := graph.tests.roots[key]; !root && !sig.fixed && !sig.incomplete {
 			r.Calls = sig.calls
 		}
@@ -473,17 +516,21 @@ func (graph *deadCodeGraph) routine(key string, sig *signatureUse) observe.Routi
 	if sig != nil && sig.helper != nil {
 		site := sig.helper
 		fn, _ := site.pkg.TypesInfo.Defs[site.fn.Name].(*types.Func)
-		r.Body = observe.Body{Function: graph.calls.program.FuncValue(fn), Info: site.pkg.TypesInfo}
+		r.Body = observe.Body{
+			Function: graph.calls.program.FuncValue(fn),
+			Info:     site.pkg.TypesInfo,
+			Files:    site.pkg.FSet,
+		}
 		r.TargetDependent = graph.usesBuildTarget(key)
 		r.TestOnly = true
 		r.TestEntry = site.testEntry()
-		r.Files, r.Limit = site.pkg.FSet, site.pkg.MaxStates
+		r.Limit = site.pkg.MaxStates
 	} else {
 		decl := graph.candidates[key]
 		r.Callers = decl.pkg.Callers
 		r.Arms = decl.pkg.Arms
 		r.Body = graph.sourceBody(decl.obj.(*types.Func))
-		r.Files, r.Limit = decl.pkg.FSet, decl.pkg.MaxStates
+		r.Limit = decl.pkg.MaxStates
 	}
 
 	return r
@@ -590,56 +637,6 @@ func (edges deadCodeEdges) reachable(roots map[string]struct{}) map[string]struc
 	return live
 }
 
-// Deletions recomputes reachability once guard analysis has finished.
-// Each edit is evaluated in isolation without mutating the syntax tree.
-type Deletions func() map[token.Position]observe.Removal
-
-// The simulation attributes the newly unreachable declarations to each proof.
-// Production-dead code, test exclusions and review estimates are not cuts.
-func (sim *simulation) simulateAll(
-	pkgs []*Package,
-	report *observe.Report,
-) map[token.Position]observe.Removal {
-	results := make(map[token.Position]observe.Removal)
-
-	for _, pkg := range pkgs {
-		if pkg == nil || len(pkg.Arms) == 0 {
-			continue
-		}
-
-		for _, fn := range pkg.ProductionFuncs {
-			if _, generated := pkg.GeneratedDecls[fn]; generated {
-				continue
-			}
-
-			sim.simulate(fieldSite{pkg: pkg, fn: fn}, results)
-		}
-	}
-
-	if report != nil {
-		report.Removals = slices.Collect(maps.Values(results))
-		slices.SortFunc(report.Removals, func(a, b observe.Removal) int {
-			return cmp.Or(cmp.Compare(b.Lines, a.Lines), cmp.Compare(a.Position, b.Position))
-		})
-	}
-
-	return results
-}
-
-func (sim *simulation) simulate(site fieldSite, results map[token.Position]observe.Removal) {
-	key := deadCodeObjectKey(site.pkg.TypesInfo.Defs[site.fn.Name])
-
-	_, tracked := sim.graph.edges[key]
-	if _, live := sim.graph.live[key]; key == "" || tracked && !live {
-		return
-	}
-
-	files := site.pkg.FSet
-	site.pkg.Arms.Excluded(site.fn, files, func(arm observe.Arm, skip observe.Exclusion) {
-		results[files.PositionFor(arm.Pos, false)] = sim.chain(branchCut{site, key, arm, skip})
-	})
-}
-
 // One cut can only remove an edge if it contains every use, including
 // uses in closures. Index the first and last token of each edge once per
 // affected declaration, even when it contains many redundant guards.
@@ -649,17 +646,18 @@ type referenceRange struct {
 }
 
 func (graph *deadCodeGraph) referenceRanges(
-	site fieldSite,
+	pkg *Package,
+	source ast.Node,
 	owner string,
 	prior []observe.Exclusion,
 ) []referenceRange {
 	byKey := make(map[string]referenceRange)
-	l := newPackageLinter(site.pkg)
+	l := newPackageLinter(pkg)
 	uses := graph.tests.uses
 	at := make(map[string]struct{})
 	edges, ordinary := graph.edges[owner]
 
-	ast.PreorderStack(site.fn, nil, func(n ast.Node, stack []ast.Node) bool {
+	ast.PreorderStack(source, nil, func(n ast.Node, stack []ast.Node) bool {
 		for _, skip := range prior {
 			if skip.Start <= n.Pos() && n.End() <= skip.End {
 				return false
@@ -670,7 +668,7 @@ func (graph *deadCodeGraph) referenceRanges(
 
 		for key := range at {
 			if _, original := edges[key]; !original &&
-				(ordinary || graph.rootOwner[key] != site.fn) {
+				(ordinary || graph.rootOwner[key] != source) {
 				continue
 			}
 
@@ -689,10 +687,12 @@ func (graph *deadCodeGraph) referenceRanges(
 	})
 	// Formatting has dependencies on package-level flows that cannot be
 	// attributed to one use in this declaration.
-	delete(byKey, site.pkg.receiverName(site.fn))
+	if fn, ok := source.(*ast.FuncDecl); ok {
+		delete(byKey, pkg.receiverName(fn))
 
-	for key := range uses.fmt.fmtStringerFlowUses(l, site.fn) {
-		delete(byKey, key)
+		for key := range uses.fmt.fmtStringerFlowUses(l, fn) {
+			delete(byKey, key)
+		}
 	}
 
 	refs := make([]referenceRange, 0, len(byKey))
@@ -782,51 +782,103 @@ func (pkg *Package) receiverName(fn *ast.FuncDecl) string {
 // An independent caller of any member keeps its dependencies alive.
 func (graph *deadCodeGraph) newlyUnused(
 	lost deadCodeEdges,
-) ([]deadCodeDecl, map[string]struct{}) {
+	fields map[string]bool,
+) ([]string, map[string]struct{}) {
 	if graph.reverse == nil {
 		graph.indexDependencies()
 	}
 
-	region := graph.downstream(lost)
-	if len(region) == 0 {
-		return nil, nil
-	}
+	for {
+		region := graph.downstream(lost, fields)
+		if len(region) == 0 {
+			return nil, nil
+		}
 
-	production, tests := graph.survivors(region, lost)
+		production, tests := graph.survivors(region, lost)
 
-	var changed []deadCodeDecl
-
-	for key := range region {
-		if _, live := production[key]; !live {
-			changed = append(changed, graph.candidates[key])
+		changed := graph.unreferenced(region, production)
+		if !graph.dropFieldTypes(changed, tests, lost) {
+			return changed, tests
 		}
 	}
-
-	slices.SortFunc(changed, compareDeadCodeDecl)
-
-	return changed, tests
 }
 
-func includeDependents(
-	out *observe.Removal,
-	lines sourceLines,
-	changed []deadCodeDecl,
+func (graph *deadCodeGraph) unreferenced(
+	region deadCodeEdges,
+	production map[string]struct{},
+) []string {
+	var changed []string
+
+	for key := range region {
+		if _, live := production[key]; live {
+			continue
+		}
+
+		// Removing a type already accounts for all its fields.
+		decl := graph.candidates[key]
+		if _, field := decl.node.(*ast.Field); field {
+			_, affected := region[decl.owner]
+
+			_, kept := production[decl.owner]
+			if affected && !kept {
+				continue
+			}
+		}
+
+		changed = append(changed, key)
+	}
+
+	slices.SortFunc(changed, func(a, b string) int {
+		return compareDeadCodeDecl(graph.candidates[a], graph.candidates[b])
+	})
+
+	return changed
+}
+
+// Field types belong to the enclosing type's source. Remove an edge only
+// after its last declaring field disappears. A remaining field or type
+// parameter constraint can independently require the same type.
+func (graph *deadCodeGraph) dropFieldTypes(
+	changed []string,
 	tests map[string]struct{},
-) {
-	for _, decl := range changed {
-		key := deadCodeObjectKey(decl.obj)
-		if _, test := tests[key]; test {
-			out.TestOnly = append(
-				out.TestOnly,
-				sourceLines(nil).add(decl.pkg.FSet, decl.name, decl.node.Pos(), decl.node.End()),
-			)
-		} else {
-			out.Unused = append(
-				out.Unused,
-				lines.add(decl.pkg.FSet, decl.name, decl.node.Pos(), decl.node.End()),
-			)
+	lost deadCodeEdges,
+) bool {
+	cuts := make(map[string][]observe.Exclusion)
+
+	for _, key := range changed {
+		if _, retained := tests[key]; retained || len(graph.edges[key]) == 0 {
+			continue
+		}
+
+		decl := graph.candidates[key]
+		if field, ok := decl.node.(*ast.Field); ok {
+			cut := observe.Exclusion{Start: field.Pos(), End: field.End()}
+			cuts[decl.owner] = append(cuts[decl.owner], cut)
 		}
 	}
+
+	more := false
+
+	for owner, skips := range cuts {
+		decl := graph.candidates[owner]
+
+		dropped := maps.Clone(graph.edges[owner])
+		for _, ref := range graph.referenceRanges(decl.pkg, decl.node, owner, skips) {
+			delete(dropped, ref.key)
+		}
+
+		before := len(lost[owner])
+		for target := range dropped {
+			// A surviving receiver still owns all its methods.
+			if dep, ok := graph.candidates[target]; ok && dep.owner != owner {
+				lost.add(owner, target)
+			}
+		}
+
+		more = more || len(lost[owner]) > before
+	}
+
+	return more
 }
 
 func (graph *deadCodeGraph) survivors(
@@ -856,7 +908,7 @@ func (graph *deadCodeGraph) survivors(
 	return region.reachable(kept), region.reachable(tested)
 }
 
-func (graph *deadCodeGraph) downstream(lost deadCodeEdges) deadCodeEdges {
+func (graph *deadCodeGraph) downstream(lost deadCodeEdges, fields map[string]bool) deadCodeEdges {
 	region := make(deadCodeEdges)
 
 	var pending []string
@@ -868,22 +920,7 @@ func (graph *deadCodeGraph) downstream(lost deadCodeEdges) deadCodeEdges {
 		key := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
 
-		if _, ok := region[key]; ok {
-			continue
-		}
-
-		if _, live := graph.live[key]; !live {
-			continue
-		}
-
-		_, cut := lost[""][key]
-		if _, root := graph.roots[key]; root && !cut {
-			continue
-		}
-		// Keep package initialization, constant groups and individual fields.
-		switch graph.candidates[key].node.(type) {
-		case *ast.FuncDecl, *ast.TypeSpec:
-		default:
+		if _, ok := region[key]; ok || !graph.removable(key, lost, fields) {
 			continue
 		}
 
@@ -901,6 +938,39 @@ func (graph *deadCodeGraph) downstream(lost deadCodeEdges) deadCodeEdges {
 	}
 
 	return region
+}
+
+// Keep package initialization, constant groups and opaque fields.
+func (graph *deadCodeGraph) removable(key string, lost deadCodeEdges, fields map[string]bool) bool {
+	_, live := graph.live[key]
+	_, cut := lost[""][key]
+
+	_, root := graph.roots[key]
+	if !live || root && !cut {
+		return false
+	}
+
+	switch graph.candidates[key].node.(type) {
+	case *ast.FuncDecl, *ast.TypeSpec:
+		return true
+	default:
+		return fields[key]
+	}
+}
+
+// A field can disappear on its own only if every use names it. A whole
+// struct comparison, conversion or reflection can still observe its layout.
+func (scan *usageScan) independentField(owner string, field *ast.Field) bool {
+	if len(field.Names) != 1 || field.Tag != nil {
+		return false
+	}
+
+	_, read := scan.readAll[owner]
+	_, tested := scan.testReadAll[owner]
+	_, written := scan.writeAll[owner]
+	_, assigned := scan.overwritten[owner]
+
+	return !read && !tested && !written && !assigned
 }
 
 // A statement and two declarations can share a physical source line.

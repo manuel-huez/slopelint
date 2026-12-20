@@ -36,14 +36,15 @@ func (r *replay) spend(n int) bool {
 }
 
 type predicate struct {
-	frames  []bindings
-	given   map[*ssa.Call]*tupleGuard
-	branch  *ssa.If
-	failure token.Pos
-	rejects bool
-	files   *token.FileSet
-	row     int
-	table   tableRows
+	frames       []bindings
+	given        map[*ssa.Call]*tupleGuard
+	branch       *ssa.If
+	failure      token.Pos
+	rejects      bool
+	files        *token.FileSet
+	row          int
+	table        tableRows
+	rejectedRows []int // The call must return an error on these inputs.
 }
 
 // Move backwards from a helper's parameter to each actual argument.
@@ -58,6 +59,8 @@ type invocation struct {
 }
 
 type assertionQuery struct {
+	findings  []Gap
+	lookup    Lookup
 	readonly  map[sliceCheck]bool
 	report    *Report
 	sites     map[string]bool
@@ -76,7 +79,7 @@ func (s Scenarios) checkAssertions(
 	edits changes,
 	inactive map[ast.Node]bool,
 	target func(types.Object) bool,
-) {
+) []Gap {
 	q := assertionQuery{
 		report: s.report, sites: make(map[string]bool), obstacles: make(map[causes]*Obstacle),
 		stops:   testExits(s.decls),
@@ -84,6 +87,7 @@ func (s Scenarios) checkAssertions(
 		resolve: s.resolver(s.lookup),
 		edits:   edits,
 		roots:   make(map[*ssa.Function]bool),
+		lookup:  s.lookup,
 		target:  target,
 	}
 	for _, d := range s.decls {
@@ -93,17 +97,25 @@ func (s Scenarios) checkAssertions(
 	}
 
 	for _, d := range s.decls {
+		if !d.TestOnly && s.report == nil {
+			continue
+		}
+
 		q.limit = d.Limit
 		q.inspect(d.Function, d, inactive)
 	}
 
-	s.report.FailureSites = len(q.sites)
-	s.report.AssertionObstacles = rankObstacles(q.obstacles)
-	slices.SortFunc(s.report.Requirements, compareRequirements)
-	s.report.collectChanges(edits)
+	if s.report != nil {
+		s.report.FailureSites = len(q.sites)
+		s.report.AssertionObstacles = rankObstacles(q.obstacles)
+		slices.SortFunc(s.report.Requirements, compareRequirements)
+		edits.summarize(s.report)
+	}
+
+	return q.findings
 }
 
-func (q assertionQuery) inspect(
+func (q *assertionQuery) inspect(
 	fn *ssa.Function,
 	d Routine,
 	inactive map[ast.Node]bool,
@@ -124,13 +136,21 @@ func (q assertionQuery) inspect(
 		}
 
 		check := predicate{
-			given:   q.stops.guards(b),
 			branch:  branch,
 			failure: pos,
 			rejects: reject,
 			files:   d.Files,
 		}
-		if d.TestOnly {
+		if q.testBody(d) {
+			q.checkQuality(&check, d)
+		}
+
+		if q.report == nil {
+			continue
+		}
+
+		check.given = q.stops.guards(b)
+		if d.TestOnly && check.table.values == nil {
 			check.table = q.tableRows(fn, d.Info, pos)
 		}
 
@@ -140,6 +160,10 @@ func (q assertionQuery) inspect(
 	for _, child := range fn.AnonFuncs {
 		q.inspect(child, d, inactive)
 	}
+}
+
+func (q assertionQuery) testBody(d Routine) bool {
+	return d.TestOnly && (d.NamedTest() || !d.TestEntry && q.index[d.Function].hasTestInputs())
 }
 
 func (q assertionQuery) checkInputs(check predicate) {
@@ -206,10 +230,7 @@ func (q assertionQuery) callers(
 	budget *int,
 	visit func(*ssa.Function, []invocation) bool,
 ) bool {
-	root := fn
-	for root.Parent() != nil {
-		root = root.Parent()
-	}
+	root := Enclosing(fn)
 
 	if q.roots[root] {
 		return visit(root, via)
@@ -316,6 +337,10 @@ func (q assertionQuery) compare(
 
 	if r.unreachable {
 		return false, unreachedCheck
+	}
+
+	if !ok && slices.Contains(check.rejectedRows, check.row) {
+		v, ok = !check.rejects, true
 	}
 
 	baseline := check.baseline(v, ok)

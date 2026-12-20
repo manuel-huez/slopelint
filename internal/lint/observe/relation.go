@@ -5,7 +5,7 @@ import (
 	"go/token"
 	"go/types"
 	"maps"
-	"math"
+	"math/bits"
 	"slices"
 
 	"golang.org/x/tools/go/ssa"
@@ -51,9 +51,18 @@ func (d linearDelta) include(other linearDelta, scale uint64) {
 }
 
 type algebra struct {
-	values map[ssa.Value]fact
-	calls  map[ssa.Value]linearDelta
-	left   int
+	values  map[ssa.Value]fact
+	calls   map[ssa.Value]linearDelta
+	aliases map[ssa.Value]ssa.Value
+	left    int
+}
+
+func (a *algebra) source(v ssa.Value) ssa.Value {
+	if from := a.aliases[v]; from != nil {
+		return from
+	}
+
+	return v
 }
 
 func (p bindings) arithmetic() algebra {
@@ -74,6 +83,7 @@ func (a *algebra) expand(d linearDelta, v ssa.Value, scale uint64) bool {
 		return false
 	}
 
+	v = a.source(v)
 	if n, ok := a.number(v); ok {
 		d.add(nil, scale*n)
 		return true
@@ -102,7 +112,7 @@ func (a *algebra) expand(d linearDelta, v ssa.Value, scale uint64) bool {
 	case *ssa.Call:
 		if arg := lengthOperand(x); arg != nil {
 			// A copied string or slice header has one stable length.
-			v = arg
+			v = a.source(arg)
 		}
 	}
 
@@ -157,17 +167,10 @@ type relation struct {
 	algebra     algebra
 }
 
-func singleUse(v ssa.Value, x fact, inputs map[ssa.Value]fact) bindings {
-	p := newBindings(nil)
+func onEdge(b *ssa.If, taken bool, args arguments) relation {
+	p := newBindings(nil).bind(b.Parent(), args)
 	p.oneUse = true
-	maps.Copy(p.values, inputs)
-	p.values[v] = x
-
-	return p
-}
-
-func onEdge(b *ssa.If, taken bool) relation {
-	p := singleUse(b.Cond, truth(taken), nil)
+	p.assume(b.Cond, truth(taken))
 	r := relation{values: p, algebra: p.arithmetic()}
 
 	if cmp, ok := b.Cond.(*ssa.BinOp); ok {
@@ -189,103 +192,407 @@ func onEdge(b *ssa.If, taken bool) relation {
 	return r
 }
 
-// len describes a fixed string or slice header. An empty slice
-// may still be non-nil. Map and channel lengths are mutable.
-func (p bindings) assume(v ssa.Value, x fact) {
-	p.values[v] = x
-
-	call, ok := v.(*ssa.Call)
-	if !ok {
-		return
-	}
-
-	arg := lengthOperand(call)
-
-	n, known := x.integer()
-	if arg == nil || !known || n < 0 || n == math.MaxInt64 {
-		return
-	}
-
-	if n == 0 && arg.Type().Underlying() == types.Typ[types.String] {
-		p.values[arg] = textFact("")
-		return
-	}
-
-	p.values[arg] = fact{length: n + 1}
-}
-
 func (r *relation) delta(x, y ssa.Value) (linearDelta, bool) {
-	if sameValue(x, y) || (results{r.values.get(x), r.values.get(y)}).identical() {
+	x, y = r.algebra.source(x), r.algebra.source(y)
+	if sameValue(x, y) ||
+		(results{original: r.values.get(x), modified: r.values.get(y)}).identical() {
 		return nil, true
 	}
 
 	d, ok := r.algebra.subtract(x, y)
-	if !ok || len(d) == 0 || len(r.equation) == 0 || !types.Identical(x.Type(), r.operandType) {
-		return d, ok
-	}
-
-	if maps.Equal(d, r.equation) {
+	if ok && len(d) == 0 || r.sameOperation(x, y) {
 		return nil, true
 	}
 
-	if len(d) == len(r.equation) {
-		for v, k := range d {
-			if r.equation[v] != -k {
-				return d, true
-			}
-		}
+	if !ok {
+		return nil, false
+	}
 
+	if len(r.equation) != 0 && types.Identical(x.Type(), r.operandType) &&
+		d.multipleOf(r.equation) {
 		return nil, true
 	}
 
 	return d, true
 }
 
-func (a alternative) preserves(keep int) bool {
-	r := onEdge(a.branch, keep == 1)
-	changes := make(changedValues)
-
-	for _, value := range a.values {
-		d, ok := r.delta(value.sides[0], value.sides[1])
-		if !ok {
-			return false
-		}
-
-		if len(d) == 0 {
-			continue
-		}
-
-		if value.join == nil {
-			return false
-		}
-
-		changes[value.join] = d
-	}
-
-	return len(changes) == 0 || changes.converge(a.values[0].join.Block())
-}
-
-// Phi values are assigned together at a join. An intermediate difference
-// is harmless only if it disappears before every effect, branch, possible
-// panic or use outside this block. Do not equate different loop iterations.
-type changedValues map[ssa.Value]linearDelta
-
-func (c changedValues) converge(join *ssa.BasicBlock) bool {
-	if len(join.Instrs) > maxOperands {
+// Compare the operands of deterministic operations. An opaque evaluation
+// has identity only through its original SSA value, even if another call
+// has the same target and arguments.
+func (r *relation) sameOperation(x, y ssa.Value) bool {
+	if r.algebra.left <= 0 || !types.Identical(x.Type(), y.Type()) {
 		return false
 	}
 
-	pending := make(map[ssa.Instruction]bool)
-	for v := range c {
-		if !queueUses(v, join, pending) {
+	r.algebra.left--
+
+	switch a := x.(type) {
+	case *ssa.ChangeType:
+		b, ok := y.(*ssa.ChangeType)
+		return ok && r.agree(a.X, b.X)
+	case *ssa.Field:
+		b, ok := y.(*ssa.Field)
+		return ok && a.Field == b.Field && r.agree(a.X, b.X)
+	case *ssa.Call:
+		b, ok := y.(*ssa.Call)
+
+		return ok && totalOperation(a) != nil && a.Call.Value == b.Call.Value &&
+			slices.EqualFunc(a.Call.Args, b.Call.Args, r.agree)
+	}
+
+	return r.sameCalculation(x, y)
+}
+
+func (r *relation) agree(x, y ssa.Value) bool {
+	d, ok := r.delta(x, y)
+	return ok && len(d) == 0
+}
+
+func (r *relation) sameCalculation(x, y ssa.Value) bool {
+	// Arithmetic on floats can be fused or rounded differently. Even
+	// equal concatenations may expose different string backing stores.
+	if !totalScalar(x) || !totalScalar(y) ||
+		!integerType(x.Type()) && x.Type().Underlying() != types.Typ[types.Bool] {
+		return false
+	}
+
+	switch a := x.(type) {
+	case *ssa.BinOp:
+		b, ok := y.(*ssa.BinOp)
+		return ok && r.sameBinary(a, b)
+	case *ssa.UnOp:
+		b, ok := y.(*ssa.UnOp)
+		return ok && a.Op == b.Op && r.agree(a.X, b.X)
+	case *ssa.Convert:
+		b, ok := y.(*ssa.Convert)
+		return ok && r.agree(a.X, b.X)
+	}
+
+	return false
+}
+
+func (r *relation) sameBinary(a, b *ssa.BinOp) bool {
+	if a.Op != b.Op {
+		return false
+	}
+
+	if r.agree(a.X, b.X) && r.agree(a.Y, b.Y) {
+		return true
+	}
+
+	commutative := []token.Token{
+		token.ADD,
+		token.MUL,
+		token.AND,
+		token.OR,
+		token.XOR,
+		token.EQL,
+		token.NEQ,
+	}
+
+	return slices.Contains(commutative, a.Op) && r.agree(a.X, b.Y) && r.agree(a.Y, b.X)
+}
+
+// Any integer multiple of an equality vanishes at the same word width.
+// Solve for the multiplier only when a unit coefficient makes it exact.
+func (d linearDelta) multipleOf(eq linearDelta) bool {
+	if len(d) != len(eq) {
+		return false
+	}
+
+	if maps.Equal(d, eq) {
+		return true
+	}
+
+	// With no unit coefficient, still try the reversed equation.
+	factor := negative
+	for v, k := range eq {
+		if k == 1 || k == negative {
+			factor = k * d[v]
+			break
+		}
+	}
+
+	for v, k := range eq {
+		if n, present := d[v]; !present || n != k*factor {
 			return false
 		}
 	}
 
-	for _, ins := range join.Instrs {
+	return true
+}
+
+// The direct return can be inside the if or after it. Redirect only
+// toward the continuation, since skipping it could discard effects.
+func (a alternative) canKeep(keep int) bool {
+	return a.direct == nil || !a.guard.switchCase && len(a.direct.Block().Preds) == 1 &&
+		a.branch.Block().Succs[keep] != a.direct.Block()
+}
+
+// Both versions start on the edge that the redirect changes. The same
+// value pairs feed all-input proofs and checks of individual callers.
+func (a alternative) compare(
+	keep int,
+	args arguments,
+	visit func(*relation, branchValue) bool,
+) bool {
+	if !a.canKeep(keep) || len(a.values) > maxOperands {
+		return false
+	}
+
+	r := onEdge(a.branch, keep == 1, args)
+	if a.direct == nil {
+		for _, v := range a.values {
+			if !visit(&r, v) {
+				return false
+			}
+		}
+
+		return true
+	}
+
+	origin := a.branch.Block()
+	p := continuation{
+		origin:    origin,
+		active:    map[*ssa.BasicBlock]bool{origin: true},
+		remaining: maxOperands,
+		returned: func(r *relation, ret *ssa.Return) bool {
+			for i, v := range ret.Results {
+				pair := branchValue{result: i}
+				pair.sides[1-keep], pair.sides[keep] = a.direct.Results[i], r.algebra.source(v)
+
+				if !visit(r, pair) {
+					return false
+				}
+			}
+
+			return true
+		},
+	}
+
+	return p.walk(r, origin, origin.Succs[keep])
+}
+
+// All paths share a budget. A cycle, an effect or a possible panic on
+// any path defeats the comparison, even if all known returns agree.
+type continuation struct {
+	origin    *ssa.BasicBlock
+	active    map[*ssa.BasicBlock]bool
+	remaining int
+	returned  func(*relation, *ssa.Return) bool
+}
+
+func (p *continuation) walk(r relation, prev, b *ssa.BasicBlock) bool {
+	p.remaining -= len(b.Instrs) + len(b.Preds)
+	if p.remaining < 0 || p.active[b] || !p.origin.Dominates(b) || !r.enter(prev, b) {
+		return false
+	}
+
+	p.active[b] = true
+	defer delete(p.active, b)
+
+	switch last := b.Instrs[len(b.Instrs)-1].(type) {
+	case *ssa.Return:
+		p.remaining -= len(last.Results)
+		return p.remaining >= 0 && p.returned(&r, last)
+	case *ssa.Jump:
+		return p.walk(r, b, b.Succs[0])
+	case *ssa.If:
+		take, known := r.values.decide(last)
+		if !known {
+			return p.walk(r.fork(), b, b.Succs[0]) && p.walk(r, b, b.Succs[1])
+		}
+
+		if take {
+			return p.walk(r, b, b.Succs[0])
+		}
+
+		return p.walk(r, b, b.Succs[1])
+	}
+
+	return false
+}
+
+func (r relation) fork() relation {
+	parent := r.algebra
+	r.values = r.values.fork()
+	r.algebra = r.values.arithmetic()
+	r.algebra.left = parent.left
+	r.algebra.aliases = maps.Clone(parent.aliases)
+
+	return r
+}
+
+// On a first visit each Phi denotes its incoming value. A backedge
+// never reaches this point, so no alias can refer to an older visit.
+func (r *relation) enter(prev, b *ssa.BasicBlock) bool {
+	edge := slices.Index(b.Preds, prev)
+	if edge < 0 {
+		return false
+	}
+
+	for _, ins := range b.Instrs[:len(b.Instrs)-1] {
+		if phi, ok := ins.(*ssa.Phi); ok {
+			r.alias(phi, phi.Edges[edge])
+		} else if !r.total(ins) {
+			return false
+		}
+	}
+
+	return true
+}
+
+// Check the effects of the instructions newly reached on this path.
+// A string or map iterator over an empty value cannot enter the loop.
+func (r *relation) total(ins ssa.Instruction) bool {
+	switch x := ins.(type) {
+	case *ssa.Range:
+		return r.empty(x.X)
+	case *ssa.Next:
+		iter, ok := x.Iter.(*ssa.Range)
+		if !ok || !r.empty(iter.X) {
+			return false
+		}
+
+		// Exhaustion defines only ok. The key and value are unspecified.
+		r.values.assume(x, fact{fields: map[int]fact{0: zeroFact(types.Typ[types.Bool])}})
+
+		return true
+	case *ssa.Lookup:
+		return r.nilLookup(x)
+	case *ssa.Call:
+		return totalOperation(x) != nil || r.emptyCopy(x) || r.nilSize(x)
+	}
+
+	return totalOperation(ins, r.values) != nil
+}
+
+// Map and channel lengths generally change between reads. A nil
+// handle is the exception. A nil pointer to an array still has the
+// size of its array type.
+func (r *relation) nilSize(call *ssa.Call) bool {
+	if !builtinNamed(call, lengthBuiltin) && !builtinNamed(call, "cap") {
+		return false
+	}
+
+	arg := call.Call.Args[0]
+	switch arg.Type().Underlying().(type) {
+	case *types.Map, *types.Chan, *types.Slice:
+	default:
+		return false
+	}
+
+	if !r.values.get(arg).IsNil() {
+		return false
+	}
+
+	r.values.assume(call, zeroFact(call.Type()))
+
+	return true
+}
+
+// A nil map always misses, but hashing an interface key can still panic
+// if the dynamic value is not comparable. This includes nested fields.
+func (r *relation) nilLookup(x *ssa.Lookup) bool {
+	m, ok := x.X.Type().Underlying().(*types.Map)
+	if !ok || !r.values.get(x.X).IsNil() {
+		return false
+	}
+
+	switch m.Key().Underlying().(type) {
+	case *types.Basic, *types.Chan, *types.Pointer:
+	default:
+		return false
+	}
+
+	r.values.assume(x, zeroFact(x.Type()))
+
+	return true
+}
+
+func (r *relation) alias(v, from ssa.Value) {
+	if r.algebra.aliases == nil {
+		r.algebra.aliases = make(map[ssa.Value]ssa.Value)
+	}
+
+	from = r.algebra.source(from)
+	r.algebra.aliases[v] = from
+	r.values.assume(v, r.values.get(from))
+}
+
+func (r *relation) empty(v ssa.Value) bool {
+	n, known := r.values.get(v).size().integer()
+	return known && n == 0
+}
+
+// Appending zero elements preserves the entire destination header.
+// Copying zero elements never writes through either slice.
+func (r *relation) emptyCopy(call *ssa.Call) bool {
+	const operands = 2
+
+	args := call.Call.Args
+	if len(args) != operands {
+		return false
+	}
+
+	if builtinNamed(call, "append") && r.empty(args[1]) {
+		r.alias(call, args[0])
+		return true
+	}
+
+	if builtinNamed(call, "copy") && (r.empty(args[0]) || r.empty(args[1])) {
+		r.values.assume(call, zeroFact(call.Type()))
+		return true
+	}
+
+	return false
+}
+
+// Phi values are assigned together at a join. Follow their differences
+// in dominance order so that all operands are ready before each use.
+// A difference must disappear before an effect, branch, possible panic
+// or another Phi, which could read a previous loop iteration.
+type changedValues map[ssa.Value]linearDelta
+
+func (c changedValues) converge(join *ssa.BasicBlock) bool {
+	pending := make(map[ssa.Instruction]bool)
+	for v := range c {
+		if !queueUses(v, pending) {
+			return false
+		}
+	}
+
+	remaining := maxOperands
+
+	blocks := []*ssa.BasicBlock{join}
+	for len(pending) > 0 && len(blocks) > 0 {
+		b := blocks[len(blocks)-1]
+		blocks = blocks[:len(blocks)-1]
+		remaining -= len(b.Instrs)
+
+		if remaining < 0 || !c.advance(b, pending) {
+			return false
+		}
+
+		if len(pending) > 0 {
+			if len(blocks)+len(b.Dominees()) > remaining {
+				return false
+			}
+
+			blocks = append(blocks, b.Dominees()...)
+		}
+	}
+
+	return len(pending) == 0
+}
+
+func (c changedValues) advance(b *ssa.BasicBlock, pending map[ssa.Instruction]bool) bool {
+	for _, ins := range b.Instrs {
 		if !pending[ins] {
 			continue
 		}
+
+		delete(pending, ins)
 
 		v, ok := ins.(ssa.Value)
 		if !ok {
@@ -298,7 +605,7 @@ func (c changedValues) converge(join *ssa.BasicBlock) bool {
 		}
 
 		if len(d) > 0 {
-			if !queueUses(v, join, pending) {
+			if !queueUses(v, pending) {
 				return false
 			}
 
@@ -309,13 +616,13 @@ func (c changedValues) converge(join *ssa.BasicBlock) bool {
 	return true
 }
 
-func queueUses(v ssa.Value, b *ssa.BasicBlock, pending map[ssa.Instruction]bool) bool {
-	if v.Referrers() == nil || len(*v.Referrers()) > maxOperands {
+func queueUses(v ssa.Value, pending map[ssa.Instruction]bool) bool {
+	if v.Referrers() == nil || len(*v.Referrers()) > maxOperands-len(pending) {
 		return false
 	}
 
 	for _, use := range *v.Referrers() {
-		if _, phi := use.(*ssa.Phi); phi || use.Block() != b {
+		if _, phi := use.(*ssa.Phi); phi {
 			return false
 		}
 
@@ -345,6 +652,46 @@ func (c changedValues) propagate(v ssa.Value) (linearDelta, bool) {
 		if x.Op == token.EQL || x.Op == token.NEQ {
 			return nil, maps.Equal(c[x.X], c[x.Y])
 		}
+
+		return c.scaled(x)
+	}
+
+	return nil, false
+}
+
+func (c changedValues) scaled(x *ssa.BinOp) (linearDelta, bool) {
+	arg, k := x.X, x.Y
+	if _, ok := arg.(*ssa.Const); ok {
+		arg, k = k, arg
+	}
+
+	literal, ok := k.(*ssa.Const)
+	if !ok {
+		return nil, false
+	}
+
+	n, known := word(literal.Value)
+	if !known {
+		return nil, false
+	}
+
+	if x.Op == token.MUL {
+		d := make(linearDelta)
+		d.include(c[arg], n)
+
+		return d, true
+	}
+
+	if x.Op == token.AND {
+		// If every coefficient is divisible by 2^k then the low k
+		// bits agree for every substitution, even across a wrap.
+		for _, term := range c[arg] {
+			if bits.TrailingZeros64(term) < bits.Len64(n) {
+				return nil, false
+			}
+		}
+
+		return nil, true
 	}
 
 	return nil, false
@@ -457,121 +804,4 @@ func (a *algebra) compare(x *ssa.BinOp) fact {
 	}
 
 	return fact{}
-}
-
-// Follow the continuation only while the original edge implies a single
-// path. This includes the zero-iteration path of a range. Every instruction
-// we add to that execution must terminate without an effect or a panic.
-type continuation struct {
-	relation
-	aliases map[ssa.Value]ssa.Value
-}
-
-func (a alternative) bypass(d Routine, edits *choices) Gap {
-	if a.guard.switchCase || len(a.early.Block().Preds) != 1 {
-		return Gap{}
-	}
-
-	keep := 0
-	if a.branch.Block().Succs[0] == a.early.Block() {
-		keep = 1
-	}
-
-	path := continuation{relation: onEdge(a.branch, keep == 1)}
-	if !path.repeats(a, keep) {
-		return Gap{}
-	}
-
-	edits.record(keep, equivalentProof)
-
-	return d.equalResults(a, keep)
-}
-
-func (p *continuation) repeats(a alternative, keep int) bool {
-	origin := a.branch.Block()
-	prev, b := origin, origin.Succs[keep]
-	remaining := maxOperands
-
-	visited := map[*ssa.BasicBlock]bool{origin: true}
-	for !visited[b] && origin.Dominates(b) {
-		visited[b] = true
-
-		remaining -= len(b.Instrs) + len(b.Preds)
-		if remaining < 0 || !p.enter(prev, b) {
-			return false
-		}
-
-		last := b.Instrs[len(b.Instrs)-1]
-		switch x := last.(type) {
-		case *ssa.Return:
-			return p.matches(a.early, x)
-		case *ssa.If:
-			take, known := p.values.decide(x)
-			if !known {
-				return false
-			}
-
-			prev = b
-
-			b = b.Succs[0]
-			if !take {
-				b = prev.Succs[1]
-			}
-		case *ssa.Jump:
-			prev, b = b, b.Succs[0]
-		default:
-			return false
-		}
-	}
-
-	return false
-}
-
-// A Phi on the first visit denotes its incoming value, even if the
-// value is opaque. Never apply this to an edge that may be a backedge.
-func (p *continuation) enter(prev, b *ssa.BasicBlock) bool {
-	edge := slices.Index(b.Preds, prev)
-	for _, ins := range b.Instrs[:len(b.Instrs)-1] {
-		phi, ok := ins.(*ssa.Phi)
-		if !ok {
-			if totalOperation(ins) == nil {
-				return false
-			}
-
-			continue
-		}
-
-		if edge < 0 {
-			return false
-		}
-
-		if p.aliases == nil {
-			p.aliases = make(map[ssa.Value]ssa.Value)
-		}
-
-		from := p.source(phi.Edges[edge])
-		p.aliases[phi] = from
-		p.values.assume(phi, p.values.get(from))
-	}
-
-	return true
-}
-
-func (p *continuation) source(v ssa.Value) ssa.Value {
-	if from := p.aliases[v]; from != nil {
-		return from
-	}
-
-	return v
-}
-
-func (p *continuation) matches(orig, alt *ssa.Return) bool {
-	for i, v := range orig.Results {
-		diff, ok := p.delta(v, p.source(alt.Results[i]))
-		if !ok || len(diff) != 0 {
-			return false
-		}
-	}
-
-	return true
 }

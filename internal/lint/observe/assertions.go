@@ -66,7 +66,7 @@ func (uses Uses) TestResult(
 		}
 	}
 
-	use := uses.sinks(v)
+	use := uses.sinks(v, nil)
 
 	return "", use.unknown || len(use.results) > 0
 }
@@ -459,6 +459,173 @@ func rejectedValue(c *ssa.Const, rejectEqual bool) string {
 	}
 
 	return ""
+}
+
+// A check can be useless even when the value it reads is completely
+// unknown. Do not use the success of the current production code as proof.
+func (q *assertionQuery) checkQuality(c *predicate, d Routine) {
+	b := c.branch.Block()
+	if q.stops.before(c.branch) {
+		return
+	}
+
+	fail := b.Succs[0]
+	if !c.rejects {
+		fail = b.Succs[1]
+	}
+
+	if len(fail.Preds) != 1 {
+		return
+	}
+
+	gap := Gap{Files: d.Files, Pos: c.failure}
+	if reason := q.ineffective(c); reason != "" {
+		gap.Kind = "ineffective_assertion"
+		gap.Message = fmt.Sprintf(
+			"the failure check in %s cannot fail because %s. Check an independent result or remove the check",
+			d.Function.Name(),
+			reason,
+		)
+	} else if !d.TargetDependent {
+		gap.Kind = "masked_test_case"
+		gap.Message = q.maskedCase(c, d)
+	}
+
+	if gap.Message != "" {
+		q.findings = append(q.findings, gap)
+	}
+}
+
+func (q *assertionQuery) ineffective(c *predicate) string {
+	test := c.branch.Cond
+	if result, known := invariantComparison(test); known && result != c.rejects {
+		return "the comparison has a fixed result for every input"
+	}
+
+	// Follow dominators, never siblings. Both the entry into a sole-predecessor
+	// arm and the opposite arm stopping the test can establish a prior decision.
+	block := c.branch.Block()
+	failure := literalDemand(c.branch, c.rejects)
+
+	remaining := q.limit
+	for b := block.Idom(); b != nil && remaining > 0; b = b.Idom() {
+		remaining--
+
+		before, ok := b.Instrs[len(b.Instrs)-1].(*ssa.If)
+		if !ok || b.Succs[0] == b.Succs[1] {
+			continue
+		}
+
+		equal, known := sameDecision(before.Cond, test)
+		if known && q.stops.requiresEdge(b, block, equal != c.rejects) {
+			return "an earlier guard already establishes the same result"
+		}
+
+		if failure.subject != nil && q.stops.excludes(before, block, failure) {
+			return "an earlier guard rules out the failure on this value"
+		}
+	}
+
+	return ""
+}
+
+// Restrict this proof to constants in the assertion. A result predicted
+// from the production body today does not make the check redundant.
+func literalDemand(branch *ssa.If, take bool) demand {
+	cmp, ok := branch.Cond.(*ssa.BinOp)
+	if !ok {
+		return demand{}
+	}
+
+	for _, v := range []ssa.Value{cmp.X, cmp.Y} {
+		if c, ok := v.(*ssa.Const); ok {
+			return comparisonDemand(cmp, map[ssa.Value]fact{v: constantFact(c)}, take)
+		}
+	}
+
+	return demand{}
+}
+
+func (stops testStops) excludes(before *ssa.If, at *ssa.BasicBlock, failure demand) bool {
+	for _, take := range []bool{true, false} {
+		if stops.requiresEdge(before.Block(), at, take) &&
+			failure.conflicts(literalDemand(before, take)) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func (stops testStops) requiresEdge(from, to *ssa.BasicBlock, take bool) bool {
+	next, other := from.Succs[0], from.Succs[1]
+	if !take {
+		next, other = other, next
+	}
+
+	return stops[other] != nil || len(next.Preds) == 1 && next.Dominates(to)
+}
+
+// Equal SSA operands refer to the same evaluation. New calls, field
+// loads or reads of a mutable collection do not have this guarantee.
+func sameDecision(a, b ssa.Value) (bool, bool) {
+	if a == b {
+		return true, true
+	}
+
+	x, ok := a.(*ssa.BinOp)
+
+	y, other := b.(*ssa.BinOp)
+	if !ok || !other || !comparisonOp(x.Op) || !sameValue(x.X, y.X) || !sameValue(x.Y, y.Y) {
+		return false, false
+	}
+
+	switch {
+	case x.Op == y.Op:
+		return true, true
+	case (x.Op == token.EQL || x.Op == token.NEQ || integerType(x.X.Type())) && complement[x.Op] == y.Op:
+		return false, true
+	}
+
+	return false, false
+}
+
+func invariantComparison(v ssa.Value) (bool, bool) {
+	cmp, ok := v.(*ssa.BinOp)
+	if !ok || !comparisonOp(cmp.Op) {
+		return false, false
+	}
+
+	if equalOperands(cmp.X, cmp.Y) {
+		return cmp.Op == token.EQL || cmp.Op == token.LEQ || cmp.Op == token.GEQ, true
+	}
+
+	call, ok := cmp.X.(*ssa.Call)
+	if !ok || !builtinNamed(call, lengthBuiltin) || (cmp.Op != token.LSS && cmp.Op != token.GEQ) {
+		return false, false
+	}
+
+	n, ok := cmp.Y.(*ssa.Const)
+
+	return cmp.Op == token.GEQ, ok && n.Value != nil && constant.Sign(n.Value) == 0
+}
+
+func equalOperands(x, y ssa.Value) bool {
+	if x != y {
+		a, ok := x.(*ssa.Call)
+		b, other := y.(*ssa.Call)
+
+		return ok && other && lengthOperand(a) != nil && lengthOperand(a) == lengthOperand(b)
+	}
+
+	switch v := x.Type().Underlying().(type) {
+	case *types.Basic:
+		return v.Info()&(types.IsBoolean|types.IsInteger|types.IsString) != 0
+	case *types.Pointer, *types.Chan:
+		return true
+	}
+
+	return false
 }
 
 func failureEdge(branch *ssa.If) (token.Pos, bool) {

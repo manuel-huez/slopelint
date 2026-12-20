@@ -193,6 +193,49 @@ func newBindings(returns *returnFacts) bindings {
 	}
 }
 
+// A different predecessor can change both cached values and formulas.
+// The index of local reads and writes describes the same instructions.
+func (p bindings) fork() bindings {
+	p.values = maps.Clone(p.values)
+	p.formulas = maps.Clone(p.formulas)
+
+	return p
+}
+
+func singleUse(v ssa.Value, x fact, inputs map[ssa.Value]fact) bindings {
+	p := newBindings(nil)
+	p.oneUse = true
+	maps.Copy(p.values, inputs)
+	p.values[v] = x
+
+	return p
+}
+
+// len describes a fixed string or slice header. An empty slice
+// may still be non-nil. Map and channel lengths are mutable.
+func (p bindings) assume(v ssa.Value, x fact) {
+	p.values[v] = x
+
+	call, ok := v.(*ssa.Call)
+	if !ok {
+		return
+	}
+
+	arg := lengthOperand(call)
+
+	n, known := x.integer()
+	if arg == nil || !known || n < 0 || n == math.MaxInt64 {
+		return
+	}
+
+	if n == 0 && arg.Type().Underlying() == types.Typ[types.String] {
+		p.values[arg] = textFact("")
+		return
+	}
+
+	p.values[arg] = fact{length: n + 1}
+}
+
 func (p bindings) get(v ssa.Value) fact {
 	if v == nil {
 		return fact{}
@@ -230,13 +273,23 @@ func (p bindings) compute(v ssa.Value) fact {
 		return p.memory().element(x)
 	case *ssa.UnOp:
 		return p.unary(x)
-	case *ssa.Call, *ssa.Extract:
+	case *ssa.Call:
 		return p.callValue(v)
+	case *ssa.Extract:
+		return p.extract(x)
 	case *ssa.Phi:
 		return p.join(x)
 	default:
 		return p.reference(v)
 	}
+}
+
+func (p bindings) extract(x *ssa.Extract) fact {
+	if _, call := x.Tuple.(*ssa.Call); call {
+		return p.callValue(x)
+	}
+
+	return p.values[x.Tuple].field(x.Index, x.Type())
 }
 
 func (p bindings) unary(x *ssa.UnOp) fact {

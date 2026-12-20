@@ -36,6 +36,25 @@ func (w pathWalker) condition(states []state, expr ast.Expr) conditionPaths {
 		}
 	}
 
+	// Keep every effect of the condition. Only the successor changes.
+	if proof := w.arms[expr]; proof.Callee != "" {
+		msg := fmt.Sprintf(
+			"for every caller of %s, condition %q evaluates to %t if reached. Keep any effects of evaluating it",
+			proof.Callee,
+			w.q.render(expr),
+			proof.Keep,
+		)
+		w.report(expr.Pos(), proof.Kind, msg)
+
+		if proof.Keep {
+			paths.no = nil
+		} else {
+			paths.yes = nil
+		}
+
+		return paths
+	}
+
 	for _, part := range parts {
 		report(part.pos, part.kind, part.msg)
 	}

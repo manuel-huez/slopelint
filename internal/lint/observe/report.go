@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"golang.org/x/tools/go/ssa"
@@ -62,16 +63,54 @@ type Redirect struct {
 
 // Removal measures one edit in isolation. Lines is the union of the
 // skipped statements and declarations that lose their last reference.
+// Signatures and test dependencies describe the final state of the
+// chain. Neither counts as deleted source.
 type Removal struct {
-	Position   string    `json:"position"`
-	Kind       string    `json:"kind"`
-	Keep       bool      `json:"keep"`
-	Lines      int       `json:"lines"`
-	Statements Span      `json:"statements"`
-	Unused     []Span    `json:"unused,omitempty"`
-	TestOnly   []Span    `json:"testOnly,omitempty"`
-	Cascade    []Removal `json:"cascade,omitempty"`
-	Truncated  bool      `json:"truncated,omitempty"`
+	Position      string            `json:"position"`
+	Kind          string            `json:"kind"`
+	Keep          bool              `json:"keep"`
+	Lines         int               `json:"lines"`
+	Statements    Span              `json:"statements"`
+	Unused        []Span            `json:"unused,omitempty"`
+	TestOnly      []Span            `json:"testOnly,omitempty"`
+	Signatures    []SignatureChange `json:"signatures,omitempty"`
+	Tests         []Span            `json:"tests,omitempty"`
+	TestHelpers   []Span            `json:"testHelpers,omitempty"`
+	RepeatedTests []RepeatedTest    `json:"repeatedTests,omitempty"`
+	Cascade       []Removal         `json:"cascade,omitempty"`
+	Truncated     bool              `json:"truncated,omitempty"`
+}
+
+// RepeatedTest is conditional on both the arm and parameter removal.
+type RepeatedTest struct {
+	Name     string `json:"name"`
+	Position string `json:"position"`
+	SameAs   string `json:"sameAs"`
+	Original string `json:"original"`
+}
+
+// SignatureChange describes one surviving function's parameter or result.
+// Index is one-based. Value is populated for newly fixed slots.
+type SignatureChange struct {
+	Function string `json:"function"`
+	Position string `json:"position"`
+	Kind     string `json:"kind"`
+	Index    int    `json:"index"`
+	Name     string `json:"name,omitempty"`
+	Value    string `json:"value,omitempty"`
+}
+
+func (s SignatureChange) label() string {
+	slot := s.Name
+	if slot == "" || slot == "_" {
+		slot = strconv.Itoa(s.Index)
+	}
+
+	if s.Value != "" {
+		slot += " = " + s.Value
+	}
+
+	return fmt.Sprintf("%q (%s %s)", s.Function, strings.ReplaceAll(s.Kind, "_", " "), slot)
 }
 
 type affectedDeclarations struct {
@@ -128,12 +167,35 @@ func (r Removal) Message() string {
 		text += fmt.Sprintf(" (%d source lines in all)", r.Lines)
 	}
 
+	if len(r.Signatures) > 0 {
+		text += ". Recheck " + r.Signatures[0].label()
+	}
+
+	text += r.testMessage(tests)
+	if r.Truncated {
+		text += ". The analysis stopped before checking all further simplifications"
+	}
+
+	return text
+}
+
+func (r Removal) testMessage(tests affectedDeclarations) string {
+	var text string
 	if tests.total > 0 {
 		text += ". Test code can still reference " + tests.label()
 	}
 
-	if r.Truncated {
-		text += ". The analysis stopped before checking all further simplifications"
+	if len(r.Tests) > 0 {
+		text += fmt.Sprintf(". Review test dependencies including %q", r.Tests[0].Name)
+	}
+
+	if len(r.RepeatedTests) != 0 {
+		test := r.RepeatedTests[0]
+		text += fmt.Sprintf(
+			". After removing unused parameters, %s repeats %s",
+			test.Name,
+			test.SameAs,
+		)
 	}
 
 	return text
@@ -442,7 +504,7 @@ func (edits changes) add(d Routine, a alternative) *choices {
 	for i := range c {
 		c[i] = Change{
 			Position: d.Files.PositionFor(a.guard.pos, false).String(),
-			Keep:     (i == 0) != a.guard.negated,
+			Keep:     a.guard.outcome(i),
 			Operand:  a.guard.operand,
 			Function: d.Function.String(),
 		}
@@ -467,7 +529,7 @@ func (c *choices) record(keep int, proof string) {
 	}
 }
 
-func (r *Report) collectChanges(edits changes) {
+func (edits changes) summarize(r *Report) {
 	r.Candidates = len(edits) * len(choices{})
 	for _, pair := range edits {
 		for _, change := range pair {

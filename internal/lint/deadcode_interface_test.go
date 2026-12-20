@@ -230,7 +230,7 @@ func TestClosedWorldFollowsRemovedCalls(t *testing.T) {
 
 	dir := newTestModule(t)
 	writeTestMain(t, dir, `for _,n:=range []int{-3,4}{println(lib.Cost(n))}
-if ok:=lib.Ready(); !ok {println(lib.Never())}`)
+if ok:=lib.Ready(true); !ok {println(lib.Never())}`)
 	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
 var alias = escaped
 var global bool
@@ -250,7 +250,7 @@ func mode(v bool) int {
  return 1
 }
 func effect(){println("always runs")}
-func stray()int{return forward(false)}
+func stray()int{println(Ready(false));return 1}
 func forward(v bool)int{return leaf(v)}
 func leaf(v bool)int{
  println("reading")
@@ -258,8 +258,8 @@ func leaf(v bool)int{
  return 3
 }
 func last()int{return 4}
-func Read()int{return forward(true)}
-func Ready()bool{if Read()!=3{return false};return true}
+func Read(v bool)int{return forward(v)}
+func Ready(v bool)bool{if Read(v)!=3{return false};return true}
 func Never()int{return 42}
 func testHelper()int{return retained(false)}
 func retained(v bool)int{if !v{return 5};return 6}
@@ -284,7 +284,7 @@ func TestKept(t *testing.T){if tested(false)+testHelper()!=12{t.Fatal("mismatch"
 		t.Fatalf("unexpected chain: %+v", root)
 	}
 
-	for i, unused := range [][]string{nil, {"stray"}, {"last"}, nil, {"Never"}} {
+	for i, unused := range [][]string{nil, {"stray"}, nil, {"last"}, {"Never"}} {
 		step := root.Cascade[i]
 		if step.Keep || step.Lines != 1+len(unused) ||
 			!slices.Equal(spanNames(step.Unused), unused) {
@@ -382,6 +382,16 @@ func TestClosedWorldRechecksLocalAssignments(t *testing.T) {
  if x!=0{warnLocal()}
  return x
 }`, both},
+		{"closure", "lib.Run(n)",
+			`func Run(n int){
+ fn:=func(){if !ok(n){warnLocal()}}
+ fn()
+}
+func ok(n int)bool{
+ if n<0{return true}
+ if n<0{return false}
+ return true
+}`, local},
 		{"boolean", "if lib.Cost(n<0)!=0{lib.Warn()}",
 			`func Cost(b bool)int{
  if b{return 0}

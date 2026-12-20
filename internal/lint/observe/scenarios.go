@@ -13,20 +13,21 @@ import (
 // An unindexed caller is an open entry point, never an empty set of inputs.
 type Routine struct {
 	Body
-	callbacks []callback
-	Callers   Callers
-	Arms      FixedArms
-	Files     *token.FileSet
-	Calls     []CallSite
-	TestOnly  bool
-	TestEntry bool
-	Limit     int
-	Reported  []int // Result slots already reported on the signature.
+	callbacks      []callback
+	Callers        Callers
+	Arms           FixedArms
+	Calls          []CallSite
+	TestOnly       bool
+	TestEntry      bool
+	CompileOnlyUse bool // Some arguments must type-check but cannot execute.
+	Limit          int
+	Reported       []int // Result slots already reported on the signature.
 }
 
 // Gap describes a specific difference between production and test paths.
 type Gap struct {
 	keep    bool
+	Guard   token.Position // Physical condition when Pos points to the enclosing statement.
 	Pos     token.Pos
 	Files   *token.FileSet
 	Kind    string
@@ -56,6 +57,10 @@ type routine struct {
 	partial           bool
 }
 
+func (r *routine) hasTestInputs() bool {
+	return r != nil && len(r.tests.inputs) != 0
+}
+
 type transfer struct {
 	target *paths
 	site   *CallSite
@@ -70,6 +75,7 @@ type Scenarios struct {
 	decls   []Routine
 	report  *Report
 	lookup  Lookup
+	returns *returnFacts
 }
 
 // TraceCalls propagates arguments across the given graph. An exclusion
@@ -103,11 +109,13 @@ func TraceCalls(decls []Routine, lookup Lookup, report *Report) Scenarios {
 		ordered = append(ordered, r)
 	}
 
+	scenarios := Scenarios{suite: s, ordered: ordered, decls: decls, report: report, lookup: lookup}
 	if len(ordered) > 0 {
-		s.run(ordered, lookup)
+		scenarios.returns = newReturnFacts(s.resolver(lookup), ordered[0].Limit)
+		scenarios.run()
 	}
 
-	return Scenarios{suite: s, ordered: ordered, decls: decls, report: report, lookup: lookup}
+	return scenarios
 }
 
 // Branches compares two over-approximations of the same program.
@@ -116,43 +124,46 @@ func (s Scenarios) Branches(
 	fixed Arguments,
 	inactive map[ast.Node]bool,
 	target func(types.Object) bool,
+	reported map[*ssa.Function][]int,
 ) []Gap {
-	s.requireAllSites(s.ordered)
-
-	counts := make(map[causes]*Obstacle)
-	out := s.duplicateTests(target)
-
-	for _, r := range s.ordered {
-		r.shareInputs(fixed)
-
-		if !r.TestOnly && len(r.tests.inputs) > 0 {
-			if s.report != nil {
-				r.tests.summarize(s.report, counts)
-			}
-
-			out = append(out, r.gaps()...)
-		}
-	}
-
-	var edits changes
+	var (
+		out   []Gap
+		edits changes
+	)
 
 	if s.report != nil {
-		s.report.Obstacles = rankObstacles(counts)
-
 		edits = make(changes)
 	}
 
+	// Prefer a local equivalence proof over one that depends on callers.
 	for _, d := range s.decls {
 		if !d.TestOnly && d.Function != nil && !d.TargetDependent {
+			d.Reported = reported[d.Function]
 			out = append(out, s.comparisons(d, edits)...)
 		}
 	}
 
-	if s.report != nil {
-		s.checkAssertions(edits, inactive, target)
+	counts := make(map[causes]*Obstacle)
+
+	for _, r := range s.ordered {
+		r.shareInputs(fixed)
+
+		if r.TestOnly {
+			continue
+		}
+
+		if s.report != nil && r.hasTestInputs() {
+			r.tests.summarize(s.report, counts)
+		}
+
+		out = append(out, r.gaps()...)
 	}
 
-	return out
+	if s.report != nil {
+		s.report.Obstacles = rankObstacles(counts)
+	}
+
+	return append(out, s.checkAssertions(edits, inactive, target)...)
 }
 
 func (d Routine) direct() bool {
@@ -296,14 +307,14 @@ type work struct {
 	input  *sample
 }
 
-func (s suite) run(ordered []*routine, lookup Lookup) {
+func (s Scenarios) run() {
 	q := worklist{
-		returns: newReturnFacts(s.resolver(lookup), ordered[0].Limit),
+		returns: s.returns,
 		entries: make(map[*ssa.Function]bindings),
 	}
 
-	for _, r := range ordered {
-		q.connect(r, s)
+	for _, r := range s.ordered {
+		q.connect(r, s.suite)
 	}
 
 	q.entries = nil

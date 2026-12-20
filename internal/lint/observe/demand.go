@@ -103,6 +103,40 @@ func comparisonDemand(b *ssa.BinOp, values map[ssa.Value]fact, pass bool) demand
 
 func exactBound(x fact) bool { return x.IsNil() || x.Value != nil }
 
+// Compare two requirements on the same immutable observation. Equality
+// fixes the value. Otherwise two intervals conflict if they are disjoint.
+func (d demand) conflicts(other demand) bool {
+	if d.subject != other.subject || d.query != other.query || d.argument != other.argument {
+		return false
+	}
+
+	if d.op == token.EQL {
+		d, other = other, d
+	}
+
+	if other.op == token.EQL {
+		ok, known := compareFacts(d.op, other.bound, d.bound).boolean()
+		return known && !ok
+	}
+
+	return d.above(other) || other.above(d)
+}
+
+func (d demand) above(upper demand) bool {
+	if d.op != token.GEQ && d.op != token.GTR || upper.op != token.LEQ && upper.op != token.LSS {
+		return false
+	}
+
+	op := token.GEQ
+	if d.op == token.GEQ && upper.op == token.LEQ {
+		op = token.GTR
+	}
+
+	separate, _ := compareFacts(op, d.bound, upper.bound).boolean()
+
+	return separate
+}
+
 func (d *demand) stringTest(call *ssa.Call, values map[ssa.Value]fact) {
 	fn := staticFunc(call)
 	if op, _ := stringFunction(fn); op == nil || len(call.Call.Args) != 2 {

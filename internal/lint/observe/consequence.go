@@ -12,37 +12,68 @@ import (
 	"golang.org/x/tools/go/ssa"
 )
 
+// Consequence links a signature finding to the caller or callee guard
+// described in its message. Other guards are independent edits.
+type Consequence struct {
+	Guard token.Position
+	check string
+	skip  Exclusion
+}
+
+func (c Consequence) Message() string {
+	return c.check + c.skip.Message("")
+}
+
 // InputConsequence reports checks on the original parameter value. A
 // later assignment to the same Go variable has a different SSA value.
 func (c *Constants) InputConsequence(
 	body Body,
 	param *types.Var,
-	fset *token.FileSet,
-) string {
+	arms FixedArms,
+) Consequence {
 	fn := body.Function
 	if fn == nil || body.TargetDependent {
-		return ""
+		return Consequence{}
 	}
 
 	for _, v := range fn.Params {
 		if v.Object() == param {
-			msg, arm := c.consequence(v, fset, body.Info)
-			return msg + arm
+			return c.consequence(
+				v,
+				CallSite{Files: body.Files, Info: body.Info, Arms: arms},
+				"api_overkill",
+			)
 		}
 	}
 
-	return ""
+	return Consequence{}
 }
 
-// Consequences reports only guards that were not already fixed before
-// the edit. A newly fixed normal result can constrain the caller too.
+// Consequences returns the result slots and reports the guards that became
+// fixed after the edit. A fixed normal result can constrain the caller too.
 // Keep the call itself: producing the result can still have effects.
-func (c *Constants) Consequences(d Routine, yield func(Arm, Exclusion)) bool {
+func (c *Constants) Consequences(d Routine, yield func(Arm, Exclusion)) []int {
+	c.changedGuards(d, yield)
+
+	var fixed []int
+
+	for i := range d.Function.Signature.Results().Len() {
+		if c.result(d.Body, i) != "" && c.before.result(d.Body, i) == "" {
+			fixed = append(fixed, i)
+		}
+	}
+
+	return fixed
+}
+
+// Closures own their control flow but share the outer declaration's
+// source references. A closure result is not a result of that declaration.
+func (c *Constants) changedGuards(d Routine, yield func(Arm, Exclusion)) {
 	paths := c.normalExits(d.Function)
 	before := c.before.normalExits(d.Function)
 
 	if paths == nil || before == nil {
-		return false
+		return
 	}
 
 	if len(paths.decisions) > 0 {
@@ -69,13 +100,10 @@ func (c *Constants) Consequences(d Routine, yield func(Arm, Exclusion)) bool {
 		)
 	}
 
-	for i := range d.Function.Signature.Results().Len() {
-		if c.result(d.Body, i) != "" && c.before.result(d.Body, i) == "" {
-			return true
-		}
+	for _, inner := range d.Function.AnonFuncs {
+		d.Function = inner
+		c.changedGuards(d, yield)
 	}
-
-	return false
 }
 
 // One SSA value can control several guards. Intersect the decisions at
@@ -275,6 +303,7 @@ func resultCallSlot(value ssa.Value) (*ssa.Call, int) {
 // CallSite keeps the caller's own file set. Repository packages need not
 // share token positions, even when they share one SSA program.
 type CallSite struct {
+	Arms            FixedArms
 	TargetDependent bool
 	Direct          []Input
 	observed        bool
@@ -289,8 +318,8 @@ type CallSite struct {
 
 // ResultConsequence uses the same branch decisions as the proof of the
 // caller's return values. Never infer a decision from a variable's name.
-func (c *Constants) ResultConsequence(fn *ssa.Function, slot int, calls []CallSite) string {
-	var partial string
+func (c *Constants) ResultConsequence(fn *ssa.Function, slot int, calls []CallSite) Consequence {
+	var best Consequence
 
 	for _, site := range calls {
 		if site.Test {
@@ -304,33 +333,29 @@ func (c *Constants) ResultConsequence(fn *ssa.Function, slot int, calls []CallSi
 			continue
 		}
 
-		msg, arm := c.consequence(resultValue(call, slot), site.Files, site.Info)
-		if arm != "" {
-			return msg + arm
-		}
-
-		if partial == "" {
-			partial = msg
+		effect := c.consequence(resultValue(call, slot), site, "constant_result")
+		if best.check == "" || effect.skip.Lines > best.skip.Lines {
+			best = effect
 		}
 	}
 
-	return partial
+	return best
 }
 
 func (c *Constants) consequence(
 	v ssa.Value,
-	files *token.FileSet,
-	info *types.Info,
-) (string, string) {
+	site CallSite,
+	kind string,
+) Consequence {
 	if v == nil {
-		return "", ""
+		return Consequence{}
 	}
 
 	fn := v.Parent()
 
 	paths := c.normalExits(fn)
 	if paths == nil || len(paths.decisions[v]) == 0 {
-		return "", ""
+		return Consequence{}
 	}
 
 	checks := paths.decisions[v]
@@ -344,7 +369,7 @@ func (c *Constants) consequence(
 			continue
 		}
 
-		for _, pos := range paths.bools.positions(d, info) {
+		for _, pos := range paths.bools.positions(d, site.Info) {
 			if !first.pos.IsValid() || pos < first.pos {
 				first = d
 				first.pos = pos
@@ -355,34 +380,57 @@ func (c *Constants) consequence(
 	}
 
 	if !first.pos.IsValid() {
-		return "", ""
+		return Consequence{}
 	}
 
-	loc := files.PositionFor(first.pos, false)
-	msg := fmt.Sprintf(
-		". The %s at %s:%d:%d evaluates to %t when reached",
-		first.operation,
-		filepath.Base(loc.Filename),
-		loc.Line,
-		loc.Column,
-		first.value,
-	)
+	var effect Consequence
 
-	excluded := ExcludedBy(fn.Syntax(), files, func(expr ast.Expr) (bool, bool) {
+	selected := first
+	known := decisions(func(expr ast.Expr) (bool, bool) {
 		value, ok := facts[conditionPos(expr)]
 		return value, ok
 	})
+	exclusions(
+		fn.Syntax(),
+		site.Files,
+		known,
+		func(_ token.Pos, expr ast.Expr, keep bool, skip Exclusion) {
+			site.Arms.Record(expr, expr.Pos(), kind, keep)
 
-	return msg, excluded.Message("")
+			if skip.Lines > effect.skip.Lines {
+				effect.skip = skip
+				effect.Guard = site.Files.PositionFor(expr.Pos(), false)
+				selected = decision{operation: "condition", pos: expr.Pos(), value: keep}
+			}
+		},
+	)
+
+	loc := site.Files.PositionFor(selected.pos, false)
+	effect.check = fmt.Sprintf(
+		". The %s at %s:%d:%d evaluates to %t when reached",
+		selected.operation,
+		filepath.Base(loc.Filename),
+		loc.Line,
+		loc.Column,
+		selected.value,
+	)
+
+	return effect
+}
+
+// Enclosing returns the top-level function that owns this source range.
+func Enclosing(fn *ssa.Function) *ssa.Function {
+	for fn.Parent() != nil {
+		fn = fn.Parent()
+	}
+
+	return fn
 }
 
 // A closure inherits its declaration's build dependencies. Entry points
 // and other unindexed callers can still check a known boolean or nil.
 func (lookup Lookup) stableCaller(fn *ssa.Function) bool {
-	for fn.Parent() != nil {
-		fn = fn.Parent()
-	}
-
+	fn = Enclosing(fn)
 	obj, ok := fn.Object().(*types.Func)
 
 	return ok && lookup.Stable(obj) == fn
@@ -391,11 +439,51 @@ func (lookup Lookup) stableCaller(fn *ssa.Function) bool {
 // Exclusion identifies one range of statements skipped under a set of
 // assumptions. The span includes comments and whitespace between them.
 type Exclusion struct {
-	Start, End token.Pos
-	decision   token.Pos
-	outcome    outcome
-	Lines      int
-	detail     string
+	Start, End  token.Pos
+	replacement bool
+	decision    token.Pos
+	outcome     outcome
+	Lines       int
+	detail      string
+}
+
+// Branches and implicit interface conversions can have no token. Check
+// their block in the edited graph. Recovery is an independent entry.
+func (c *Constants) excludes(ref ssa.Instruction) bool {
+	if c == nil {
+		return false
+	}
+
+	fn := ref.Parent()
+	decl, _ := Enclosing(fn).Syntax().(*ast.FuncDecl)
+
+	skips := c.skipped[decl]
+	if len(skips) == 0 || ref.Block() == fn.Recover {
+		return false
+	}
+
+	if ref.Pos().IsValid() {
+		return skippedInstruction(ref, skips)
+	}
+
+	out := c.normalExits(fn)
+
+	return out != nil && !out.visited[ref.Block().Index]
+}
+
+// A phi's source position identifies its declaration, not an executed use.
+func skippedInstruction(ref ssa.Instruction, skips []Exclusion) bool {
+	if _, merge := ref.(*ssa.Phi); len(skips) == 0 || merge || !ref.Pos().IsValid() {
+		return false
+	}
+
+	for _, cut := range skips {
+		if cut.Start <= ref.Pos() && ref.Pos() < cut.End {
+			return true
+		}
+	}
+
+	return false
 }
 
 func (e Exclusion) Message(scope string) string {
@@ -480,7 +568,7 @@ func (c *Constants) cuts(fn *ssa.Function, skipped []Exclusion) map[*ssa.If]outc
 	var uses booleanUses
 
 	guards := guardPositions(fn)
-	obj, _ := fn.Object().(*types.Func)
+	obj, _ := Enclosing(fn).Object().(*types.Func)
 	info := c.lookup(obj).Info
 	edits := make(map[*ssa.If]outcome)
 
@@ -635,9 +723,10 @@ func forced(expr ast.Expr, known func(ast.Expr) (bool, bool)) (bool, bool) {
 type FixedArms map[ast.Expr]Arm
 
 type Arm struct {
-	Pos  token.Pos
-	Kind string
-	Keep bool
+	Pos    token.Pos
+	Kind   string
+	Keep   bool
+	Callee string // Function whose complete set of incoming calls fixes this decision.
 }
 
 // Record retains the actual proof site, not a reconstruction from a
@@ -650,6 +739,10 @@ func (a FixedArms) Record(expr ast.Expr, pos token.Pos, kind string, keep bool) 
 	if before, found := a[expr]; found {
 		if before.Keep != keep {
 			a[expr] = Arm{}
+		} else if before.Kind == "constant_result" || before.Kind == "api_overkill" {
+			// A diagnostic at the guard owns its cascade in preference
+			// to a declaration that points to the same guard.
+			a[expr] = Arm{Pos: pos, Kind: kind, Keep: keep}
 		}
 
 		return
@@ -667,7 +760,9 @@ func (a FixedArms) Excluded(fn *ast.FuncDecl, files *token.FileSet, yield func(A
 	}
 	exclusions(fn, files, known, func(_ token.Pos, expr ast.Expr, _ bool, skip Exclusion) {
 		if skip.Lines > 0 {
-			yield(a[expr], skip)
+			arm := a[expr]
+			skip.replacement = arm.Kind == redundantBranch || arm.Kind == "redundant_guard"
+			yield(arm, skip)
 		}
 	})
 }

@@ -18,12 +18,12 @@ const (
 	branchArms      = 2
 )
 
-// The paths must return immediately or meet at the same program point.
-// In the latter case the only values that can differ are the join's Phis.
+// The paths must return or meet at the same program point. At a join
+// the only values that can differ are the incoming Phi operands.
 type alternative struct {
 	guard   sourceGuard
 	branch  *ssa.If
-	early   *ssa.Return
+	direct  *ssa.Return
 	values  []branchValue
 	returns [branchArms]token.Pos
 }
@@ -53,9 +53,9 @@ func compareArms(branch *ssa.If) alternative {
 	}
 
 	if x != nil || y != nil {
-		a.early = x
+		a.direct = x
 		if x == nil {
-			a.early = y
+			a.direct = y
 		}
 
 		return a
@@ -159,8 +159,8 @@ func nilValue(v ssa.Value) bool {
 }
 
 func (a alternative) observable(reported []int) bool {
-	if a.early != nil {
-		return a.early.Pos().IsValid()
+	if a.direct != nil {
+		return a.direct.Pos().IsValid()
 	}
 
 	return slices.ContainsFunc(a.values, func(v branchValue) bool {
@@ -205,6 +205,10 @@ func (s suite) comparisons(d Routine, edits changes) []Gap {
 
 		gap := s.simplification(d, a, pair)
 		if gap.Pos.IsValid() {
+			if gap.Kind != redundantBranch && a.guard.cond != nil {
+				gap.Guard = d.Files.PositionFor(a.guard.cond.Pos(), false)
+			}
+
 			out = append(out, gap)
 		}
 	}
@@ -236,17 +240,15 @@ func (s suite) simplification(d Routine, a alternative, edits *choices) Gap {
 }
 
 func (s suite) redirect(d Routine, a alternative, edits *choices) Gap {
-	if a.early != nil {
-		return a.bypass(d, edits)
-	}
-
 	var (
 		equal Gap
 		cost  int
 	)
 
 	for keep := range branchArms {
-		if a.preserves(keep) {
+		// Compare all inputs locally, stopping at this function's exits.
+		local := impact{useTrace: suite(nil).trace()}
+		if local.preserves(a, keep) {
 			edits.record(keep, equivalentProof)
 
 			// When both directions work, prefer doing less. In particular
@@ -263,7 +265,7 @@ func (s suite) redirect(d Routine, a alternative, edits *choices) Gap {
 		return equal
 	}
 
-	if r := s[d.Function]; r != nil && r.tests.choices[a.branch] == either &&
+	if r := s[d.Function]; r != nil && r.tests.choices[a.branch] != 0 &&
 		r.production.choices[a.branch] != 0 {
 		return r.bestChange(s, a, edits)
 	}
@@ -273,7 +275,7 @@ func (s suite) redirect(d Routine, a alternative, edits *choices) Gap {
 
 func (a alternative) armCost(keep int) int {
 	b := a.branch.Block().Succs[keep]
-	if join := a.values[0].join; join != nil && b == join.Block() {
+	if a.direct == nil && a.values[0].join != nil && b == a.values[0].join.Block() {
 		return 0
 	}
 
@@ -289,6 +291,11 @@ type sourceGuard struct {
 	negated    bool
 	switchCase bool
 	operand    bool
+}
+
+// SSA swaps successors when it strips a negation from the source check.
+func (g sourceGuard) outcome(keep int) bool {
+	return (keep == 0) != g.negated
 }
 
 type guardIndex map[token.Pos]sourceGuard
@@ -444,13 +451,15 @@ func (guards guardIndex) condition(expr ast.Expr, at token.Pos) sourceGuard {
 }
 
 func (d Routine) equalResults(a alternative, keep int) Gap {
+	outcome := a.guard.outcome(keep)
 	action := "the same assignments can serve both outcomes of this check"
 
 	switch {
-	case a.early != nil:
-		action = "remove the arm ending in the early return at " + sourcePoint(
-			d.Files,
-			a.early.Pos(),
+	case a.direct != nil:
+		action = fmt.Sprintf(
+			"inline the %t path for both outcomes and remove the return at %s",
+			outcome,
+			sourcePoint(d.Files, a.direct.Pos()),
 		)
 	case a.guard.switchCase:
 		action = fmt.Sprintf("this case and the fallback at %s can share one return",
@@ -469,14 +478,14 @@ func (d Routine) equalResults(a alternative, keep int) Gap {
 	case !a.guard.switchCase:
 		action = fmt.Sprintf(
 			"use the assignments for %t on both paths",
-			(keep == 0) != a.guard.negated,
+			outcome,
 		)
 	}
 
 	return Gap{
 		Files: d.Files,
 		Pos:   a.guard.pos,
-		keep:  (keep == 0) != a.guard.negated,
+		keep:  outcome,
 		Kind:  redundantBranch,
 		Message: fmt.Sprintf(
 			"in %q, %s. This preserves every result. Keep any work done by the condition",
@@ -492,9 +501,7 @@ func (r *routine) bestChange(s suite, a alternative, edits *choices) Gap {
 	var best Gap
 
 	for keep := 1; keep >= 0; keep-- {
-		// A caller proof applies to this edge only. Replacing a shared
-		// return would also change paths that bypass this branch.
-		if a.returns[1-keep].IsValid() && len(a.branch.Block().Succs[1-keep].Preds) > 1 {
+		if !r.testedChange(a, keep) {
 			continue
 		}
 
@@ -527,6 +534,59 @@ func (r *routine) bestChange(s suite, a alternative, edits *choices) Gap {
 	return best
 }
 
+// With only one tested arm, changing the other arm would trivially
+// preserve every test. Instead ask whether the tests would notice if
+// they got the same behavior production already gets.
+func (r *routine) testedChange(a alternative, keep int) bool {
+	// A caller proof applies to this edge only. Replacing a shared
+	// return would also change paths that bypass this branch.
+	branch := a.branch
+	if !a.canKeep(keep) ||
+		a.returns[1-keep].IsValid() && len(branch.Block().Succs[1-keep].Preds) > 1 {
+		return false
+	}
+
+	tested := r.tests.choices[branch]
+	if tested == either {
+		return true
+	}
+
+	return tested == chosenEdge(keep != 0) &&
+		r.production.choices[branch] == chosenEdge(keep == 0) &&
+		r.completeInputs() && !r.CompileOnlyUse
+}
+
+func (p *impact) preserves(a alternative, keep int) bool {
+	changes := make(changedValues)
+	ok := a.compare(keep, nil, func(r *relation, value branchValue) bool {
+		d, known := r.delta(value.sides[0], value.sides[1])
+		if known && len(d) == 0 {
+			return true
+		}
+
+		if value.join == nil {
+			return false
+		}
+
+		if !known {
+			// Different strings, for example, can still give the same
+			// length at every use.
+			change := results{
+				original: r.values.get(value.sides[0]),
+				modified: r.values.get(value.sides[1]),
+			}
+
+			return p.unseen(value.join, nil, compareInput(value.join, change, nil, nil))
+		}
+
+		changes[value.join] = d
+
+		return true
+	})
+
+	return ok && (len(changes) == 0 || changes.converge(a.values[0].join.Block()))
+}
+
 func (p *impact) unchanged(paths *paths, a alternative, keep int) bool {
 	for _, input := range paths.inputs {
 		if !input.reaches(a.branch) {
@@ -540,24 +600,22 @@ func (p *impact) unchanged(paths *paths, a alternative, keep int) bool {
 			continue
 		}
 
-		r := onEdge(a.branch, keep == 1)
-		for _, v := range a.values {
-			if diff, ok := r.delta(v.sides[0], v.sides[1]); ok && len(diff) == 0 {
-				continue
+		if !a.compare(keep, input.args, func(r *relation, v branchValue) bool {
+			original, modified := v.sides[1-keep], v.sides[keep]
+
+			diff, ok := r.delta(original, modified)
+			if ok && len(diff) == 0 {
+				return true
 			}
 
-			change := results{values.get(v.sides[1-keep]), values.get(v.sides[keep])}
-			if change.identical() {
-				continue
-			}
-
+			change := results{r.values.get(original), r.values.get(modified), diff}
 			if v.join != nil {
-				if !p.unseen(v.join, nil, compareInput(v.join, change, input, paths.Files)) {
-					return false
-				}
-			} else if !p.returned(input, v.result, change, nil) {
-				return false
+				return p.unseen(v.join, nil, compareInput(v.join, change, input, paths.Files))
 			}
+
+			return p.returned(input, v.result, change, nil)
+		}) {
+			return false
 		}
 	}
 
@@ -566,7 +624,10 @@ func (p *impact) unchanged(paths *paths, a alternative, keep int) bool {
 
 // Even equal strings can have distinct backing addresses visible to
 // reflection. A consumer that reads only the text can still agree.
-type results struct{ original, modified fact }
+type results struct {
+	original, modified fact
+	diff               linearDelta
+}
 
 func (v fact) identifiesValue() bool {
 	return v.IsNil() || v.Value != nil && v.Value.Kind() != constant.String
@@ -579,7 +640,15 @@ func (d results) identical() bool {
 func (r *routine) changeGap(a alternative, keep int, evidence string, equivalent bool) Gap {
 	var action string
 
+	outcome := a.guard.outcome(keep)
+
 	switch {
+	case a.direct != nil:
+		action = fmt.Sprintf(
+			"inlining the %t path for both outcomes and removing the return at %s",
+			outcome,
+			sourcePoint(r.Files, a.direct.Pos()),
+		)
 	case a.returns[keep].IsValid():
 		before, after := a.returns[1-keep], a.returns[keep]
 		action = fmt.Sprintf(
@@ -590,7 +659,7 @@ func (r *routine) changeGap(a alternative, keep int, evidence string, equivalent
 	default:
 		action = fmt.Sprintf(
 			"using the value selected when this condition is %t",
-			(keep == 0) != a.guard.negated,
+			outcome,
 		)
 	}
 
@@ -608,7 +677,7 @@ func (r *routine) changeGap(a alternative, keep int, evidence string, equivalent
 
 	return Gap{
 		Pos:   a.guard.pos,
-		keep:  (keep == 0) != a.guard.negated,
+		keep:  outcome,
 		Files: r.Files,
 		Kind:  kind,
 		Message: fmt.Sprintf(

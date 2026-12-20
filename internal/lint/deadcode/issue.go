@@ -469,11 +469,11 @@ func (graph *deadCodeGraph) inputImpact(
 	message := ""
 
 	if writers := testWriters(sites); writers != "" {
-		if evidence := graph.inputEvidence(
+		if evidence := scan.signatures.inputEvidence(
 			largest.root,
 			guard,
 			sites,
-			scan.signatures,
+			graph.edges,
 		); evidence != "" {
 			return evidence
 		}
@@ -502,16 +502,17 @@ func (graph *deadCodeGraph) sourceBody(obj *types.Func) observe.Body {
 
 	return observe.Body{
 		Function:        graph.calls.program.FuncValue(fn),
+		Files:           decl.pkg.FSet,
 		Info:            decl.pkg.TypesInfo,
 		TargetDependent: graph.usesBuildTarget(key),
 	}
 }
 
-func (graph *deadCodeGraph) inputEvidence(
+func (scan *signatureScan) inputEvidence(
 	root deadCodeDecl,
 	guard fieldSite,
 	sites []fieldSite,
-	signatures *signatureScan,
+	edges deadCodeEdges,
 ) string {
 	obj, ok := root.obj.(*types.Func)
 	if !ok {
@@ -522,19 +523,18 @@ func (graph *deadCodeGraph) inputEvidence(
 	// helper, even if the outer calls appear identical.
 	key := deadCodeObjectKey(obj)
 
-	sig := signatures.functions[key]
+	sig := scan.functions[key]
 	if sig == nil || sig.fixed {
 		return ""
 	}
 
-	if _, recursive := graph.edges.reachable(graph.edges[key])[key]; recursive {
+	if _, recursive := edges.reachable(edges[key])[key]; recursive {
 		return ""
 	}
 
-	lookup := observe.Lookup(graph.sourceBody)
 	probe := observe.Probe{
-		Target:  lookup.Stable(obj),
-		Resolve: lookup.Stable,
+		Target:  scan.lookup.Stable(obj),
+		Resolve: scan.lookup.Stable,
 		Limit:   root.pkg.MaxStates,
 	}
 
@@ -547,7 +547,7 @@ func (graph *deadCodeGraph) inputEvidence(
 		}
 	}
 
-	graph.checkInputTests(&probe, append(tests, sig.tests...))
+	scan.checkInputTests(&probe, append(tests, sig.tests...))
 
 	return probe.Evidence(
 		selectorBase(guard),
@@ -556,7 +556,7 @@ func (graph *deadCodeGraph) inputEvidence(
 	)
 }
 
-func (graph *deadCodeGraph) checkInputTests(probe *observe.Probe, tests []fieldSite) {
+func (scan *signatureScan) checkInputTests(probe *observe.Probe, tests []fieldSite) {
 	seen := make(map[*ast.FuncDecl]bool)
 	for _, site := range tests {
 		if site.fn == nil || seen[site.fn] {
@@ -573,7 +573,7 @@ func (graph *deadCodeGraph) checkInputTests(probe *observe.Probe, tests []fieldS
 			continue
 		}
 
-		probe.CheckTest(graph.calls.program.FuncValue(test), site.pkg.FSet)
+		probe.CheckTest(scan.calls.program.FuncValue(test), site.pkg.FSet)
 	}
 }
 
@@ -822,7 +822,7 @@ func identUses(info *types.Info, expr ast.Expr, obj types.Object) bool {
 func (graph *deadCodeGraph) signatureFindings(scan *signatureScan) []Finding {
 	var findings []Finding
 
-	constants := observe.NewConstants(graph.sourceBody, scan.inputs)
+	constants := scan.constants
 
 	for key, sig := range scan.functions {
 		if sig.fixed || sig.helper != nil {
@@ -846,15 +846,19 @@ func (graph *deadCodeGraph) signatureFindings(scan *signatureScan) []Finding {
 
 		for index, use := range sig.slots {
 			kind, detail := use.diagnostic()
+
+			var effect observe.Consequence
+
 			if use.observed && sig.caller != "" {
 				if value := constants.Fixed(body, index); value != "" {
-					sig.reported = append(sig.reported, index)
+					effect = constants.ResultConsequence(body.Function, index, sig.calls)
+					scan.reported[body.Function] = append(scan.reported[body.Function], index)
 					kind = "constant_result"
 					detail = fmt.Sprintf(
 						" is always %s on normal return. Preserve the work and simplify callers including %s",
 						value,
 						sig.caller,
-					) + constants.ResultConsequence(body.Function, index, sig.calls)
+					) + effect.Message()
 				}
 			}
 
@@ -865,7 +869,13 @@ func (graph *deadCodeGraph) signatureFindings(scan *signatureScan) []Finding {
 			message := fmt.Sprintf("result %d of %q", index+1, decl.name) + detail
 			findings = append(
 				findings,
-				Finding{Kind: kind, Pos: decl.pos, FSet: decl.pkg.FSet, Message: message},
+				Finding{
+					Kind:    kind,
+					Pos:     decl.pos,
+					FSet:    decl.pkg.FSet,
+					Message: message,
+					Guard:   effect.Guard,
+				},
 			)
 		}
 	}
@@ -888,13 +898,15 @@ func (scan *signatureScan) inputFindings(
 		finding := Finding{Kind: "api_overkill", Pos: param.Pos(), FSet: decl.pkg.FSet}
 		switch {
 		case known && scan.calls.program != nil:
+			effect := constants.InputConsequence(body, param, decl.pkg.Arms)
+			finding.Guard = effect.Guard
 			finding.Message = fmt.Sprintf(
 				`parameter %q of %q always receives %s across production and test calls. Simplify the signature and its callers including %s`,
 				param.Name(),
 				decl.name,
 				value.Text(),
 				sig.caller,
-			) + constants.InputConsequence(body, param, decl.pkg.FSet)
+			) + effect.Message()
 		case known && value.ZeroOption() && decl.owner == "" && decl.node.(*ast.FuncDecl).Doc == nil:
 			finding.Message = fmt.Sprintf(
 				`private function %q parameter %q is always called with zero value %q`,

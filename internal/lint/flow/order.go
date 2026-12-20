@@ -62,8 +62,9 @@ func (t *term) comparison(want bool) comparison {
 
 type assumption struct {
 	comparison
-	expr ast.Expr
-	want bool
+	expr   ast.Expr
+	want   bool
+	caller *evidence
 }
 
 // Every term in an assumption is immutable. Clones can share the prefix
@@ -273,20 +274,70 @@ func (a assumptions) bound(x, y *term) (order, *assumption) {
 }
 
 func (c conditionEval) orderTruth(st state, expr ast.Expr) (triState, *evidence) {
-	test := c.q.stableValue(expr)
-	if test == nil {
-		return triUnknown, nil
+	var (
+		truth triState
+		why   *assumption
+	)
+
+	if test := c.q.stableValue(expr); test != nil {
+		truth, why = st.order.truth(test)
 	}
 
-	truth, why := st.order.truth(test)
-	if why == nil || why.expr == nil {
+	if truth == triUnknown {
+		truth, why = c.compareInputs(st, expr)
+	}
+
+	if why == nil {
 		return truth, nil
+	}
+
+	if why.expr == nil {
+		return truth, why.caller
 	}
 
 	return truth, &evidence{
 		pos:  why.expr.Pos(),
 		text: c.q.render(why.expr) + " is " + strconv.FormatBool(why.want),
 	}
+}
+
+// A caller bound names the value on entry. Only read it through a live
+// fact, never through the expression cache shared by all paths.
+func (c conditionEval) compareInputs(st state, expr ast.Expr) (triState, *assumption) {
+	// Caller bounds precede all assumptions from local conditions.
+	if len(st.order) == 0 || st.order[0].caller == nil || len(st.facts) == 0 {
+		return triUnknown, nil
+	}
+
+	e, ok := ast.Unparen(expr).(*ast.BinaryExpr)
+	if !ok || comparisons[e.Op] == 0 {
+		return triUnknown, nil
+	}
+
+	x, changedX := c.inputOperand(st, e.X)
+
+	y, changedY := c.inputOperand(st, e.Y)
+	if x == nil || y == nil || !changedX && !changedY {
+		return triUnknown, nil
+	}
+
+	return st.order.decide(comparison{x: x, y: y, set: comparisons[e.Op]})
+}
+
+func (c conditionEval) inputOperand(st state, expr ast.Expr) (*term, bool) {
+	if !orderedBasic(c.q.info.TypeOf(expr)) {
+		return nil, false
+	}
+
+	stable := c.q.stableValue(expr)
+
+	if sym, ok := c.q.symbolOf(expr); ok && !c.q.indirectTarget(expr) {
+		if input := st.facts[sym.key].input; input != nil {
+			return input, input != stable
+		}
+	}
+
+	return stable, false
 }
 
 func (a assumptions) truth(test *term) (triState, *assumption) {

@@ -98,6 +98,116 @@ func TestCost(t *testing.T){
 	check(false)
 }
 
+func TestClosedWorldSeparatesProductionArguments(t *testing.T) {
+	t.Parallel()
+
+	dir := newTestModule(t)
+	writeTestMain(
+		t,
+		dir,
+		`println(lib.Fetch(3),lib.Schedule(3),lib.Open(3),lib.Vary(1),lib.Vary(2),lib.Box(3))`,
+	)
+	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
+func Fetch(days int) int { return days + 1 }
+func Schedule(days int) int { return next(days) }
+func next(offset int) int { return offset + 2 }
+func Open(days int) int { return days + 3 }
+func Vary(days int) int { return days + 4 }
+func Box(days int) int { return days + 5 }
+`)
+	path := filepath.Join(dir, "lib", "workflow_test.go")
+
+	const test = `package lib_test
+import ("testing";"unsafe";"example.com/sample/lib")
+func check(t *testing.T,n int) {
+ if lib.Fetch(n)!=n+1 || lib.Schedule(1)!=3 || lib.Open(len(t.Name()))<3 { t.Fatal("bad result") }
+}
+func TestCalendar(t *testing.T) {
+ check(t,3)
+ if lib.Vary(3)!=7 || lib.Box(3)!=8 {t.Fatal("wrong value")}
+ _=unsafe.Sizeof(lib.Box(4))
+}
+`
+
+	opts := Options{ClosedWorld: true, CacheEnabled: true, cacheDir: t.TempDir(), MaxStates: 1}
+	read := func(source string) string {
+		t.Helper()
+		writeFile(t, path, source)
+
+		issues, err := LintRepository(t.Context(), nil, dir, opts, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var got []string
+
+		for _, issue := range issues {
+			if issue.Kind == apiOverkillKind || issue.Kind == "test_only_parameter" {
+				got = append(got, issue.Kind+" "+issue.Message)
+			}
+		}
+
+		return strings.Join(got, "\n")
+	}
+
+	got := read(test)
+	if !strings.Contains(got, `api_overkill parameter "days" of "Fetch" always receives 3`) ||
+		!strings.Contains(got, `test_only_parameter parameter "days" of "Schedule"`) ||
+		!strings.Contains(got, `test_only_parameter parameter "offset" of "next"`) ||
+		strings.Count(got, "workflow_test.go:4") != 2 || strings.Count(got, "\n") != 2 {
+		t.Fatalf("caller separation:\n%s", got)
+	}
+
+	got = read(strings.Replace(test, "check(t,3)", "check(t,1)", 1))
+	if strings.Contains(got, apiOverkillKind) ||
+		!strings.Contains(got, `test_only_parameter parameter "days" of "Fetch"`) {
+		t.Fatalf("test edit retained a fixed parameter:\n%s", got)
+	}
+}
+
+func TestClosedWorldJoinsDecisionsAfterTransform(t *testing.T) {
+	t.Parallel()
+
+	const (
+		library = `package lib
+import ("errors";"strings")
+func Validate(text string)error{
+ clean:=strings.TrimSpace(text)
+ println(clean)
+ if clean==""{return errors.New("empty")}
+ return nil
+}
+`
+		entry = `println(lib.Validate(" Red "),lib.Validate("Blue"))`
+	)
+	for _, tc := range []struct {
+		arg   string
+		fixed bool
+	}{
+		{`"Green"`, true},
+		{`"  "`, false},
+		{`t.Name()`, false},
+	} {
+		issues, report := (branchFixture{
+			entry: entry,
+			lib:   library,
+			tests: `package lib_test
+import ("testing";"example.com/sample/lib")
+func TestValidate(t *testing.T){if lib.Validate(` + tc.arg + `)!=nil{t.Error("name")}}`,
+		}).analyze(t)
+		if hasIssueKind(issues, "redundant_condition") != tc.fixed ||
+			hasIssueKind(issues, constantResultKind) != tc.fixed ||
+			(len(report.Removals) == 1) != tc.fixed {
+			t.Fatalf(
+				"argument %s, findings %s, edits %+v",
+				tc.arg,
+				joinMessages(issues),
+				report.Removals,
+			)
+		}
+	}
+}
+
 func TestClosedWorldCallbackSelection(t *testing.T) {
 	t.Parallel()
 	dir := newTestModule(t)
@@ -257,7 +367,8 @@ func TestClosedWorldChecksTestBranches(t *testing.T) {
 	writeTestMain(
 		t,
 		dir,
-		`println(lib.Window(3,1),lib.First(nil),lib.Price(false),lib.Mode("retry"),lib.More(0),lib.Mutable(0),lib.Sparse(0),lib.Unknown(0),lib.Fall("stop"))
+		`for _,n:=range []int{-3,4}{println(lib.DuplicateGuard(n))}
+		println(lib.Window(3,1),lib.First(nil),lib.Price(false),lib.Mode("retry"),lib.More(0),lib.Mutable(0),lib.Sparse(0),lib.Unknown(0),lib.Fall("stop"))
 		o:=lib.Options{Retry:true, Names:[]string{"all"}};println(lib.Send(o),lib.Batch(o),lib.Mutated(o),lib.Escaped(o),lib.Swapped(o))
 		println(lib.Matches(o,[]string{"first"}), lib.Input(true), lib.System(), lib.Report())
 		println(lib.Wrapper(true),lib.Pair(true,false),lib.Pair(false,true),lib.Zero(true),lib.Same(0),lib.Later(2),lib.Mixed(true,false),lib.Copy(false))`,
@@ -270,6 +381,7 @@ func Check(start,end int) int {
 `)
 	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
 import ("example.com/sample/bounds";"runtime";"strings")
+func DuplicateGuard(n int) int {if n<0{return 0}; if n<0{return 9};return n}
 func Input(value bool) int { return forwarded(value) }
 func forwarded(flag bool) int { if flag {return 1}; return 0 }
 func System()int{ local:=runtime.GOOS=="linux"; return system(local)+portable(true) }
@@ -357,6 +469,7 @@ func TestWindows(t *testing.T){
  for _,tc:=range []struct{lo,hi int}{{0,2},{5,7}}{
   t.Run("window",func(t *testing.T){if width(tc.lo,tc.hi)!=2{t.Fatal("width")}})
  }
+ if lib.DuplicateGuard(1)!=1{t.Fatal("duplicate")}
  if lib.Price(true)!=1||lib.First([]int{5})!=5{t.Fatal("price")}
  for _,mode:=range []string{"once"}{if lib.Mode(mode)!=1{t.Fatal("mode")}}
  for _,n:=range []int{1:1}{println(lib.Sparse(n))}
@@ -420,6 +533,7 @@ func TestPortable(t *testing.T){if portable(true)!=1{t.Fatal("literal")}}
 		true,
 		"Batch",
 		"Check",
+		"DuplicateGuard",
 		"First",
 		"Later",
 		"Mode",
@@ -433,18 +547,30 @@ func TestPortable(t *testing.T){if portable(true)!=1{t.Fatal("literal")}}
 	// Replaying only the cached findings would lose the explanation.
 	opts.MaxStates = 1
 
-	check(true, "Batch", "First", "Later", "Mode", "Price", "Zero", "attempt")
+	limited := []string{
+		"Batch",
+		"DuplicateGuard",
+		"First",
+		"Later",
+		"Mode",
+		"Price",
+		"Zero",
+		"attempt",
+	}
+	check(true, limited...)
+	check(true, limited...) // Replaying the cache must keep the same guard precedence.
 
 	report := new(observe.Report)
 	opts.BranchReport = report
 
-	check(true, "Batch", "First", "Later", "Mode", "Price", "Zero", "attempt")
+	check(true, limited...)
 
 	checkBranchReport(t, report, true)
 
 	opts.MaxStates = 0
 
 	writeFile(t, testPath, tests+`func TestMissingCases(t *testing.T){
+ if lib.DuplicateGuard(-1)!=0{t.Fatal("negative")}
  if lib.Matches(lib.Options{},nil){t.Fatal("empty")}
  if lib.Send(lib.Options{Retry:true})!=2||lib.Batch(lib.Options{Names:[]string{"day"}})!=1{t.Fatal("config")}
  if lib.Later(2)!=2||lib.Pair(true,false)!=2||lib.Pair(false,true)!=3||lib.Zero(true)!=0{t.Fatal("missing")}
@@ -525,7 +651,8 @@ func Overwrite(n int)int{
 	path := filepath.Join(dir, "lib", "workflow_test.go")
 
 	const workflow = `package lib_test
-import("testing"; "example.com/sample/lib")
+import("testing"; "unsafe"; "example.com/sample/lib")
+var _ = unsafe.Sizeof(lib.Priority(0))
 type request struct{size int}
 func fixture(t *testing.T)request{t.Helper();return request{size:1}}
 func TestPublish(t *testing.T){
@@ -595,7 +722,7 @@ func TestClosedWorldComparesBranchResults(t *testing.T) {
 println(lib.Box(nil),lib.Box(&lib.Failure{}),lib.NilOnly(nil),lib.NilOnly(new(int)))
 println(lib.Shared(true,false)==1,lib.Shared(false,true)>0,lib.Shared(false,false)==2)
 println(lib.Initial(true,true,1),lib.Initial(true,false,2),lib.Initial(false,false,1))
-println(lib.Preferred(true),lib.Preferred(false)>0,lib.Select(1),lib.Select(3))
+println(lib.Preferred(true),lib.Preferred(false)>0,lib.Select(0),lib.Select(1),lib.Select(3))
 for _,a:=range []bool{false,true} {
  row,ok:=lib.Run(a)
  println(row.Rows,row.Batches,ok,lib.Captured(a),lib.Total(a),lib.Series(a,2))

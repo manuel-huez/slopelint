@@ -111,29 +111,34 @@ func (p *pureValues) define(id *ast.Ident, expr ast.Expr) {
 	}
 }
 
-func (p *pureValues) markWrite(expr ast.Expr) {
+// Return the storage root even when a promoted field has more than one
+// spelling and cannot be tracked as a distinct symbol.
+func (p *pureValues) markWrite(expr ast.Expr) *types.Var {
 	for expr != nil {
 		switch e := ast.Unparen(expr).(type) {
 		case *ast.Ident:
-			if v, ok := p.q.info.ObjectOf(e).(*types.Var); ok {
+			v, _ := p.q.info.ObjectOf(e).(*types.Var)
+			if v != nil {
 				p.written[v] = true
 			}
 
-			return
+			return v
 		case *ast.SelectorExpr:
 			// Writing through a pointer changes its target, not the
 			// pointer value. Such fields never qualify as stable terms.
 			if sel := p.q.info.Selections[e]; sel != nil && sel.Indirect() {
-				return
+				return nil
 			}
 
 			expr = e.X
 		case *ast.IndexExpr:
 			expr = e.X
 		default:
-			return
+			return nil
 		}
 	}
+
+	return nil
 }
 
 func (p *pureValues) intern(key termKey) *term {

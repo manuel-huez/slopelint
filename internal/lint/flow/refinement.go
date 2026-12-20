@@ -304,7 +304,12 @@ func setExact(st state, sym symbol, value Scalar, why evidence) (state, bool) {
 	}
 
 	for _, key := range keys {
-		out.facts[key] = fact{exact: &exactFact{value: value, why: why}}
+		// A refinement narrows the same value. An assignment will already
+		// have invalidated the destination before installing its new fact.
+		out.facts[key] = fact{
+			exact: &exactFact{value: value, why: why},
+			input: out.facts[key].input,
+		}
 	}
 
 	switch {

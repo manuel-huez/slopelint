@@ -174,13 +174,29 @@ func (w *writeScan) lhs(lhs ast.Expr) {
 	}
 
 	if sym, ok := w.q.symbolOf(lhs); ok {
-		w.out[sym.key] = true
+		// A newly declared local has no prior aliases, even if a later
+		// closure writes it. A reused name in a mixed := has no definition.
+		if id, ok := ast.Unparen(lhs).(*ast.Ident); ok && w.q.info.Defs[id] != nil {
+			w.out[sym.key] = true
+			return
+		}
+
+		w.store(sym.root, sym.key)
 
 		return
 	}
 
 	for root := range w.q.rootsInExpr(lhs) {
-		w.out[root] = true
+		w.store(root, root)
+	}
+}
+
+// After p := &s, a direct write to s.N can also change p.N. Forget
+// facts and saved predicates reached through other names for the store.
+func (w *writeScan) store(root, key string) {
+	w.out[key] = true
+	if _, shared := w.q.indirectWrites[root]; shared {
+		w.indirect = true
 	}
 }
 

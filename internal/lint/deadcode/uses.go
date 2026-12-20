@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/manuel-huez/slopelint/internal/lint/astutil"
+	"golang.org/x/tools/go/types/typeutil"
 )
 
 // useCollector finds what a node uses: identifiers, selections, struct
@@ -606,6 +607,26 @@ func (scan *usageScan) addCompositeLit(site fieldSite, lit *ast.CompositeLit) {
 	)
 }
 
+// Sizeof and Alignof observe the layout of a value. Offsetof also depends
+// on preceding fields, even though its operand names only the last field.
+func (scan *usageScan) layoutUse(info *types.Info, call *ast.CallExpr) {
+	if len(call.Args) != 1 {
+		return
+	}
+
+	builtin, ok := typeutil.Callee(info, call).(*types.Builtin)
+	if !ok || builtin.Pkg() != types.Unsafe {
+		return
+	}
+
+	arg := ast.Unparen(call.Args[0])
+	if sel, ok := arg.(*ast.SelectorExpr); ok && builtin.Name() == "Offsetof" {
+		scan.compared(dereferenceDeadCodeType(info.TypeOf(sel.X)))
+	} else if builtin.Name() == "Sizeof" || builtin.Name() == "Alignof" {
+		scan.compared(info.TypeOf(arg))
+	}
+}
+
 // addWholeUses marks the struct types whose fields n lets code read or
 // change without naming them.
 func (scan *usageScan) addWholeUses(site fieldSite, n ast.Node, stack []ast.Node) {
@@ -635,7 +656,8 @@ func (scan *usageScan) addWholeUses(site fieldSite, n ast.Node, stack []ast.Node
 func (scan *usageScan) addComparisons(info *types.Info, n ast.Node) {
 	switch n := n.(type) {
 	case *ast.BinaryExpr:
-		if n.Op == token.EQL || n.Op == token.NEQ {
+		if (n.Op == token.EQL || n.Op == token.NEQ) && !info.Types[n.X].IsNil() &&
+			!info.Types[n.Y].IsNil() {
 			scan.compared(info.TypeOf(n.X))
 			scan.compared(info.TypeOf(n.Y))
 		}
@@ -775,21 +797,22 @@ func isUnsafePointer(typ types.Type) bool {
 }
 
 // addTypeArgs marks the type arguments of generic code outside the standard
-// library, which can reflect on its values. Standard library generics only
-// compare values whose type parameter is comparable.
+// library, which can reflect on its values. reflect.TypeFor also exposes
+// the whole type without passing a value through an interface.
 func (scan *usageScan) addTypeArgs(pkg *Package, generic types.Object, args *types.TypeList) {
 	params := genericObjectTypeParams(generic)
 	if params == nil || args == nil || generic.Pkg() == nil {
 		return
 	}
 
-	std := standardLibraryPath(generic.Pkg().Path(), pkg.ImportPath)
+	path := generic.Pkg().Path()
+	std := standardLibraryPath(path, pkg.ImportPath)
 
 	for index := range args.Len() {
 		arg := args.At(index)
 
 		switch {
-		case !std:
+		case !std || path == "reflect" && generic.Name() == "TypeFor":
 			scan.reflected(arg, reflectedMarshalAddressable)
 		case index < params.Len() && comparableParam(params.At(index)):
 			scan.compared(arg)
@@ -866,6 +889,10 @@ func (scan *usageScan) compared(typ types.Type) {
 	case *types.Named:
 		scan.readAll[deadCodeObjectKey(typ.Obj())] = struct{}{}
 		scan.compared(typ.Underlying())
+	case *types.Pointer:
+		// If the last field goes away, pointers to distinct empty
+		// values can compare equal, including as map keys.
+		scan.compared(typ.Elem())
 	case *types.Array:
 		scan.compared(typ.Elem())
 	case *types.Struct:

@@ -278,8 +278,7 @@ func (q *query) choices(s *selection) (bool, *difference) {
 func (f *frame) pureStep(ins ssa.Instruction) bool {
 	switch x := ins.(type) {
 	case *ssa.BinOp:
-		_, basic := x.X.Type().Underlying().(*types.Basic)
-		return basic && !canPanic(x.Op)
+		return totalScalar(x)
 	case *ssa.Phi, *ssa.Field, *ssa.Extract, *ssa.Call:
 		return true
 	default:

@@ -18,6 +18,7 @@ type Constants struct {
 	inputs  Arguments
 	before  *Constants
 	skipped map[*ast.FuncDecl][]Exclusion
+	proven  map[resultSlot]string
 	results map[resultSlot]string
 	exits   map[*ssa.Function]*exits
 }
@@ -27,6 +28,19 @@ type Constants struct {
 func (c *Constants) After(inputs Arguments, skipped map[*ast.FuncDecl][]Exclusion) *Constants {
 	next := NewConstants(c.lookup, inputs)
 	next.before, next.skipped = c, skipped
+
+	// Dropping an impossible arm retains every result proved for the
+	// original callers. A replacement can change intermediate values,
+	// even if no observer can tell. Never reuse that proof for a rewrite.
+	for _, cuts := range skipped {
+		for _, cut := range cuts {
+			if cut.replacement {
+				return next
+			}
+		}
+	}
+
+	next.proven = c.proven
 
 	return next
 }
@@ -44,6 +58,7 @@ func NewConstants(lookup Lookup, inputs Arguments) *Constants {
 	return &Constants{
 		lookup:  lookup,
 		inputs:  inputs,
+		proven:  make(map[resultSlot]string),
 		results: make(map[resultSlot]string),
 		exits:   make(map[*ssa.Function]*exits),
 	}
@@ -56,6 +71,7 @@ type Lookup func(*types.Func) Body
 // the Go compiler that may differ on another build target.
 type Body struct {
 	Function        *ssa.Function
+	Files           *token.FileSet
 	Info            *types.Info
 	TargetDependent bool
 }
@@ -140,6 +156,10 @@ func (c *Constants) Fixed(body Body, index int) string {
 
 func (c *Constants) result(body Body, index int) string {
 	slot := resultSlot{body.Function, index}
+	if value := c.proven[slot]; value != "" {
+		return value
+	}
+
 	if value, ok := c.results[slot]; ok {
 		return value
 	}
@@ -291,7 +311,7 @@ func (c *Constants) normalExits(fn *ssa.Function) *exits {
 
 	out := &exits{}
 	c.exits[fn] = out
-	decl, _ := fn.Syntax().(*ast.FuncDecl)
+	decl, _ := Enclosing(fn).Syntax().(*ast.FuncDecl)
 	skipped := c.skipped[decl]
 	cuts := c.cuts(fn, skipped)
 	// One merge may fix a guard that feeds another merge. Each new
@@ -329,13 +349,8 @@ func (c *Constants) collect(
 	out.visited = walkBlocks(fn, nil, func(last ssa.Instruction) outcome {
 		switch x := last.(type) {
 		case *ssa.Return:
-			// A proven cut can remove a distinct return without
-			// changing any call arguments. Synthetic recovery exits
-			// lack a source position and must always be retained.
-			for _, span := range skipped {
-				if span.Start <= x.Pos() && x.Pos() < span.End {
-					return 0
-				}
+			if skippedInstruction(x, skipped) {
+				return 0
 			}
 
 			out.returns = append(out.returns, x)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"go/token"
 	"go/types"
+	"math"
 	"slices"
 
 	"golang.org/x/tools/go/ssa"
@@ -53,18 +54,19 @@ type consumers struct {
 
 // ReturnedThrough reports all return positions fed by the value and whether
 // they account for every use. An empty set with true proves a local discard.
-func (uses Uses) ReturnedThrough(call *ssa.Call, slot int) ([]int, bool) {
+// Each simulation needs its own cache because its exclusions can differ.
+func (uses Uses) ReturnedThrough(call *ssa.Call, slot int, edits *Constants) ([]int, bool) {
 	value := resultValue(call, slot)
 	if value == nil {
 		return nil, false
 	}
 
-	use := uses.sinks(value)
+	use := uses.sinks(value, edits)
 
 	return use.results, !use.unknown && !use.diagnostic
 }
 
-func (uses Uses) sinks(v ssa.Value) consumers {
+func (uses Uses) sinks(v ssa.Value, edits *Constants) consumers {
 	if cached, ok := uses[v]; ok {
 		return cached
 	}
@@ -75,6 +77,10 @@ func (uses Uses) sinks(v ssa.Value) consumers {
 	var use consumers
 
 	for _, ref := range *v.Referrers() {
+		if edits.excludes(ref) {
+			continue
+		}
+
 		switch x := ref.(type) {
 		case *ssa.Return:
 			for index, result := range x.Results {
@@ -94,7 +100,7 @@ func (uses Uses) sinks(v ssa.Value) consumers {
 				return consumers{unknown: true}
 			}
 
-			out := uses.sinks(next)
+			out := uses.sinks(next, edits)
 			if out.unknown {
 				return out
 			}
@@ -117,29 +123,63 @@ func (use *consumers) merge(other consumers) {
 	}
 }
 
-func totalOperation(ref ssa.Instruction) ssa.Value {
+func totalOperation(ref ssa.Instruction, paths ...bindings) ssa.Value {
 	switch op := ref.(type) {
-	case *ssa.Field, *ssa.Phi, *ssa.ChangeType:
+	case *ssa.Field, *ssa.Phi, *ssa.ChangeType, *ssa.Extract:
 		return ref.(ssa.Value)
-	case *ssa.UnOp:
-		if op.Op == token.NOT || op.Op == token.SUB || op.Op == token.XOR {
-			return op
-		}
-	case *ssa.BinOp:
-		if _, ok := op.X.Type().Underlying().(*types.Basic); !ok {
-			return nil
-		}
-
-		if !canPanic(op.Op) {
-			return op
-		}
 	case *ssa.Call:
 		if _, query := stringFunction(staticFunc(op)); query || lengthOperand(op) != nil {
 			return op
 		}
+	default:
+		if v, ok := ref.(ssa.Value); ok && totalScalar(v, paths...) {
+			return v
+		}
 	}
 
 	return nil
+}
+
+func totalScalar(v ssa.Value, paths ...bindings) bool {
+	switch op := v.(type) {
+	case *ssa.Convert:
+		return integerType(op.X.Type()) && integerType(op.Type())
+	case *ssa.UnOp:
+		return op.Op == token.NOT || op.Op == token.SUB || op.Op == token.XOR
+	case *ssa.BinOp:
+		basic, ok := op.X.Type().Underlying().(*types.Basic)
+		if !ok {
+			// A comparison with nil never compares dynamic values.
+			return nilValue(op.X) || nilValue(op.Y)
+		}
+
+		if op.Op == token.ADD && basic.Info()&types.IsString != 0 {
+			return boundedConcat(op, paths)
+		}
+
+		return !canPanic(op.Op)
+	}
+
+	return false
+}
+
+// Runtime string lengths must fit int even on 32-bit Go. Check every
+// execution that can reach the addition, including both sides of an edit.
+func boundedConcat(op *ssa.BinOp, paths []bindings) bool {
+	for _, p := range paths {
+		left, leftKnown := p.get(op.X).size().integer()
+		right, rightKnown := p.get(op.Y).size().integer()
+
+		if leftKnown && left == 0 || rightKnown && right == 0 {
+			continue
+		}
+
+		if !leftKnown || !rightKnown || left > math.MaxInt32-right {
+			return false
+		}
+	}
+
+	return len(paths) > 0
 }
 
 func canPanic(op token.Token) bool {
@@ -177,6 +217,8 @@ type impact struct {
 // when the same edit changes more than one result or call.
 type comparison struct {
 	before, after bindings
+	root          ssa.Value
+	diff          linearDelta
 	input         *sample
 	files         *token.FileSet
 }
@@ -190,6 +232,8 @@ func compareInput(v ssa.Value, d results, in *sample, files *token.FileSet) comp
 	return comparison{
 		before: singleUse(v, d.original, inputs),
 		after:  singleUse(v, d.modified, inputs),
+		root:   v,
+		diff:   d.diff,
 		input:  in,
 		files:  files,
 	}
@@ -198,7 +242,12 @@ func compareInput(v ssa.Value, d results, in *sample, files *token.FileSet) comp
 // Compute just the operands requested by this expression. Repeated reads
 // of one input change together, including reads of a copied record.
 func (c comparison) at(v ssa.Value) results {
-	return results{c.before.get(v), c.after.get(v)}
+	d := results{original: c.before.get(v), modified: c.after.get(v)}
+	if v == c.root {
+		d.diff = c.diff
+	}
+
+	return d
 }
 
 func (p *impact) returned(in *sample, slot int, d results, field []int) bool {
@@ -216,6 +265,22 @@ func (p *impact) unseen(v ssa.Value, field []int, c comparison) bool {
 	}
 
 	d := c.at(v)
+	// A direct return or argument forwards the same difference. Keep
+	// each invocation separate, even when two calls share their target.
+	if len(d.diff) != 0 {
+		if !p.spend(1) || len(v.Parent().Blocks) == 0 {
+			return false
+		}
+
+		block := v.Parent().Blocks[0]
+		if ins, ok := v.(ssa.Instruction); ok {
+			block = ins.Block()
+		}
+
+		if (changedValues{v: d.diff}).converge(block) {
+			return true
+		}
+	}
 
 	return p.eachUse(v, *v.Referrers(), c.input, func(ref ssa.Instruction) bool {
 		if branch, ok := ref.(*ssa.If); ok {
@@ -254,7 +319,7 @@ func (p *impact) follow(v ssa.Value, ref ssa.Instruction, field []int, c compari
 		return p.part(use, use.Field, nil, field, c)
 	}
 
-	next := totalOperation(ref)
+	next := totalOperation(ref, c.before, c.after)
 
 	return next != nil && p.unseen(next, field, c)
 }

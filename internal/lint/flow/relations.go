@@ -339,13 +339,14 @@ func comparisonUnion(states []state, x, y *term) order {
 }
 
 func (p *pureValues) bindBound(
+	st *state,
 	sig *types.Signature,
 	param *types.Var,
 	b argumentBound,
 ) (comparison, string, bool) {
-	x, left := p.parameterValue(param, b.field)
+	x, left := p.parameterValue(st, param, b.field)
 
-	y, right := p.boundValue(sig, b.other)
+	y, right := p.boundValue(st, sig, b.other)
 	if x == nil || y == nil {
 		return comparison{}, "", false
 	}
@@ -368,23 +369,43 @@ func (p *pureValues) bindBound(
 	return comparison{}, "", false
 }
 
-func (p *pureValues) boundValue(sig *types.Signature, ref argumentRef) (*term, string) {
+func (p *pureValues) boundValue(st *state, sig *types.Signature, ref argumentRef) (*term, string) {
 	if ref.constant.Kind != ScalarInvalid {
 		return p.literal(ref.constant), ref.constant.String()
 	}
 
-	return p.parameterValue(callParameter(sig, ref.index), ref.field)
+	return p.parameterValue(st, callParameter(sig, ref.index), ref.field)
 }
 
-func (p *pureValues) parameterValue(v *types.Var, field string) (*term, string) {
-	if p.written[v] || v.Name() == "" || v.Name() == "_" {
+func (p *pureValues) parameterValue(st *state, v *types.Var, field string) (*term, string) {
+	if v.Name() == "" || v.Name() == "_" {
 		return nil, ""
 	}
 
 	x := p.intern(termKey{op: token.IDENT, obj: v})
-	if field == "" {
-		return x, v.Name()
+	sym := symbolForObject(v)
+
+	if field != "" {
+		var ok bool
+		if sym, ok = parameterField(v, sym, field); !ok {
+			return nil, ""
+		}
+
+		x = p.intern(termKey{op: token.PERIOD, field: field, x: x})
 	}
 
-	return p.intern(termKey{op: token.PERIOD, field: field, x: x}), v.Name() + "." + field
+	if !orderedBasic(sym.typ) {
+		if p.written[v] {
+			return nil, ""
+		}
+
+		return x, sym.name
+	}
+
+	// Even an unchanged parameter can initialize a mutable local.
+	f := st.facts[sym.key]
+	f.input = x
+	st.facts[sym.key] = f
+
+	return x, sym.name
 }

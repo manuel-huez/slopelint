@@ -162,19 +162,56 @@ func (p *paths) hasDecision() bool {
 	return false
 }
 
+// Compare production with tests before joining them. A missing caller
+// prevents a proof about all calls but need not hide a gap in the tests.
 func (r *routine) gaps() []Gap {
-	if len(r.tests.choices) == 0 || len(r.production.choices) == 0 {
+	tests := r.tests.hasDecision()
+
+	complete := r.completeInputs() && !r.CompileOnlyUse && r.production.hasDecision()
+	if len(r.production.choices) == 0 || !tests && !complete {
 		return nil
 	}
 
-	if !r.tests.hasDecision() {
-		return nil
-	}
+	var (
+		uses booleanUses
+		out  []Gap
+	)
 
-	var uses booleanUses
+	prod := r.production.outcomes(&uses)
 
 	tested := r.tests.outcomes(&uses)
-	prod := r.production.outcomes(&uses)
+	if tests {
+		out = r.testGaps(tested, prod)
+	}
+
+	if complete {
+		r.shareDecisions(prod, tested)
+	}
+
+	return out
+}
+
+// Different inputs can force the same decision, such as a label staying
+// nonempty after trimming. An unknown value admits both outcomes.
+func (r *routine) shareDecisions(all, tested outcomes) {
+	for pos, choice := range tested.conditions {
+		all.conditions[pos] |= choice
+	}
+
+	exclusions(r.Function.Syntax(), r.Files, decisions(all.known),
+		func(_ token.Pos, expr ast.Expr, keep bool, skip Exclusion) {
+			if _, covered := r.Arms[expr]; covered || skip.Lines == 0 {
+				return
+			}
+
+			r.Arms[expr] = Arm{
+				Kind: "redundant_condition", Pos: expr.Pos(), Keep: keep, Callee: r.Function.Name(),
+			}
+		},
+	)
+}
+
+func (r *routine) testGaps(tested, prod outcomes) []Gap {
 	body := r.Function.Syntax()
 
 	var out []Gap
@@ -197,7 +234,9 @@ func (r *routine) gaps() []Gap {
 				r.Function.Name(),
 				v,
 			)
-			out = append(out, r.gap(pos, detail, skip))
+			gap := r.gap(pos, detail, skip)
+			gap.Guard = r.Files.PositionFor(cond.Pos(), false)
+			out = append(out, gap)
 		},
 	)
 

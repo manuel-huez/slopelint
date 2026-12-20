@@ -138,6 +138,8 @@ than the typed Go rules.
 | `dead_code`, `local_field` | Unreachable declarations, fields never set or never read in production, fields one function could keep as a local | ✅ | – | – |
 | `untested_path` | A production path with no in-process route from Go tests | ✅ | – | – |
 | `duplicate_test_case` | Go test cases with the same deterministic calls, inputs and failure checks | ✅ | – | – |
+| `ineffective_assertion` | A Go test condition that cannot trigger its failure call | ✅ | – | – |
+| `masked_test_case` | A Go test accepts any error and its inputs prevent a later check | ✅ | – | – |
 | `untested_branch` | A production branch that the inputs from Go tests rule out | ✅ | – | – |
 | `unasserted_branch` | A branch where picking one result instead of the other cannot change an analyzed Go test outcome | ✅ | – | – |
 | `redundant_branch` | Both paths give the same result or one choice preserves what production and test callers observe | ✅ | – | – |
@@ -146,6 +148,7 @@ than the typed Go rules.
 | `unasserted_result` | A result discarded by production whose test uses end in diagnostics or discarded calculations | ✅ | – | – |
 | `test_only_result` | A return value read in test code and discarded by production callers | ✅ | – | – |
 | `test_only_guard` | A condition with opposite outcomes for production callers and a direct test call | ✅ | – | – |
+| `test_only_parameter` | A parameter that receives one value in production and a different value in a test | ✅ | – | – |
 | `test_only_input` | A field read in production that ONLY tests appear to set directly to a nonzero value | ✅ | – | – |
 | `unassigned_input` | An untagged field read in production with no direct nonzero production assignment or direct test use | ✅ | – | – |
 | `field_leak`, `type_tangle` | Two or more outside functions changing, or reading into a changing, field of a guarded struct, over 7 mutually dependent types in a package | ✅ | – | – |
@@ -236,9 +239,11 @@ Fixing a cause can expose another one.
 
 With `-json`, read `branches.requirements` before `branches.changes`.
 Slopelint works back from existing Go tests through helpers and literal
-tables, including named tables with a single use. It needs no scenario
-files. Rows start at 1. Each requirement gives the test, failure call,
-predicate, helper calls, and the outcome needed to pass (`want`).
+tables. It needs no scenario files. It can read arrays, slices and maps
+with constant string keys, including named tables with a single use.
+Rows start at 1 in source order. Map iteration order stays unknown.
+Each requirement gives the test, failure call, predicate, helper calls,
+and the outcome needed to pass (`want`).
 
 | Field in `branches` | What it counts |
 | --- | --- |
@@ -292,6 +297,24 @@ reached. A test counts once per change, even if several rows or helpers
 detect it. The tests can still protect different behavior. Overlap alone
 does NOT produce a lint finding.
 
+`ineffective_assertion` blocks a check that cannot trigger its failure
+call. For example, after `if err != nil { t.Fatal(err) }`, checking the
+same unchanged error again cannot catch a failure. A stronger guard can
+also make a later check redundant, including in a called test helper.
+For example, checking for zero rows adds nothing after requiring four.
+A call to `t.Error` allows the test to continue, so it does NOT
+establish that fact.
+
+`masked_test_case` warns when a test accepts any error and its inputs
+guarantee an error on normal return before a separate check can run.
+For example, every row can omit a required JSON field, even the row
+meant to test a later validation. The warning identifies the rows and
+the skipped check. It cannot tell which rejection the author intended.
+Supply valid earlier inputs and check the specific error when it matters.
+Slopelint can follow shared table inputs and missing keys in literal
+JSON objects decoded into fresh structs. Unknown transformations,
+custom decoders and reused readers can prevent this proof.
+
 `duplicate_test_case` is a blocking check in `-closed-world` mode.
 It compares tests, literal table rows and subtests in the same Go package.
 It follows direct helpers and compares the sequence of calls, typed
@@ -313,18 +336,30 @@ repeatability. Unsupported setup can exclude a whole test. Zero duplicate
 findings alone cannot tell you how much of the suite was checked.
 
 `branches.removals` lists individual production edits, largest first.
-For a redundant arm, Slopelint preserves the condition and checks which
-calls and declarations disappear. It recomputes fixed inputs and return
-values, then repeats for newly redundant branches in `cascade`. The
-`-max-states` bound includes the initial edit. `truncated` marks a chain
-that reached this bound with more edits pending.
+Each `position` points to the guard, even when a fixed parameter or
+return value explains it elsewhere. Slopelint retains the condition's
+effects and checks which calls and declarations lose their last use.
+It recomputes fixed inputs and return values, then repeats for newly
+redundant branches in `cascade`. The `-max-states` bound includes the
+initial edit. `truncated` marks a chain with more edits pending.
 
-`testOnly` lists declarations that tests can still reference. The estimate
-keeps methods of surviving types for possible interface or reflection
-uses. `lines` counts each source line once across the chain, including
+- `unused` lists declarations that lose their last reference, including
+  dependent types and fields. The estimate keeps methods of surviving
+  types for possible interface or reflection uses.
+- `signatures` lists newly fixed or unused parameters and results of
+  surviving functions. Indexes start at 1.
+- `testOnly` lists declarations still referenced by test code. `tests`
+  and `testHelpers` trace those references. They do NOT prove that a
+  test is unnecessary.
+- `repeatedTests` pairs cases that would become duplicates after removing
+  the arm and its unused parameters. Only constant arguments can drop
+  out of the comparison. The same repeatability checks apply.
+
+`lines` counts each source line once across the chain, including
 comments and blank lines inside removed spans. Do NOT add independent
-edits together. Apply one and rerun. Rewriting two returns as one call
-is NOT a single arm removal and has no line estimate.
+edits together. The count excludes signature changes and code still
+needed by tests. Apply one edit and rerun. Rewriting two returns as
+one call has no single-arm line estimate.
 
 A test that calls `handlers["read"]()` can leave a separate `"write"`
 handler untested. Slopelint follows function literals and named functions
@@ -342,9 +377,14 @@ through an alias can hide elements while leaving the length and other
 copied fields known.
 A guard on one return value can constrain another result of the same
 call. Facts shared by all callers also feed the redundant guard checks.
-For example, if tests pass only positive sizes, an
-empty-input fallback can block even when the tests call its function.
-Add a test that checks the missing behavior or remove it if unsupported.
+Different arguments can force the same decision. If every production
+and test caller passes a nonblank label, a fallback for an empty label
+after `strings.TrimSpace` cannot run. A proof that a condition is
+redundant takes priority over a request to test that branch.
+
+If ONLY the tests rule out a branch, add a test that checks the missing
+behavior or remove it if unsupported. For example, a test suite that
+always passes positive sizes can miss an empty-input fallback.
 
 `unasserted_branch` compares the results of a branch on the same inputs.
 For example, a test that checks `size > 0` accepts both 1 and 2. A test
@@ -359,8 +399,13 @@ changed arm stops the proof. A test can log a different diagnostic.
 Check the production requirement before removing a branch. Keep any
 effects of evaluating its condition. When the same proof also holds
 for production callers, `redundant_branch` asks for simplification.
+Even if ONLY tests take one arm, Slopelint checks whether they would
+notice a switch to the result production already gets.
+
 Slopelint also compares results for all inputs. It can follow integer
-differences through helpers, even with unknown arguments. An equal
+differences through helpers, even with unknown arguments. For example,
+adding 4 changes an integer but preserves its low two bits. A caller
+that also logs the full value prevents that simplification. An equal
 shift preserves equality but can reverse ordering on overflow. A guard
 before a loop can be redundant if the loop would take zero steps and
 the continuation has the same result and effects. A wrapper can return
@@ -408,8 +453,7 @@ make the call safe to remove. Unknown values and cycles prevent a proof.
 Both rules can point to an unreachable `if` or `else` body. Keep any
 work in the condition. For `err != nil || len(queue) != 0`, a fixed
 nil error removes ONLY the first check. A nonempty queue can still enter
-the branch. Rerun after each edit to catch helpers that lose their last
-caller. Findings apply to the selected Go build and its tests.
+the branch. Findings apply to the selected Go build and its tests.
 
 `unasserted_result` blocks when production discards a result and every
 test use ends in a discarded calculation or a diagnostic argument.
@@ -424,7 +468,7 @@ Decoders and interfaces can hide writes, so this is NOT proof that the
 field is unused. Remove the unsupported input or add a Go test that uses
 it and checks the outcome. A test may also require the default value.
 
-These three warnings identify differences between production and test code.
+These warnings identify differences between production and test code.
 
 - `test_only_result` names a test or fixture that takes a value discarded
   by production callers. For a direct comparison, it also names a value
@@ -446,6 +490,10 @@ These three warnings identify differences between production and test code.
 - `test_only_input` names test code that supplies an input. If zero triggers
   an early return, the warning can estimate the lines in that function and the
   helpers that depend on it.
+- `test_only_parameter` shows a fixed production argument and a test call
+  that supplies another value, including through a helper. Check whether
+  production needs that option. If all callers agree, `api_overkill` can
+  block instead. An unknown test argument proves neither case.
 
 For `test_only_input` and `unassigned_input`, Slopelint also shows the
 largest block it can rule out **if every production read returns the zero

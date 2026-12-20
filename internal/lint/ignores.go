@@ -337,7 +337,7 @@ var ruleGuides = map[string]ruleGuide{
 		"Private interfaces with one implementation",
 		"Use the concrete type unless code really swaps implementations.",
 	},
-	"api_overkill": {
+	apiOverkillKind: {
 		"APIs more flexible than their callers need",
 		"Pass config or values directly, and remove parameters every caller sets the same way.",
 	},
@@ -493,7 +493,7 @@ var ruleGuides = map[string]ruleGuide{
 		"Guards around range that range already handles",
 		"Delete the guard.",
 	},
-	"redundant_condition": {"Conditions that earlier checks already decide", redundantFix},
+	"redundant_condition": {"Conditions decided by earlier checks or all callers", redundantFix},
 	"redundant_default":   {"Default cases that cannot run", redundantFix},
 	"redundant_guard": {
 		"Guards that cannot change a return value or the final value of a local copy",
@@ -559,6 +559,14 @@ var ruleGuides = map[string]ruleGuide{
 		"Go test cases with the same deterministic calls, inputs and failure checks",
 		"Keep one case or check a distinct outcome. A different label or diagnostic alone does not change the check.",
 	},
+	"ineffective_assertion": {
+		"A Go test condition cannot trigger its failure call",
+		"Check the intended result or remove the redundant assertion. Preserve required setup and effects.",
+	},
+	"masked_test_case": {
+		"A Go test accepts any error and its inputs prevent a later check",
+		"Supply valid earlier inputs and check the intended error. Keep the case if the earlier rejection is the contract.",
+	},
 	untestedBranchKind: {
 		"A branch that the inputs from the analyzed Go tests rule out",
 		"Add a test that requires the missing behavior or remove the unsupported branch. Keep any necessary effects.",
@@ -579,7 +587,7 @@ var ruleGuides = map[string]ruleGuide{
 		"Go results discarded by all callers, including through intermediate calculations",
 		"Remove the unused result and adjust callers. Preserve required effects, error handling and deferred work.",
 	},
-	"constant_result": {
+	constantResultKind: {
 		"A Go result that always has the same value on normal return",
 		"Remove that result and simplify its callers. Keep the call, its effects and any other results.",
 	},
@@ -598,6 +606,10 @@ var ruleGuides = map[string]ruleGuide{
 	"test_only_guard": {
 		"Production inputs and a test input decide a condition differently",
 		"Keep the branch if the tested input is supported. Otherwise review the branch and its test together.",
+	},
+	"test_only_parameter": {
+		"Production calls pass one fixed argument and a test supplies a different value",
+		"Check whether production needs the option. Remove the parameter and adjust affected tests if it does not.",
 	},
 	"test_only_input": {
 		"Production reads a field that only test code appears to populate directly",

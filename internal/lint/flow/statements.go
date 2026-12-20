@@ -37,7 +37,9 @@ func (w *pathWalker) execBlock(stmts []ast.Stmt, states []state) flowResult {
 			break
 		}
 
-		if guard, ok := stmt.(*ast.IfStmt); ok && w.q.pure != nil && w.cond.decisions == nil {
+		// A fixed caller decision already owns this condition.
+		if guard, ok := stmt.(*ast.IfStmt); ok && w.q.pure != nil && w.cond.decisions == nil &&
+			w.arms[guard.Cond].Callee == "" {
 			w.checkGuard(res.next, guard, stmts, i)
 		}
 

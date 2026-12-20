@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Forks a relation with copied values and cloned aliases, then returns it.","flow_signature":"Values are forked and arithmetic rebuilt; the new algebra takes the parent left side and cloned aliases.","boundary_signature":"Other algebra state is not explicitly copied here."}

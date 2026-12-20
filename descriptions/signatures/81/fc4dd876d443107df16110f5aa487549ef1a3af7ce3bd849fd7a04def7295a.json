@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the name of the struct field addressed by an SSA field address.","flow_signature":"Resolves the pointed-to struct type and field index, then returns that field's name.","boundary_signature":""}

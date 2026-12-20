@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Index eligible test functions and examples for signature analysis.","flow_signature":"Test declarations pass eligibility checks; function definitions add signature uses, then examples are added.","boundary_signature":"Nil test graphs or no test declarations return without indexing."}

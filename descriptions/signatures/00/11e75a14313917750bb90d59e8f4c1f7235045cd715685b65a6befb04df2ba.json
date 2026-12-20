@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decide whether a type qualifies as a plain JSON struct.","flow_signature":"The underlying pointer element must be a small struct without custom decoding methods or embedded fields.","boundary_signature":"A non-pointer underlying type can panic before the struct check."}

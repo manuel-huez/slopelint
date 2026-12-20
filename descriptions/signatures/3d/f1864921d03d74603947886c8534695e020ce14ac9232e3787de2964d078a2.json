@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognizes length or capacity of a nil map, channel, or slice and records a zero fact.","flow_signature":"Builtin and argument type are checked, then nil values cause a zero result assumption.","boundary_signature":"Returns false for unsupported builtins, types, or non-nil arguments."}

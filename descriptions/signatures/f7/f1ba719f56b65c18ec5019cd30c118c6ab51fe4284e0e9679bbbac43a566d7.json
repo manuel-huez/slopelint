@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Compares complete eligible routine inputs and shares proven result values.","flow_signature":"Requires all ordered sites, refines eligible parameters, shares results, then returns gaps.","boundary_signature":"Skips incomplete, test-only, or compile-only routines."}

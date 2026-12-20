@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records or clears fixed-arm evidence for an expression based on prior evidence.","flow_signature":"Nil inputs are ignored; existing evidence is cleared on disagreement or refreshed for two specified prior kinds.","boundary_signature":"Nil map or expression leaves the map unchanged."}

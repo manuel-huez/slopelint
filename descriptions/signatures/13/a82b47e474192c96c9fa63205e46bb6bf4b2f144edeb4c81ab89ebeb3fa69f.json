@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps skipped decisions to branch outcomes for a function's conditional instructions.","flow_signature":"Uses guard positions and lookup information to match branch conditions with skipped decisions, then returns edits.","boundary_signature":"Returns nil when there are no skipped exclusions."}

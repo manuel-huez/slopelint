@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Convert repository dead-code findings into issues and return the deletion simulator.","flow_signature":"Linter roles provide packages; findings map to issues while the simulator is returned unchanged.","boundary_signature":"An empty findings list returns an empty nonnil issue slice."}

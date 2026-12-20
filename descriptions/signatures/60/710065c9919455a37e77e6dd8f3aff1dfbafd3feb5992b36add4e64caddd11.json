@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Append matching removal messages to issue messages at their guard or file position.","flow_signature":"Each issue selects a valid guard position or fallback; matching impact positions and kinds append messages.","boundary_signature":"An empty impacts map leaves every issue unchanged."}

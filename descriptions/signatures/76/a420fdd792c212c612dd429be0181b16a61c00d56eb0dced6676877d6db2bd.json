@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether a value is local to, or used only by, an instruction.","flow_signature":"An instruction value from another block fails; otherwise allocations or values with one use pass.","boundary_signature":"Cross-block instruction values return false even if they otherwise have one use."}

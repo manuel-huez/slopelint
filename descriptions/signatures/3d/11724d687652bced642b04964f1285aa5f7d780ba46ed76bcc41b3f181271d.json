@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognizes lookup on a nil map with an allowed key type and records a zero fact.","flow_signature":"Map type, nil state, and key type are checked before the lookup receives a zero assumption.","boundary_signature":"Returns false for non-map values, non-nil maps, or unsupported key types."}

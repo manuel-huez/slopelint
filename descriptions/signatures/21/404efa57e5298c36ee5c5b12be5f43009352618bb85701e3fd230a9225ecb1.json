@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a message from affected test declarations and repeated test references.","flow_signature":"Test counts, listed tests, and repeated tests append their respective text fragments in order.","boundary_signature":"Returns an empty string when no listed condition applies."}

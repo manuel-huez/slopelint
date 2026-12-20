@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates and returns a constants tracker from lookup and input arguments.","flow_signature":"Supplied lookup and inputs are stored alongside newly allocated empty proof, result, and exit maps.","boundary_signature":"The returned pointer permits mutation but does not establish later behavior."}

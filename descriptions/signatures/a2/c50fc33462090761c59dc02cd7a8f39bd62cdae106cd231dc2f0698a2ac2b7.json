@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognizes empty append or copy calls and records their resulting value relation.","flow_signature":"Requires two operands, then aliases empty append results or assumes a zero copy result.","boundary_signature":"Returns false for other calls, wrong argument counts, or nonempty operands."}

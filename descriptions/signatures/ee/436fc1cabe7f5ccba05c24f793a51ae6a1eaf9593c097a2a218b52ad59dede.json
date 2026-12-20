@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Yield exclusions for fixed arms that remove one or more lines.","flow_signature":"Expression roles provide known-arm status; exclusions with positive line counts receive replacement status and are yielded.","boundary_signature":"Exclusions with zero lines are not yielded."}

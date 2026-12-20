@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Processes connected scenario work items through a pending queue.","flow_signature":"Connects ordered routines, clears entry bindings, then visits pending work except mismatched open targets.","boundary_signature":"Open targets skip work whose input differs from their first input."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks a bounded set of unique test functions with the input probe.","flow_signature":"Nil and duplicate test declarations are skipped, then definitions are resolved and valid functions are checked.","boundary_signature":"Stops after unique declarations exceed the probe limit."}

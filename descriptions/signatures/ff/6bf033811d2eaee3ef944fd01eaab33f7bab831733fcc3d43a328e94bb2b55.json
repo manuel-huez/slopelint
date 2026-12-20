@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Find repeatable test cases that become duplicates after removing unused inputs.","flow_signature":"Distinct proof shapes lose unused variables; matching repeatable shapes produce records with names and positions.","boundary_signature":"Returns nil when the unused-variable map is empty."}

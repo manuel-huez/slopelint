@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extracts a fact for a tuple element from either a call result or tracked values.","flow_signature":"Tuple calls use the call-value path; other tuples select the indexed field with the element type.","boundary_signature":""}

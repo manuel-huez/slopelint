@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds roots for methods named by constraints on type parameters.","flow_signature":"Collects unexported interface method names, then adds satisfying method roots when names exist.","boundary_signature":"Constraints without interface underlyings or without unexported methods add no roots."}

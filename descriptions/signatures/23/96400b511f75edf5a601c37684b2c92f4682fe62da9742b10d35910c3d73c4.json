@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether an SSA value uses an operation considered total for its type and paths.","flow_signature":"Conversions, unary operations, and binary operations use type and panic checks; string addition also checks boundedness.","boundary_signature":"Unsupported value kinds return false."}

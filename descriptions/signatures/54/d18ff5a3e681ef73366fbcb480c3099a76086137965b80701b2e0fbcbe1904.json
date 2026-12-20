@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Create a fact that marks aggregate zero values as having zero fields.","flow_signature":"Underlying structs, arrays, and tuples receive the zero-fields flag; other types use a zero input.","boundary_signature":"Nonaggregate types follow the zero-input path."}

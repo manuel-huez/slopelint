@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return result indices newly known as fixed and yield changed guards.","flow_signature":"Changed guards are yielded; each result index with a current value and no prior value is collected.","boundary_signature":"Returns nil when no result indices become newly fixed."}

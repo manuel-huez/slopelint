@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Computes a fact for an SSA value using its value kind and related operands.","flow_signature":"Constants and recognized SSA operations use specialized fact rules; other values use a reference fact.","boundary_signature":"Unknown SSA value kinds fall through to reference handling."}

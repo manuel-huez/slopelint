@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a case expression can be repeated and caches that result.","flow_signature":"Nil terms qualify; child terms are checked recursively, then non-query calls require accepted callees.","boundary_signature":"Previously verified terms return their cached result."}

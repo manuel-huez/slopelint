@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Encode a call and return its effects with an encoding status.","flow_signature":"Call target and arguments must encode successfully before the function returns a formatted call reference.","boundary_signature":"Returns failure when target or operand encoding fails."}

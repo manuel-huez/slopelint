@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Map recognized clone issues to their positions and kinds.","flow_signature":"Issues with one of three recognized kinds enter a map keyed by position string and kind.","boundary_signature":"Later issues at the same position and kind replace earlier map indices."}

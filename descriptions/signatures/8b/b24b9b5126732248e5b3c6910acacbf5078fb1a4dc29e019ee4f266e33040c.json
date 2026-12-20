@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds package candidates and summaries for reachable functions and closures.","flow_signature":"Packages seed function roots; graph traversal groups functions, adds closure candidates, then summarizes them.","boundary_signature":""}

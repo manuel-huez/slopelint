@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Create an encoder with ordered blocks and identifiers for function values.","flow_signature":"A function determines block order; parameters, free variables, and instruction values receive indexed identifiers.","boundary_signature":""}

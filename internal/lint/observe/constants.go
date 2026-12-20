@@ -14,21 +14,34 @@ const nilLiteral = "nil"
 // Constants follows one result at a time through all normal returns.
 // An empty string represents an unknown result, including a cycle.
 type Constants struct {
-	lookup  Lookup
-	inputs  Arguments
-	before  *Constants
-	skipped map[*ast.FuncDecl][]Exclusion
-	proven  map[resultSlot]string
-	results map[resultSlot]string
-	exits   map[*ssa.Function]*exits
+	lookup   Lookup
+	inputs   Arguments
+	original Arguments
+	before   *Constants
+	skipped  map[*ast.FuncDecl][]Exclusion
+	proven   map[resultSlot]string
+	results  map[resultSlot]string
+	exits    map[*ssa.Function]*exits
 }
 
 // After applies the cumulative cuts and newly fixed inputs. Each edit
 // gets fresh exit, result and recursion caches, even within one chain.
-func (c *Constants) After(inputs Arguments, skipped map[*ast.FuncDecl][]Exclusion) *Constants {
+func (c *Constants) After(
+	inputs Arguments,
+	skipped map[*ast.FuncDecl][]Exclusion,
+	redirect Lookup,
+) *Constants {
 	next := NewConstants(c.lookup, inputs)
 	next.before, next.skipped = c, skipped
 
+	// A redirected call can change inputs and results anywhere the
+	// survivor forwards a value. Use old facts only to detect changes.
+	if redirect != nil {
+		next.lookup = redirect
+		return next
+	}
+
+	next.original = c.inputs
 	// Dropping an impossible arm retains every result proved for the
 	// original callers. A replacement can change intermediate values,
 	// even if no observer can tell. Never reuse that proof for a rewrite.
@@ -47,8 +60,8 @@ func (c *Constants) After(inputs Arguments, skipped map[*ast.FuncDecl][]Exclusio
 
 func (c *Constants) input(param *types.Var) Input {
 	value, fixed := c.inputs.Fixed(param)
-	if !fixed && c.before != nil {
-		value, _ = c.before.inputs.Fixed(param)
+	if !fixed && c.original != nil {
+		value, _ = c.original.Fixed(param)
 	}
 
 	return value

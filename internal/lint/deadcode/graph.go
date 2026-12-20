@@ -72,7 +72,7 @@ func Private(pkg *Package) []Finding {
 }
 
 // Repo analyzes declaration reachability and returns a second pass for
-// the branch edits proved by the cross-package guard analysis.
+// the guard cuts and function merges identified across packages.
 func Repo(pkgs []*Package, program *ssa.Program, report *observe.Report) ([]Finding, Deletions) {
 	mode := deadCodePrivate
 	if program != nil {
@@ -150,8 +150,8 @@ func Repo(pkgs []*Package, program *ssa.Program, report *observe.Report) ([]Find
 		findings = append(findings, graph.testFindings(live, scan, report)...)
 		graph.tests.references = scan.testRefs
 		sim := graph.simulation(scan)
-		simulate = func() map[token.Position]observe.Removal {
-			return sim.simulateAll(pkgs, report)
+		simulate = func(merges []Merge) map[token.Position]observe.Removal {
+			return sim.simulateAll(pkgs, report, merges)
 		}
 	} else {
 		findings = append(findings, graph.signatureFindings(scan.signatures)...)
@@ -549,7 +549,7 @@ func (call resultCall) recordInputs(sig *signatureUse) observe.Invocation {
 
 	call.scan.inputs.Record(params, info, expr, lookup, call.scan.target, sample)
 
-	client := observe.Invocation{Args: sample}
+	client := observe.Invocation{Call: expr, Args: sample}
 	if sample != nil && call.site.test && call.site.fn != nil {
 		client.Table(
 			info,
@@ -605,7 +605,7 @@ func directCallResult(id *ast.Ident, stack []ast.Node) (ast.Expr, []ast.Node) {
 			continue
 		}
 
-		if genericCalleeIdent(ast.Unparen(call.Fun)) != id {
+		if astutil.CalleeIdent(call.Fun) != id {
 			break
 		}
 
@@ -983,7 +983,7 @@ func (graph *deadCodeGraph) guardedGroup(
 		group := deadCodeGroup{root: graph.candidates[key]}
 		group.include(group.root, tests[key])
 
-		changed, _ := graph.newlyUnused(deadCodeEdges{key: graph.edges[key]}, nil)
+		changed, _ := graph.newlyUnused(deadCodeEdges{key: graph.edges[key]}, nil, "")
 		for _, child := range changed {
 			group.include(graph.candidates[child], tests[child])
 		}

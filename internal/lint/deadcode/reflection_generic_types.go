@@ -1,9 +1,6 @@
 package deadcode
 
-import (
-	"go/ast"
-	"go/types"
-)
+import "go/types"
 
 func reflectedTypeParamReplacements(
 	fn *types.Func,
@@ -522,20 +519,5 @@ func collectReflectedStructCompositeTypeParamUses(
 			seen,
 			context,
 		)
-	}
-}
-
-func genericCalleeIdent(expr ast.Expr) *ast.Ident {
-	switch expr := expr.(type) {
-	case *ast.IndexExpr:
-		return genericCalleeIdent(expr.X)
-	case *ast.IndexListExpr:
-		return genericCalleeIdent(expr.X)
-	case *ast.Ident:
-		return expr
-	case *ast.SelectorExpr:
-		return expr.Sel
-	default:
-		return nil
 	}
 }

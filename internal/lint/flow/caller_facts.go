@@ -57,6 +57,8 @@ type callerTarget struct {
 	facts    []paramFact
 	shared   []observe.Shared
 	examples *callExamples
+	external *observe.Calls
+	observed bool
 }
 
 func mergeArguments(current, facts []paramFact) []paramFact {
@@ -145,9 +147,12 @@ type callerFacts struct {
 	literals  []callbackLiteral
 	targets   map[*ast.BlockStmt]*callerTarget
 	before    map[*ast.BlockStmt][]*ast.BlockStmt
+	inputs    Inputs
+	outgoing  []*ast.BlockStmt
+	ready     map[*ast.BlockStmt]bool
 }
 
-func collectCallerTargets(pkg *Package, calls *callFacts) *callerFacts {
+func collectCallerTargets(pkg *Package, calls *callFacts, inputs Inputs) *callerFacts {
 	targets := make(map[types.Object]*callerTarget)
 	closed := make(map[*ast.BlockStmt]*callerTarget)
 
@@ -178,7 +183,10 @@ func collectCallerTargets(pkg *Package, calls *callFacts) *callerFacts {
 					shared: sites.Shared,
 				}
 			} else if known {
-				closed[fn.Body] = externalTarget(obj, fn.Body, sites)
+				closed[fn.Body] = &callerTarget{
+					name: obj.Name(), sig: sig, body: fn.Body,
+					shared: sites.Shared, external: &sites,
+				}
 			}
 
 			collectCallbackParams(targets, obj, fn.Body)
@@ -193,26 +201,27 @@ func collectCallerTargets(pkg *Package, calls *callFacts) *callerFacts {
 		providers:  make(map[callbackID]*callerTarget),
 		targets:    closed,
 		before:     make(map[*ast.BlockStmt][]*ast.BlockStmt),
+		inputs:     inputs,
+		ready:      make(map[*ast.BlockStmt]bool, len(calls.q.pure.bodies)),
 	}
+	for _, body := range c.bodies {
+		c.ready[body] = true
+	}
+
 	c.indexUses(pkg, targets)
 
 	return c
 }
 
-// Exported functions have callers in other type-checking sessions.
-// Only their scalar values and nilness cross package boundaries. The
-// same guard walker still evaluates each condition in its owning body.
-func externalTarget(fn *types.Func, body *ast.BlockStmt, calls observe.Calls) *callerTarget {
-	t := &callerTarget{
-		name:   fn.Name(),
-		sig:    fn.Signature(),
-		body:   body,
-		shared: calls.Shared,
-	}
+// Join only after the callers have run. A skipped or unsupported site
+// still participates, with only its original argument information.
+func (t *callerTarget) joinExternal(inputs Inputs) {
+	calls := t.external
+	t.external = nil
 	examples := &callExamples{}
 
 	for _, site := range calls.Sites {
-		facts := inputFacts(site.Args)
+		facts := inputs.arguments(site)
 		switch {
 		case site.Test == "":
 			examples.record(nil, facts)
@@ -241,14 +250,32 @@ func externalTarget(fn *types.Func, body *ast.BlockStmt, calls observe.Calls) *c
 	if len(examples.order) > 0 {
 		t.examples = examples
 	}
-
-	return t
 }
 
 func inputFacts(args []observe.Input) []paramFact {
 	facts := make([]paramFact, len(args))
 	for i, arg := range args {
 		facts[i] = inputFact(arg)
+	}
+
+	return facts
+}
+
+func (in Inputs) arguments(site observe.Invocation) []paramFact {
+	facts := inputFacts(site.Args)
+
+	source := in[site.Call]
+	if source == nil || !source.observed {
+		return facts
+	}
+
+	for i, fact := range source.facts {
+		fact.nonNil = fact.nonNil || facts[i].nonNil
+		if fact.value == nil {
+			fact.value = facts[i].value
+		}
+
+		facts[i] = fact
 	}
 
 	return facts
@@ -334,7 +361,7 @@ func (c *callerFacts) indexUses(pkg *Package, targets map[types.Object]*callerTa
 			case *ast.InterfaceType:
 				recordInterfaceMethods(ifaceMethods, n)
 			case *ast.CallExpr:
-				return c.collectLiterals(n)
+				return c.indexCall(n, stack)
 			case *ast.Ident:
 				obj := pkg.TypesInfo.Uses[n]
 				if fn, ok := obj.(*types.Func); ok {
@@ -374,26 +401,58 @@ func (c *callerFacts) indexUses(pkg *Package, targets map[types.Object]*callerTa
 }
 
 func directCallSite(id *ast.Ident, stack []ast.Node) (*ast.CallExpr, *ast.BlockStmt) {
-	var call *ast.CallExpr
-
-	for _, node := range slices.Backward(stack) {
+	for i, node := range slices.Backward(stack) {
 		switch n := node.(type) {
 		case *ast.CallExpr:
-			if call == nil {
-				if calleeIdent(n.Fun) != id {
-					return nil, nil
-				}
-
-				call = n
+			if calleeIdent(n.Fun) == id {
+				return n, enclosingBody(stack[:i])
 			}
-		case *ast.FuncDecl:
-			return call, n.Body
-		case *ast.FuncLit:
-			return call, n.Body
+
+			return nil, nil
+		case *ast.FuncDecl, *ast.FuncLit:
+			return nil, nil
 		}
 	}
 
-	return call, nil
+	return nil, nil
+}
+
+func enclosingBody(stack []ast.Node) *ast.BlockStmt {
+	for _, node := range slices.Backward(stack) {
+		switch n := node.(type) {
+		case *ast.FuncDecl:
+			return n.Body
+		case *ast.FuncLit:
+			return n.Body
+		}
+	}
+
+	return nil
+}
+
+func (c *callerFacts) indexInput(call *ast.CallExpr, site *callerTarget, stack []ast.Node) {
+	sig, ok := c.q.info.TypeOf(call.Fun).(*types.Signature)
+	if !ok || sig.Variadic() || !argumentsMatch(c.q.info, call, sig) {
+		return
+	}
+
+	site.sig = sig
+	c.sites[call] = site
+
+	owner := enclosingBody(stack)
+	if owner == nil {
+		return
+	}
+
+	fn, _ := c.q.info.Uses[calleeIdent(call.Fun)].(*types.Func)
+	if fn == nil || fn.Pkg() != c.q.typesPkg {
+		c.outgoing = append(c.outgoing, owner)
+		return
+	}
+
+	if target := c.sources[smellcheck.FuncObjectKey(fn)].decl; target != nil {
+		c.before[target.Body] = append(c.before[target.Body], owner)
+	}
 }
 
 func (c *callerFacts) addTarget(
@@ -419,10 +478,14 @@ func (c *callerFacts) addTarget(
 	}
 }
 
-func (c *callerFacts) collectLiterals(call *ast.CallExpr) bool {
+func (c *callerFacts) indexCall(call *ast.CallExpr, stack []ast.Node) bool {
 	// Constant calls such as unsafe.Sizeof evaluate no arguments.
 	if c.q.info.Types[call].Value != nil {
 		return false
+	}
+
+	if site := c.inputs[call]; site != nil {
+		c.indexInput(call, site, stack)
 	}
 
 	for index, arg := range call.Args {
@@ -491,6 +554,7 @@ func (c *callerFacts) observe(st state, call *ast.CallExpr) {
 	}
 
 	c.observed[call] = struct{}{}
+	target.observed = true
 	c.record(target, call, &st)
 }
 
@@ -525,7 +589,7 @@ func (c *callerFacts) record(target *callerTarget, call *ast.CallExpr, st *state
 	values := argumentValues{facts: make([]paramFact, n, n+1)}
 	observe := func(i int, arg ast.Expr) {
 		typ := callParameter(sig, i).Type()
-		fact, x := c.argumentFact(st, typ, arg)
+		fact, x := c.argumentFact(st, typ, call, arg)
 
 		values.facts[i] = fact
 		if x != nil && n <= defaultMaxStates {
@@ -566,7 +630,12 @@ func (c *callerFacts) record(target *callerTarget, call *ast.CallExpr, st *state
 	target.facts = mergeArguments(target.facts, values.facts)
 }
 
-func (c *callerFacts) argumentFact(st *state, typ types.Type, arg ast.Expr) (paramFact, *term) {
+func (c *callerFacts) argumentFact(
+	st *state,
+	typ types.Type,
+	call *ast.CallExpr,
+	arg ast.Expr,
+) (paramFact, *term) {
 	if !c.q.preservesValue(typ, arg) {
 		return paramFact{}, nil
 	}
@@ -575,10 +644,19 @@ func (c *callerFacts) argumentFact(st *state, typ types.Type, arg ast.Expr) (par
 	if st == nil {
 		return fact, nil
 	}
-	// Only stable values survive sibling argument effects. A call
-	// may change a captured variable without mentioning it.
+	// A local slice can have been reassigned before the guard. Use its
+	// current header only if no sibling or escaped address can change it.
 	x := c.q.stableValue(arg)
 	if x == nil {
+		if copiesLength(typ) {
+			sym, ok := c.q.symbolOf(arg)
+
+			_, escapes := c.q.indirectWrites[sym.root]
+			if ok && sym.key == sym.root && !escapes && !c.q.writesOf(call).out[sym.root] {
+				return c.stateFact(*st, arg, fact), nil
+			}
+		}
+
 		return fact, nil
 	}
 
@@ -651,7 +729,7 @@ func (c *callerFacts) stateFact(st state, arg ast.Expr, out paramFact) paramFact
 		out.nonNil = true
 	}
 
-	if _, ok := st.facts[lenSymbolForBase(sym).key].not[zeroScalar]; ok {
+	if st.facts[lenSymbolForBase(sym).key].excludes(zeroScalar) {
 		out.nonEmpty = true
 		out.nonNil = true
 	}
@@ -675,56 +753,6 @@ type callerSeed struct {
 	because string
 }
 
-// Each caller precedes its callees. Unknown closures and cycle back edges
-// contribute only their argument syntax. Each body is walked once for facts.
-func (c *callerFacts) walk(
-	bodies []*ast.BlockStmt,
-	imported Callbacks,
-	visit func(*ast.BlockStmt, *callerTarget),
-) Callbacks {
-	ready := make(map[*ast.BlockStmt]bool, len(bodies))
-	for _, body := range bodies {
-		ready[body] = true
-	}
-
-	for _, binding := range c.literals {
-		body := binding.lit.Body
-		if c.bindLiteral(binding, imported) && !hasUnsupportedJumps(body) {
-			bodies = append(bodies, body)
-			ready[body] = true
-		}
-	}
-
-	var walk func(*ast.BlockStmt)
-
-	walk = func(body *ast.BlockStmt) {
-		if !ready[body] {
-			return
-		}
-
-		delete(ready, body)
-
-		for _, caller := range c.before[body] {
-			walk(caller)
-		}
-
-		visit(body, c.targets[body])
-	}
-
-	for _, body := range bodies {
-		walk(body)
-	}
-
-	exported := make(Callbacks)
-
-	for id, provider := range c.providers {
-		c.complete(provider)
-		exported[id] = provider.facts
-	}
-
-	return exported
-}
-
 func (c *callerFacts) bindLiteral(binding callbackLiteral, imported Callbacks) bool {
 	lit := binding.lit
 	sig := c.q.info.TypeOf(lit).Underlying().(*types.Signature)
@@ -745,6 +773,10 @@ func (c *callerFacts) bindLiteral(binding callbackLiteral, imported Callbacks) b
 }
 
 func (c *callerFacts) complete(target *callerTarget) {
+	if target.external != nil {
+		target.joinExternal(c.inputs)
+	}
+
 	for _, call := range target.calls {
 		if _, ok := c.observed[call]; !ok {
 			c.record(target, call, nil)
@@ -873,7 +905,7 @@ func (f paramFact) seed(param *types.Var, add func(symbol, Scalar, bool, token.P
 	sym := symbolForObject(param)
 
 	for _, field := range f.fields {
-		child, ok := parameterField(param, sym, field.field)
+		child, ok := parameterField(sym, field.field)
 		if !ok {
 			continue
 		}
@@ -893,15 +925,6 @@ func (f paramFact) seed(param *types.Var, add func(symbol, Scalar, bool, token.P
 	default:
 		return true
 	}
-}
-
-func parameterField(param *types.Var, base symbol, name string) (symbol, bool) {
-	obj, index, indirect := types.LookupFieldOrMethod(param.Type(), false, param.Pkg(), name)
-	if _, field := obj.(*types.Var); !field || indirect || len(index) != 1 {
-		return symbol{}, false
-	}
-
-	return base.child(name, obj.Type()), true
 }
 
 func (c *callerFacts) decisionsFor(body *ast.BlockStmt, start state) decisions {

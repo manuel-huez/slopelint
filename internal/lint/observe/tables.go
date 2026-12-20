@@ -24,34 +24,26 @@ type Calls struct {
 	Shared []Shared
 }
 
-// Add supplies the guard walker only when there is a useful production
-// fact. A fixed parameter already has a signature finding and its own
-// branch evidence. Do not report the same check again for each operand.
+// The guard walker can learn a fact on the paths reaching a direct call
+// even if no argument is a literal. Fixed parameters already have their
+// own signature and branch findings.
 func (c Callers) Add(fn *types.Func, sites []Invocation, inputs Arguments) {
 	if c == nil || len(sites) == 0 {
 		return
 	}
 
 	calls := Calls{Sites: sites}
-	useful := false
 
 	params := fn.Signature().Params()
 	for i := range params.Len() {
 		if _, fixed := inputs.Fixed(params.At(i)); fixed {
 			calls.Fixed = append(calls.Fixed, i)
-			continue
-		}
-
-		for _, site := range sites {
-			a := site.Args[i]
-			if site.Test == "" && (a.Value != nil || a.NonNil || a.IsNil()) {
-				useful = true
-				break
-			}
 		}
 	}
 
-	if useful {
+	if len(calls.Fixed) < params.Len() && slices.ContainsFunc(sites, func(site Invocation) bool {
+		return site.Test == ""
+	}) {
 		c[fn] = calls
 	}
 }
@@ -59,6 +51,7 @@ func (c Callers) Add(fn *types.Func, sites []Invocation, inputs Arguments) {
 // Rows supply examples only. The join over all callers always sees the
 // original argument, even when a test table can be read in full.
 type Invocation struct {
+	Call *ast.CallExpr
 	Args []Input
 	Test string
 	Rows [][]Input

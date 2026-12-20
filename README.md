@@ -26,7 +26,7 @@ slopelint ./...
 | --- | --- |
 | `-json` | Emit `issues` and `rules`. Each issue has `position`, `kind`, `message` and `severity` (`error` or `warning`) |
 | `-closed-world` | Check dead code, inputs and return values with the module's `main` packages as all production entrypoints. Use `./...` from the module root |
-| `-explain-branches` | Trace Go test requirements, compare possible changes and explain unresolved checks. Includes `-closed-world` |
+| `-explain-branches` | Trace Go test requirements, simulate removals and rank opportunities to share code. Includes `-closed-world` |
 | `-cache=false` | Ignore cached results |
 | `-max-states=N` | Symbolic states before widening (default 32) |
 | `-version` | Print version |
@@ -135,6 +135,7 @@ than the typed Go rules.
 | `detached_context` | `context.Background()` or `context.TODO()` where the function or its caller already has a context | ✅ | – | – |
 | `behavior_clone` | Functions or blocks with the same behavior, even with other names or independent statements in another order | ✅ | – | – |
 | `parametric_clone` | Functions or blocks that differ only in one or two constants, fields, callees, or types | ✅ | – | – |
+| `sibling_clone` | Similar Go functions, sections and helpers that could share code. Standalone warning. | ✅ | – | – |
 | `dead_code`, `local_field` | Unreachable declarations, fields never set or never read in production, fields one function could keep as a local | ✅ | – | – |
 | `untested_path` | A production path with no in-process route from Go tests | ✅ | – | – |
 | `duplicate_test_case` | Go test cases with the same deterministic calls, inputs and failure checks | ✅ | – | – |
@@ -560,12 +561,74 @@ include a non-nil receiver, a field copied with a struct, and a nil slice
 when every caller omits variadic arguments. A loop that never runs can
 still use a parameter that other code needs.
 
+The CLI can carry bounds on slice lengths and facts about fields through
+constructors, direct calls and returned values across packages. If a
+validator rejects empty input with an error, a caller that checks the
+error can rule out empty input in the next helper. An untracked caller,
+a write to the value or a different test input can prevent that proof.
+
 For example, if a helper returns `min(limit, n)`, its result cannot exceed
 `limit`. The checker can follow that bound through a callback to a guarded
 assignment. It skips edits that could add or remove a side effect or panic.
 Only wall-clock comparisons can form chains across three times. Equal
 instants may have different Go values, so replacing a time on a tie also
 requires proof that the helper kept the original value.
+
+### Sharing Go code
+
+These checks use Go source and types. They do NOT run your program or
+tests, call a model or require a scenario file.
+
+- `behavior_clone` blocks on equivalent supported operations. For example,
+  a loop that skips nonpositive numbers and a loop that adds only positive
+  numbers can compute the same sum. The check compares the initial value,
+  traversal, condition and update. It can follow a simple scalar helper.
+  Slice checks distinguish nil from empty, allocation, ordering and ties.
+- `parametric_clone` blocks when the copies have the same structure and
+  differ in a small set of values that can become parameters.
+- `sibling_clone` warns when the steps look alike or a proof needs an
+  assumption. For example, two sorts may put equal keys in a different
+  order. A callback can inspect its caller. Check those differences
+  before sharing code. A warning does NOT establish equivalence.
+
+The normal scan reports findings. To get the detailed report with ONLY
+static checks, run this from the module root.
+
+```bash
+SLOPELINT_SIMILARITY=off slopelint -explain-branches -json ./...
+```
+
+This rebuilds the report even when the diagnostics are cached.
+`branches.consolidations` ranks candidate edits by `netLines`.
+For example, to see the largest five estimates, query the JSON with
+`jq '.branches.consolidations[:5]'`.
+
+Each entry groups the copies under `groups`. Matching calls can connect
+a group of helpers to their callers. For operation matches, `runs` lists
+the physical lines that match across every member, in source order.
+`section` marks a match inside a function.
+
+`matchedLines` counts the repeated code beyond one shared copy.
+`addedLines` estimates the declarations, calls, returns, exit checks,
+varying arguments, gaps and imports needed to share it. The estimate
+keeps the original function names unless a redirect is established.
+Unmatched work stays in each caller.
+
+With a complete set of direct calls, Slopelint can simulate redirecting
+an equivalent function to a visible replacement. It checks which
+declarations lose their last reference, which arguments become fixed
+and which conditions become redundant. `impact` reports that result.
+`netLines` already includes the additional removals. Each simulation
+starts from the original code. Do NOT add independent estimates as a
+deletion guarantee. Rerun after each edit.
+
+`branches.comparisons` reports the size of the similarity search.
+It indexes functions with at least 6 lines and 20 to 1,536 operations.
+It compares up to 48 candidates per function and skips common sequences
+at more than 64 sites. Sections span up to 16 adjacent statements.
+`limited` counts functions affected by the size or candidate cap.
+These limits apply to the search for similar operations. The exact
+checks run separately.
 
 ### Directives
 

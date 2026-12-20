@@ -8,6 +8,8 @@ import (
 	"hash/fnv"
 	"slices"
 	"strings"
+
+	"github.com/manuel-huez/slopelint/internal/lint/smells/sibling"
 )
 
 const (
@@ -43,7 +45,7 @@ type behaviorPackage struct {
 type behaviorBlockList struct {
 	pkg   *Package
 	owner string
-	decl  token.Pos
+	decl  *ast.FuncDecl
 	stmts []behaviorStmt
 	uses  map[types.Object][]token.Pos
 	// deps[i] has bit d set when statement i+d+1 depends on statement i.
@@ -61,10 +63,11 @@ const (
 )
 
 type behaviorStmt struct {
-	node   ast.Stmt
-	tokens []behaviorToken
-	keys   [behaviorKeyModes]uint64
-	nodes  int
+	firstLine, lastLine int
+	node                ast.Stmt
+	tokens              []behaviorToken
+	keys                [behaviorKeyModes]uint64
+	nodes               int
 	// stmts counts this statement and every statement nested in it.
 	stmts int
 	// exits is set when a return, break or continue inside would need a
@@ -106,7 +109,7 @@ func (b behaviorPackage) blockLists() []*behaviorBlockList {
 			}
 
 			list := &behaviorBlockList{
-				pkg: b.pkg, owner: owner, decl: fn.Pos(), uses: uses,
+				pkg: b.pkg, owner: owner, decl: fn, uses: uses,
 				stmts: make([]behaviorStmt, len(stmts)),
 			}
 			for idx, stmt := range stmts {
@@ -145,17 +148,21 @@ func (b behaviorPackage) behaviorStatement(
 	escaped map[types.Object]struct{},
 ) behaviorStmt {
 	encoder := &behaviorStmtEncoder{b: b, typeKeys: typeKeys}
+	encoder.pending.WriteString(typeKeys.bounds)
 	ast.Inspect(stmt, encoder.visit)
 
+	file := b.pkg.FSet.File(stmt.Pos())
 	result := behaviorStmt{
-		node:    stmt,
-		tokens:  encoder.finish(),
-		nodes:   behaviorNodeCount(stmt),
-		stmts:   behaviorStatementCount(stmt),
-		exits:   behaviorExits(stmt, behaviorBranchTargets{}),
-		defers:  behaviorDefers(stmt),
-		effects: b.blockBehaviorEffects([]ast.Stmt{stmt}),
-		access:  b.statementAccess(stmt, escaped),
+		firstLine: file.PositionFor(stmt.Pos(), false).Line,
+		lastLine:  file.PositionFor(stmt.End()-1, false).Line,
+		node:      stmt,
+		tokens:    encoder.finish(),
+		nodes:     behaviorNodeCount(stmt),
+		stmts:     behaviorStatementCount(stmt),
+		exits:     behaviorExits(stmt, behaviorBranchTargets{}),
+		defers:    behaviorDefers(stmt),
+		effects:   b.blockBehaviorEffects([]ast.Stmt{stmt}),
+		access:    b.statementAccess(stmt, escaped),
 	}
 
 	for mode := range behaviorKeyModes {
@@ -341,28 +348,15 @@ func (l *behaviorBlockList) window(members []int) (behaviorCandidate, bool) {
 		return behaviorCandidate{}, false
 	}
 
+	first, last := members[0], members[len(members)-1]
+	exact := l.render(members, behaviorExactKey)
+	cost := l.blockCost(members)
 	weight := 0
 	effects := behaviorEffects(0)
-	exits := false
-	cost := behaviorBlockCost{}
 
 	for _, idx := range members {
 		weight += l.stmts[idx].nodes
 		effects |= l.stmts[idx].effects
-		exits = exits || l.stmts[idx].exits
-		cost.stmts += l.stmts[idx].stmts
-	}
-
-	first, last := members[0], members[len(members)-1]
-	exact := l.render(members, behaviorExactKey)
-
-	// A copy that ends in a return becomes return f(...). Any other copy
-	// keeps the results, and checks for a kept exit.
-	if _, ends := l.stmts[last].node.(*ast.ReturnStmt); !ends {
-		cost.exits = exits
-		cost.outputs = l.outputs(members) > 0
-		cost.result = exits || cost.outputs
-		cost.folds = l.errorCheckedAfter(last)
 	}
 
 	// A single loop or branch that its call would not shorten can still
@@ -381,7 +375,7 @@ func (l *behaviorBlockList) window(members []int) (behaviorCandidate, bool) {
 		kind:    behaviorCandidateBlock,
 		weight:  weight,
 		effects: effects,
-		decl:    l.decl,
+		decl:    l.decl.Pos(),
 		loop:    len(members) == 1,
 		cost:    cost,
 		inputs:  strings.Join(exact.inputs, ","),
@@ -522,6 +516,7 @@ func (l *behaviorBlockList) inside(pos token.Pos, members []int) bool {
 // writes, in statements: the function, which returns the results, and at
 // each copy a call, with a check for a kept exit.
 type behaviorBlockCost struct {
+	lines   int
 	stmts   int
 	result  bool
 	exits   bool
@@ -529,6 +524,63 @@ type behaviorBlockCost struct {
 	// folds is set when the statement after the block checks the error that
 	// the block's last statement sets, so that check also checks the call.
 	folds bool
+}
+
+func (l *behaviorBlockList) blockCost(members []int) behaviorBlockCost {
+	var cost behaviorBlockCost
+
+	previous := 0
+
+	for _, idx := range members {
+		stmt := l.stmts[idx]
+		cost.lines += max(0, stmt.lastLine-max(previous+1, stmt.firstLine)+1)
+		previous = stmt.lastLine
+		cost.stmts += stmt.stmts
+		cost.exits = cost.exits || l.stmts[idx].exits
+	}
+	// A final return becomes return f(...). Other exits require a check
+	// at each call, unless an existing error check serves that purpose.
+	last := members[len(members)-1]
+	if _, ends := l.stmts[last].node.(*ast.ReturnStmt); ends {
+		cost.exits = false
+	} else {
+		cost.outputs = l.outputs(members) > 0
+		cost.result = cost.exits || cost.outputs
+		cost.folds = l.errorCheckedAfter(last)
+	}
+
+	return cost
+}
+
+func (l *behaviorBlockList) sectionCost(first, last int) sibling.Cost {
+	if last < first || last-first >= behaviorMaxBlockSpan {
+		return sibling.Cost{}
+	}
+
+	members := make([]int, last-first+1)
+	for i := range members {
+		members[i] = first + i
+	}
+
+	if !l.extractable(members) {
+		return sibling.Cost{}
+	}
+
+	cost := l.blockCost(members)
+	if cost.stmts <= cost.keptPerCopy() {
+		return sibling.Cost{}
+	}
+
+	return cost.extraction()
+}
+
+func (c behaviorBlockCost) extraction() sibling.Cost {
+	lines := c.keptPerCopy()
+	if c.exits && !c.folds {
+		lines++ // closing brace of the new exit check
+	}
+
+	return sibling.Cost{Lines: lines, Result: c.result}
 }
 
 // keptPerCopy is the call, and for an exit that no later check covers, an
@@ -904,6 +956,7 @@ func behaviorNormalizableObject(obj types.Object) bool {
 func (b behaviorPackage) behaviorCanonicalObjectKey(
 	obj types.Object,
 	typeKeys *behaviorTypeEncoder,
+	called bool,
 ) (string, bool) {
 	switch obj := obj.(type) {
 	case *types.Builtin:
@@ -913,7 +966,7 @@ func (b behaviorPackage) behaviorCanonicalObjectKey(
 	case *types.PkgName:
 		return "package:" + obj.Imported().Path(), true
 	case *types.Func:
-		if summary, ok := b.calls[FuncObjectKey(obj)]; ok {
+		if summary, ok := b.calls[FuncObjectKey(obj)]; ok && called {
 			return "function-behavior:" + summary.digest, true
 		}
 

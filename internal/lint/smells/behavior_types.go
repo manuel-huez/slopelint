@@ -7,11 +7,24 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"golang.org/x/tools/go/ssa"
 )
 
 type behaviorTypeEncoder struct {
+	bounds   string
 	params   map[*types.TypeParam]string
 	visiting map[types.Type]bool
+}
+
+// A function literal uses the type parameters of its enclosing declaration,
+// even when no parameter appears in the literal's own signature.
+func behaviorFunctionTypes(fn *ssa.Function) *behaviorTypeEncoder {
+	for fn.Parent() != nil {
+		fn = fn.Parent()
+	}
+
+	return newBehaviorTypeEncoder(fn.Signature)
 }
 
 func newBehaviorTypeEncoder(signature *types.Signature) *behaviorTypeEncoder {
@@ -21,6 +34,14 @@ func newBehaviorTypeEncoder(signature *types.Signature) *behaviorTypeEncoder {
 	}
 	encoder.bindTypeParams("r", signature.RecvTypeParams())
 	encoder.bindTypeParams("t", signature.TypeParams())
+
+	if len(encoder.params) > 0 {
+		var bounds strings.Builder
+		encoder.writeTypeParamConstraints(&bounds, signature.RecvTypeParams())
+		bounds.WriteByte('|')
+		encoder.writeTypeParamConstraints(&bounds, signature.TypeParams())
+		encoder.bounds = bounds.String() + "|"
+	}
 
 	return encoder
 }
@@ -158,6 +179,11 @@ func (e *behaviorTypeEncoder) namedTypeKey(typ *types.Named) string {
 	out.WriteString(pkgPath)
 	out.WriteByte('.')
 	out.WriteString(obj.Name())
+	// Two declarations inside different bodies may have the same
+	// qualified name, but boxing them produces different dynamic types.
+	if obj.Pkg() != nil && obj.Parent() != obj.Pkg().Scope() {
+		fmt.Fprintf(&out, "#%d", obj.Pos())
+	}
 
 	if args := typ.TypeArgs(); args != nil && args.Len() > 0 {
 		out.WriteByte('[')
@@ -280,4 +306,30 @@ func (e *behaviorTypeEncoder) objectKey(obj types.Object) string {
 	}
 
 	return behaviorObjectPackage(obj) + "." + obj.Name() + ":" + e.typeKey(obj.Type())
+}
+
+func behaviorFunctionName(fn *types.Func) string {
+	signature, _ := fn.Type().(*types.Signature)
+	if signature == nil || signature.Recv() == nil {
+		return fn.Name()
+	}
+
+	return "(" + behaviorReceiverName(signature.Recv().Type()) + ")." + fn.Name()
+}
+
+func behaviorReceiverName(typ types.Type) string {
+	pointer := ""
+	if ptr, ok := types.Unalias(typ).(*types.Pointer); ok {
+		pointer = "*"
+		typ = ptr.Elem()
+	}
+
+	if named, ok := types.Unalias(typ).(*types.Named); ok {
+		return pointer + named.Obj().Name()
+	}
+
+	return pointer + (&behaviorTypeEncoder{
+		params:   make(map[*types.TypeParam]string),
+		visiting: make(map[types.Type]bool),
+	}).typeKey(typ)
 }

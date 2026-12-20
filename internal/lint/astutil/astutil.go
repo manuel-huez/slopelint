@@ -48,6 +48,23 @@ func UnwrapParentParens(expr ast.Expr, stack []ast.Node) (ast.Expr, int) {
 	return child, idx
 }
 
+// CalleeIdent returns the name in a call, peeling parentheses and type
+// arguments. Use type information to distinguish functions from variables.
+func CalleeIdent(expr ast.Expr) *ast.Ident {
+	switch expr := ast.Unparen(expr).(type) {
+	case *ast.IndexExpr:
+		return CalleeIdent(expr.X)
+	case *ast.IndexListExpr:
+		return CalleeIdent(expr.X)
+	case *ast.Ident:
+		return expr
+	case *ast.SelectorExpr:
+		return expr.Sel
+	default:
+		return nil
+	}
+}
+
 // BuiltinName returns the predeclared function's name, or "" for other calls.
 func BuiltinName(info *types.Info, call *ast.CallExpr) string {
 	id, ok := ast.Unparen(call.Fun).(*ast.Ident)
@@ -130,7 +147,7 @@ func NewReported(fset *token.FileSet) *Reported {
 
 // First reports whether no finding with pos, kind and message came before.
 func (r *Reported) First(pos token.Pos, kind, message string) bool {
-	position := r.fset.Position(pos)
+	position := r.fset.PositionFor(pos, false)
 	key := strings.Join([]string{
 		position.Filename,
 		strconv.Itoa(position.Line),

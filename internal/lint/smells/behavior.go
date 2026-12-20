@@ -50,10 +50,12 @@ const (
 	behaviorEffectPanic
 	behaviorEffectDefer
 	behaviorEffectConcurrent
+	behaviorEffectOpaque
 )
 
 type behaviorCandidate struct {
 	pkg     *Package
+	fn      *ast.FuncDecl
 	digest  [sha256.Size]byte
 	name    string
 	pos     token.Pos
@@ -99,7 +101,10 @@ type behaviorPackageSources struct {
 
 // RunBehaviorRepo reports clones and returns the program for checks that
 // also need the SSA of tests and of functions too small to be clone candidates.
-func RunBehaviorRepo(pkgs []*Package) (map[*Package][]Finding, *ssa.Program) {
+func RunBehaviorRepo(
+	pkgs []*Package,
+	plans *Consolidations,
+) (map[*Package][]Finding, *ssa.Program) {
 	pkgs = append([]*Package(nil), pkgs...)
 	sort.Slice(pkgs, func(i, j int) bool {
 		return pkgs[i].TypesPkg.Path() < pkgs[j].TypesPkg.Path()
@@ -132,9 +137,14 @@ func RunBehaviorRepo(pkgs []*Package) (map[*Package][]Finding, *ssa.Program) {
 		lists[index] = b.blockLists()
 	})
 
-	blocks := behaviorBlockCandidates(slices.Concat(lists...))
+	allLists := slices.Concat(lists...)
+	blocks := behaviorBlockCandidates(allLists)
 
-	return reportBehaviorClones(append(slices.Concat(functions...), blocks...)), program
+	candidates := append(slices.Concat(functions...), blocks...)
+	reports := cloneReports(candidates)
+	reports = reports.compare(pkgs, analysis, plans, allLists)
+
+	return reports.findings(plans), program
 }
 
 func behaviorParallel(count int, run func(index int)) {
@@ -156,70 +166,6 @@ func behaviorParallel(count int, run func(index int)) {
 	}
 
 	wg.Wait()
-}
-
-// reportBehaviorClones reports functions before blocks, exact copies before
-// parametric ones and larger copies first, and skips a copy that overlaps one
-// already reported.
-func reportBehaviorClones(candidates []behaviorCandidate) map[*Package][]Finding {
-	type pending struct {
-		target        *behaviorCandidate
-		kind, message string
-	}
-
-	reports := make([]pending, 0)
-	for _, match := range exactBehaviorMatches(candidates) {
-		reports = append(
-			reports,
-			pending{match.target, behaviorCloneKind, behaviorCloneMessage(match)},
-		)
-	}
-
-	for _, group := range parametricGroups(candidates) {
-		for _, finding := range parametricFindings(group) {
-			reports = append(reports, pending{finding.target, parametricCloneKind, finding.message})
-		}
-	}
-
-	sort.SliceStable(reports, func(i, j int) bool {
-		left, right := reports[i].target, reports[j].target
-		if left.kind != right.kind {
-			return left.kind == behaviorCandidateFunction
-		}
-
-		if reports[i].kind != reports[j].kind {
-			return reports[i].kind == behaviorCloneKind
-		}
-
-		return left.weight > right.weight
-	})
-
-	covered := make(map[*Package][]behaviorSpan)
-	sinks := make(map[*Package]*findingSink)
-
-	for _, report := range reports {
-		pkg := report.target.pkg
-		if behaviorSpanCovered(report.target, covered[pkg]) {
-			continue
-		}
-
-		if sinks[pkg] == nil {
-			sinks[pkg] = newFindingSink(pkg.FSet)
-		}
-
-		sinks[pkg].report(report.target.pos, report.kind, report.message)
-		covered[pkg] = append(
-			covered[pkg],
-			behaviorSpan{start: report.target.pos, end: report.target.end},
-		)
-	}
-
-	findings := make(map[*Package][]Finding, len(sinks))
-	for pkg, sink := range sinks {
-		findings[pkg] = sink.findings
-	}
-
-	return findings
 }
 
 func newBehaviorCandidate(candidate behaviorCandidate, key string) behaviorCandidate {
@@ -388,7 +334,7 @@ func behaviorCloneMessage(match behaviorMatch) string {
 }
 
 func behaviorPositionText(candidate *behaviorCandidate) string {
-	position := candidate.pkg.FSet.Position(candidate.pos)
+	position := candidate.pkg.FSet.PositionFor(candidate.pos, false)
 	if !position.IsValid() {
 		return unknownPos
 	}
@@ -541,11 +487,6 @@ func parametricCandidate(function behaviorSSAFunction, encoded behaviorSSAEncodi
 	return behaviorStatementCount(decl.Body)-1 > parametricMinStmts
 }
 
-type parametricFinding struct {
-	target  *behaviorCandidate
-	message string
-}
-
 // parametricGroups returns the candidates that share a coarse key, in
 // candidate order. A member with the same
 // hole values as an earlier one is an exact clone, which behavior_clone
@@ -590,8 +531,8 @@ func parametricGroups(candidates []behaviorCandidate) [][]*behaviorCandidate {
 // parametricFindings reports each later copy of a group: a family when every
 // copy differs from the first in the same one value, else a pair with the
 // first earlier copy that differs in at most two values.
-func parametricFindings(group []*behaviorCandidate) []parametricFinding {
-	findings := make([]parametricFinding, 0)
+func parametricFindings(group []*behaviorCandidate) behaviorReports {
+	var findings behaviorReports
 
 	if hole, ok := parametricFamilyHole(group); ok {
 		names := make([]string, len(group))
@@ -616,7 +557,15 @@ func parametricFindings(group []*behaviorCandidate) []parametricFinding {
 		)
 		if behaviorMergeSaves(group, 1) {
 			for _, member := range group[1:] {
-				findings = append(findings, parametricFinding{target: member, message: message})
+				findings = append(
+					findings,
+					behaviorReport{
+						source: group[0],
+						target: member,
+						kind:   parametricCloneKind, parameters: 1,
+						message: message,
+					},
+				)
 			}
 		}
 
@@ -631,7 +580,8 @@ func parametricFindings(group []*behaviorCandidate) []parametricFinding {
 				continue
 			}
 
-			findings = append(findings, parametricFinding{
+			findings = append(findings, behaviorReport{
+				source: source, kind: parametricCloneKind, parameters: cost,
 				target:  target,
 				message: parametricPairMessage(source, target, holes),
 			})
@@ -881,8 +831,42 @@ func behaviorSortComparatorClosure(info *types.Info, lit *ast.FuncLit, stack []a
 		return false
 	}
 
-	return isPackageFuncCall(info, call, "sort", "Slice") ||
-		isPackageFuncCall(info, call, "sort", "SliceStable")
+	fn, _, _ := calledFunc(info, call)
+
+	return behaviorSortSlice(fn)
+}
+
+func behaviorSortSlice(fn *types.Func) bool {
+	return fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "sort" &&
+		(fn.Name() == "Slice" || fn.Name() == "SliceStable")
+}
+
+// A captured function can expose its identity when the value escapes.
+// The standard sort functions only invoke their comparison argument.
+func consumedClosure(fn *ssa.MakeClosure) bool {
+	for _, use := range *fn.Referrers() {
+		call, ok := use.(ssa.CallInstruction)
+		if !ok {
+			return false
+		}
+
+		site := call.Common()
+		if site.Value == fn && !slices.Contains(site.Args, ssa.Value(fn)) {
+			continue
+		}
+
+		target := site.StaticCallee()
+		if target == nil || len(site.Args) != 2 || site.Args[1] != fn {
+			return false
+		}
+
+		obj, _ := target.Object().(*types.Func)
+		if !behaviorSortSlice(obj) {
+			return false
+		}
+	}
+
+	return true
 }
 
 func behaviorCallHasArg(call *ast.CallExpr, target ast.Expr) bool {

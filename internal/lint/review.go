@@ -645,7 +645,7 @@ func splitCodeReviewCandidates(issues []Issue) ([]Issue, []Issue) {
 			}
 		}
 
-		position := issueFilePosition(issue)
+		position := issuePosition(issue)
 
 		if !astutil.AddNew(seen, position.Filename+"\x00"+strconv.Itoa(position.Offset)) {
 			continue

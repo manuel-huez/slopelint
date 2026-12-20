@@ -3,8 +3,8 @@ package flow
 import (
 	"go/ast"
 	"go/types"
+	"maps"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -347,15 +347,8 @@ func NormalizeGuardContracts(contracts []GuardContract) []GuardContract {
 		seen[guardContractKey(contract)] = contract
 	}
 
-	keys := make([]string, 0, len(seen))
-	for key := range seen {
-		keys = append(keys, key)
-	}
-
-	sort.Strings(keys)
-
-	out := make([]GuardContract, 0, len(keys))
-	for _, key := range keys {
+	out := make([]GuardContract, 0, len(seen))
+	for _, key := range slices.Sorted(maps.Keys(seen)) {
 		out = append(out, seen[key])
 	}
 
@@ -452,14 +445,7 @@ func SortedSummaryResultIndices(results map[int]ResultSummary) []int {
 		return nil
 	}
 
-	indices := make([]int, 0, len(results))
-	for index := range results {
-		indices = append(indices, index)
-	}
-
-	sort.Ints(indices)
-
-	return indices
+	return slices.Sorted(maps.Keys(results))
 }
 
 func guardContractsEqual(left, right []GuardContract) bool {
@@ -544,21 +530,7 @@ func (c *callFacts) refineCall(st state, call *ast.CallExpr, wantTrue bool) ([]s
 		return nil, false
 	}
 
-	summary := c.forCall(call)
-
-	result, ok := summary.Results[0]
-	if !ok {
-		return nil, false
-	}
-
-	contracts := append([]GuardContract{}, summary.Always...)
-	if wantTrue {
-		contracts = append(contracts, result.WhenTrue...)
-	} else {
-		contracts = append(contracts, result.WhenFalse...)
-	}
-
-	return c.apply(st, call, NormalizeGuardContracts(contracts)), true
+	return c.refineResult(st, call, Scalar{Kind: ScalarBool, Text: boolTrueText}, wantTrue)
 }
 
 func (c *callFacts) refineCallScalar(
@@ -578,53 +550,34 @@ func (c *callFacts) refineCallScalar(
 		}
 	}
 
-	summary := c.forCall(call)
-
-	result, ok := summary.Results[0]
-	if !ok {
+	if value.Kind != ScalarBool && value.Kind != ScalarNil {
 		return nil, false
 	}
 
-	selected, ok := result.contractsForScalar(value, wantEq)
-	if !ok {
-		return nil, false
-	}
-
-	contracts := append([]GuardContract{}, summary.Always...)
-	contracts = append(contracts, selected...)
-
-	return c.apply(st, call, NormalizeGuardContracts(contracts)), true
+	return c.refineResult(st, call, value, wantEq)
 }
 
-func (result ResultSummary) contractsForScalar(
-	value Scalar,
-	wantEqual bool,
-) ([]GuardContract, bool) {
-	switch value.Kind {
-	case ScalarBool:
-		if value.Text != boolTrueText && value.Text != boolFalseText {
-			return nil, false
-		}
-
-		wantTrue := value.Text == boolTrueText
-		if !wantEqual {
-			wantTrue = !wantTrue
-		}
-
-		if wantTrue {
-			return result.WhenTrue, true
-		}
-
-		return result.WhenFalse, true
-	case ScalarNil:
-		if wantEqual {
-			return result.WhenNil, true
-		}
-
-		return result.WhenNonNil, true
-	case ScalarInvalid, ScalarString, ScalarInt:
-		// These values have no boolean or nil contracts.
+// Inline and saved checks use the same binding, including the pure tests
+// established by a successful validator return.
+func (c *callFacts) refineResult(
+	st state, call *ast.CallExpr, value Scalar, wantEq bool,
+) ([]state, bool) {
+	binding, ok := c.bindingForCall(call, 0)
+	if !ok {
+		return nil, false
 	}
 
-	return nil, false
+	st, ok = c.applyAlways(st, call)
+	if !ok {
+		return nil, true
+	}
+
+	for _, contract := range binding.contractsForScalar(value, wantEq) {
+		st, ok = contract.apply(st)
+		if !ok {
+			return nil, true
+		}
+	}
+
+	return []state{st}, true
 }

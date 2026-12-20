@@ -266,12 +266,145 @@ func g(req *guard.Req) {
 	}
 }
 
+func TestClosedCallersCarryGuardsAcrossPackages(t *testing.T) {
+	t.Parallel()
+
+	dir := newTestModule(t)
+	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
+import ("errors"; "time")
+
+type Day time.Time
+func (d Day) Empty() bool { return d == Day(time.Time{}) }
+func Month(date Day) (string, error) { return month("prefix", date) }
+func month(name string, date Day) (string, error) {
+	if name == "" { return "", errors.New("missing name") }
+	if date.Empty() { return "", errors.New("missing day") }
+	return name + time.Time(date).Format("200601"), nil
+}
+func Save(d Day) error {
+	if d.Empty() { return errors.New("missing day") }
+	return nil
+}
+type key[T any] struct{ value string }
+func (k key[T]) Blank() bool { return k.value == "" }
+type ID struct{ key[int] }
+type Owner struct{ id ID }
+func (u Owner) ID() ID { return u.id }
+func NewOwner(name string) Owner { return Owner{id:ID{key[int]{name}}} }
+
+type Packet struct { Data []byte; Ready bool }
+func NewPacket(data []byte, ready bool) Packet { return Packet{data, ready} }
+func Dispatch(p Packet) {
+	if !p.Ready || len(p.Data) < 2 { panic("not ready") }
+}
+func Size(data []byte) {
+	if len(data) == 0 || len(data) > 1024 { println("bad size") }
+}
+func Check(x Day, u Owner) {
+	id := u.ID()
+	if x.Empty() || id.Blank() { panic("not validated") }
+}
+func Each(list []Owner, visit func(Owner)) {
+	for _, owner := range list {
+		if owner.ID().Blank() { continue }
+		visit(owner)
+	}
+}
+func Tested(input []byte) { if len(input) == 0 { println("test case") } }
+func Passed(input []byte) { if len(input) == 0 { println("indirect") } }
+`)
+	writeFile(t, filepath.Join(dir, "lib", "lib_test.go"), `package lib
+import "testing"
+func TestEmpty(t *testing.T) { Tested(nil) }
+`)
+	writeFile(t, filepath.Join(dir, "bridge", "bridge.go"), `package bridge
+import "example.com/sample/lib"
+func Relay(data []byte, day lib.Day, owner lib.Owner) {
+	lib.Size(data)
+	lib.Check(day, owner)
+	lib.Tested(data)
+	lib.Passed(data)
+}
+`)
+	writeFile(t, filepath.Join(dir, "cmd", "main.go"), `package main
+import (
+	"os"
+	"time"
+	"example.com/sample/bridge"
+	"example.com/sample/lib"
+)
+func main() {
+	text, present := os.LookupEnv("NAME")
+	payload := []byte(text)
+	if present && len(payload) >= 2 { lib.Dispatch(lib.NewPacket(payload, present)) }
+	other := lib.Passed
+	other(nil)
+	send([]byte(text), lib.Day(time.Now()), lib.NewOwner(text))
+	group(lib.Day(time.Now()), []lib.Day{lib.Day(time.Now())})
+	lib.Each([]lib.Owner{lib.NewOwner(text)}, func(owner lib.Owner) { accepted(owner) })
+}
+func accepted(chosen lib.Owner) {
+	if chosen.ID().Blank() { panic("unverified") }
+	lib.Tested([]byte("accepted"))
+}
+func group(first lib.Day, dates []lib.Day) {
+	month, err := lib.Month(first)
+	if err != nil { return }
+	for _, current := range dates {
+		if current.Empty() { return }
+		if same(first, current) { println(month) }
+	}
+}
+func same(left, right lib.Day) bool {
+	if left.Empty() || right.Empty() { return false }
+	return time.Time(left).Month() == time.Time(right).Month()
+}
+func send(data []byte, date lib.Day, owner lib.Owner) {
+	data, err := load(data)
+	if err != nil || len(data) == 0 { return }
+	save(data)
+	checked(data, date, owner)
+}
+func load(data []byte) ([]byte, error) { return data, nil }
+func save(data []byte) { println(string(data)) }
+func checked(writes []byte, date lib.Day, owner lib.Owner) {
+	if len(writes) == 0 { panic("empty") }
+	id := owner.ID()
+	if date.Empty() || id.Blank() { return }
+	if lib.Save(date) != nil { panic("not saved") }
+	bridge.Relay(writes, date, owner)
+}
+`)
+
+	joined := joinMessages(lintInDir(t, dir))
+	for _, want := range []string{
+		`condition "len(writes) == 0" is always false here; every caller of checked`,
+		`left side of || is always false: "len(data) == 0"; every caller of Size`,
+		`condition "x.Empty() || id.Blank()" is always false here; every caller of Check`,
+		`condition "left.Empty() || right.Empty()" is always false here; every caller of same`,
+		`condition "chosen.ID().Blank()" is always false here; every caller of accepted`,
+		`condition "d.Empty()" is always false here; every caller of Save`,
+		`condition "!p.Ready || len(p.Data) < 2" is always false here; every caller of Dispatch`,
+	} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("missing %q:\n%s", want, joined)
+		}
+	}
+
+	for _, unwanted := range []string{"every caller of Tested", "every caller of Passed", "condition \"len(data) > 1024\""} {
+		if strings.Contains(joined, unwanted) {
+			t.Fatalf("unknown caller input or upper bound %q:\n%s", unwanted, joined)
+		}
+	}
+}
+
 func TestSkipsFactsCallsDoNotGuarantee(t *testing.T) {
 	t.Parallel()
 
 	const (
 		invertedGuard = `condition "!v"`
 		invertedField = `condition "!p.OK"`
+		emptyGuard    = `condition "v.Empty()"`
 	)
 
 	tests := []struct {
@@ -279,6 +412,58 @@ func TestSkipsFactsCallsDoNotGuarantee(t *testing.T) {
 		source   string
 		unwanted string
 	}{
+		{
+			name: "an earlier successful return can skip validation",
+			source: `
+import "errors"
+type Key struct{ n int }
+func (k Key) Empty() bool { return k == Key{} }
+func validate(k Key, allow bool) error {
+	if allow { return nil }
+	if k.Empty() { return errors.New("bad key") }
+	return nil
+}
+func Run(k Key, allow bool) {
+	if validate(k, allow) != nil { return }
+	check(k)
+}
+func check(v Key) { if v.Empty() { println("not validated") } }
+`,
+			unwanted: emptyGuard,
+		},
+		{
+			name: "deferred validator can change an error to success",
+			source: `
+import "errors"
+type Key struct{ n int }
+func (k Key) Empty() bool { return k == Key{} }
+func validate(k Key) (err error) {
+	defer func() { err = nil }()
+	if k.Empty() { return errors.New("bad key") }
+	return nil
+}
+func Run(k Key) {
+	if validate(k) != nil { return }
+	check(k)
+}
+func check(v Key) { if v.Empty() { println("changed result") } }
+`,
+			unwanted: emptyGuard,
+		},
+		{
+			name: "a by-value receiver can reach mutable fields",
+			source: `
+type Counter struct{ count *int }
+func (c Counter) Empty() bool { return *c.count == 0 }
+func Run(c Counter, alias *int) {
+	if c.Empty() { return }
+	*alias = 0
+	check(c)
+}
+func check(v Counter) { if v.Empty() { println("changed through alias") } }
+`,
+			unwanted: emptyGuard,
+		},
 		{
 			name: "signed zero and a path excluding zero",
 			source: `

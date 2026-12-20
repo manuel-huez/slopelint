@@ -113,6 +113,12 @@ func (p *pureValues) collectWrites(files []*ast.File) map[string]struct{} {
 			}
 
 			switch n := n.(type) {
+			case *ast.GoStmt:
+				// A directly called goroutine can still write a capture
+				// after the caller has established a fresh guard.
+				if lit, ok := ast.Unparen(n.Call.Fun).(*ast.FuncLit); ok {
+					q.addLitWrites(out, lit)
+				}
 			case *ast.CallExpr:
 				if lit, ok := ast.Unparen(n.Fun).(*ast.FuncLit); ok {
 					called[lit] = struct{}{}

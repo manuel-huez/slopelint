@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"go/token"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,33 +18,73 @@ const observedValue = "value"
 // Report describes the decisions in production functions reached from
 // test inputs. A known result applies only if execution reaches the check.
 type Report struct {
-	Unavailable        string        `json:"unavailable,omitempty"`
-	Functions          int           `json:"functions"`
-	Decisions          int           `json:"decisions"`
-	Fixed              int           `json:"fixed"`
-	Both               int           `json:"both"`
-	Unknown            int           `json:"unknown"`
-	Obstacles          []Obstacle    `json:"obstacles,omitempty"`
-	Assertions         int           `json:"assertions"`
-	FailureSites       int           `json:"failureSites"`
-	Constrained        int           `json:"constrained"`
-	Traced             int           `json:"traced"`
-	Evaluated          int           `json:"evaluated"`
-	Requirements       []Requirement `json:"requirements,omitempty"`
-	AssertionObstacles []Obstacle    `json:"assertionObstacles,omitempty"`
-	Tests              int           `json:"tests"`
-	IndexedTests       int           `json:"indexedTests"`
-	IndexedCases       int           `json:"indexedCases"`
-	UnverifiedMatches  int           `json:"unverifiedMatches"`
-	Candidates         int           `json:"candidates"`
-	Edits              int           `json:"edits"`
-	Equivalent         int           `json:"equivalent"`
-	Unasserted         int           `json:"unasserted"`
-	Rejected           int           `json:"rejected"`
-	Required           int           `json:"required"`
-	Removals           []Removal     `json:"removals,omitempty"`
-	Changes            []Change      `json:"changes,omitempty"`
-	TestOverlap        []TestOverlap `json:"testOverlap,omitempty"`
+	Unavailable        string          `json:"unavailable,omitempty"`
+	Functions          int             `json:"functions"`
+	Decisions          int             `json:"decisions"`
+	Fixed              int             `json:"fixed"`
+	Both               int             `json:"both"`
+	Unknown            int             `json:"unknown"`
+	Obstacles          []Obstacle      `json:"obstacles,omitempty"`
+	Assertions         int             `json:"assertions"`
+	FailureSites       int             `json:"failureSites"`
+	Constrained        int             `json:"constrained"`
+	Traced             int             `json:"traced"`
+	Evaluated          int             `json:"evaluated"`
+	Requirements       []Requirement   `json:"requirements,omitempty"`
+	AssertionObstacles []Obstacle      `json:"assertionObstacles,omitempty"`
+	Tests              int             `json:"tests"`
+	IndexedTests       int             `json:"indexedTests"`
+	IndexedCases       int             `json:"indexedCases"`
+	UnverifiedMatches  int             `json:"unverifiedMatches"`
+	Candidates         int             `json:"candidates"`
+	Edits              int             `json:"edits"`
+	Equivalent         int             `json:"equivalent"`
+	Unasserted         int             `json:"unasserted"`
+	Rejected           int             `json:"rejected"`
+	Required           int             `json:"required"`
+	Removals           []Removal       `json:"removals,omitempty"`
+	Consolidations     []Consolidation `json:"consolidations,omitempty"`
+	Comparisons        Comparisons     `json:"comparisons"`
+	Changes            []Change        `json:"changes,omitempty"`
+	TestOverlap        []TestOverlap   `json:"testOverlap,omitempty"`
+}
+
+// Comparisons describes the search space, independently of any findings.
+type Comparisons struct {
+	Functions int `json:"functions"`
+	Indexed   int `json:"indexed"`
+	Pairs     int `json:"pairs"`
+	Limited   int `json:"limited"`
+	Sections  int `json:"sections"`
+}
+
+// Consolidation estimates one change. A caller and its repeated helpers
+// form separate groups within the same change. Impact includes the original
+// deletion, so its span must not be added to the estimated saving.
+type Consolidation struct {
+	Kind         string          `json:"kind"`
+	Groups       []FunctionGroup `json:"groups"`
+	Evidence     string          `json:"evidence"`
+	MatchedLines int             `json:"matchedLines"`
+	AddedLines   int             `json:"addedLines"`
+	NetLines     int             `json:"netLines"`
+	Impact       *Removal        `json:"impact,omitempty"`
+}
+
+type FunctionGroup struct {
+	Reference Span          `json:"reference"`
+	Siblings  []Span        `json:"siblings"`
+	Section   bool          `json:"section,omitempty"`
+	Evidence  string        `json:"evidence,omitempty"`
+	Runs      []SharedLines `json:"runs,omitempty"`
+}
+
+// SharedLines names a contiguous run in the reference and in each
+// sibling, in group order. Line numbers are one-based source lines.
+type SharedLines struct {
+	Reference int   `json:"reference"`
+	Siblings  []int `json:"siblings"`
+	Lines     int   `json:"lines"`
 }
 
 // TestOverlap groups tests with the same nonempty set of changes that
@@ -141,12 +182,14 @@ func (r Removal) Message() string {
 	switch len(r.Cascade) {
 	case 0:
 	case 1:
-		text = ". Rechecking the remaining calls exposes another redundant branch at " + r.Cascade[0].Position
+		text = ". Rechecking the remaining calls exposes another redundant branch at " + filepath.Base(
+			r.Cascade[0].Position,
+		)
 	default:
 		text = fmt.Sprintf(
 			". Rechecking the remaining calls exposes %d more redundant branches, starting at %s",
 			len(r.Cascade),
-			r.Cascade[0].Position,
+			filepath.Base(r.Cascade[0].Position),
 		)
 	}
 

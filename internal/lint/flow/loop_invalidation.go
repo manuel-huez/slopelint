@@ -80,9 +80,13 @@ func (w *writeScan) invalidate(st *state) {
 	// different pointer. Preserve the pointer values, but never export
 	// facts about their old contents or reapply a saved predicate.
 	if w.indirect {
+		// A slice or string passed by value keeps its own length. An
+		// escaped header is still invalidated by its root below.
 		maps.DeleteFunc(
 			st.facts,
-			func(key string, _ fact) bool { return strings.Contains(key, "|") },
+			func(key string, _ fact) bool {
+				return strings.Contains(key, "|") && !w.q.copiedLengths[key]
+			},
 		)
 		clear(st.aliases)
 		clear(st.bindings)

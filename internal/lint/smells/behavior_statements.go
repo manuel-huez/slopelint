@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 )
 
 const behaviorMaxLabelRunes = 40
@@ -45,6 +47,7 @@ type behaviorToken struct {
 }
 
 type behaviorStmtEncoder struct {
+	callee   *ast.Ident // Only a direct call can use the body in place of its identity.
 	b        behaviorPackage
 	typeKeys *behaviorTypeEncoder
 	tokens   []behaviorToken
@@ -72,6 +75,10 @@ func (e *behaviorStmtEncoder) finish() []behaviorToken {
 }
 
 func (e *behaviorStmtEncoder) visit(node ast.Node) bool {
+	if call, ok := node.(*ast.CallExpr); ok {
+		e.callee = astutil.CalleeIdent(call.Fun)
+	}
+
 	switch node := node.(type) {
 	case nil:
 		e.pending.WriteByte(')')
@@ -105,12 +112,12 @@ func (e *behaviorStmtEncoder) ident(id *ast.Ident) {
 			def:  e.b.pkg.TypesInfo.Defs[id] != nil,
 		})
 	default:
-		e.object(obj)
+		e.object(obj, id == e.callee)
 	}
 }
 
-func (e *behaviorStmtEncoder) object(obj types.Object) {
-	key, ok := e.b.behaviorCanonicalObjectKey(obj, e.typeKeys)
+func (e *behaviorStmtEncoder) object(obj types.Object, called bool) {
+	key, ok := e.b.behaviorCanonicalObjectKey(obj, e.typeKeys, called)
 	if !ok {
 		e.pending.WriteString(" ?" + obj.Name())
 		return
@@ -198,8 +205,9 @@ func (e *behaviorStmtEncoder) selector(sel *ast.SelectorExpr) {
 
 	if selection.Kind() != types.FieldVal {
 		e.pending.WriteString("(method")
+		called := sel.Sel == e.callee
 		ast.Inspect(sel.X, e.visit)
-		e.object(selection.Obj())
+		e.object(selection.Obj(), called)
 		e.pending.WriteByte(')')
 
 		return

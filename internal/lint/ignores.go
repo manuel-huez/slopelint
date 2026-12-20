@@ -140,7 +140,7 @@ func goIgnoreComments(data []byte) ([]sourceComment, []int) {
 			return comments, codeLines
 		}
 
-		line := file.Line(pos)
+		line := file.PositionFor(pos, false).Line
 
 		switch {
 		case tok == token.COMMENT:
@@ -258,7 +258,7 @@ func (set *ignoreSet) filter(issues []Issue) []Issue {
 	kept := issues[:0:0]
 
 	for _, issue := range issues {
-		position := issueFilePosition(issue)
+		position := issuePosition(issue)
 		file := filepath.Clean(position.Filename)
 
 		dir := set.byTarget[ignoreKey{file: file, line: position.Line, rule: issue.Kind}]
@@ -348,6 +348,10 @@ var ruleGuides = map[string]ruleGuide{
 	"behavior_clone": {
 		"Functions or blocks with the same behavior",
 		"Merge the copies into one function that every copy calls, taking the values each copy reads as parameters.",
+	},
+	"sibling_clone": {
+		"Similar Go implementations that could share code",
+		"Compare the differences and side effects. Share the common steps only if the result is simpler.",
 	},
 	"bool_mode_param": {
 		"Private functions switched by a literal bool",

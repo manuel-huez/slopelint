@@ -12,15 +12,23 @@ import (
 	"golang.org/x/tools/go/ssa"
 )
 
-// Deletions recomputes reachability once guard analysis has finished.
+// Merge redirects references to Drop to the equivalent declaration Keep.
+// Impact stays nil if the edit cannot be modeled in the closed program.
+type Merge struct {
+	Keep, Drop *ast.FuncDecl
+	Impact     *observe.Removal
+}
+
+// Deletions evaluates guard cuts and populates each merge's impact.
 // Each edit is evaluated in isolation without mutating the syntax tree.
-type Deletions func() map[token.Position]observe.Removal
+type Deletions func([]Merge) map[token.Position]observe.Removal
 
 // The simulation attributes the newly unreachable declarations to each proof.
 // Production-dead code, test exclusions and review estimates are not cuts.
 func (sim *simulation) simulateAll(
 	pkgs []*Package,
 	report *observe.Report,
+	merges []Merge,
 ) map[token.Position]observe.Removal {
 	results := make(map[token.Position]observe.Removal)
 
@@ -44,6 +52,8 @@ func (sim *simulation) simulateAll(
 			return cmp.Or(cmp.Compare(b.Lines, a.Lines), cmp.Compare(a.Position, b.Position))
 		})
 	}
+
+	sim.mergeAll(merges)
 
 	return results
 }
@@ -178,6 +188,116 @@ func (sim *simulation) index(key string, pkg *Package, r observe.Routine) {
 	}
 }
 
+func (sim *simulation) mergeAll(merges []Merge) {
+	if len(merges) == 0 {
+		return
+	}
+
+	byDecl := make(map[*ast.FuncDecl]*branchOwner, len(sim.owners))
+	for _, owner := range sim.owners {
+		byDecl[owner.site.fn] = owner
+	}
+
+	for i, pair := range merges {
+		merges[i].Impact = sim.merge(byDecl[pair.Keep], byDecl[pair.Drop])
+	}
+}
+
+// Only redirect complete, direct call sets. The ordinary graph already
+// excludes generated, generic, target-dependent and production-dead bodies
+// from this index. A function value can escape to an unknown caller.
+func (sim *simulation) merge(keep, drop *branchOwner) *observe.Removal {
+	if keep == nil || drop == nil || keep == drop || !keep.canReplace(drop) {
+		return nil
+	}
+
+	c := sim.newCascade()
+	c.keep = keep.key
+	c.original = make(observe.Arguments)
+	c.redirect = func(obj *types.Func) observe.Body {
+		body := sim.graph.sourceBody(obj)
+		if body.Function == drop.routine.Function {
+			return keep.routine.Body
+		}
+
+		return body
+	}
+
+	// All incoming calls, including tests, now reach Keep. Only Drop's
+	// outgoing edges disappear. Its own body counts once even in a cycle.
+	c.unused[drop.key] = true
+	c.lost[drop.key] = sim.graph.edges[drop.key]
+	fn := drop.site.fn
+	lines := make(sourceLines)
+	span := lines.add(drop.site.pkg.FSet, fn.Name.Name, fn.Pos(), fn.End())
+	root := observe.Removal{Position: span.Position, Kind: "merge", Statements: span}
+	dirty := make(map[*branchOwner]struct{})
+	c.dropCalls(fn, observe.Exclusion{}, dirty)
+	c.dependents(&root, lines, dirty)
+	c.recheck(dirty, nil)
+	result := c.finish(root, lines, drop.site.pkg.MaxStates)
+
+	return &result
+}
+
+func (keep *branchOwner) canReplace(drop *branchOwner) bool {
+	a, b := keep.routine, drop.routine
+	if a.CompileOnlyUse || b.CompileOnlyUse || len(a.Calls) == 0 || len(b.Calls) == 0 ||
+		a.Function.Signature.Recv() != nil || b.Function.Signature.Recv() != nil ||
+		!types.Identical(a.Function.Signature, b.Function.Signature) {
+		return false
+	}
+
+	for _, site := range b.Calls {
+		if !keep.visible(site) {
+			return false
+		}
+	}
+
+	return true
+}
+
+// A caller must be able to name the survivor without moving declarations
+// or introducing an import. Check for local shadowing at the actual call.
+func (keep *branchOwner) visible(site observe.CallSite) bool {
+	caller := observe.Enclosing(site.Call.Parent()).Package()
+	if caller == nil {
+		return false
+	}
+
+	pos := site.Call.Pos()
+	pkg := caller.Pkg.Scope()
+
+	scope := pkg.Innermost(pos)
+	if scope == nil {
+		return false
+	}
+
+	name := keep.site.fn.Name
+	if _, obj := scope.LookupParent(name.Name, pos); deadCodeObjectKey(obj) == keep.key {
+		return true
+	}
+
+	if !name.IsExported() {
+		return false
+	}
+
+	file := scope
+	for file.Parent() != pkg {
+		file = file.Parent()
+	}
+
+	for _, alias := range file.Names() {
+		imported, ok := file.Lookup(alias).(*types.PkgName)
+		if ok && imported.Imported().Path() == keep.site.pkg.ImportPath {
+			_, obj := scope.LookupParent(alias, pos)
+			return obj == imported
+		}
+	}
+
+	return false
+}
+
 type branchCut struct {
 	site fieldSite
 	key  string
@@ -195,6 +315,9 @@ type guardSite struct {
 // which arguments become fixed, even when the caller still uses the callee.
 type cascade struct {
 	sim      *simulation
+	keep     string
+	redirect observe.Lookup
+	original observe.Arguments
 	skipped  map[*ast.FuncDecl][]observe.Exclusion
 	lost     deadCodeEdges
 	unused   map[string]bool
@@ -207,9 +330,10 @@ type cascade struct {
 	queued   map[guardSite]bool
 }
 
-func (sim *simulation) chain(root branchCut) observe.Removal {
-	c := cascade{
+func (sim *simulation) newCascade() *cascade {
+	return &cascade{
 		sim:      sim,
+		original: sim.original,
 		skipped:  make(map[*ast.FuncDecl][]observe.Exclusion),
 		lost:     make(deadCodeEdges),
 		unused:   make(map[string]bool),
@@ -220,9 +344,17 @@ func (sim *simulation) chain(root branchCut) observe.Removal {
 		fixed:    make(map[*types.Var]string),
 		queued:   make(map[guardSite]bool),
 	}
+}
+
+func (sim *simulation) chain(root branchCut) observe.Removal {
+	c := sim.newCascade()
 	lines := make(sourceLines)
 	result := c.apply(root, lines)
 
+	return c.finish(result, lines, root.site.pkg.MaxStates)
+}
+
+func (c *cascade) finish(result observe.Removal, lines sourceLines, limit int) observe.Removal {
 	for len(c.pending) > 0 {
 		next := c.pending[0]
 
@@ -231,7 +363,7 @@ func (sim *simulation) chain(root branchCut) observe.Removal {
 			continue
 		}
 
-		if len(result.Cascade)+1 >= root.site.pkg.MaxStates {
+		if len(result.Cascade)+1 >= limit {
 			result.Truncated = true
 			break
 		}
@@ -287,7 +419,7 @@ func (c *cascade) dependents(
 	lines sourceLines,
 	dirty map[*branchOwner]struct{},
 ) {
-	changed, tests := c.sim.graph.newlyUnused(c.lost, c.sim.fields)
+	changed, tests := c.sim.graph.newlyUnused(c.lost, c.sim.fields, c.keep)
 	for _, key := range changed {
 		if c.unused[key] {
 			continue
@@ -369,9 +501,64 @@ func (c *cascade) dropEdges(cut branchCut) bool {
 	return true
 }
 
+// The survivor gains callers absent from its original call list. Neither
+// that list nor a removed declaration can prove a signature change.
+func (c *cascade) canRefine(owner *branchOwner) bool {
+	return !c.unused[owner.key] && owner.key != c.keep
+}
+
+// The survivor gains new callers. Rebuild input facts through direct
+// forwarding calls without using its pre-edit constants.
+func (c *cascade) forwardingInputs(dirty map[*branchOwner]struct{}) {
+	c.walkCallers(slices.Collect(maps.Keys(dirty)), func(owner *branchOwner) bool {
+		maps.Copy(c.original, owner.routine.CallInputs(nil))
+		return true
+	}, func(site observe.CallSite) *branchOwner {
+		for _, arg := range site.Call.Call.Args {
+			if _, ok := arg.(*ssa.Parameter); ok {
+				return c.sim.owners[site.Call.Parent()]
+			}
+		}
+
+		return nil
+	})
+}
+
+// Keep cyclic call chains from serving as their own proof. Each pass
+// decides which incoming edges can carry its facts.
+func (c *cascade) walkCallers(
+	queue []*branchOwner,
+	visit func(*branchOwner) bool,
+	via func(observe.CallSite) *branchOwner,
+) {
+	seen := make(map[*branchOwner]bool)
+
+	for len(queue) > 0 {
+		owner := queue[0]
+		queue = queue[1:]
+
+		if seen[owner] || !c.canRefine(owner) {
+			continue
+		}
+
+		seen[owner] = true
+		if visit(owner) {
+			for _, site := range owner.routine.Calls {
+				if next := via(site); next != nil && !seen[next] {
+					queue = append(queue, next)
+				}
+			}
+		}
+	}
+}
+
 // Follow changed inputs through direct forwarding calls. Each successful
 // join fixes at least one previously unknown parameter, including in cycles.
 func (c *cascade) recheck(dirty map[*branchOwner]struct{}, edited *branchOwner) {
+	if c.keep != "" {
+		c.forwardingInputs(dirty)
+	}
+
 	var changed []*branchOwner
 	if edited != nil {
 		changed = append(changed, edited)
@@ -382,8 +569,8 @@ func (c *cascade) recheck(dirty map[*branchOwner]struct{}, edited *branchOwner) 
 		clear(dirty)
 
 		for _, owner := range owners {
-			if c.unused[owner.key] ||
-				!owner.routine.RefineInputs(c.inputs, c.sim.original, c.removed) {
+			if !c.canRefine(owner) ||
+				!owner.routine.RefineInputs(c.inputs, c.original, c.removed) {
 				continue
 			}
 
@@ -405,18 +592,8 @@ func (c *cascade) recheck(dirty map[*branchOwner]struct{}, edited *branchOwner) 
 // All newly fixed inputs are known before evaluating exits. Reuse this
 // immutable set across callers. Never use a recursive edge as its own proof.
 func (c *cascade) recheckResults(changed []*branchOwner) {
-	constants := c.sim.baseline.After(c.inputs, c.skipped)
-	seen := make(map[*branchOwner]bool)
-
-	for len(changed) > 0 {
-		owner := changed[0]
-		changed = changed[1:]
-
-		if seen[owner] || c.unused[owner.key] {
-			continue
-		}
-
-		seen[owner] = true
+	constants := c.sim.baseline.After(c.inputs, c.skipped, c.redirect)
+	c.walkCallers(changed, func(owner *branchOwner) bool {
 		c.affected[owner] = true
 
 		fixed := constants.Consequences(
@@ -429,22 +606,19 @@ func (c *cascade) recheckResults(changed []*branchOwner) {
 				}
 			},
 		)
-		if len(fixed) == 0 {
-			continue
-		}
-
 		for _, slot := range fixed {
 			result := owner.routine.Function.Signature.Results().At(slot)
 			c.fixed[result] = constants.Fixed(owner.routine.Body, slot)
 		}
 
-		for _, site := range owner.routine.Calls {
-			caller := c.sim.owners[observe.Enclosing(site.Call.Parent())]
-			if caller != nil && !site.Test && !c.removed[site.Call] {
-				changed = append(changed, caller)
-			}
+		return len(fixed) > 0
+	}, func(site observe.CallSite) *branchOwner {
+		if site.Test || c.removed[site.Call] {
+			return nil
 		}
-	}
+
+		return c.sim.owners[observe.Enclosing(site.Call.Parent())]
+	})
 }
 
 // Wait until the last edit. An intermediate fixed input may itself lose
@@ -465,7 +639,9 @@ func (c *cascade) signatureChanges(result *observe.Removal) {
 				unused[param] = true
 				out = append(out, owner.change(param, i, "unused_parameter", ""))
 			} else if value, fixed := c.inputs.Fixed(param); fixed {
-				out = append(out, owner.change(param, i, "fixed_parameter", value.Text()))
+				if _, prior := c.sim.original.Fixed(param); !prior {
+					out = append(out, owner.change(param, i, "fixed_parameter", value.Text()))
+				}
 			}
 		}
 
@@ -544,7 +720,7 @@ func (c *cascade) discardedResults() map[*types.Var]bool {
 	results := resultChanges{
 		before: make(observe.Uses),
 		after:  make(observe.Uses),
-		edits:  c.sim.baseline.After(c.inputs, c.skipped),
+		edits:  c.sim.baseline.After(c.inputs, c.skipped, c.redirect),
 		unused: make(map[*types.Var]bool),
 	}
 	pending := maps.Clone(c.affected)
@@ -554,7 +730,7 @@ func (c *cascade) discardedResults() map[*types.Var]bool {
 		pending = make(map[*branchOwner]bool)
 
 		for owner := range owners {
-			if owner.routine.CompileOnlyUse || c.unused[owner.key] ||
+			if owner.routine.CompileOnlyUse || !c.canRefine(owner) ||
 				!slices.ContainsFunc(owner.routine.Calls, func(site observe.CallSite) bool {
 					return site.Production && !c.removed[site.Call]
 				}) {

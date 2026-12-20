@@ -150,6 +150,7 @@ func analyzeRepository(
 		ignores.invalid,
 		ignores.stale(opts.checksRepoRule),
 	)
+	finalizeConsolidations(opts.BranchReport, issues)
 	sortIssues(issues)
 
 	return issues, nil
@@ -163,6 +164,8 @@ func (opts Options) checksRepoRule(rule string) bool {
 	}
 
 	switch rule {
+	case smellcheck.SiblingClone:
+		return true
 	case "duplicate_test_case",
 		"ineffective_assertion",
 		"unused_result",
@@ -496,7 +499,9 @@ func repoBehaviorIssues(
 		byPath[inputs[index].importPath] = l
 	}
 
-	clones, program := smellcheck.RunBehaviorRepo(pkgs)
+	var plans smellcheck.Consolidations
+
+	clones, program := smellcheck.RunBehaviorRepo(pkgs, &plans)
 	for pkg, findings := range clones {
 		byPackage[pkg].addSmellFindings(findings)
 	}
@@ -518,9 +523,7 @@ func repoBehaviorIssues(
 		issues = append(issues, l.issues()...)
 	}
 
-	if simulate != nil {
-		issues = combineBranchProofs(issues, results, simulate())
-	}
+	issues = simulateChanges(issues, results, simulate, opts.BranchReport, plans)
 
 	storeRepoBehaviorCache(cache, files, issues)
 
@@ -555,6 +558,27 @@ func checkRepoFlows(
 	sources flowcheck.Sources,
 	summaries map[string]flowcheck.CallSummary,
 ) error {
+	packages := make([]*flowcheck.Package, 0, len(byPath))
+
+	for _, level := range levels {
+		for _, input := range level {
+			packages = append(packages, &byPath[input.importPath].flow)
+		}
+	}
+
+	if inputs := flowcheck.NewInputs(packages); len(inputs) > 0 {
+		for _, level := range slices.Backward(levels) {
+			if err := runPackageJobs(len(level), func(index int) error {
+				l := byPath[level[index].importPath]
+				sources.PrepareInputs(&l.flow, summaries, inputs, l.maxStates, l.sink.report)
+
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+	}
+
 	callbacks := make(flowcheck.Callbacks)
 	for _, level := range levels {
 		exported := make([]flowcheck.Callbacks, len(level))

@@ -1,6 +1,7 @@
 package lint
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"go/ast"
@@ -11,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	deadcodecheck "github.com/manuel-huez/slopelint/internal/lint/deadcode"
 	flowcheck "github.com/manuel-huez/slopelint/internal/lint/flow"
 	"github.com/manuel-huez/slopelint/internal/lint/observe"
@@ -183,6 +185,121 @@ func repoDeadCodeIssues(
 	return issues, simulate
 }
 
+func simulateChanges(
+	issues []Issue,
+	results map[string]repoPackageLintResult,
+	simulate deadcodecheck.Deletions,
+	report *observe.Report,
+	plans smellcheck.Consolidations,
+) []Issue {
+	merges := make([]deadcodecheck.Merge, len(plans.Plans))
+	if simulate != nil {
+		for i, plan := range plans.Plans {
+			merges[i] = deadcodecheck.Merge{Keep: plan.Keep, Drop: plan.Drop}
+		}
+
+		issues = combineBranchProofs(issues, results, simulate(merges))
+	}
+
+	reportConsolidations(issues, report, plans, merges)
+
+	return issues
+}
+
+type consolidationKey struct {
+	position, kind string
+}
+
+func consolidationIssues(issues []Issue) map[consolidationKey]int {
+	byPosition := make(map[consolidationKey]int)
+
+	for i, issue := range issues {
+		switch issue.Kind {
+		case "behavior_clone", "parametric_clone", smellcheck.SiblingClone:
+			byPosition[consolidationKey{issuePosition(issue).String(), issue.Kind}] = i
+		}
+	}
+
+	return byPosition
+}
+
+func keyForConsolidation(p observe.Consolidation) consolidationKey {
+	return consolidationKey{p.Groups[0].Siblings[0].Position, p.Kind}
+}
+
+func reportConsolidations(
+	issues []Issue,
+	report *observe.Report,
+	plans smellcheck.Consolidations,
+	redirects []deadcodecheck.Merge,
+) {
+	if report != nil {
+		report.Comparisons = plans.Comparisons
+	}
+
+	byPosition := consolidationIssues(issues)
+
+	for i, plan := range plans.Plans {
+		proposal := plan.Proposal
+
+		j, ok := byPosition[keyForConsolidation(proposal)]
+		if !ok {
+			continue
+		}
+
+		if impact := redirects[i].Impact; impact != nil {
+			proposal.Impact = impact
+			proposal.AddedLines = 0
+			proposal.MatchedLines = impact.Statements.Lines
+			proposal.NetLines = impact.Lines
+			issues[j].Message += impact.Message()
+		}
+
+		if proposal.NetLines > 0 &&
+			(proposal.Impact == nil || proposal.NetLines == proposal.MatchedLines) {
+			issues[j].Message = strings.TrimSuffix(
+				issues[j].Message,
+				".",
+			) + estimatedSaving(
+				proposal.NetLines,
+			)
+		}
+
+		if report != nil {
+			report.Consolidations = append(report.Consolidations, proposal)
+		}
+	}
+}
+
+// Ignore directives apply to both the diagnostic and its ranked proposal.
+func finalizeConsolidations(report *observe.Report, issues []Issue) {
+	if report == nil || len(report.Consolidations) == 0 {
+		return
+	}
+
+	visible := consolidationIssues(issues)
+	report.Consolidations = slices.DeleteFunc(
+		report.Consolidations,
+		func(p observe.Consolidation) bool {
+			_, ok := visible[keyForConsolidation(p)]
+			return !ok
+		},
+	)
+
+	slices.SortStableFunc(
+		report.Consolidations,
+		func(a, b observe.Consolidation) int { return cmp.Compare(b.NetLines, a.NetLines) },
+	)
+}
+
+func estimatedSaving(lines int) string {
+	if lines == 1 {
+		return ". Estimated saving of 1 line"
+	}
+
+	return fmt.Sprintf(". Estimated saving of %d lines", lines)
+}
+
 func applyDeletions(issues []Issue, impacts map[token.Position]observe.Removal) {
 	if len(impacts) == 0 {
 		return
@@ -191,7 +308,7 @@ func applyDeletions(issues []Issue, impacts map[token.Position]observe.Removal) 
 	for i, issue := range issues {
 		pos := issue.guard
 		if !pos.IsValid() {
-			pos = issueFilePosition(issue)
+			pos = issuePosition(issue)
 		}
 
 		if hit, ok := impacts[pos]; ok && hit.Kind == issue.Kind {
@@ -309,11 +426,11 @@ func (l *linter) addSmellFindings(findings []smellcheck.Finding) {
 type issueSink struct {
 	fset     *token.FileSet
 	issues   []Issue
-	reported map[string]struct{}
+	reported *astutil.Reported
 }
 
 func newIssueSink(fset *token.FileSet) *issueSink {
-	return &issueSink{fset: fset, issues: make([]Issue, 0), reported: make(map[string]struct{})}
+	return &issueSink{fset: fset, issues: make([]Issue, 0), reported: astutil.NewReported(fset)}
 }
 
 func (s *issueSink) list() []Issue {
@@ -321,14 +438,10 @@ func (s *issueSink) list() []Issue {
 }
 
 func (s *issueSink) report(pos token.Pos, kind, msg string) {
-	p := s.fset.Position(pos)
-
-	key := fmt.Sprintf("%s:%d:%d:%s:%s", p.Filename, p.Line, p.Column, kind, msg)
-	if _, dup := s.reported[key]; dup {
+	if !s.reported.First(pos, kind, msg) {
 		return
 	}
 
-	s.reported[key] = struct{}{}
 	s.issues = append(s.issues, Issue{
 		Pos:     pos,
 		Kind:    kind,
@@ -359,10 +472,11 @@ const (
 )
 
 // RuleSeverity controls both output and the standalone exit code.
-// Warnings identify differences in usage that may be intentional.
+// Warnings cover intentional usage differences and possible consolidations.
 func RuleSeverity(kind string) string {
 	switch kind {
-	case "test_only_input",
+	case smellcheck.SiblingClone,
+		"test_only_input",
 		"test_only_guard",
 		"test_only_result",
 		"test_only_parameter",
@@ -379,9 +493,9 @@ func (proofs branchProofs) record(issues []Issue) {
 	for _, issue := range issues {
 		switch issue.Kind {
 		case "control_flow_merge", "redundant_condition", "redundant_guard":
-			proofs[issueFilePosition(issue)] = issue.Kind
+			proofs[issuePosition(issue)] = issue.Kind
 		case redundantBranchKind:
-			pos := issueFilePosition(issue)
+			pos := issuePosition(issue)
 			if proofs[pos] == "" {
 				proofs[pos] = issue.Kind
 			}
@@ -420,7 +534,7 @@ func combineBranchProofs(
 			return true
 		}
 
-		kind := stronger[issueFilePosition(issue)]
+		kind := stronger[issuePosition(issue)]
 
 		return kind != "" && kind != issue.Kind
 	})
@@ -447,26 +561,14 @@ func sortIssues(issues []Issue) {
 	})
 }
 
+// Standalone diagnostics, their cached positions and ignore comments
+// refer to the same physical file, including under //line directives.
 func issuePosition(issue Issue) token.Position {
-	if issue.position.IsValid() {
-		return issue.position
-	}
-
-	if issue.fset == nil {
-		return token.Position{}
-	}
-
-	return issue.fset.Position(issue.Pos)
-}
-
-// issueFilePosition ignores //line directives, so it matches positions read
-// from the file itself.
-func issueFilePosition(issue Issue) token.Position {
 	if issue.fset != nil {
 		return issue.fset.PositionFor(issue.Pos, false)
 	}
 
-	return issuePosition(issue)
+	return issue.position
 }
 
 // FormatIssuePosition returns a stable source position for an issue.
@@ -730,7 +832,7 @@ func RunAnalysis(pass *analysis.Pass, opts Options) ([]Issue, error) {
 			analysisCacheEntry{Exports: cachedExportsForLinter(l)},
 			allIssues,
 			cache.sourceRoot,
-			func(issue Issue) token.Position { return pass.Fset.Position(issue.Pos) },
+			issuePosition,
 		)
 		if err == nil {
 			_ = writeAnalysisCacheEntry(cache.shared, cache.path, entry)

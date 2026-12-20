@@ -29,6 +29,16 @@ func Second() int {
 	}
 	return apply(2) + 7
 }
+
+func Nested() func() func(int) int {
+	return func() func(int) int {
+		return func(input int) int {
+			next := input + 1
+			if next > 10 { return next * 2 }
+			return next
+		}
+	}
+}
 `)
 
 	joined := joinMessages(lintInDir(t, tmp))
@@ -41,5 +51,9 @@ func Second() int {
 
 	if strings.Contains(joined, `function "Second" has same supported behavior as "First"`) {
 		t.Fatalf("different parent functions matched:\n%s", joined)
+	}
+
+	if strings.Count(joined, `has same supported behavior as "First closure"`) != 2 {
+		t.Fatalf("the nested literal also shares this body:\n%s", joined)
 	}
 }

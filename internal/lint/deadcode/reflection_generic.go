@@ -6,6 +6,8 @@ import (
 	"go/types"
 	"slices"
 	"strings"
+
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 )
 
 // reflectedTypeParams finds which type parameters of a generic function
@@ -736,7 +738,7 @@ func reflectedGenericCallee(
 }
 
 func reflectedGenericCallTypeArgs(info *types.Info, call *ast.CallExpr) *types.TypeList {
-	ident := genericCalleeIdent(call.Fun)
+	ident := astutil.CalleeIdent(call.Fun)
 	if ident != nil {
 		if instance, ok := info.Instances[ident]; ok {
 			return instance.TypeArgs

@@ -7,6 +7,7 @@ import (
 )
 
 const wantSecondCloneOfFirst = `function "Second" has same supported behavior as "First"`
+const wantConditionalSecond = `compare "Second" with "First"`
 
 func TestBehaviorCloneNormalizesEquivalentFunctionTransformations(t *testing.T) {
 	t.Parallel()
@@ -509,8 +510,8 @@ func Second(transform func(int) int, input int) int {
 	return result
 }
 `,
-			want:    wantSecondCloneOfFirst,
-			failure: "expected dynamic function-parameter clone, got:\n%s",
+			want:    wantConditionalSecond,
+			failure: "expected conditional function-parameter match, got:\n%s",
 		},
 	})
 }
@@ -540,8 +541,8 @@ func Second(input *int) uintptr {
 	return uintptr(unsafe.Pointer(input))
 }
 `,
-			want:    wantSecondCloneOfFirst,
-			failure: "expected reflection and unsafe operation clone, got:\n%s",
+			want:    wantConditionalSecond,
+			failure: "expected conditional reflection and unsafe match, got:\n%s",
 		},
 	})
 }
@@ -661,11 +662,26 @@ func RightOdd(value int) bool {
 	if value == 0 { return false }
 	return RightEven(value - 1)
 }
+func ChangedEven(value int) bool {
+	if value == 0 { return true }
+	return ChangedOdd(value - 1)
+}
+func ChangedOdd(value int) bool {
+	if value == 0 { return false }
+	return ChangedEven(value - 2)
+}
+func Caller(value int) int { if LeftEven(value) { return value }; return -value }
+func Different(value int) int { if ChangedEven(value) { return value }; return -value }
 `)
 
 	joined := joinMessages(lintInDir(t, tmp))
 	if !strings.Contains(joined, `function "RightEven" has same supported behavior as "LeftEven"`) {
 		t.Fatalf("expected mutual-recursion clone, got:\n%s", joined)
+	}
+
+	if strings.Contains(joined, `function "ChangedEven" has same supported behavior`) ||
+		strings.Contains(joined, `function "Different" has same supported behavior`) {
+		t.Fatalf("the other function in the cycle has a different recursive step:\n%s", joined)
 	}
 }
 

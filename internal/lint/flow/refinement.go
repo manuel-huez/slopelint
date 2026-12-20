@@ -76,14 +76,13 @@ func (c conditionEval) partition(
 func (c conditionEval) partitionAtom(states []state, expr ast.Expr) conditionPaths {
 	var paths conditionPaths
 
-	if call, ok := expr.(*ast.CallExpr); ok && c.callers != nil {
-		for _, st := range states {
-			c.callers.observe(st, call)
-		}
+	// An operand may overwrite a field checked by the previous operand.
+	after := c.q.writesOf(expr).apply(states)
+	if c.callers != nil {
+		c.callers.observeCondition(expr, states, after)
 	}
 
-	// An operand may overwrite a field checked by the previous operand.
-	for _, st := range c.q.writesOf(expr).apply(states) {
+	for _, st := range after {
 		tri, _ := c.truth(st, expr)
 		switch tri {
 		case triTrue:
@@ -111,6 +110,37 @@ func (c conditionEval) partitionAtom(states []state, expr ast.Expr) conditionPat
 	}
 
 	return paths
+}
+
+// A comparison such as validate(x) != nil also contains a direct call.
+// For nested calls, discard possible writes from all sibling operands.
+// A skipped operand or a closure body cannot supply an observation.
+func (c *callerFacts) observeCondition(expr ast.Expr, before, after []state) {
+	ast.Inspect(expr, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.BinaryExpr:
+			return n.Op != token.LAND && n.Op != token.LOR
+		case *ast.CallExpr:
+			if c.q.info.Types[n].Value != nil {
+				return false
+			}
+
+			if c.sites[n] != nil {
+				states := after
+				if n == expr {
+					states = before
+				}
+
+				for _, st := range states {
+					c.observe(st, n)
+				}
+			}
+		}
+
+		return true
+	})
 }
 
 func (c conditionEval) refineAtom(st state, expr ast.Expr, want bool) []state {

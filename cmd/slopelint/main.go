@@ -134,7 +134,7 @@ func runStandalone(ctx context.Context, args []string, stdout, stderr io.Writer)
 	explain := flags.Bool(
 		"explain-branches",
 		false,
-		"explain how Go tests constrain decisions and rank unresolved causes (implies -closed-world)",
+		"show Go test constraints, deletion effects and ranked consolidation estimates (implies -closed-world)",
 	)
 	closedWorld := flags.Bool(
 		"closed-world",
@@ -343,12 +343,38 @@ func writeStandaloneIssues(stderr io.Writer, issues []lint.Issue) error {
 }
 
 func writeBranchReport(out io.Writer, report *observe.Report) error {
+	var b strings.Builder
+	if search := report.Comparisons; search.Functions > 0 {
+		fmt.Fprintf(
+			&b,
+			"Go similarity search indexed %d of %d functions, compared %d function pairs and %d section pairs\n",
+			search.Indexed,
+			search.Functions,
+			search.Pairs,
+			search.Sections,
+		)
+
+		if search.Limited > 0 {
+			fmt.Fprintf(&b, "  Size or candidate limits affected %d functions\n", search.Limited)
+		}
+	}
+
+	if len(report.Consolidations) > 0 {
+		first := report.Consolidations[0]
+		fmt.Fprintf(
+			&b,
+			"  %d consolidation estimates. Largest estimated saving is %d lines at %s. See branches.consolidations with -json\n",
+			len(report.Consolidations),
+			first.NetLines,
+			first.Groups[0].Siblings[0].Position,
+		)
+	}
+
 	if report.Unavailable != "" {
-		_, err := fmt.Fprintln(out, report.Unavailable)
+		_, err := fmt.Fprintln(out, b.String()+report.Unavailable)
 		return err
 	}
 
-	var b strings.Builder
 	fmt.Fprintf(
 		&b,
 		"Go test input analysis examined %d decisions in %d functions\n",

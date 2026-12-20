@@ -19,104 +19,44 @@ type behaviorSummary struct {
 	effects behaviorEffects
 }
 
-func behaviorCalleeSummaries(
+// Tarjan emits callees before their callers. Both the memory and the
+// operation summaries use the same graph and recursive components.
+func (a *behaviorSSAAnalysis) summarizeFunctions(
 	functions []*ssa.Function,
-	aliases map[*ssa.Function]*ssa.Function,
-	objectTargets map[string]*ssa.Function,
-) map[*ssa.Function]behaviorSummary {
-	edges := behaviorFunctionEdges(functions, aliases)
-	summaries := make(map[*ssa.Function]behaviorSummary, len(functions))
+	edges map[*ssa.Function][]*ssa.Function,
+) {
+	memory := behaviorMemoryBuilder{
+		aliases:   a.aliases,
+		summaries: make(map[*ssa.Function]behaviorMemory, len(functions)),
+	}
 
-	// Tarjan emits a caller-to-callee graph in dependency-first component order.
+	a.summaries = make(map[*ssa.Function]behaviorSummary, len(functions))
 	for _, component := range behaviorStrongComponents(functions, edges) {
-		if len(component) == 1 && !behaviorHasEdge(edges, component[0], component[0]) {
-			encoded := newBehaviorSSAEncoder(
-				component[0],
-				summaries,
-				aliases,
-				objectTargets,
-			).encode()
-			if encoded.ok {
-				summaries[component[0]] = behaviorSummary{
-					digest:  behaviorKeyDigest(encoded.text),
-					effects: encoded.effects,
-				}
-			}
+		fn := component[0]
+		recursive := len(component) > 1 || slices.Contains(edges[fn], fn)
+		memory.summarize(component, recursive)
 
+		if recursive {
+			behaviorSummarizeRecursiveComponent(component, a.summaries, a.aliases)
 			continue
 		}
 
-		behaviorSummarizeRecursiveComponent(
-			component,
-			summaries,
-			aliases,
-			objectTargets,
-		)
-	}
-
-	return summaries
-}
-
-func behaviorFunctionEdges(
-	functions []*ssa.Function,
-	aliases map[*ssa.Function]*ssa.Function,
-) map[*ssa.Function][]*ssa.Function {
-	known := make(map[*ssa.Function]struct{}, len(functions))
-	for _, fn := range functions {
-		known[fn] = struct{}{}
-	}
-
-	edges := make(map[*ssa.Function][]*ssa.Function, len(functions))
-	for _, fn := range functions {
-		seen := make(map[*ssa.Function]struct{})
-
-		for _, block := range fn.Blocks {
-			for _, instruction := range block.Instrs {
-				for _, operand := range instruction.Operands(nil) {
-					callee, ok := behaviorLocalOperandFunction(operand, known, aliases, seen)
-					if !ok {
-						continue
-					}
-
-					seen[callee] = struct{}{}
-					edges[fn] = append(edges[fn], callee)
-				}
+		encoded := newBehaviorSSAEncoder(fn, a.summaries, a.aliases).encode()
+		if encoded.ok {
+			a.summaries[fn] = behaviorSummary{
+				digest:  behaviorKeyDigest(encoded.text),
+				effects: encoded.effects,
 			}
 		}
 	}
 
-	return edges
-}
+	for key, target := range a.objectTargets {
+		if summary, ok := a.summaries[target]; ok {
+			a.objectSummary[key] = summary
+		}
 
-func behaviorLocalOperandFunction(
-	operand *ssa.Value,
-	known map[*ssa.Function]struct{},
-	aliases map[*ssa.Function]*ssa.Function,
-	seen map[*ssa.Function]struct{},
-) (*ssa.Function, bool) {
-	if operand == nil || *operand == nil {
-		return nil, false
+		a.objectMemory[key] = memory.summaries[target]
 	}
-
-	callee, ok := (*operand).(*ssa.Function)
-	if !ok {
-		return nil, false
-	}
-
-	callee = aliases[callee]
-	if callee == nil {
-		return nil, false
-	}
-
-	if _, local := known[callee]; !local {
-		return nil, false
-	}
-
-	if _, exists := seen[callee]; exists {
-		return nil, false
-	}
-
-	return callee, true
 }
 
 func behaviorStrongComponents(
@@ -189,143 +129,61 @@ func behaviorSummarizeRecursiveComponent(
 	component []*ssa.Function,
 	summaries map[*ssa.Function]behaviorSummary,
 	aliases map[*ssa.Function]*ssa.Function,
-	objectTargets map[string]*ssa.Function,
 ) {
 	keys := make(map[*ssa.Function]string, len(component))
 	for _, fn := range component {
-		keys[fn] = newBehaviorTypeEncoder(fn.Signature).signatureKey(fn.Signature)
+		keys[fn] = behaviorFunctionTypes(fn).signatureKey(fn.Signature)
 	}
 
-	classes, ok := behaviorRefineRecursiveClasses(
-		component,
-		keys,
-		summaries,
-		aliases,
-		objectTargets,
-	)
-	if !ok {
-		return
-	}
+	// Each round can only split a class or add an effect. All recursive
+	// calls in a round refer to the previous partition. The other
+	// components are final and need no copy.
+	classes, count := behaviorClasses(component, keys)
 
-	effects, ok := behaviorRefineRecursiveEffects(
-		component,
-		classes,
-		summaries,
-		aliases,
-		objectTargets,
-	)
-	if !ok {
-		return
-	}
-
-	refs := behaviorRecursiveRefs(summaries, classes, effects)
-	for _, fn := range component {
-		encoded := newBehaviorSSAEncoder(
-			fn,
-			refs,
-			aliases,
-			objectTargets,
-		).encode()
-		if !encoded.ok {
-			return
-		}
-
-		summaries[fn] = behaviorSummary{
-			digest:  behaviorKeyDigest(encoded.text),
-			effects: encoded.effects,
-		}
-	}
-}
-
-func behaviorRefineRecursiveClasses(
-	component []*ssa.Function,
-	keys map[*ssa.Function]string,
-	summaries map[*ssa.Function]behaviorSummary,
-	aliases map[*ssa.Function]*ssa.Function,
-	objectTargets map[string]*ssa.Function,
-) (map[*ssa.Function]string, bool) {
-	classes, classCount := behaviorClasses(component, keys)
-	emptyEffects := make(map[*ssa.Function]behaviorEffects)
-
-	for {
-		refs := behaviorRecursiveRefs(summaries, classes, emptyEffects)
-		for _, fn := range component {
-			encoded := newBehaviorSSAEncoder(
-				fn,
-				refs,
-				aliases,
-				objectTargets,
-			).encode()
-			if !encoded.ok {
-				return nil, false
-			}
-
-			keys[fn] = classes[fn] + "|" + encoded.text
-		}
-
-		next, nextCount := behaviorClasses(component, keys)
-		classes = next
-
-		if nextCount == classCount {
-			return classes, true
-		}
-
-		classCount = nextCount
-	}
-}
-
-func behaviorRefineRecursiveEffects(
-	component []*ssa.Function,
-	classes map[*ssa.Function]string,
-	summaries map[*ssa.Function]behaviorSummary,
-	aliases map[*ssa.Function]*ssa.Function,
-	objectTargets map[string]*ssa.Function,
-) (map[*ssa.Function]behaviorEffects, bool) {
 	effects := make(map[*ssa.Function]behaviorEffects, len(component))
-
 	for {
-		refs := behaviorRecursiveRefs(summaries, classes, effects)
+		for _, fn := range component {
+			summaries[fn] = behaviorSummary{
+				digest:  "recursive:" + classes[fn],
+				effects: effects[fn],
+			}
+		}
+
 		changed := false
 
 		for _, fn := range component {
-			encoded := newBehaviorSSAEncoder(
-				fn,
-				refs,
-				aliases,
-				objectTargets,
-			).encode()
+			encoded := newBehaviorSSAEncoder(fn, summaries, aliases).encode()
 			if !encoded.ok {
-				return nil, false
+				for _, member := range component {
+					delete(summaries, member)
+				}
+
+				return
 			}
 
+			keys[fn] = classes[fn] + ":" + behaviorKeyDigest(encoded.text)
 			if encoded.effects != effects[fn] {
 				effects[fn] = encoded.effects
 				changed = true
 			}
 		}
 
-		if !changed {
-			return effects, true
+		next, n := behaviorClasses(component, keys)
+		if n == count && !changed {
+			break
 		}
-	}
-}
 
-func behaviorRecursiveRefs(
-	summaries map[*ssa.Function]behaviorSummary,
-	classes map[*ssa.Function]string,
-	effects map[*ssa.Function]behaviorEffects,
-) map[*ssa.Function]behaviorSummary {
-	refs := make(map[*ssa.Function]behaviorSummary, len(summaries)+len(classes))
-	maps.Copy(refs, summaries)
-
-	for fn, class := range classes {
-		refs[fn] = behaviorSummary{
-			digest:  "recursive:" + class,
-			effects: effects[fn],
-		}
+		classes, count = next, n
 	}
 
-	return refs
+	// Class numbers have meaning only within this cycle. Include every
+	// definition, even when comparing a caller of a single member.
+	definitions := slices.Sorted(maps.Values(keys))
+
+	cycle := behaviorKeyDigest(strings.Join(slices.Compact(definitions), ","))
+	for _, fn := range component {
+		summaries[fn] = behaviorSummary{digest: cycle + ":" + classes[fn], effects: effects[fn]}
+	}
 }
 
 func behaviorClasses(
@@ -350,14 +208,6 @@ func behaviorClasses(
 	}
 
 	return classes, len(sorted)
-}
-
-func behaviorHasEdge(
-	edges map[*ssa.Function][]*ssa.Function,
-	from *ssa.Function,
-	to *ssa.Function,
-) bool {
-	return slices.Contains(edges[from], to)
 }
 
 func behaviorKeyDigest(key string) string {
@@ -504,10 +354,6 @@ func behaviorPointerLike(typ types.Type) bool {
 // which of their functions touch only what their arguments point to. A mutex
 // call touches only its mutex.
 var behaviorPureFuncs = map[string]func(obj *types.Func) bool{
-	"fmt": func(obj *types.Func) bool {
-		return strings.HasPrefix(obj.Name(), "Sprint") || strings.HasPrefix(obj.Name(), "Append") ||
-			obj.Name() == "Errorf"
-	},
 	"time": func(obj *types.Func) bool {
 		signature, _ := obj.Type().(*types.Signature)
 
@@ -531,6 +377,20 @@ func behaviorPureExternal(obj *types.Func) bool {
 		return false
 	}
 
+	// Interface dispatch and callbacks can touch arbitrary state, even in
+	// a standard library operation. Formatting also calls methods on
+	// variadic arguments, so fmt is deliberately outside this set.
+	if recv := obj.Signature().Recv(); recv != nil && types.IsInterface(recv.Type()) {
+		return false
+	}
+
+	for param := range obj.Signature().Params().Variables() {
+		switch param.Type().Underlying().(type) {
+		case *types.Signature, *types.Interface:
+			return false
+		}
+	}
+
 	if pure, ok := behaviorPureFuncs[obj.Pkg().Path()]; ok {
 		return pure(obj)
 	}
@@ -541,40 +401,20 @@ func behaviorPureExternal(obj *types.Func) bool {
 type behaviorMemoryBuilder struct {
 	aliases   map[*ssa.Function]*ssa.Function
 	summaries map[*ssa.Function]behaviorMemory
-	known     map[*ssa.Function]struct{}
 }
 
-// behaviorMemorySummaries computes each function's memory, callees first;
-// recursive components repeat until their summaries stop growing.
-func behaviorMemorySummaries(
-	functions []*ssa.Function,
-	aliases map[*ssa.Function]*ssa.Function,
-) map[*ssa.Function]behaviorMemory {
-	builder := behaviorMemoryBuilder{
-		aliases:   aliases,
-		summaries: make(map[*ssa.Function]behaviorMemory, len(functions)),
-		known:     make(map[*ssa.Function]struct{}, len(functions)),
-	}
-	for _, fn := range functions {
-		builder.known[fn] = struct{}{}
-	}
+func (b behaviorMemoryBuilder) summarize(component []*ssa.Function, recursive bool) {
+	for changed := true; changed; {
+		changed = false
 
-	edges := behaviorFunctionEdges(functions, aliases)
-	for _, component := range behaviorStrongComponents(functions, edges) {
-		for changed := true; changed; {
-			changed = false
-
-			for _, fn := range component {
-				memory := builder.functionMemory(fn)
-				if !memory.equal(builder.summaries[fn]) {
-					builder.summaries[fn] = memory
-					changed = len(component) > 1 || behaviorHasEdge(edges, fn, fn)
-				}
+		for _, fn := range component {
+			memory := b.functionMemory(fn)
+			if !memory.equal(b.summaries[fn]) {
+				b.summaries[fn] = memory
+				changed = recursive
 			}
 		}
 	}
-
-	return builder.summaries
 }
 
 func (b behaviorMemoryBuilder) functionMemory(fn *ssa.Function) behaviorMemory {
@@ -638,12 +478,8 @@ func (b behaviorMemoryBuilder) callMemory(call *ssa.CallCommon) behaviorMemory {
 			},
 		)
 	case *ssa.Function:
-		if alias := b.aliases[callee]; alias != nil {
-			callee = alias
-		}
-
-		if _, ok := b.known[callee]; ok {
-			return behaviorBind(b.summaries[callee], func(index int) (string, bool) {
+		if target := b.aliases[callee]; target != nil {
+			return behaviorBind(b.summaries[target], func(index int) (string, bool) {
 				if index >= len(call.Args) {
 					return "", true
 				}
@@ -658,9 +494,7 @@ func (b behaviorMemoryBuilder) callMemory(call *ssa.CallCommon) behaviorMemory {
 		}
 
 		for _, arg := range call.Args {
-			if _, isFunc := arg.Type().Underlying().(*types.Signature); isFunc {
-				memory.add(b.funcValueMemory(arg))
-			} else if behaviorPointerLike(arg.Type()) {
+			if behaviorPointerLike(arg.Type()) {
 				memory.writeValue(arg)
 				memory.readValue(arg)
 			}
@@ -702,22 +536,6 @@ func behaviorBuiltinMemory(
 	}
 
 	return memory, true
-}
-
-// funcValueMemory is what calling a function value may touch: its summary
-// when it is a known function or closure, else any memory.
-func (b behaviorMemoryBuilder) funcValueMemory(value ssa.Value) behaviorMemory {
-	if closure, ok := value.(*ssa.MakeClosure); ok {
-		value = closure.Fn
-	}
-
-	if fn, ok := value.(*ssa.Function); ok {
-		if _, known := b.known[fn]; known {
-			return behaviorBind(b.summaries[fn], func(int) (string, bool) { return "", true })
-		}
-	}
-
-	return behaviorAnyMemory()
 }
 
 // readValue records a read of the memory value points into, unless value
@@ -904,7 +722,14 @@ func (b behaviorPackage) blockBehaviorEffects(stmts []ast.Stmt) behaviorEffects 
 func (b behaviorPackage) behaviorEffectsForNode(node ast.Node) (behaviorEffects, bool) {
 	switch node := node.(type) {
 	case *ast.FuncLit:
-		return 0, false
+		// Only the SSA check can establish how a closure is used.
+		return behaviorEffectOpaque, false
+	case *ast.RangeStmt:
+		// Range over an iterator invokes it with a synthesized callback.
+		switch b.pkg.TypesInfo.TypeOf(node.X).Underlying().(type) {
+		case *types.Signature, *types.Interface:
+			return behaviorEffectCall | behaviorEffectOpaque, true
+		}
 	case *ast.AssignStmt:
 		if node.Tok.String() != ":=" && slices.ContainsFunc(node.Lhs, func(lhs ast.Expr) bool {
 			return exprIsBehaviorWrite(b.pkg.TypesInfo, lhs)
@@ -962,7 +787,38 @@ func (b behaviorPackage) callBehaviorEffects(call *ast.CallExpr) behaviorEffects
 		if summary, exists := b.calls[FuncObjectKey(fn)]; exists {
 			return behaviorEffectCall | summary.effects
 		}
+
+		return externalCallEffects(fn)
 	}
 
-	return behaviorEffectCall
+	return behaviorEffectCall | behaviorEffectOpaque
+}
+
+// Unknown calls can observe the call site (for example via a logger or a
+// stack trace). Only modeled library operations support an exact match.
+func externalCallEffects(fn *types.Func) behaviorEffects {
+	if behaviorPureExternal(fn) {
+		return behaviorEffectCall
+	}
+
+	return behaviorEffectCall | behaviorEffectOpaque
+}
+
+// sort.Slice only invokes the comparator. Its body must be known, even
+// when both sites pass the very same function value.
+func (e *behaviorSSAEncoder) externalEffects(fn *types.Func, args []ssa.Value) behaviorEffects {
+	if behaviorSortSlice(fn) {
+		value := args[1]
+		if closure, ok := value.(*ssa.MakeClosure); ok {
+			value = closure.Fn
+		}
+
+		if callback, ok := value.(*ssa.Function); ok {
+			if s, known := e.functionSummary(callback); known {
+				return behaviorEffectCall | s.effects
+			}
+		}
+	}
+
+	return externalCallEffects(fn)
 }

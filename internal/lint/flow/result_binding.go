@@ -12,6 +12,7 @@ type boundContract struct {
 	value  Scalar
 	wantEq bool
 	why    evidence
+	guard  comparison
 }
 
 // A binding is immutable after normalization. Cloned states share its slices.
@@ -51,6 +52,15 @@ func (b resultBinding) contractsForScalar(value Scalar, wantEq bool) []boundCont
 }
 
 func (b boundContract) apply(st state) (state, bool) {
+	if b.guard.x != nil {
+		truth, _ := st.order.decide(b.guard)
+		if truth == triUnknown {
+			st.order = st.order.with(assumption{comparison: b.guard, caller: &b.why})
+		}
+
+		return st, truth != triFalse
+	}
+
 	if b.wantEq {
 		return setExact(st, b.sym, b.value, b.why)
 	}
@@ -129,15 +139,16 @@ func (c *callFacts) bindingForCall(
 	call *ast.CallExpr,
 	resultIndex int,
 ) (resultBinding, bool) {
-	result, ok := c.forCall(call).Results[resultIndex]
-	if !ok || resultSummaryEmpty(result) {
-		return resultBinding{}, false
+	binding := c.validation(call, resultIndex)
+
+	result := c.forCall(call).Results[resultIndex]
+	if resultSummaryEmpty(result) {
+		return binding, binding.hasContracts()
 	}
 
 	// A sibling call may change fields or lengths. Independent local
 	// values survive if bindContract ruled out writes to their roots.
 	clean := inputsHaveNoEffects(c.q, call)
-	binding := resultBinding{}
 	add := func(dst *[]boundContract, contracts []GuardContract) {
 		for _, contract := range contracts {
 			bound, ok := c.q.bindContract(call, contract)
@@ -154,7 +165,11 @@ func (c *callFacts) bindingForCall(
 	add(&binding.whenNil, result.WhenNil)
 	add(&binding.whenNonNil, result.WhenNonNil)
 
-	return normalizeResultBinding(binding), len(binding.roots) > 0
+	return normalizeResultBinding(binding), binding.hasContracts()
+}
+
+func (b resultBinding) hasContracts() bool {
+	return len(b.whenTrue)+len(b.whenFalse)+len(b.whenNil)+len(b.whenNonNil) > 0
 }
 
 // If a particular return value requires an input fact that the caller
@@ -169,7 +184,7 @@ func (b resultBinding) inferResult(st state, dst symbol, callName string) state 
 
 	for _, equal := range []bool{true, false} {
 		for _, required := range b.contractsForScalar(value, equal) {
-			if required.sym.key != required.sym.root {
+			if required.guard.x != nil || required.sym.key != required.sym.root {
 				continue
 			}
 

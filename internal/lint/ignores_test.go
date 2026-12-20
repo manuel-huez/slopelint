@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/manuel-huez/slopelint/internal/lint/observe"
 )
 
 // The directive above first covers the duplicate reported there. The others
@@ -146,6 +148,7 @@ func TestLintRepositoryIgnoresBehaviorClones(t *testing.T) {
 	for _, test := range []struct {
 		name, source string
 		want         []string
+		plans        []string
 	}{{
 		name: "function",
 		source: `package sample
@@ -163,6 +166,7 @@ func MissingReason(input int) int {
 	return next
 }
 
+//line sample.go:500:1
 //slopelint:ignore behavior_clone -- separate protocol boundary
 func Suppressed(input int) int {
 	next := input + 1
@@ -170,7 +174,8 @@ func Suppressed(input int) int {
 	return next
 }
 `,
-		want: []string{"invalid_ignore /sample.go:9:1", "behavior_clone /sample.go:10:6"},
+		plans: []string{"MissingReason"},
+		want:  []string{"invalid_ignore /sample.go:9:1", "behavior_clone /sample.go:10:6"},
 	}, {
 		name: "block",
 		source: `package sample
@@ -230,15 +235,47 @@ func Second(value request) error {
 			dir := newTestModule(t)
 			writeFile(t, filepath.Join(dir, "sample.go"), test.source)
 
+			var report observe.Report
+
+			opts := Options{BranchReport: &report, CacheEnabled: true, cacheDir: t.TempDir()}
+
 			issues, err := LintRepository(
 				t.Context(),
 				[]string{allPackagesPattern},
 				dir,
-				Options{},
+				opts,
 				nil,
 			)
 			if err != nil {
 				t.Fatal(err)
+			}
+
+			var plans []string
+
+			for _, edit := range report.Consolidations {
+				plans = append(plans, edit.Groups[0].Siblings[0].Name)
+			}
+
+			if !slices.Equal(plans, test.plans) {
+				t.Fatalf("ranked proposals = %q, want %q", plans, test.plans)
+			}
+
+			removeRepoAnalysisResultsForTest(t, opts.cacheDir)
+
+			var hits []string
+
+			opts.BranchReport = nil
+			opts.CacheHitHook = func(name string) { hits = append(hits, name) }
+
+			warm, err := LintRepository(t.Context(), []string{allPackagesPattern}, dir, opts, nil)
+			if err != nil || !slices.Contains(hits, repoBehaviorCacheHitName) ||
+				joinMessages(warm) != joinMessages(issues) {
+				t.Fatalf(
+					"cached behavior ignores (hits %v, error %v): %s",
+					hits,
+					err,
+					joinMessages(warm),
+				)
 			}
 
 			var got []string

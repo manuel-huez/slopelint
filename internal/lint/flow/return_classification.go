@@ -2,6 +2,8 @@ package flow
 
 import (
 	"go/ast"
+	"go/token"
+	"go/types"
 	"slices"
 )
 
@@ -127,6 +129,170 @@ func classifiedPaths(yes, no []state, whenTrue, whenFalse returnKind) []classifi
 
 	for _, st := range no {
 		out = append(out, classifiedReturn{state: st, kind: whenFalse})
+	}
+
+	return out
+}
+
+type checkedResult struct {
+	call *ast.CallExpr
+	slot int
+}
+
+// A leading guard that returns an error or a literal boolean rules out
+// its test on the opposite result. Build that test from stable caller
+// values only. These terms stay local to the source walk.
+func (c *callFacts) validation(call *ast.CallExpr, slot int) resultBinding {
+	p := c.q.pure
+	if p == nil {
+		return resultBinding{}
+	}
+
+	key := checkedResult{call, slot}
+	if result, ok := p.validations[key]; ok {
+		return result
+	}
+
+	b := expressionBuilder{pureValues: p, q: c.q, remaining: expressionBudget}
+
+	guards := b.validationGuards(call, slot)
+	if len(guards) == 0 {
+		return resultBinding{}
+	}
+
+	result := b.guardResult(guards, key, c.budget)
+	p.validations[key] = result
+
+	return result
+}
+
+// Follow an unchanged return tuple through wrappers. Stop at any statement
+// that could skip the guard, modify its operands, or change the result.
+func (b *expressionBuilder) validationGuards(call *ast.CallExpr, slot int) []ast.Stmt {
+	b.remaining--
+
+	fn, key, ok := b.q.implementationCall(call)
+	if !ok || b.remaining < 0 || fn.Signature().Variadic() {
+		return nil
+	}
+
+	body, ok := b.sources[key]
+	if !ok || slot >= body.fn.Signature().Results().Len() {
+		return nil
+	}
+
+	typ := body.fn.Signature().Results().At(slot).Type()
+	if !isBoolType(typ) && !types.Identical(typ, types.Universe.Lookup("error").Type()) {
+		return nil
+	}
+
+	if !b.enter(call, fn.Signature(), body) {
+		return nil
+	}
+
+	return b.leadingGuards(body.decl.Body.List, slot)
+}
+
+func (b *expressionBuilder) leadingGuards(stmts []ast.Stmt, slot int) []ast.Stmt {
+	for i, stmt := range stmts {
+		switch s := stmt.(type) {
+		case *ast.AssignStmt:
+			if s.Tok == token.DEFINE && b.bind(s, nil) {
+				continue
+			}
+		case *ast.ReturnStmt:
+			if len(s.Results) == 1 {
+				if next, ok := ast.Unparen(s.Results[0]).(*ast.CallExpr); ok {
+					return b.validationGuards(next, slot)
+				}
+			}
+		case *ast.IfStmt:
+			return stmts[i:]
+		}
+
+		break
+	}
+
+	return nil
+}
+
+func (b *expressionBuilder) rejection(stmt ast.Stmt, slot int) (*term, paramFact) {
+	s, ok := stmt.(*ast.IfStmt)
+	if !ok || s.Init != nil || s.Else != nil || len(s.Body.List) != 1 {
+		return nil, paramFact{}
+	}
+
+	exit, ok := s.Body.List[0].(*ast.ReturnStmt)
+	if !ok || slot >= len(exit.Results) {
+		return nil, paramFact{}
+	}
+
+	return b.build(s.Cond), exprFact(b.q, exit.Results[slot])
+}
+
+func (b *expressionBuilder) guardResult(
+	guards []ast.Stmt, result checkedResult, budget stateBudget,
+) resultBinding {
+	binding := resultBinding{}
+
+	var (
+		dst     *[]boundContract
+		outcome string
+		passed  []state
+	)
+
+	for _, stmt := range guards {
+		test, rejected := b.rejection(stmt, result.slot)
+		if test == nil || test.size > expressionBudget {
+			break
+		}
+
+		// If an earlier return could also give this result, it could
+		// have bypassed this check entirely.
+		target, accepted := binding.oppositeOf(rejected)
+		if target == nil || dst != nil && dst != target {
+			break
+		}
+
+		if dst == nil {
+			dst, outcome = target, accepted
+			passed = []state{newState()}
+		}
+
+		_, passed = budget.split(passed, test, assumption{})
+	}
+
+	if len(passed) > 0 {
+		why := evidence{
+			pos:  result.call.Pos(),
+			text: b.pureValues.q.render(result.call.Fun) + " returned " + outcome,
+		}
+		*dst = mergeStates(passed).boundGuards(why)
+	}
+
+	return binding
+}
+
+func (b *resultBinding) oppositeOf(rejected paramFact) (*[]boundContract, string) {
+	switch {
+	case rejected.value != nil && rejected.value.Kind == ScalarBool:
+		if rejected.value.Text == boolTrueText {
+			return &b.whenFalse, boolFalseText
+		}
+
+		return &b.whenTrue, boolTrueText
+	case rejected.nonNil:
+		return &b.whenNil, nilText
+	default:
+		return nil, ""
+	}
+}
+
+func (st state) boundGuards(why evidence) []boundContract {
+	out := make([]boundContract, 0, len(st.order))
+
+	for _, guard := range st.order {
+		out = append(out, boundContract{guard: guard.comparison, why: why})
 	}
 
 	return out

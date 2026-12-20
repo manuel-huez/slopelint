@@ -6,15 +6,22 @@ import (
 	"testing"
 )
 
-// TestReportsGuardsEveryCallerDecides checks that a private function starts
-// from the facts all its production callers guarantee for its parameters.
 func TestReportsGuardsEveryCallerDecides(t *testing.T) {
 	t.Parallel()
 
 	tmp := newTestModule(t)
 	writeFile(t, filepath.Join(tmp, "sample.go"), `package sample
 
+import clock "time"
+
 type item struct{ n int }
+
+func Schedule(t clock.Time) {
+	if t != (clock.Time{}) { byValue(t) }
+	if !t.IsZero() { byInstant(t) }
+}
+func byInstant(at clock.Time) { if at.IsZero() { panic("not scheduled") } }
+func byValue(zoned clock.Time) { if zoned.IsZero() { println("zero in a non-UTC location") } }
 
 func total(it *item, names []string, mode string) int {
 	if it == nil { return 0 }
@@ -46,6 +53,7 @@ func Use(n int) int {
 
 	joined := joinMessages(lintInDir(t, tmp))
 	for _, want := range []string{
+		`condition "at.IsZero()" is always false here; every caller of byInstant`,
 		`condition "it == nil" is always false here; every caller of total guarantees "it != nil"`,
 		`condition "len(names) == 0 || names == nil" is always false here; every caller of total guarantees "len(names) != 0"`,
 		`condition "len(specs) == 0" is always false here; every caller of lookup guarantees "len(specs) != 0"`,
@@ -54,6 +62,10 @@ func Use(n int) int {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("missing %q, got:\n%s", want, joined)
 		}
+	}
+
+	if strings.Contains(joined, "every caller of byValue") {
+		t.Fatalf("a nonzero representation can refer to the zero instant:\n%s", joined)
 	}
 }
 
@@ -473,6 +485,35 @@ func TestCallbackBoundsStopAtUnknowns(t *testing.T) {
 	writeFile(t, filepath.Join(tmp, "sample.go"), `package sample
 
 import "unsafe"
+
+func drain(buf *[]int) { *buf = nil }
+func consume(items []int) { if len(items) == 0 { println("empty") } }
+func scheduled(items []int) { if len(items) == 0 { println("deferred") } }
+func captured(items []int) { if len(items) == 0 { println("changed") } }
+func save(batch []int) error { if len(batch) == 0 { println("changed") }; return nil }
+func Compare(items []int) {
+	if len(items) == 0 { return }
+	if (func() error { items = nil; return nil })() == save(items) { println("match") }
+}
+func Aliased(items []int) {
+	if len(items) == 0 { return }
+	consume(items)
+	drain(&items)
+	consume(items)
+}
+func Schedule(items []int) {
+	if len(items) == 0 { return }
+	scheduled(items)
+	defer scheduled(nil)
+}
+func Concurrent(items []int) {
+	start, done := make(chan struct{}), make(chan struct{})
+	go func() { <-start; items = nil; close(done) }()
+	if len(items) == 0 { close(start); return }
+	close(start)
+	<-done
+	captured(items)
+}
 
 type window struct { End int }
 type visitor func(window, window) bool

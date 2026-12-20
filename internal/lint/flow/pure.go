@@ -31,25 +31,28 @@ type termKey struct {
 }
 
 type pureValues struct {
-	q       *exprQuery
-	bodies  []*ast.BlockStmt
-	sources Sources
-	initial map[*types.Var]ast.Expr
-	written map[*types.Var]bool
-	terms   map[termKey]*term
-	cache   map[ast.Expr]*term
+	q           *exprQuery
+	bodies      []*ast.BlockStmt
+	sources     Sources
+	initial     map[*types.Var]ast.Expr
+	written     map[*types.Var]bool
+	terms       map[termKey]*term
+	cache       map[ast.Expr]*term
+	validations map[checkedResult]resultBinding
 }
 
 func newPureValues(q *exprQuery, files []*ast.File) *pureValues {
 	p := &pureValues{
-		q:       q,
-		initial: make(map[*types.Var]ast.Expr),
-		written: make(map[*types.Var]bool),
-		terms:   make(map[termKey]*term),
-		cache:   make(map[ast.Expr]*term),
+		q:           q,
+		initial:     make(map[*types.Var]ast.Expr),
+		written:     make(map[*types.Var]bool),
+		terms:       make(map[termKey]*term),
+		cache:       make(map[ast.Expr]*term),
+		validations: make(map[checkedResult]resultBinding),
 	}
 
 	q.localUses = make(map[*types.Var]int)
+	q.copiedLengths = make(map[string]bool)
 	q.indirectWrites = p.collectWrites(files)
 
 	return p
@@ -60,11 +63,11 @@ func newPureValues(q *exprQuery, files []*ast.File) *pureValues {
 func (p *pureValues) record(node ast.Node) {
 	switch n := node.(type) {
 	case *ast.Ident:
-		p.countLocalUse(n)
+		p.recordLocal(n)
 	case *ast.SwitchStmt:
 		// The tag occurs once in the syntax but is compared again for
 		// each case. Keep its value between comparisons.
-		p.countLocalUse(ast.Unparen(n.Tag))
+		p.recordLocal(ast.Unparen(n.Tag))
 	case *ast.AssignStmt:
 		p.assignment(n.Lhs, n.Rhs)
 	case *ast.ValueSpec:
@@ -83,10 +86,14 @@ func (p *pureValues) record(node ast.Node) {
 	}
 }
 
-func (p *pureValues) countLocalUse(expr ast.Expr) {
+func (p *pureValues) recordLocal(expr ast.Expr) {
 	id, _ := expr.(*ast.Ident)
 	if v, ok := p.q.info.Uses[id].(*types.Var); ok && v.Kind() == types.LocalVar {
 		p.q.localUses[v]++
+	}
+
+	if v, ok := p.q.info.Defs[id].(*types.Var); ok && !v.IsField() && copiesLength(v.Type()) {
+		p.q.copiedLengths[lenSymbolForBase(symbolForObject(v)).key] = true
 	}
 }
 
@@ -258,7 +265,9 @@ func (b *expressionBuilder) variable(id *ast.Ident) *term {
 // helper constructs a struct. All initializers must be safe to evaluate.
 func (b *expressionBuilder) structValue(lit *ast.CompositeLit) *term {
 	typ := b.q.info.TypeOf(lit)
-	if _, ok := typ.Underlying().(*types.Struct); !ok || len(lit.Elts) > b.remaining {
+
+	fields, ok := typ.Underlying().(*types.Struct)
+	if !ok || len(lit.Elts) > b.remaining {
 		return nil
 	}
 
@@ -268,24 +277,25 @@ func (b *expressionBuilder) structValue(lit *ast.CompositeLit) *term {
 
 	out := b.intern(termKey{op: token.LBRACE})
 
-	for _, item := range lit.Elts {
-		kv, ok := item.(*ast.KeyValueExpr)
-		if !ok {
+	for index, item := range lit.Elts {
+		field := fields.Field(index)
+
+		if kv, ok := item.(*ast.KeyValueExpr); ok {
+			id, _ := kv.Key.(*ast.Ident)
+			field, _ = b.q.info.Uses[id].(*types.Var)
+			item = kv.Value
+		}
+
+		if field == nil || !b.q.preservesValue(field.Type(), item) {
 			return nil
 		}
 
-		id, ok := kv.Key.(*ast.Ident)
-		if !ok || b.q.info.ObjectOf(id) == nil ||
-			!b.q.preservesValue(b.q.info.ObjectOf(id).Type(), kv.Value) {
-			return nil
-		}
-
-		val := b.build(kv.Value)
+		val := b.build(item)
 		if val == nil {
 			return nil
 		}
 
-		out = b.intern(termKey{op: token.LBRACE, field: id.Name, x: val, y: out})
+		out = b.intern(termKey{op: token.LBRACE, field: field.Name(), x: val, y: out})
 	}
 
 	return out
@@ -416,7 +426,7 @@ func (b *expressionBuilder) call(call *ast.CallExpr) *term {
 
 	switch name := astutil.BuiltinName(b.q.info, call); name {
 	case "len":
-		return b.length(call.Args[0])
+		return b.lengthValue(b.build(call.Args[0]), b.q.info.TypeOf(call.Args[0]))
 	case "min", "max":
 		return b.extreme(name, call)
 	}
@@ -431,18 +441,15 @@ func (b *expressionBuilder) call(call *ast.CallExpr) *term {
 	}
 
 	body, ok := b.sources[key]
-	if !ok || fn != fn.Origin() || !supportedResult(fn.Signature()) {
-		return nil
-	}
-
-	params := b.arguments(fn.Signature(), body.fn.Signature(), call)
-	if params == nil {
+	if !ok || !supportedResult(fn.Signature()) || !supportedResult(body.fn.Signature()) {
 		return nil
 	}
 
 	outer, context := b.args, b.q
-	b.args = params
-	b.q = &exprQuery{info: body.info, targets: body.targets}
+	if !b.enter(call, fn.Signature(), body) {
+		return nil
+	}
+
 	result := b.returns(body.decl.Body.List)
 	b.args, b.q = outer, context
 
@@ -511,41 +518,60 @@ func copiesLength(t types.Type) bool {
 	}
 }
 
-func (b *expressionBuilder) length(arg ast.Expr) *term {
-	if !copiesLength(b.q.info.TypeOf(arg)) {
+func (p *pureValues) lengthValue(x *term, typ types.Type) *term {
+	if x == nil || !copiesLength(typ) {
 		return nil
 	}
 
-	x := b.build(arg)
-	if x == nil {
-		return nil
-	}
-
-	return b.intern(termKey{op: token.FUNC, obj: types.Universe.Lookup("len"), x: x})
+	return p.intern(termKey{op: token.FUNC, obj: types.Universe.Lookup("len"), x: x})
 }
 
 func (b *expressionBuilder) receiver(call *ast.CallExpr) *term {
-	recv, sel := b.q.directReceiver(call)
-	if sel == nil || sel.Indirect() {
+	fun, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+	if !ok {
 		return nil
 	}
 
-	return b.build(recv)
+	sel := b.q.info.Selections[fun]
+	if sel == nil || sel.Kind() != types.MethodVal || sel.Indirect() {
+		return nil
+	}
+
+	// A promoted value method receives the embedded field. Follow the
+	// concrete selection path, never a pointer or interface dispatch.
+	x, typ := b.build(fun.X), sel.Recv()
+	for _, index := range sel.Index()[:len(sel.Index())-1] {
+		fields, ok := typ.Underlying().(*types.Struct)
+		if !ok || x == nil {
+			return nil
+		}
+
+		field := fields.Field(index)
+		typ = field.Type()
+		x = b.field(x, field.Name(), typ)
+	}
+
+	return x
 }
 
-func (b *expressionBuilder) arguments(
-	sig, source *types.Signature,
+// Bind caller expressions to the declarations in the source package.
+// Imported signatures can come from a different type-checking session.
+func (b *expressionBuilder) enter(
 	call *ast.CallExpr,
-) map[*types.Var]*term {
+	sig *types.Signature,
+	body functionBody,
+) bool {
 	if len(call.Args) != sig.Params().Len() || len(call.Args) > b.remaining {
-		return nil
+		return false
 	}
+
+	source := body.fn.Signature()
 
 	args := make(map[*types.Var]*term, len(call.Args)+1)
 	if recv := sig.Recv(); recv != nil {
 		x := b.receiver(call)
 		if x == nil || isPointerLike(recv.Type()) {
-			return nil
+			return false
 		}
 
 		args[source.Recv()] = x
@@ -554,18 +580,21 @@ func (b *expressionBuilder) arguments(
 	for i, arg := range call.Args {
 		param := sig.Params().At(i)
 		if !types.Identical(b.q.info.TypeOf(arg), param.Type()) {
-			return nil
+			return false
 		}
 
 		x := b.build(arg)
 		if x == nil {
-			return nil
+			return false
 		}
 
 		args[source.Params().At(i)] = x
 	}
 
-	return args
+	b.args = args
+	b.q = &exprQuery{info: body.info, targets: body.targets}
+
+	return true
 }
 
 // Keep the alternatives of a pure helper separate. For example, a false

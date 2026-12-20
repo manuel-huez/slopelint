@@ -82,7 +82,21 @@ type argumentRef struct {
 	index    int
 	field    string
 	constant Scalar
+	zero     zeroKind
 }
+
+func (r argumentRef) isArgument() bool {
+	return r.constant.Kind == ScalarInvalid && r.zero == 0
+}
+
+// A representation check on a struct and a zero instant are different
+// tests. Preserve that distinction when rebinding a caller comparison.
+type zeroKind uint8
+
+const (
+	zeroRepresentation zeroKind = iota + 1
+	zeroInstant
+)
 
 type argumentBound struct {
 	field           string
@@ -153,18 +167,52 @@ type argumentValues struct {
 }
 
 func (args *argumentValues) ref(x *term) (argumentRef, bool) {
+	if x.op == token.STRUCT {
+		return argumentRef{zero: zeroInstant}, true
+	}
+
 	if x.scalar.Kind == ScalarInt || x.scalar.Kind == ScalarString {
 		return argumentRef{constant: x.scalar}, true
 	}
 
-	ref, found := args.refs[x]
-	if !found && x.op == token.PERIOD {
-		ref, found = args.refs[x.x]
-		found = found && ref.field == ""
-		ref.field = x.field
+	if ref, found := args.refs[x]; found {
+		return ref, true
 	}
 
-	return ref, found
+	var name string
+
+	switch {
+	case x.op == token.PERIOD:
+		name = x.field
+	case x.op == token.FUNC && x.obj == types.Universe.Lookup("len"):
+		name = lenPathSegment
+	default:
+		return argumentRef{}, false
+	}
+
+	ref, found := args.ref(x.x)
+	if !found || !ref.isArgument() {
+		return argumentRef{}, false
+	}
+
+	if ref.field != "" {
+		ref.field += "."
+	}
+
+	ref.field += name
+
+	return ref, true
+}
+
+func (args *argumentValues) remember(x *term, ref argumentRef) {
+	if args.refs == nil {
+		args.refs = make(map[*term]argumentRef)
+	}
+
+	args.refs[x] = ref
+	if x.op == token.IF {
+		args.choices = append(args.choices, x)
+	}
 }
 
 func (args *argumentValues) collect(p *pureValues, i int, typ types.Type, x *term) {
@@ -177,15 +225,7 @@ func (args *argumentValues) collect(p *pureValues, i int, typ types.Type, x *ter
 		return
 	}
 
-	if args.refs == nil {
-		args.refs = make(map[*term]argumentRef)
-	}
-
-	args.refs[x] = argumentRef{index: i}
-
-	if x.op == token.IF {
-		args.choices = append(args.choices, x)
-	}
+	args.remember(x, argumentRef{index: i})
 
 	if x.op == token.LBRACE {
 		// In a keyed struct literal, every omitted field is zero.
@@ -208,9 +248,8 @@ func (args *argumentValues) collect(p *pureValues, i int, typ types.Type, x *ter
 					fact.fields,
 					fieldFact{field: field.Name(), value: val.scalar, equal: true},
 				)
-			case val.op == token.IF:
-				args.refs[val] = argumentRef{index: i, field: field.Name()}
-				args.choices = append(args.choices, val)
+			default:
+				args.remember(val, argumentRef{index: i, field: field.Name()})
 			}
 		}
 	}
@@ -235,6 +274,8 @@ func (c *callerFacts) propagateArguments(st *state, args *argumentValues) {
 func (args *argumentValues) transfer(cmp comparison) {
 	x, y := cmp.x, cmp.y
 	if y == nil {
+		args.unaryTest(cmp)
+
 		return
 	}
 
@@ -243,7 +284,7 @@ func (args *argumentValues) transfer(cmp comparison) {
 		x, y, clock = x.x, y.x, true
 	}
 
-	if x.scalar.Kind != ScalarInvalid {
+	if x.scalar.Kind != ScalarInvalid || x.op == token.STRUCT {
 		x, y = y, x
 		cmp.set = cmp.set.reverse()
 	}
@@ -251,7 +292,7 @@ func (args *argumentValues) transfer(cmp comparison) {
 	left, ok := args.ref(x)
 
 	right, found := args.ref(y)
-	if ok && found && left.constant.Kind == ScalarInvalid && left != right {
+	if ok && found && left.isArgument() && left != right {
 		args.facts[left.index].addBound(
 			argumentBound{
 				field:    left.field,
@@ -261,6 +302,23 @@ func (args *argumentValues) transfer(cmp comparison) {
 				exactTie: cmp.exactTie,
 			},
 		)
+	}
+}
+
+func (args *argumentValues) unaryTest(cmp comparison) {
+	x := cmp.x
+	other := argumentRef{constant: Scalar{Kind: ScalarBool, Text: boolTrueText}}
+
+	if x.op == token.FUNC && x.field == zeroStructTest {
+		x = x.x
+		other = argumentRef{zero: zeroRepresentation}
+	}
+
+	left, ok := args.ref(x)
+	if ok && left.isArgument() {
+		args.facts[left.index].addBound(argumentBound{
+			field: left.field, other: other, set: cmp.set,
+		})
 	}
 }
 
@@ -345,9 +403,17 @@ func (p *pureValues) bindBound(
 	b argumentBound,
 ) (comparison, string, bool) {
 	x, left := p.parameterValue(st, param, b.field)
+	if x == nil {
+		return comparison{}, "", false
+	}
 
 	y, right := p.boundValue(st, sig, b.other)
-	if x == nil || y == nil {
+	switch {
+	case b.other.zero == zeroRepresentation:
+		x = p.intern(termKey{op: token.FUNC, field: zeroStructTest, x: x})
+	case b.other.constant.Kind == ScalarBool:
+		y = nil
+	case y == nil:
 		return comparison{}, "", false
 	}
 
@@ -370,11 +436,33 @@ func (p *pureValues) bindBound(
 }
 
 func (p *pureValues) boundValue(st *state, sig *types.Signature, ref argumentRef) (*term, string) {
+	if ref.zero == zeroRepresentation {
+		return nil, "zero value"
+	}
+
+	if ref.zero == zeroInstant {
+		return p.zeroTime(), "zero instant"
+	}
+
 	if ref.constant.Kind != ScalarInvalid {
 		return p.literal(ref.constant), ref.constant.String()
 	}
 
 	return p.parameterValue(st, callParameter(sig, ref.index), ref.field)
+}
+
+// A value accessor can name an unexported field in another package.
+// Follow only actual struct fields, never promotion or indirection.
+func parameterField(base symbol, name string) (symbol, bool) {
+	if fields, ok := base.typ.Underlying().(*types.Struct); ok {
+		for candidate := range fields.Fields() {
+			if candidate.Name() == name {
+				return base.child(name, candidate.Type()), true
+			}
+		}
+	}
+
+	return symbol{}, false
 }
 
 func (p *pureValues) parameterValue(st *state, v *types.Var, field string) (*term, string) {
@@ -385,13 +473,27 @@ func (p *pureValues) parameterValue(st *state, v *types.Var, field string) (*ter
 	x := p.intern(termKey{op: token.IDENT, obj: v})
 	sym := symbolForObject(v)
 
-	if field != "" {
+	for name := range strings.SplitSeq(field, ".") {
+		if name == "" {
+			break
+		}
+
+		if name == lenPathSegment {
+			if p.written[v] {
+				return nil, ""
+			}
+
+			return p.lengthValue(x, sym.typ), lenSymbolForBase(sym).name
+		}
+
 		var ok bool
-		if sym, ok = parameterField(v, sym, field); !ok {
+
+		sym, ok = parameterField(sym, name)
+		if !ok {
 			return nil, ""
 		}
 
-		x = p.intern(termKey{op: token.PERIOD, field: field, x: x})
+		x = p.intern(termKey{op: token.PERIOD, field: name, x: x})
 	}
 
 	if !orderedBasic(sym.typ) {

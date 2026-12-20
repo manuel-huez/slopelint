@@ -30,6 +30,7 @@ type Package struct {
 	TypesInfo *types.Info
 	targets   map[types.Object]bool
 	prepared  *pureValues
+	finish    func(Callbacks) Callbacks
 }
 
 // Export is one package function's inferred and explicit summary.
@@ -129,7 +130,7 @@ func Run(pkg *Package, opts Options) []Export {
 		values.sources = sources
 		q.pure = values
 
-		checkBodies(pkg, calls, nil, report)
+		startBodyChecks(pkg, calls, nil, report)(nil)
 	}
 
 	exports := make([]Export, 0, len(funcs))
@@ -203,15 +204,41 @@ func (src Sources) Add(pkg *Package) {
 	}
 }
 
-// Check uses current source bodies and the same summaries whether a package
-// was analyzed in this run or replayed from its package cache.
-func (src Sources) Check(
+// Inputs indexes direct calls certified by the repository reference scan.
+// Each slot has a single writer, the package containing that call. Only
+// the argument facts, never type objects from a caller, are used to seed
+// a callee in a later dependency level.
+type Inputs map[*ast.CallExpr]*callerTarget
+
+func NewInputs(packages []*Package) Inputs {
+	inputs := make(Inputs)
+
+	for _, pkg := range packages {
+		for fn, sites := range pkg.Callers {
+			if fn.Signature().Recv() != nil {
+				continue
+			}
+
+			for _, site := range sites.Sites {
+				if site.Call != nil {
+					inputs[site.Call] = &callerTarget{}
+				}
+			}
+		}
+	}
+
+	return inputs
+}
+
+// PrepareInputs visits the callers of closed exports in reverse import
+// order. Leave callback-dependent bodies until their provider is checked.
+func (src Sources) PrepareInputs(
 	pkg *Package,
 	summaries map[string]CallSummary,
-	imported Callbacks,
+	inputs Inputs,
 	maxStates int,
 	report func(token.Pos, string, string),
-) Callbacks {
+) {
 	values := pkg.prepared
 
 	pkg.prepared = nil
@@ -223,35 +250,116 @@ func (src Sources) Check(
 	q.pure = values
 	values.sources = src
 
-	return checkBodies(
+	pkg.finish = startBodyChecks(
 		pkg,
 		&callFacts{q: q, budget: stateBudget(maxStates), inferred: summaries},
-		imported,
+		inputs,
 		report,
 	)
 }
 
-func checkBodies(pkg *Package, calls *callFacts, imported Callbacks, report reportFunc) Callbacks {
+// Check finishes the same walk in import order, when callback facts are
+// available. Cached packages use the same source bodies and call summaries.
+func (src Sources) Check(
+	pkg *Package,
+	summaries map[string]CallSummary,
+	imported Callbacks,
+	maxStates int,
+	report func(token.Pos, string, string),
+) Callbacks {
+	if pkg.finish == nil {
+		src.PrepareInputs(pkg, summaries, nil, maxStates, report)
+	}
+
+	finish := pkg.finish
+	pkg.finish = nil
+
+	return finish(imported)
+}
+
+func startBodyChecks(
+	pkg *Package, calls *callFacts, inputs Inputs, report reportFunc,
+) func(Callbacks) Callbacks {
 	q := calls.q
 	walker := newPathWalker(q, calls, report)
 	walker.arms = pkg.Arms
-	callers := collectCallerTargets(pkg, calls)
+	callers := collectCallerTargets(pkg, calls, inputs)
 	walker.inv.callers = callers
 	walker.cond.callers = callers
 
-	return callers.walk(q.pure.bodies, imported, func(body *ast.BlockStmt, target *callerTarget) {
-		seed, ok := callers.seed(target)
-		if target != nil && target.examples != nil {
-			callers.compareTestCalls(target, walker)
-		}
+	// If a caller needs a callback provider, return it to the queue
+	// for the ordinary import-order walk.
+	deferred := make(map[*ast.BlockStmt]bool)
+	for _, body := range callers.outgoing {
+		walker.checkBody(body, deferred)
+	}
 
-		if !ok {
-			walker.execBlock(body.List, []state{newState()})
-			return
-		}
+	for body := range deferred {
+		callers.ready[body] = true
+	}
 
-		walker.checkSeededBody(body, seed)
-	})
+	return walker.checkBodies
+}
+
+func (w *pathWalker) checkBodies(imported Callbacks) Callbacks {
+	c := w.inv.callers
+	bodies := c.bodies
+
+	for _, binding := range c.literals {
+		body := binding.lit.Body
+		if c.bindLiteral(binding, imported) && !hasUnsupportedJumps(body) {
+			bodies = append(bodies, body)
+			c.ready[body] = true
+		}
+	}
+
+	for _, body := range bodies {
+		w.checkBody(body, nil)
+	}
+
+	exported := make(Callbacks)
+
+	for id, provider := range c.providers {
+		c.complete(provider)
+		exported[id] = provider.facts
+	}
+
+	return exported
+}
+
+// Each caller precedes its callees. An unbound closure can still receive
+// facts from an imported callback provider in the second phase. Back edges
+// and unsupported callers contribute only their original argument syntax.
+func (w *pathWalker) checkBody(body *ast.BlockStmt, deferred map[*ast.BlockStmt]bool) bool {
+	c := w.inv.callers
+	if ready, known := c.ready[body]; !ready {
+		return known || deferred == nil
+	}
+
+	c.ready[body] = false
+	for _, caller := range c.before[body] {
+		if !w.checkBody(caller, deferred) {
+			deferred[body] = true
+			delete(c.ready, body)
+
+			return false
+		}
+	}
+
+	target := c.targets[body]
+
+	seed, ok := c.seed(target)
+	if target != nil && target.examples != nil {
+		c.compareTestCalls(target, w)
+	}
+
+	if ok {
+		w.checkSeededBody(body, seed)
+	} else {
+		w.execBlock(body.List, []state{newState()})
+	}
+
+	return true
 }
 
 // PackageFuncObjects maps function keys to type objects for summarizable package functions.

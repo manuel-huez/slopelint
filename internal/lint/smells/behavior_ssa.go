@@ -16,6 +16,7 @@ import (
 
 const (
 	behaviorMinFunctionInstructions = 6
+	behaviorMinNamedInstructions    = 3
 	behaviorMinimumCloneCount       = 2
 	behaviorConditionalSuccessors   = 2
 )
@@ -31,7 +32,6 @@ type behaviorSSAFunction struct {
 
 type behaviorSSAAnalysis struct {
 	candidates    map[*Package][]behaviorSSAFunction
-	functions     []*ssa.Function
 	interfaces    []*types.Interface
 	aliases       map[*ssa.Function]*ssa.Function
 	objectTargets map[string]*ssa.Function
@@ -64,15 +64,18 @@ func (b behaviorPackage) functionBehaviorCandidatesFrom(
 			function.fn,
 			analysis.summaries,
 			analysis.aliases,
-			analysis.objectTargets,
 		)
 
 		encoded := encoder.encode()
-		if !encoded.ok || encoded.weight < behaviorMinFunctionInstructions {
+
+		decl, _ := function.syntax.(*ast.FuncDecl)
+		if !encoded.ok || encoded.weight < behaviorMinNamedInstructions ||
+			decl == nil && encoded.weight < behaviorMinFunctionInstructions {
 			continue
 		}
 
 		candidate := behaviorCandidate{
+			fn:      decl,
 			pkg:     b.pkg,
 			name:    function.name,
 			pos:     function.pos.start,
@@ -82,7 +85,8 @@ func (b behaviorPackage) functionBehaviorCandidatesFrom(
 			effects: encoded.effects,
 		}
 
-		if parametricCandidate(function, encoded) {
+		if encoded.weight >= behaviorMinFunctionInstructions &&
+			parametricCandidate(function, encoded) {
 			encoder.holes = &behaviorHoles{index: make(map[string]int)}
 			candidate.coarse = sha256.Sum256([]byte(encoder.encode().text))
 			candidate.holes = encoder.holes
@@ -108,37 +112,6 @@ func behaviorComparableSignatures(functions []behaviorSSAFunction) map[string]st
 	return comparable
 }
 
-func behaviorSSAFunctionClosure(roots []behaviorSSAFunction) []*ssa.Function {
-	all := make([]*ssa.Function, 0, len(roots))
-	seen := make(map[*ssa.Function]struct{}, len(roots))
-
-	queue := make([]*ssa.Function, 0, len(roots))
-	for _, function := range roots {
-		queue = append(queue, function.fn)
-	}
-
-	for len(queue) > 0 {
-		fn := queue[0]
-		queue = queue[1:]
-
-		if _, exists := seen[fn]; exists || len(fn.Blocks) == 0 {
-			continue
-		}
-
-		seen[fn] = struct{}{}
-		all = append(all, fn)
-		queue = append(queue, fn.AnonFuncs...)
-
-		for _, callee := range behaviorSSAFunctionOperands(fn) {
-			if len(callee.Blocks) > 0 {
-				queue = append(queue, callee)
-			}
-		}
-	}
-
-	return all
-}
-
 func buildBehaviorSSAAnalysis(pkgs []*Package, program *ssa.Program) *behaviorSSAAnalysis {
 	analysis := &behaviorSSAAnalysis{
 		candidates:    make(map[*Package][]behaviorSSAFunction, len(pkgs)),
@@ -148,57 +121,86 @@ func buildBehaviorSSAAnalysis(pkgs []*Package, program *ssa.Program) *behaviorSS
 		objectSummary: make(map[string]behaviorSummary),
 		objectMemory:  make(map[string]behaviorMemory),
 	}
+
+	var roots []*ssa.Function
+
 	for _, pkg := range pkgs {
 		b := behaviorPackage{pkg: pkg}
-		roots := b.behaviorSSAFunctions(program.Package(pkg.TypesPkg))
-		functions := behaviorSSAFunctionClosure(roots)
-		analysis.functions = append(analysis.functions, functions...)
-		analysis.candidates[pkg] = append(roots, b.behaviorClosureCandidates(functions)...)
 
-		for _, root := range roots {
-			if root.obj != nil {
-				analysis.objectTargets[FuncObjectKey(root.obj)] = root.fn
-			}
+		analysis.candidates[pkg] = b.behaviorSSAFunctions(program.Package(pkg.TypesPkg))
+		for _, root := range analysis.candidates[pkg] {
+			roots = append(roots, root.fn)
+			analysis.objectTargets[FuncObjectKey(root.obj)] = root.fn
 		}
 	}
 
-	known := make(map[*ssa.Function]struct{}, len(analysis.functions))
-	for _, fn := range analysis.functions {
-		known[fn] = struct{}{}
-		analysis.aliases[fn] = fn
-	}
+	functions, edges := analysis.functionGraph(roots)
+	byPackage := make(map[*ssa.Package][]*ssa.Function)
 
-	for _, fn := range analysis.functions {
-		for _, callee := range behaviorSSAFunctionOperands(fn) {
-			if _, local := known[callee]; local {
-				analysis.aliases[callee] = callee
-				continue
-			}
-
-			if obj, ok := callee.Object().(*types.Func); ok {
-				if target := analysis.objectTargets[FuncObjectKey(obj)]; target != nil {
-					analysis.aliases[callee] = target
-				}
-			}
+	for _, fn := range functions {
+		if fn.Parent() != nil {
+			byPackage[fn.Pkg] = append(byPackage[fn.Pkg], fn)
 		}
 	}
 
-	memory := behaviorMemorySummaries(analysis.functions, analysis.aliases)
-
-	analysis.summaries = behaviorCalleeSummaries(
-		analysis.functions,
-		analysis.aliases,
-		analysis.objectTargets,
-	)
-	for key, target := range analysis.objectTargets {
-		if summary, ok := analysis.summaries[target]; ok {
-			analysis.objectSummary[key] = summary
-		}
-
-		analysis.objectMemory[key] = memory[target]
+	for _, pkg := range pkgs {
+		b := behaviorPackage{pkg: pkg}
+		closures := b.behaviorClosureCandidates(byPackage[program.Package(pkg.TypesPkg)])
+		analysis.candidates[pkg] = append(analysis.candidates[pkg], closures...)
 	}
+
+	analysis.summarizeFunctions(functions, edges)
 
 	return analysis
+}
+
+// Discover the reachable bodies once for the whole program. Functions
+// from export data may refer to a definition loaded in another package.
+func (a *behaviorSSAAnalysis) functionGraph(
+	roots []*ssa.Function,
+) ([]*ssa.Function, map[*ssa.Function][]*ssa.Function) {
+	edges := make(map[*ssa.Function][]*ssa.Function, len(roots))
+
+	var pending []*ssa.Function
+
+	add := func(fn *ssa.Function) {
+		if a.aliases[fn] == nil {
+			pending = append(pending, fn)
+			a.aliases[fn] = fn
+		}
+	}
+	for _, fn := range roots {
+		add(fn)
+	}
+
+	functions := make([]*ssa.Function, 0, len(pending))
+	for len(pending) > 0 {
+		fn := pending[0]
+		pending = pending[1:]
+
+		functions = append(functions, fn)
+		for _, literal := range fn.AnonFuncs {
+			add(literal)
+		}
+
+		seen := make(map[*ssa.Function]bool)
+
+		for _, callee := range behaviorSSAFunctionOperands(fn) {
+			if len(callee.Blocks) > 0 {
+				add(callee)
+			} else if obj, ok := callee.Object().(*types.Func); ok {
+				a.aliases[callee] = a.objectTargets[FuncObjectKey(obj)]
+			}
+
+			target := a.aliases[callee]
+			if target != nil && !seen[target] {
+				seen[target] = true
+				edges[fn] = append(edges[fn], target)
+			}
+		}
+	}
+
+	return functions, edges
 }
 
 func behaviorSSAFunctionOperands(fn *ssa.Function) []*ssa.Function {
@@ -250,7 +252,7 @@ func (b behaviorPackage) behaviorClosureCandidates(
 		candidates = append(candidates, behaviorSSAFunction{
 			fn:        fn,
 			name:      owner,
-			signature: newBehaviorTypeEncoder(fn.Signature).signatureKey(fn.Signature),
+			signature: behaviorFunctionTypes(fn).signatureKey(fn.Signature),
 			pos:       tokenRange{start: syntax.Type.Func, end: syntax.End()},
 			syntax:    syntax,
 		})
@@ -303,7 +305,7 @@ func (b behaviorPackage) behaviorSSAFunctions(ssaPkg *ssa.Package) []behaviorSSA
 			fn:        fn,
 			obj:       obj,
 			name:      behaviorFunctionName(obj),
-			signature: newBehaviorTypeEncoder(fn.Signature).signatureKey(fn.Signature),
+			signature: behaviorFunctionTypes(fn).signatureKey(fn.Signature),
 			pos:       tokenRange{start: decl.Name.Pos(), end: decl.Body.End()},
 			syntax:    decl,
 		})
@@ -312,41 +314,14 @@ func (b behaviorPackage) behaviorSSAFunctions(ssaPkg *ssa.Package) []behaviorSSA
 	return functions
 }
 
-func behaviorFunctionName(fn *types.Func) string {
-	signature, _ := fn.Type().(*types.Signature)
-	if signature == nil || signature.Recv() == nil {
-		return fn.Name()
-	}
-
-	return "(" + behaviorReceiverName(signature.Recv().Type()) + ")." + fn.Name()
-}
-
-func behaviorReceiverName(typ types.Type) string {
-	pointer := ""
-	if ptr, ok := types.Unalias(typ).(*types.Pointer); ok {
-		pointer = "*"
-		typ = ptr.Elem()
-	}
-
-	if named, ok := types.Unalias(typ).(*types.Named); ok {
-		return pointer + named.Obj().Name()
-	}
-
-	return pointer + (&behaviorTypeEncoder{
-		params:   make(map[*types.TypeParam]string),
-		visiting: make(map[types.Type]bool),
-	}).typeKey(typ)
-}
-
 type behaviorSSAEncoder struct {
-	fn            *ssa.Function
-	summaries     map[*ssa.Function]behaviorSummary
-	aliases       map[*ssa.Function]*ssa.Function
-	objectTargets map[string]*ssa.Function
-	typeKeys      *behaviorTypeEncoder
-	blocks        []*ssa.BasicBlock
-	blockIDs      map[*ssa.BasicBlock]int
-	valueIDs      map[ssa.Value]string
+	fn        *ssa.Function
+	summaries map[*ssa.Function]behaviorSummary
+	aliases   map[*ssa.Function]*ssa.Function
+	typeKeys  *behaviorTypeEncoder
+	blocks    []*ssa.BasicBlock
+	blockIDs  map[*ssa.BasicBlock]int
+	valueIDs  map[ssa.Value]string
 	// holes is nil for exact keys. Coarse keys replace constants, fields, and
 	// named callees with holes numbered by first occurrence.
 	holes *behaviorHoles
@@ -356,18 +331,16 @@ func newBehaviorSSAEncoder(
 	fn *ssa.Function,
 	summaries map[*ssa.Function]behaviorSummary,
 	aliases map[*ssa.Function]*ssa.Function,
-	objectTargets map[string]*ssa.Function,
 ) *behaviorSSAEncoder {
 	blocks := behaviorBlockOrder(fn)
 	encoder := &behaviorSSAEncoder{
-		fn:            fn,
-		summaries:     summaries,
-		aliases:       aliases,
-		objectTargets: objectTargets,
-		typeKeys:      newBehaviorTypeEncoder(fn.Signature),
-		blocks:        blocks,
-		blockIDs:      make(map[*ssa.BasicBlock]int, len(blocks)),
-		valueIDs:      make(map[ssa.Value]string),
+		fn:        fn,
+		summaries: summaries,
+		aliases:   aliases,
+		typeKeys:  behaviorFunctionTypes(fn),
+		blocks:    blocks,
+		blockIDs:  make(map[*ssa.BasicBlock]int, len(blocks)),
+		valueIDs:  make(map[ssa.Value]string),
 	}
 
 	for idx, block := range blocks {
@@ -456,6 +429,7 @@ func behaviorSSAFailClosedOperandOp(
 
 func (e *behaviorSSAEncoder) encode() behaviorSSAEncoding {
 	var out strings.Builder
+	out.WriteString(e.typeKeys.bounds)
 	out.WriteString(e.typeKeys.signatureKey(e.fn.Signature))
 
 	result := behaviorSSAEncoding{ok: true}
@@ -646,8 +620,22 @@ func (e *behaviorSSAEncoder) encodeAllocationInstruction(
 			ok:      true,
 		}
 	case *ssa.MakeClosure:
-		args, ok := e.operands(append([]ssa.Value{instruction.Fn}, instruction.Bindings...)...)
-		return behaviorSSAFailClosedOperandOp("closure("+args+")", behaviorEffectAllocate, ok)
+		fn := instruction.Fn.(*ssa.Function)
+
+		name, ok := e.exactValueRef(fn)
+
+		summary, known := e.functionSummary(fn)
+		if known && consumedClosure(instruction) {
+			name = "local:" + summary.digest + e.typeArgsKey(fn)
+		}
+
+		args, bound := e.operands(instruction.Bindings...)
+
+		return behaviorSSAFailClosedOperandOp(
+			"closure("+name+","+args+")",
+			behaviorEffectAllocate|(summary.effects&behaviorEffectOpaque),
+			ok && bound,
+		)
 	case *ssa.MakeMap:
 		arg, ok := e.operands(instruction.Reserve)
 		return behaviorSSAFailClosedOperandOp("makemap("+arg+")", behaviorEffectAllocate, ok)
@@ -858,66 +846,61 @@ func behaviorLocalMemory(value ssa.Value) bool {
 }
 
 func (e *behaviorSSAEncoder) encodeCall(call *ssa.CallCommon) (string, behaviorEffects, bool) {
-	var callee string
-
-	if call.IsInvoke() {
-		value, ok := e.valueRef(call.Value)
-		if !ok {
-			return "", 0, false
-		}
-
-		method := e.typeKeys.objectKey(call.Method)
-		if e.holes != nil {
-			method = e.holes.ref(
-				method,
-				call.Method.Name(),
-				behaviorQualifiedName(call.Method),
-				e.typeKeys.typeKey(call.Method.Type()),
-			)
-		}
-
-		callee = "invoke:" + method + ":" + value
-	} else {
-		value, ok := e.valueRef(call.Value)
-		if !ok {
-			return "", 0, false
-		}
-
-		callee = value
+	callee, effects, ok := e.callTarget(call)
+	if !ok {
+		return "", 0, false
 	}
 
-	args := make([]string, len(call.Args))
-	for idx, arg := range call.Args {
-		encoded, ok := e.valueRef(arg)
-		if !ok {
-			return "", 0, false
-		}
-
-		args[idx] = encoded
+	args, ok := e.operands(call.Args...)
+	if !ok {
+		return "", 0, false
 	}
 
-	effects := behaviorEffectCall
-	if builtin, ok := call.Value.(*ssa.Builtin); ok {
-		effects = behaviorBuiltinEffects(builtin.Name())
-	} else if summary, ok := e.callSummary(call); ok {
-		effects |= summary.effects
-	}
-
-	return "call(" + callee + "," + strings.Join(args, ",") + ")", effects, true
+	return "call(" + callee + "," + args + ")", effects, true
 }
 
-func (e *behaviorSSAEncoder) callSummary(call *ssa.CallCommon) (behaviorSummary, bool) {
-	if callee, ok := call.Value.(*ssa.Function); ok {
-		return e.functionSummary(callee)
-	}
+func (e *behaviorSSAEncoder) callTarget(call *ssa.CallCommon) (string, behaviorEffects, bool) {
+	target := call.StaticCallee()
+	summary, known := e.functionSummary(target)
+	builtin, isBuiltin := call.Value.(*ssa.Builtin)
 
-	if call.IsInvoke() {
-		if target := e.objectTargets[FuncObjectKey(call.Method)]; target != nil {
-			return e.functionSummary(target)
+	effects := behaviorEffectCall | behaviorEffectOpaque
+
+	switch {
+	case known:
+		effects = behaviorEffectCall | summary.effects
+		// A closure also binds values. Keep its SSA reference below.
+		if _, direct := call.Value.(*ssa.Function); direct {
+			callee := "local:" + summary.digest + e.typeArgsKey(target)
+			if e.holes != nil {
+				callee = e.holeRef(target, callee)
+			}
+
+			return callee, effects, true
 		}
+	case target != nil:
+		obj, _ := target.Object().(*types.Func)
+		effects = e.externalEffects(obj, call.Args)
+	case isBuiltin:
+		effects = behaviorBuiltinEffects(builtin.Name())
 	}
 
-	return behaviorSummary{}, false
+	value, ok := e.valueRef(call.Value)
+	if !ok || !call.IsInvoke() {
+		return value, effects, ok
+	}
+
+	method := e.typeKeys.objectKey(call.Method)
+	if e.holes != nil {
+		method = e.holes.ref(
+			method,
+			call.Method.Name(),
+			behaviorQualifiedName(call.Method),
+			e.typeKeys.typeKey(call.Method.Type()),
+		)
+	}
+
+	return "invoke:" + method + ":" + value, effects, true
 }
 
 func (e *behaviorSSAEncoder) functionSummary(fn *ssa.Function) (behaviorSummary, bool) {
@@ -957,21 +940,21 @@ func (e *behaviorSSAEncoder) exactValueRef(value ssa.Value) (string, bool) {
 	case *ssa.Builtin:
 		return "builtin:" + value.Name(), true
 	case *ssa.Function:
-		if summary, ok := e.functionSummary(value); ok {
-			return "local:" + summary.digest, true
-		}
-
-		if value.Pkg == e.fn.Pkg && value.Syntax() != nil {
-			return "local-signature:" +
-				newBehaviorTypeEncoder(value.Signature).signatureKey(value.Signature), true
-		}
-
+		// Function values can expose identity. Only calls use the body.
 		if obj := value.Object(); obj != nil {
-			return "function:" + e.typeKeys.objectKey(obj) + e.typeArgsKey(value), true
+			// A method expression can adapt the declared receiver. The
+			// resulting function type remains observable through an interface.
+			return "function:" + e.typeKeys.objectKey(
+				obj,
+			) + ":" + e.typeKeys.typeKey(
+				value.Signature,
+			) + e.typeArgsKey(
+				value,
+			), true
 		}
 
 		return "function:" + value.String() + ":" +
-			newBehaviorTypeEncoder(value.Signature).signatureKey(value.Signature), true
+			behaviorFunctionTypes(value).signatureKey(value.Signature), true
 	default:
 		return "", false
 	}

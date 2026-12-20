@@ -783,13 +783,14 @@ func (pkg *Package) receiverName(fn *ast.FuncDecl) string {
 func (graph *deadCodeGraph) newlyUnused(
 	lost deadCodeEdges,
 	fields map[string]bool,
+	keep string,
 ) ([]string, map[string]struct{}) {
 	if graph.reverse == nil {
 		graph.indexDependencies()
 	}
 
 	for {
-		region := graph.downstream(lost, fields)
+		region := graph.downstream(lost, fields, keep)
 		if len(region) == 0 {
 			return nil, nil
 		}
@@ -908,7 +909,11 @@ func (graph *deadCodeGraph) survivors(
 	return region.reachable(kept), region.reachable(tested)
 }
 
-func (graph *deadCodeGraph) downstream(lost deadCodeEdges, fields map[string]bool) deadCodeEdges {
+func (graph *deadCodeGraph) downstream(
+	lost deadCodeEdges,
+	fields map[string]bool,
+	keep string,
+) deadCodeEdges {
 	region := make(deadCodeEdges)
 
 	var pending []string
@@ -920,7 +925,8 @@ func (graph *deadCodeGraph) downstream(lost deadCodeEdges, fields map[string]boo
 		key := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
 
-		if _, ok := region[key]; ok || !graph.removable(key, lost, fields) {
+		// The redirected calls provide an independent reference to the survivor.
+		if _, ok := region[key]; ok || key == keep || !graph.removable(key, lost, fields) {
 			continue
 		}
 

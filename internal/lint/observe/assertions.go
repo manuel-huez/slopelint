@@ -671,7 +671,7 @@ func testExits(decls []Routine) testStops {
 					continue
 				}
 
-				if endsTest(staticFunc(call)) {
+				if EndsTest(staticFunc(call)) {
 					stops[b] = call
 					pending[fn] = true
 
@@ -740,7 +740,9 @@ func (stops testStops) canReturn(fn *ssa.Function) bool {
 	return returns
 }
 
-func endsTest(fn *types.Func) bool {
+// EndsTest reports a Go test exit. For interface calls the caller must
+// first rule out custom implementations that can return.
+func EndsTest(fn *types.Func) bool {
 	if testingMethod(fn) {
 		switch fn.Name() {
 		case "Skip", "Skipf", "SkipNow", "Fatal", "Fatalf", "FailNow":
@@ -793,10 +795,12 @@ func staticFunc(call *ssa.Call) *types.Func {
 // Only built-in scalars can cross the variadic formatting boundary here.
 // User methods on named types can change state or fail the test.
 func diagnosticArgument(box *ssa.MakeInterface) bool {
-	if _, plain := types.Unalias(box.X.Type()).(*types.Basic); !plain {
-		return false
-	}
+	return plainArgument(box) && OnlyInTestDiagnostics(box)
+}
 
+// OnlyInTestDiagnostics checks the use of the variadic argument array and
+// its other arguments. Callers must also check effects of formatting box.
+func OnlyInTestDiagnostics(box *ssa.MakeInterface) bool {
 	for _, ref := range *box.Referrers() {
 		store, ok := ref.(*ssa.Store)
 		if !ok {
@@ -809,7 +813,7 @@ func diagnosticArgument(box *ssa.MakeInterface) bool {
 		}
 
 		array, ok := element.X.(*ssa.Alloc)
-		if !ok || !diagnosticArgs(array) {
+		if !ok || !diagnosticArgs(array, box) {
 			return false
 		}
 	}
@@ -830,13 +834,12 @@ func plainArgument(value ssa.Value) bool {
 	return ok && c.IsNil()
 }
 
-func diagnosticArgs(array *ssa.Alloc) bool {
+func diagnosticArgs(array *ssa.Alloc, box *ssa.MakeInterface) bool {
 	for _, ref := range *array.Referrers() {
 		switch x := ref.(type) {
 		case *ssa.IndexAddr:
 			for _, use := range *x.Referrers() {
-				store, ok := use.(*ssa.Store)
-				if !ok || store.Addr != x || !plainArgument(store.Val) {
+				if !diagnosticStore(use, x, box) {
 					return false
 				}
 			}
@@ -857,6 +860,11 @@ func diagnosticArgs(array *ssa.Alloc) bool {
 	}
 
 	return true
+}
+
+func diagnosticStore(op ssa.Instruction, addr *ssa.IndexAddr, box *ssa.MakeInterface) bool {
+	store, ok := op.(*ssa.Store)
+	return ok && store.Addr == addr && (store.Val == box || plainArgument(store.Val))
 }
 
 func testingMethod(fn *types.Func) bool {

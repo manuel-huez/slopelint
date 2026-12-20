@@ -6,6 +6,7 @@ import (
 	"go/types"
 	"slices"
 
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	"github.com/manuel-huez/slopelint/internal/lint/deadcode"
 	"github.com/manuel-huez/slopelint/internal/lint/observe"
 	"golang.org/x/tools/go/ssa"
@@ -40,7 +41,7 @@ func (s *stateOutputs) carries(t types.Type) bool {
 			continue
 		}
 
-		if s.named(x) == s.record || s.carrier[x] {
+		if s.Named(x) == s.record || s.carrier[x] {
 			s.carrier[t] = true
 			return true
 		}
@@ -154,7 +155,7 @@ func (s *stateOutputs) transitions(
 		return cmp.Or(
 			cmp.Compare(a.From, b.From),
 			cmp.Compare(a.To, b.To),
-			bySource(a.Write, b.Write),
+			observe.BySource(a.Write, b.Write),
 		)
 	})
 
@@ -214,7 +215,7 @@ func (f *returnFrame) transfer(use returnUse) {
 // A slice in a sibling field cannot change a record's own type tag.
 // Recursive records can also return nested records by reference.
 func (s *stateOutputs) copiedRecord(t types.Type) bool {
-	if s.named(types.Unalias(t)) != s.record {
+	if s.Named(types.Unalias(t)) != s.record {
 		return false
 	}
 
@@ -279,7 +280,7 @@ func (f *returnFrame) stores(v ssa.Value, read ssa.Instruction) {
 
 func (f *returnFrame) write(addr *ssa.FieldAddr, v ssa.Value) {
 	t := f.path.DynamicType(v)
-	if t == nil || !addr.Pos().IsValid() || !stateShape(t, false) {
+	if t == nil || !addr.Pos().IsValid() || !astutil.StateShape(t, false) {
 		return
 	}
 

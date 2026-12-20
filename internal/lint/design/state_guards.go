@@ -1,11 +1,15 @@
 package design
 
 import (
+	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
 	"slices"
 
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
+	"github.com/manuel-huez/slopelint/internal/lint/deadcode"
+	"github.com/manuel-huez/slopelint/internal/lint/delivery"
 	"github.com/manuel-huez/slopelint/internal/lint/observe"
 	"golang.org/x/tools/go/ssa"
 )
@@ -18,6 +22,8 @@ type dispatch struct {
 	checks   []*ssa.TypeAssert
 	isSwitch bool
 	other    ast.Node
+	cond     ast.Expr
+	keep     bool
 	partial  bool
 }
 
@@ -47,20 +53,24 @@ func (s *stateSlot) routes(d *index, p *observe.Refactoring, field types.Type) {
 
 		for _, check := range checks {
 			group := sites[check.Pos()]
-			if seen[group.at] {
+			if seen[group.at] || p == nil && group.other == nil {
 				continue
 			}
 
 			seen[group.at] = true
-			route := d.program.Scenarios.TypeInputs(check, group.cases, d.dispatch)
-			group.describe(owner, &route)
+
+			route := d.route(owner, check, group)
+
+			if p == nil {
+				continue
+			}
+
 			route.Transitions = outputs.transitions(owner, group.checks)
 
 			grouped[owner] = append(grouped[owner], route)
 
 			p.Routes = append(p.Routes, route)
-			if route.Fallback != nil && !route.Unresolved &&
-				len(route.Rejected)+len(route.RejectedTests) == 0 {
+			if group.removable(route) {
 				cuts.add(owner, group.other)
 
 				p.Removed = append(p.Removed, *route.Fallback)
@@ -68,13 +78,69 @@ func (s *stateSlot) routes(d *index, p *observe.Refactoring, field types.Type) {
 		}
 	}
 
+	if p == nil {
+		return
+	}
+
 	p.Families = d.families(grouped)
 	slices.SortFunc(
 		p.Routes,
-		func(a, b observe.StateRoute) int { return bySource(a.Consumer, b.Consumer) },
+		func(a, b observe.StateRoute) int { return observe.BySource(a.Consumer, b.Consumer) },
 	)
 
 	d.recheck(p, cuts)
+}
+
+func (d *index) route(owner *function, check *ssa.TypeAssert, group *dispatch) observe.StateRoute {
+	route := d.program.Scenarios.TypeInputs(check, group.cases, d.dispatch)
+	if route.Unresolved && !owner.routine.TargetDependent && !owner.routine.CompileOnlyUse {
+		if d.delivery == nil {
+			d.delivery = delivery.New(d.program, d.Packages, check.Parent().Prog)
+		}
+
+		d.delivery.Trace(owner.routine.Limit, check, group.cases, &route)
+	}
+
+	group.describe(owner, &route)
+
+	if group.removable(route) && route.Delivery != nil {
+		d.reportGuard(owner, group, route)
+	}
+
+	return route
+}
+
+func (group *dispatch) removable(route observe.StateRoute) bool {
+	return group.other != nil && !route.Unresolved &&
+		len(route.Rejected)+len(route.RejectedTests) == 0
+}
+
+func (d *index) reportGuard(owner *function, group *dispatch, route observe.StateRoute) {
+	if _, seen := owner.routine.Arms[group.cond]; seen {
+		return
+	}
+
+	arm := observe.Arm{Kind: "redundant_default", Pos: group.other.Pos()}
+	what := "the default case"
+
+	if group.cond != nil {
+		arm = observe.Arm{Kind: "redundant_condition", Pos: group.cond.Pos(), Keep: group.keep}
+		what = "the failed type assertion branch"
+	}
+
+	if !d.program.RecordFallback(owner.routine.Function, arm, group.other, route.Delivery) {
+		return
+	}
+
+	msg := fmt.Sprintf(
+		"in %q, %s is unreachable. All queued and direct inputs in production and tests match the handled types",
+		owner.fn.Name.Name,
+		what,
+	)
+	d.guards = append(
+		d.guards,
+		deadcode.Finding{Kind: arm.Kind, Pos: arm.Pos, FSet: owner.pkg.FSet, Message: msg},
+	)
 }
 
 func (group *dispatch) describe(owner *function, in *observe.StateRoute) {
@@ -147,7 +213,7 @@ func (sites assertions) typeSwitch(info *types.Info, stmt *ast.TypeSwitchStmt) {
 
 		for _, e := range branch.List {
 			t := info.TypeOf(e)
-			if !info.Types[e].IsType() || types.IsInterface(t) || !stateShape(t, false) {
+			if !info.Types[e].IsType() || types.IsInterface(t) || !astutil.StateShape(t, false) {
 				g.partial = true
 				continue
 			}
@@ -178,6 +244,8 @@ func (sites assertions) guard(info *types.Info, prev ast.Stmt, stmt *ast.IfStmt)
 			at:    x.Lparen,
 			cases: []types.Type{info.TypeOf(x.Type)},
 			other: other,
+			cond:  stmt.Cond,
+			keep:  other == stmt.Else,
 		}
 	}
 }

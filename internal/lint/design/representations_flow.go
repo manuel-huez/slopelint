@@ -7,6 +7,7 @@ import (
 	"iter"
 	"slices"
 
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	"github.com/manuel-huez/slopelint/internal/lint/deadcode"
 	"golang.org/x/tools/go/ssa"
 )
@@ -186,7 +187,7 @@ type recordCopy struct {
 }
 
 func plainRecord(name *types.Named) *types.Named {
-	if name == nil || !packageType(name) || name.TypeParams().Len() != 0 {
+	if name == nil || !astutil.PackageType(name) || name.TypeParams().Len() != 0 {
 		return nil
 	}
 
@@ -213,9 +214,9 @@ func (r *recordCopies) mapping(owner *function) *recordCopy {
 		return nil
 	}
 
-	from := plainRecord(r.named(fn.Params[0].Type()))
+	from := plainRecord(r.Named(fn.Params[0].Type()))
 
-	to := plainRecord(r.named(fn.Signature.Results().At(0).Type()))
+	to := plainRecord(r.Named(fn.Signature.Results().At(0).Type()))
 	if from == nil || to == nil || from == to || recordWidth(from) != recordWidth(to) {
 		return nil
 	}
@@ -288,7 +289,7 @@ func (r *recordCopies) literal(owner *function, lit *ast.CompositeLit) *recordCo
 
 	info := owner.routine.Info
 
-	to := plainRecord(r.named(info.TypeOf(lit)))
+	to := plainRecord(r.Named(info.TypeOf(lit)))
 	if to == nil || len(lit.Elts) != recordWidth(to) {
 		return nil
 	}
@@ -300,7 +301,7 @@ func (r *recordCopies) literal(owner *function, lit *ast.CompositeLit) *recordCo
 		return nil
 	}
 
-	from := plainRecord(r.named(base.Type()))
+	from := plainRecord(r.Named(base.Type()))
 	if from == nil || from == to {
 		return nil
 	}

@@ -9,6 +9,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	"github.com/manuel-huez/slopelint/internal/lint/deadcode"
 	"github.com/manuel-huez/slopelint/internal/lint/observe"
 	"golang.org/x/tools/go/ssa"
@@ -55,7 +56,7 @@ func (d *index) stateReaders() map[string]*stateSlot {
 
 func (d *index) stateReader(slots map[string]*stateSlot, owner *function, check *ssa.TypeAssert) {
 	if !check.Pos().IsValid() || types.IsInterface(check.AssertedType) ||
-		!stateShape(check.AssertedType, false) {
+		!astutil.StateShape(check.AssertedType, false) {
 		return
 	}
 
@@ -75,10 +76,6 @@ func (d *index) narrowStates() []edit {
 	methods := make(map[string]*observe.Routine)
 
 	for _, s := range slots {
-		if len(s.readers) <= 1 {
-			continue
-		}
-
 		for owner := range s.readers {
 			if owner.fn.Recv != nil && !owner.routine.TargetDependent {
 				methods[owner.key] = &owner.routine
@@ -101,11 +98,13 @@ func (d *index) narrowStates() []edit {
 		slot := slots[key]
 
 		decl, ok := d.fields[key]
-		if !ok || len(slot.readers) < 2 {
+		if !ok {
 			continue
 		}
 
-		d.stateWriters(key, slot, make(map[string]bool))
+		if len(slot.readers) > 1 {
+			d.stateWriters(key, slot, make(map[string]bool))
+		}
 
 		if edit, ok := slot.proposal(d, decl); ok {
 			out = append(out, edit)
@@ -382,12 +381,12 @@ func (s *stateSlot) addWrite(d *index, site deadcode.Write, value ast.Expr) {
 }
 
 func (s *stateSlot) write(d *declarations, t types.Type, write observe.Span) *observe.StateVariant {
-	if !stateShape(t, false) {
+	if !astutil.StateShape(t, false) {
 		s.open = true
 		return nil
 	}
 
-	typ := d.stateType(types.Default(t))
+	typ := d.Canonical(types.Default(t))
 
 	variant, _ := s.variants.At(typ).(*observe.StateVariant)
 	if variant == nil {
@@ -407,7 +406,7 @@ func (s *stateSlot) acceptedTypes(d *declarations) int {
 		matched := false
 
 		for _, check := range checks {
-			v, _ := s.variants.At(d.stateType(check.AssertedType)).(*observe.StateVariant)
+			v, _ := s.variants.At(d.Canonical(check.AssertedType)).(*observe.StateVariant)
 			if v == nil {
 				continue
 			}
@@ -435,6 +434,7 @@ func (s *stateSlot) proposal(d *index, decl deadcode.Field) (edit, bool) {
 
 	consumers := s.acceptedTypes(d.declarations)
 	if consumers <= 1 {
+		s.routes(d, nil, decl.Owner)
 		return edit{}, false
 	}
 
@@ -444,19 +444,19 @@ func (s *stateSlot) proposal(d *index, decl deadcode.Field) (edit, bool) {
 			covered++
 		}
 
-		slices.SortFunc(v.Accepts, bySource)
-		slices.SortFunc(v.Writes, bySource)
+		slices.SortFunc(v.Accepts, observe.BySource)
+		slices.SortFunc(v.Writes, observe.BySource)
 		v.Writes = slices.Compact(v.Writes)
-		slices.SortFunc(v.Inputs, bySource)
+		slices.SortFunc(v.Inputs, observe.BySource)
 		v.Inputs = slices.Compact(v.Inputs)
 		p.Variants = append(p.Variants, *v)
 	})
 	slices.SortFunc(p.Variants, func(a, b observe.StateVariant) int {
-		return cmp.Or(cmp.Compare(a.Type, b.Type), bySource(a.Writes[0], b.Writes[0]))
+		return cmp.Or(cmp.Compare(a.Type, b.Type), observe.BySource(a.Writes[0], b.Writes[0]))
 	})
 
 	s.routes(d, &p, decl.Owner)
-	slices.SortFunc(p.Tests, bySource)
+	slices.SortFunc(p.Tests, observe.BySource)
 
 	p.Action = fmt.Sprintf(
 		"%d functions check the type of %s. Their assertions match %d of %d concrete types seen in writes. Consider a typed argument",
@@ -489,7 +489,7 @@ func (s *stateSlot) proposal(d *index, decl deadcode.Field) (edit, bool) {
 
 	p.Limits = append(
 		p.Limits,
-		"Matching types do not prove which writes reach each consumer. Check zero values and indirect writes.",
+		"Use each route's inputs, including tests and nil, to check its fallback. Matching types in the list of writes alone cannot establish delivery.",
 	)
 	if slices.ContainsFunc(
 		p.Routes,
@@ -497,7 +497,7 @@ func (s *stateSlot) proposal(d *index, decl deadcode.Field) (edit, bool) {
 	) {
 		p.Limits = append(
 			p.Limits,
-			"Transitions trace possible writes into returned data. They do not prove which caller consumes it, or that a queue delivers it.",
+			"Transitions show possible outputs. Delivery traces inputs back through queues and direct callers. An unresolved route cannot justify removal.",
 		)
 	}
 
@@ -509,8 +509,4 @@ func (s *stateSlot) proposal(d *index, decl deadcode.Field) (edit, bool) {
 	}
 
 	return edit{pkg: decl.Pkg, pos: decl.Pos, plan: p}, true
-}
-
-func bySource(a, b observe.Span) int {
-	return cmp.Or(cmp.Compare(a.Position, b.Position), cmp.Compare(a.Name, b.Name))
 }

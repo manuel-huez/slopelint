@@ -10,7 +10,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	"github.com/manuel-huez/slopelint/internal/lint/deadcode"
+	"github.com/manuel-huez/slopelint/internal/lint/delivery"
 	"github.com/manuel-huez/slopelint/internal/lint/observe"
 	"golang.org/x/tools/go/ssa"
 	"golang.org/x/tools/go/types/typeutil"
@@ -26,6 +28,8 @@ const (
 // Keep design proposals separate from proven guard cuts. All alternatives
 // share the same live declarations, typed calls, field uses and test roots.
 type index struct {
+	delivery    *delivery.Index
+	guards      []deadcode.Finding
 	calls       map[string]*invocation
 	dispatch    observe.DispatchInputs
 	stateStores map[string][]*ssa.Store
@@ -36,10 +40,10 @@ type index struct {
 }
 
 type declarations struct {
-	program  *deadcode.Program
-	byFunc   map[*ssa.Function]*function
-	byKey    map[string]*function
-	packages map[string]*types.Package
+	program *deadcode.Program
+	byFunc  map[*ssa.Function]*function
+	byKey   map[string]*function
+	astutil.Packages
 }
 
 type function struct {
@@ -59,7 +63,7 @@ type edit struct {
 // changes reachability for the other analyses in this scan.
 func Analyze(program *deadcode.Program, report *observe.Report) []deadcode.Finding {
 	d := index{
-		declarations: &declarations{program: program, packages: make(map[string]*types.Package),
+		declarations: &declarations{program: program, Packages: make(astutil.Packages),
 			byFunc: make(map[*ssa.Function]*function),
 			byKey:  make(map[string]*function)},
 		fields: maps.Collect(program.Fields),
@@ -67,7 +71,7 @@ func Analyze(program *deadcode.Program, report *observe.Report) []deadcode.Findi
 
 	for _, pkg := range program.Packages {
 		if pkg != nil && pkg.TypesPkg != nil {
-			d.packages[pkg.ImportPath] = pkg.TypesPkg
+			d.Packages[pkg.ImportPath] = pkg.TypesPkg
 		}
 	}
 
@@ -94,38 +98,6 @@ func Analyze(program *deadcode.Program, report *observe.Report) []deadcode.Findi
 	return d.findings(program.Scenarios, report)
 }
 
-func packageType(t *types.Named) bool {
-	o := t.Obj()
-	return o.Pkg() != nil && o.Parent() == o.Pkg().Scope()
-}
-
-// Export data can supply distinct go/types objects for one package
-// declaration. Keep aliases, local declarations and instantiations apart.
-func (d *declarations) named(t types.Type) *types.Named {
-	named, ok := t.(*types.Named)
-	if !ok {
-		return nil
-	}
-
-	o := named.Obj()
-	if !packageType(named) || named.TypeArgs().Len() > 0 {
-		return named
-	}
-
-	pkg := d.packages[o.Pkg().Path()]
-	if pkg == nil || pkg == o.Pkg() {
-		return named
-	}
-
-	if original, ok := pkg.Scope().Lookup(o.Name()).(*types.TypeName); ok {
-		if resolved, ok := original.Type().(*types.Named); ok {
-			return resolved
-		}
-	}
-
-	return named
-}
-
 func (d *declarations) callee(pkg *deadcode.Package, call *ast.CallExpr) *function {
 	fn := typeutil.StaticCallee(pkg.TypesInfo, call)
 	if fn == nil {
@@ -147,7 +119,7 @@ func (d *index) findings(cases observe.Scenarios, report *observe.Report) []dead
 		d.layers(cases),
 	}
 
-	var findings []deadcode.Finding
+	findings := d.guards
 
 	for _, proposals := range families {
 		for _, edit := range proposals {

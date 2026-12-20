@@ -28,6 +28,13 @@ func (sim *Program) Deletions(merges []Merge) map[token.Position]observe.Removal
 		}
 	}
 
+	for site, f := range sim.fallbacks {
+		where := site.owner.site.pkg.FSet.PositionFor(site.pos, false)
+		cut := sim.newCascade().chain(f.cut)
+		cut.Delivery = f.delivery
+		results[where] = cut
+	}
+
 	if report != nil {
 		report.Removals = slices.Collect(maps.Values(results))
 		slices.SortFunc(report.Removals, func(a, b observe.Removal) int {
@@ -258,6 +265,11 @@ type branchCut struct {
 type guardSite struct {
 	owner *branchOwner
 	pos   token.Pos
+}
+
+type fallback struct {
+	cut      branchCut
+	delivery *observe.Delivery
 }
 
 type inputEdit struct {

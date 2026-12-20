@@ -195,7 +195,7 @@ func (d *index) recordUses(active map[*types.Named]*representation) {
 
 				tv := pkg.TypesInfo.Types[expr]
 
-				typ := d.named(tv.Type)
+				typ := d.Named(tv.Type)
 				if p := active[typ]; p != nil && !p.dropped[owner] &&
 					!p.accept(d.declarations, owner, expr, tv.IsType(), stack) {
 					delete(active, typ)
@@ -269,10 +269,10 @@ func (p *representation) conversion(d *declarations, owner *function, call *ast.
 	info := owner.routine.Info
 	if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok && len(call.Args) == 0 {
 		return info.Selections[sel] != nil && info.Selections[sel].Kind() == types.MethodVal &&
-			d.named(info.TypeOf(sel.X)) == p.from
+			d.Named(info.TypeOf(sel.X)) == p.from
 	}
 
-	return len(call.Args) == 1 && d.named(info.TypeOf(call.Args[0])) == p.from
+	return len(call.Args) == 1 && d.Named(info.TypeOf(call.Args[0])) == p.from
 }
 
 // Replacing project(x) with x removes the call's sequencing point.
@@ -336,7 +336,7 @@ func (p *representation) forward(
 
 		params := fn.routine.Function.Signature.Params()
 
-		return i < params.Len() && d.named(params.At(i).Type()) == p.to
+		return i < params.Len() && d.Named(params.At(i).Type()) == p.to
 	}
 
 	return false
@@ -355,7 +355,7 @@ func (p *representation) assignment(
 	i := slices.Index(parent.Rhs, expr)
 	if i < 0 {
 		i = slices.Index(parent.Lhs, expr)
-		if i < 0 || d.named(pkg.TypesInfo.TypeOf(parent.Rhs[i])) != p.to {
+		if i < 0 || d.Named(pkg.TypesInfo.TypeOf(parent.Rhs[i])) != p.to {
 			return false
 		}
 	}
@@ -369,7 +369,7 @@ func (p *representation) assignment(
 	v, ok := pkg.TypesInfo.ObjectOf(id).(*types.Var)
 
 	return ok && v.Parent() != nil && v.Parent() != pkg.TypesPkg.Scope() &&
-		d.named(v.Type()) == p.to
+		d.Named(v.Type()) == p.to
 }
 
 func (p *representation) typeUse(owner *function, expr ast.Expr, stack []ast.Node) bool {

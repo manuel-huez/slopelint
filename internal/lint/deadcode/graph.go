@@ -446,8 +446,7 @@ func (scan *usageScan) recordIdent(
 		return
 	}
 
-	if fn.Pkg() != nil && fn.Pkg().Path() == "reflect" &&
-		(fn.Name() == "Method" || fn.Name() == "MethodByName") {
+	if looksUpMethod(fn) {
 		signatures.reflected = true
 	}
 

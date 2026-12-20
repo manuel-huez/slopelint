@@ -124,7 +124,7 @@ than the typed Go rules.
 | `control_flow_merge`, `boolean_ceremony`, `control_flow_pyramid`, `temp_alias` | Branches to merge, ifs that return `true`/`false`, nested final ifs, single-use aliases | ✅ | ✅ | ✅ |
 | `trivial_wrapper`, `generic_naming` | Private helpers that only forward, generic helper names | ✅ | ✅ | – |
 | `abstraction_overkill` | Private interfaces with one implementation | ✅ | – | – |
-| `redundant_condition`, `redundant_subexpression`, `unreachable_case`, `redundant_default` | Tests decided by earlier checks, direct callers or callback arguments, and boolean operands that cannot affect the result | ✅ | – | – |
+| `redundant_condition`, `redundant_subexpression`, `unreachable_case`, `redundant_default` | Conditions decided by earlier checks, callers, callbacks or queue inputs, and boolean operands that cannot affect the result | ✅ | – | – |
 | `unreachable_range` | Loops over slices that are always empty, including variadic arguments every caller omits | ✅ | – | – |
 | `redundant_guard` | Early returns that agree with the following return, and guarded assignments to local copies that can run unconditionally or be removed | ✅ | – | – |
 | `complexity_simplification`, `guard_complexity` | Complex conditions with a simpler equivalent | ✅ | – | – |
@@ -372,6 +372,9 @@ initial edit. `truncated` marks a chain with more edits pending.
 - `repeatedTests` pairs cases that would become duplicates after removing
   the arm and its unused parameters. Only constant arguments can drop
   out of the comparison. The same repeatability checks apply.
+- `delivery` gives the evidence for an unreachable queue fallback.
+  `origins` lists possible values and marks test inputs. `through` lists
+  relevant calls and queue operations in source order, NOT execution order.
 
 `lines` counts each source line once across the chain, including
 comments and blank lines inside removed spans. Do NOT add independent
@@ -621,6 +624,29 @@ Only wall-clock comparisons can form chains across three times. Equal
 instants may have different Go values, so replacing a time on a tie also
 requires proof that the helper kept the original value.
 
+#### Queued inputs
+
+With `-closed-world`, Slopelint reports an unreachable type-switch
+default as `redundant_default` and an unreachable failure branch of a
+type assertion as `redundant_condition`. Both are errors.
+For example, one worker might start with a request, queue a page and
+retry that page. If every possible input is a request or a page, a
+fallback for other types cannot run. A direct test call with a nil
+value prevents the finding. A typed nil pointer still has a type.
+
+Slopelint follows the checked field through copies, slice operations,
+channels, goroutines, callbacks and resolvers. It ties each private
+queue to its worker and follows retries and follow-up work until no
+new inputs appear. It also checks calls that bypass the queue.
+This analysis uses existing Go source and tests. It runs neither.
+
+The proof applies to the analyzed build and assumes race-free Go and
+the standard library contracts, including `context.Context`. An unknown
+writer, a possible rejection or an analysis limit prevents the error.
+If the switch must return, handle the last possible case after the
+switch and preserve its type binding.
+The estimated lines do NOT include the cost of rewriting the last arm.
+
 ### Sharing Go code
 
 These checks use Go source and types. They do NOT run your program or
@@ -700,9 +726,12 @@ Each entry identifies the target, the change to consider and its limits.
   the checked generic signature and skips unresolved local types.
   Compare `variants` with `routes`. A matching type alone does NOT
   prove delivery. Routes separate production inputs from test inputs,
-  flag rejections and mark incomplete inputs as `unresolved`. A
-  transition traces a write into a result. A queue can still deliver
-  it elsewhere. `families` counts handlers of an invoked interface.
+  flag possible rejections and mark incomplete inputs as `unresolved`.
+  A transition describes an output. A route's `delivery` describes
+  which inputs a handler may receive. On unresolved routes, `origins`
+  can be incomplete. `delivery.blocked` lists the missing evidence and
+  its location. A listed input may never occur.
+  `families` counts handlers of an invoked interface.
   Their size and fallback lines measure scope, NOT savings.
 - `pass_through_record` follows copied, renamed or reordered fields.
   It identifies the converters and types that lose their uses if

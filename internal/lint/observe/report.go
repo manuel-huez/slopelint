@@ -144,6 +144,7 @@ type StateFamily struct {
 // a consumer accepts. Rejected inputs are possible mismatches, even if a
 // different, earlier guard might stop the caller in an unmodeled function.
 type StateRoute struct {
+	Delivery      *Delivery         `json:"delivery,omitempty"`
 	Switch        bool              `json:"typeSwitch,omitempty"`
 	Transitions   []StateTransition `json:"transitions,omitempty"`
 	Consumer      Span              `json:"consumer"`
@@ -154,6 +155,21 @@ type StateRoute struct {
 	RejectedTests []string          `json:"rejectedTests,omitempty"`
 	Unresolved    bool              `json:"unresolved"`
 	Fallback      *Span             `json:"fallback,omitempty"`
+}
+
+// Delivery records the upper bound at one assertion. A writer can be
+// possible without executing, for example when a worker is cancelled.
+type Delivery struct {
+	Through []Span        `json:"through,omitempty"`
+	Origins []StateOrigin `json:"origins,omitempty"`
+	Blocked []StateOrigin `json:"blocked,omitempty"`
+}
+
+type StateOrigin struct {
+	At     Span   `json:"at"`
+	Type   string `json:"type,omitempty"`
+	Reason string `json:"reason,omitempty"`
+	Test   bool   `json:"test,omitempty"`
 }
 
 // StateTransition is a field write on the data flow into a result from
@@ -236,6 +252,7 @@ type Redirect struct {
 // Signatures and test dependencies describe the final state of the
 // chain. Neither counts as deleted source.
 type Removal struct {
+	Delivery      *Delivery         `json:"delivery,omitempty"`
 	Position      string            `json:"position"`
 	Kind          string            `json:"kind"`
 	Keep          bool              `json:"keep"`
@@ -895,4 +912,15 @@ func (lines Lines) Add(files *token.FileSet, name string, start, end token.Pos) 
 	return Span{
 		Start: first, Name: name, Position: first.String(), Lines: last.Line - first.Line + 1,
 	}
+}
+
+// BySource orders evidence by physical source location and then by name.
+func BySource(a, b Span) int {
+	return cmp.Or(
+		cmp.Compare(a.Start.Filename, b.Start.Filename),
+		cmp.Compare(a.Start.Line, b.Start.Line),
+		cmp.Compare(a.Start.Column, b.Start.Column),
+		cmp.Compare(a.Position, b.Position),
+		cmp.Compare(a.Name, b.Name),
+	)
 }

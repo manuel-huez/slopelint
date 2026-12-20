@@ -85,7 +85,7 @@ func (p *representation) previous(
 	fn := reader.routine.Function
 
 	i := slices.Index(fn.Params, test.base)
-	if i < 0 || d.named(test.base.Type()) != p.to {
+	if i < 0 || d.Named(test.base.Type()) != p.to {
 		return nil
 	}
 

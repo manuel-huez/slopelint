@@ -342,6 +342,33 @@ func writeStandaloneIssues(stderr io.Writer, issues []lint.Issue) error {
 	return err
 }
 
+func writeRemovals(b *strings.Builder, removals []observe.Removal) {
+	if len(removals) == 0 {
+		return
+	}
+
+	largest := removals[0]
+	fmt.Fprintf(b,
+		"  Simulated %d removals independently. Largest spans %d source lines at %s\n",
+		len(removals), largest.Lines, largest.Position)
+
+	queued := 0
+
+	for _, removal := range removals {
+		if removal.Delivery != nil {
+			queued++
+		}
+	}
+
+	if queued > 0 {
+		fmt.Fprintf(
+			b,
+			"  Unreachable queue fallbacks %d. See branches.removals[].delivery with -json\n",
+			queued,
+		)
+	}
+}
+
 func writeBranchReport(out io.Writer, report *observe.Report) error {
 	var b strings.Builder
 	if search := report.Comparisons; search.Functions > 0 {
@@ -449,12 +476,7 @@ func writeBranchReport(out io.Writer, report *observe.Report) error {
 		)
 	}
 
-	if len(report.Removals) > 0 {
-		largest := report.Removals[0]
-		fmt.Fprintf(&b,
-			"  Simulated %d removals independently. Largest spans %d source lines at %s\n",
-			len(report.Removals), largest.Lines, largest.Position)
-	}
+	writeRemovals(&b, report.Removals)
 
 	if len(report.Inputs) > 0 {
 		fmt.Fprintf(

@@ -513,8 +513,14 @@ var ruleGuides = map[string]ruleGuide{
 		"Guards around range that range already handles",
 		"Delete the guard.",
 	},
-	redundantConditionKind: {"Conditions decided by earlier checks or all callers", redundantFix},
-	"redundant_default":    {"Default cases that cannot run", redundantFix},
+	redundantConditionKind: {
+		"Conditions decided by earlier checks, all callers or all possible queue inputs",
+		redundantFix,
+	},
+	"redundant_default": {
+		"Default cases that cannot run",
+		"Remove the fallback. If the switch must return, handle the last possible case after the switch. Keep any required type binding.",
+	},
 	"redundant_guard": {
 		"Guards that cannot change a return value or the final value of a local copy",
 		"Keep the later return, remove the no-op assignment, or make the assignment unconditional as indicated.",

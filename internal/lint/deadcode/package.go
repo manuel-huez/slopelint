@@ -167,10 +167,11 @@ func Repo(pkgs []*Package, program *ssa.Program, report *observe.Report) ([]Find
 // Keep one immutable call index for all roots. A call in a closure
 // disappears only when its own source or the enclosing declaration goes.
 type Program struct {
-	Packages  []*Package
-	Scenarios observe.Scenarios
-	scan      *usageScan
-	report    *observe.Report
+	Packages         []*Package
+	Scenarios        observe.Scenarios
+	ReflectedMethods bool
+	scan             *usageScan
+	report           *observe.Report
 
 	callFacts
 	graph       *deadCodeGraph
@@ -178,6 +179,7 @@ type Program struct {
 	fields      map[string]bool
 	production  *callFacts
 	owners      map[*ssa.Function]*branchOwner
+	fallbacks   map[guardSite]fallback
 	outgoing    map[*ast.FuncDecl][]directCall
 	references  map[*ast.FuncDecl][]referenceRange
 	testCallers deadCodeEdges
@@ -268,6 +270,34 @@ func (c *cascade) trackTests(functions []*ssa.Function) {
 	}
 }
 
+// RecordFallback adds a proven rejection arm to the normal removal analysis.
+// The default of a type switch has no boolean expression to put in FixedArms.
+func (sim *Program) RecordFallback(
+	fn *ssa.Function,
+	arm observe.Arm,
+	branch ast.Node,
+	evidence *observe.Delivery,
+) bool {
+	owner := sim.owners[fn]
+	if owner == nil || evidence == nil || len(evidence.Blocked) != 0 {
+		return false
+	}
+
+	if sim.fallbacks == nil {
+		sim.fallbacks = make(map[guardSite]fallback)
+	}
+
+	site := guardSite{owner, arm.Pos}
+	if _, seen := sim.fallbacks[site]; seen {
+		return false
+	}
+
+	skip := observe.Exclusion{Start: branch.Pos(), End: branch.End()}
+	sim.fallbacks[site] = fallback{branchCut{owner.site, owner.key, arm, skip}, evidence}
+
+	return true
+}
+
 // Specialize rechecks only references removed from every projected copy.
 // The remaining calls, their effects and the tests still constrain the edit.
 func (p *Program) Specialize(
@@ -297,13 +327,14 @@ func (p *Program) Specialize(
 
 func (graph *deadCodeGraph) simulation(scan *usageScan) *Program {
 	sim := &Program{
-		scan:       scan,
-		graph:      graph,
-		signatures: scan.signatures.functions,
-		fields:     make(map[string]bool),
-		owners:     make(map[*ssa.Function]*branchOwner),
-		outgoing:   make(map[*ast.FuncDecl][]directCall),
-		references: make(map[*ast.FuncDecl][]referenceRange),
+		ReflectedMethods: scan.signatures.reflected,
+		scan:             scan,
+		graph:            graph,
+		signatures:       scan.signatures.functions,
+		fields:           make(map[string]bool),
+		owners:           make(map[*ssa.Function]*branchOwner),
+		outgoing:         make(map[*ast.FuncDecl][]directCall),
+		references:       make(map[*ast.FuncDecl][]referenceRange),
 	}
 	sim.original = make(observe.Arguments)
 

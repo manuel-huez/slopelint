@@ -5,6 +5,25 @@ import (
 	"go/types"
 )
 
+// These standard library operations can call methods by name without
+// a call to the method in the checked module.
+func looksUpMethod(fn *types.Func) bool {
+	if fn.Pkg() == nil {
+		return false
+	}
+
+	switch fn.Pkg().Path() {
+	case "reflect":
+		return fn.Name() == "Method" || fn.Name() == "MethodByName" || fn.Name() == "Methods"
+	case "html/template", "text/template":
+		return fn.Name() == "Execute" || fn.Name() == "ExecuteTemplate"
+	case "net/rpc":
+		return fn.Name() == "Register" || fn.Name() == "RegisterName"
+	}
+
+	return false
+}
+
 type reflectedDecodeTarget struct {
 	typ    types.Type
 	codec  reflectedCodecUse

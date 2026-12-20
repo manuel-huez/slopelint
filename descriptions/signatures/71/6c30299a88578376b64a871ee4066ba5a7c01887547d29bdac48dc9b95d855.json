@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Store a proof and index its parameter references by proof position.","flow_signature":"The proof shape is traversed once per term; variable objects link the proof identifier into the parameter index.","boundary_signature":"Nil terms and repeated term pointers are skipped."}

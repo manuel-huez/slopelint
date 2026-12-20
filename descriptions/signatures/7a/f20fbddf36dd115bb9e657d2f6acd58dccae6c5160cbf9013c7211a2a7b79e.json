@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Find repeated test cases after excluding unused parameters from their shapes.","flow_signature":"Unused parameter slots select affected proofs; rewritten shapes are compared and repeatable duplicates become matches.","boundary_signature":"Returns nil when at most one proof is affected."}

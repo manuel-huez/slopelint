@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the fact shared across states for one key.","flow_signature":"Input identity and exact values are compared across states; only common exclusions or matching exact facts remain.","boundary_signature":"An empty state slice panics when the first state is accessed."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether one lower bound lies above an upper bound.","flow_signature":"Eligible inclusive or exclusive bound operators select a comparison; separated facts return true.","boundary_signature":"Unsupported operator pairs return false."}

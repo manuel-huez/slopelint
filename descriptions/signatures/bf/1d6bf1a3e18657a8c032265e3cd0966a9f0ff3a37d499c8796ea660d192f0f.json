@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Produces a shifted word with the requested direction and type-based fill.","flow_signature":"Left shift prefixes zeros; right shift copies higher positions, then fills remaining positions.","boundary_signature":"Signed right shifts fill with the top input bit; unsigned shifts fill with zero."}

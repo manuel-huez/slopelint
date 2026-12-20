@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Applies a constant or variable shift and returns the shifted word.","flow_signature":"Uses a valid constant count directly; otherwise selects shifts from count bits and returns the result.","boundary_signature":"Returns nil for invalid constants or zero-width and signed variable count types."}

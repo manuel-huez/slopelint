@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Computes a quotient or remainder for division by a constant power of two.","flow_signature":"Uses the constant divisor’s magnitude, adjusts signed input, shifts, then returns quotient or remainder.","boundary_signature":"Returns nil for nonconstant, invalid, or non-power-of-two divisors."}

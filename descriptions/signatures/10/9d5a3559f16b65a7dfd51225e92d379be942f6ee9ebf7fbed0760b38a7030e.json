@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Add an action to a component and report when its stage count is reached.","flow_signature":"Root result gates action insertion; the action set grows and its size is compared with the stage threshold.","boundary_signature":"A false root result prevents insertion and returns false."}

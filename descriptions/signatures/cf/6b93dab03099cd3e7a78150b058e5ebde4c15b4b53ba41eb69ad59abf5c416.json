@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Removes interface and type-change wrappers to return the underlying SSA value.","flow_signature":"A value repeatedly unwraps supported conversions until its type has no matching wrapper.","boundary_signature":"The first unsupported value is returned unchanged."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a text path for supported storage addresses.","flow_signature":"Field addresses append a field description to the base path; index addresses append the index value in brackets.","boundary_signature":"Unsupported address kinds return an empty string."}

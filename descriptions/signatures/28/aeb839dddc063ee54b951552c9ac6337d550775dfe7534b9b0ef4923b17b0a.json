@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies a workflow column as an argument or shape and records a field label.","flow_signature":"Field comparison decides the kind; a difference derives the label from the key and argument type.","boundary_signature":"The shared field label is initialized only when it is empty."}

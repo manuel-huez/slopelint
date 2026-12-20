@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether two workflow rows have different outputs.","flow_signature":"Both row outputs must exist; differing indexes or unmatched outputs yield true.","boundary_signature":"Missing output on either side yields false."}

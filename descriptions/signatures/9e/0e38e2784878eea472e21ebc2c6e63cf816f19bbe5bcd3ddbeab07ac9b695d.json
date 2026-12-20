@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a workflow step describing a scheduled call and its inputs.","flow_signature":"A call site checks for a named operation; matches add its name and mark input-dependent anchors.","boundary_signature":"Unmatched calls produce detail only, without an action or anchor."}

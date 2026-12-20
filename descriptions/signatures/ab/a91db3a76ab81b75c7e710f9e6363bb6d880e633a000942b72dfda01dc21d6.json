@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Binds reused inputs across workflow parts and records reference reads for reloads.","flow_signature":"Reuse links remove reload parameters or map an existing next input to the earlier step.","boundary_signature":"Missing earlier or later parameters leave the input mapping unchanged."}

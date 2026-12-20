@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Mark workflow plans that remove lines shared with other edits.","flow_signature":"Removed spans group plans by filename and line; each plan in a multi-plan group increments its overlap count.","boundary_signature":"Multiple spans from one plan on the same line count as multiple entries."}

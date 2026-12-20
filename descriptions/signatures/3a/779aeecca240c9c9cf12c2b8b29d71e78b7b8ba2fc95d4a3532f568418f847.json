@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Describes whether two step paths use the same input or need separate reads.","flow_signature":"The reload flag selects one detail phrase, which is formatted with both step numbers and paths.","boundary_signature":"Step numbers in the description are each increased by one."}

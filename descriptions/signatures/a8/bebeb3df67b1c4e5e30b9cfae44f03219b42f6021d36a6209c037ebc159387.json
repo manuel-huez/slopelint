@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds workflow pairs among clients grouped by shared connections.","flow_signature":"Client groups select sufficiently long bodies; connection groups use meeting or sibling pairing.","boundary_signature":"Client groups at or below workflowFanout are skipped during indexing."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Add ordered client pairs after they meet the requested threshold.","flow_signature":"Client pairs are ordered, optionally counted toward the threshold, and qualifying pairs are marked present.","boundary_signature":"Client lists exceeding the fanout limit return without changing either map."}

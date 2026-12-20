@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record each anchored shared instruction's active workflow family.","flow_signature":"Members and shared steps are traversed, and anchored instructions append the family when it is not already last.","boundary_signature":"Unanchored steps do not change coverage entries."}

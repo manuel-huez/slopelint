@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts external transfers and optional remaining-work caller checks for a workflow family.","flow_signature":"Starts with external inputs, then adds one return and per-member checks when work remains.","boundary_signature":"Adds no return or caller checks when remaining work is false."}

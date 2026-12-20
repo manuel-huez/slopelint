@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Aligns workflow stages and gaps into parts, then binds inputs.","flow_signature":"A family and plan produce edge sources and gap data; stages receive preceding gaps and stop flags before input binding.","boundary_signature":"Gap stops are checked only for stages with a corresponding part."}

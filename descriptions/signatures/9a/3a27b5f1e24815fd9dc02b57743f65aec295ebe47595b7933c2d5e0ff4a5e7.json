@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Joins two components and returns their shared root.","flow_signature":"Both roots are found; distinct roots link the peer root to the group root, then result flags are combined.","boundary_signature":"When both roots are identical, no parent link changes; the result flag is still updated."}

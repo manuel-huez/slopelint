@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds families common to anchor steps across the supplied lanes.","flow_signature":"Anchor step coverage sets are intersected across lanes, returning the common families.","boundary_signature":"An empty intersection returns nil immediately; no anchors leaves the result nil."}

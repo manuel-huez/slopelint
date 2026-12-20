@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies whether an SSA value is a workflow input.","flow_signature":"The value is unwrapped, then accepted when it has a result call, workflow read, or named data type.","boundary_signature":"A value with none of those properties returns false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects call results, call counts, and parameter bindings for lane exits.","flow_signature":"Each path step with an exit maps its call to results and maps parameters to call arguments.","boundary_signature":"Repeated parameter mappings or missing call arguments store nil for that parameter."}

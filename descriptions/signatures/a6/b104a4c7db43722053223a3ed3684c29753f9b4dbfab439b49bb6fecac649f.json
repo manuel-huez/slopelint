@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Converts a lane to its output workflow when all anchors match.","flow_signature":"Shared anchored steps must match one output sequence and owner; success returns its steps.","boundary_signature":"Missing output, owner mismatch, or incomplete anchor coverage returns a zero-value lane."}

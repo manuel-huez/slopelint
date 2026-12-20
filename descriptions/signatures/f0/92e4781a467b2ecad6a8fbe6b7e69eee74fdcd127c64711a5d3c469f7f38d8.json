@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Group nonshared path steps into workflow gaps with stop and locality flags.","flow_signature":"Path steps advance across shared steps; other steps append descriptions and update gap flags by position.","boundary_signature":"Shared steps do not enter a gap or change its flags."}

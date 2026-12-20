@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Aligns two workflow paths and returns lanes when shared outputs agree.","flow_signature":"Matched rows populate each lane; common rows become shared steps before constructor conversion.","boundary_signature":"Different outputs on a common row return two zero-value lanes."}

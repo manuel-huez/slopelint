@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return a workflow step's input ports, deriving them when absent.","flow_signature":"Use cached inputs when non-nil; otherwise collect call arguments, return values, or stored values, resolve origins, and cache them.","boundary_signature":"A non-nil empty input slice is returned unchanged."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds callback evidence with action descriptions when its trace has one path.","flow_signature":"Each callback body yields a member span; a sole nonempty path appends actions before evidence is stored.","boundary_signature":"Multiple paths or an empty path add no action text."}

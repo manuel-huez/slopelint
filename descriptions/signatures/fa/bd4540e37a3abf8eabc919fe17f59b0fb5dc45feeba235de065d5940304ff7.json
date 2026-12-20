@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the composite literal located for an anchored call step.","flow_signature":"The instruction must be a call and anchored; locating it precedes returning its literal.","boundary_signature":"Non-call or unanchored steps return nil."}

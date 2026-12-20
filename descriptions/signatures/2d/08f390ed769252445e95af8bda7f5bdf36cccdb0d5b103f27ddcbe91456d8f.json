@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Describe ports and return their last non-nil argument name and result-use status.","flow_signature":"Describe each port, track whether any producer is set, and overwrite the name for each non-nil value.","boundary_signature":"The returned name is empty when every port value is nil."}

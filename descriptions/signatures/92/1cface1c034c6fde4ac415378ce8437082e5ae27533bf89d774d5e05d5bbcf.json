@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether a workflow lane has enough local shared operations.","flow_signature":"Anchored shared steps count stores and located call sites; return true once a local owner reaches the stage threshold.","boundary_signature":"Returns false when no local owner reaches the threshold."}

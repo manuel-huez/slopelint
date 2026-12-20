@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Describe the values returned by the other branch when it returns.","flow_signature":"Final block instruction determines whether return values are formatted into an alternative-exit description.","boundary_signature":"Returns an empty string when the final instruction is not a return."}

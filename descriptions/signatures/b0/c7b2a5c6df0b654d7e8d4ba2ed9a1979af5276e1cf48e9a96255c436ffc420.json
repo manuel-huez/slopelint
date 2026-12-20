@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Stores a selected workflow path with its outputs, branch choices, and anchors.","flow_signature":"Clones the steps, derives returned values, records branch choices and anchors, then appends the path.","boundary_signature":""}

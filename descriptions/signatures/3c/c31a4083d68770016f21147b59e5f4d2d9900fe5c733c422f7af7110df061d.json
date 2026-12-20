@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds source positions for a simple inequality guard that returns.","flow_signature":"A syntax position matches an if condition operator; a qualifying single-return body yields three positions.","boundary_signature":"Returns nil when no matching guard has no init or else clause."}

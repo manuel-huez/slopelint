@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check and remember whether another body contributes at a given depth.","flow_signature":"Depth and body select a cached result; otherwise shared-operation analysis supplies the result stored for later calls.","boundary_signature":"Creates the depth cache map when it is nil."}

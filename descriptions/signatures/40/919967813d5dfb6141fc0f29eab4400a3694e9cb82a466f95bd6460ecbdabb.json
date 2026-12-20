@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds callback instructions for a location and its callers.","flow_signature":"The location adds accept and invoke lines; each caller adds open and close lines.","boundary_signature":"An empty caller list returns only the two location lines."}

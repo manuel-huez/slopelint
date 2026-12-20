@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a workflow step for a return with at least one result.","flow_signature":"Result types are checked for error, then the return step stores its action and value details.","boundary_signature":"No results returns nil; any exact error result selects the error action."}

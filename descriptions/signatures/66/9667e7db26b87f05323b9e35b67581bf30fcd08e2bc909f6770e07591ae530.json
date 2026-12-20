@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates an observation span labeled with the function and sorted use sites.","flow_signature":"Use-site labels are sorted and compacted, joined to the function label, then passed into span creation.","boundary_signature":"No use sites leaves the function label unchanged."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether two workflow outputs have matching types and fields.","flow_signature":"Nil values compare by pointer equality; non-nil outputs require equal workflow types and equal fields.","boundary_signature":"One nil and one non-nil output return false."}

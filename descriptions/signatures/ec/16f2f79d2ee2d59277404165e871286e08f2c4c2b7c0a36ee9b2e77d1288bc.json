@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Represents a relevant store as a workflow step or ignores local writes.","flow_signature":"A store address selects field or generic handling; recognized field writes yield set or clear steps.","boundary_signature":"Allocations and indexes into local allocations return nil."}

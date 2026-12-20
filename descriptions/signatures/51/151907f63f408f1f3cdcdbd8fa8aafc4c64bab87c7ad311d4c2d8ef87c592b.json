@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Projects a lane onto selected shared steps and clears its edges.","flow_signature":"Column indices select shared steps; a changed shared-step count clears output before edges are removed.","boundary_signature":"Output is preserved when the selected count equals the original count."}

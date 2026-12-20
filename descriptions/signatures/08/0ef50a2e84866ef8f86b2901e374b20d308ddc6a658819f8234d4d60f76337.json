@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Detects whether anchored shared steps belong to more than one function.","flow_signature":"Anchored steps update the remembered owner; a later different owner returns true, otherwise the scan returns false.","boundary_signature":"Unanchored steps do not affect the remembered owner."}

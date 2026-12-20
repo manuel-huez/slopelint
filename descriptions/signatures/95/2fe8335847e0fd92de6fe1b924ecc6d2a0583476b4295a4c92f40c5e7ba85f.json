@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Find the preferred aligned workflow match for a comparison pair.","flow_signature":"Comparison masks select trace entries; alignment and preference checks choose the best match, then cache it.","boundary_signature":"A cached pair returns its stored match, including nil."}

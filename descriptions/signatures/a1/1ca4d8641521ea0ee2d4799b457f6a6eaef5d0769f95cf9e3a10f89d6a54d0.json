@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds step additions from eligible parameters and existing body lines.","flow_signature":"Sorted parameter keys below the threshold produce caller guidance, then body lines are appended.","boundary_signature":"Parameters at or above first add no guidance line."}

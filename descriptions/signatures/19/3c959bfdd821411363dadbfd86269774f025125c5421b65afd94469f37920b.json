@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Lists unique external sources linked into the specified interval.","flow_signature":"Links crossing from before the start into the half-open interval contribute source keys in encounter order.","boundary_signature":"Duplicate source keys are omitted; links are traversed in map order."}

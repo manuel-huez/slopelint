@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report whether selected workflow steps form a connected component.","flow_signature":"Build components from in-range links to calls and reuse edges, then return true when an included action is found.","boundary_signature":"Returns false immediately when the link list is empty."}

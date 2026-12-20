@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Describe how a callback is used at a call site.","flow_signature":"A nonnegative argument index yields a numbered call description; otherwise the site type selects a use description.","boundary_signature":"Unmatched site types return the direct callback description."}

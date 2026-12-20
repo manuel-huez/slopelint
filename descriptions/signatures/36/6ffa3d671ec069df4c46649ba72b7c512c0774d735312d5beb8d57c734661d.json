@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Add source evidence for a workflow step to its plan.","flow_signature":"Step owner and position locate a file; valid positions create a labeled line span appended to evidence.","boundary_signature":"Invalid positions or positions without a file add no evidence."}

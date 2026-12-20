@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a type resolves to a named, non-interface type with a package.","flow_signature":"Unaliases the type and one pointer or slice element, then checks the named type and package.","boundary_signature":"Returns false for unnamed types, package-less names, and interfaces."}

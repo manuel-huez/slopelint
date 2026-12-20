@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Detects a loaded captured value or records the loaded operand.","flow_signature":"A dereference checks for a captured value; found values are input, otherwise record handling decides.","boundary_signature":"Non-dereference operations return false without further processing."}

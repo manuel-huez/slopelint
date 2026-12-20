@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Gets the allowed child path choices for a call within its parent path.","flow_signature":"Cached choices return directly; otherwise compatible child exits set choice bits on matching outer paths.","boundary_signature":"A nil compatibility result contributes no choices."}

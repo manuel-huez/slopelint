@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a workflow family interval can be extracted.","flow_signature":"The first shared item must anchor; the last must anchor or be a conditional, then connectivity decides.","boundary_signature":"An interval with start beyond end can panic while indexing its last item."}

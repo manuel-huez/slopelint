@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds fully aligned matching record pairs that form a valid family.","flow_signature":"Each left and right record pair is checked, aligned, scored, and converted to a family before append.","boundary_signature":"Pairs failing record matching, full score, or family creation are skipped."}

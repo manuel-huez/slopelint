@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Formats type arguments for a step's statically resolved call.","flow_signature":"A call with a static callee and type arguments maps names, then joins them with comma-space.","boundary_signature":"Non-call instructions, missing callees, or no type arguments return an empty string."}

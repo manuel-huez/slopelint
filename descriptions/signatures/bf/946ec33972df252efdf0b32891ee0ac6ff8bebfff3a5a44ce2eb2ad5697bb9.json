@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a call target and adds the body as a caller of that target.","flow_signature":"A missing call map is initialized, the call mapping is stored, then the target records the caller.","boundary_signature":"The call map is allocated only when nil."}

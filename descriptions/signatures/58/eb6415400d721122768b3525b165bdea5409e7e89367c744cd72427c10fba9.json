@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extends a workflow family by joining aligned neighboring members.","flow_signature":"Neighbor edges are checked from each member; successful joins mark candidate roots and edges as joined.","boundary_signature":"Edges are skipped when both endpoint roots are already seen."}

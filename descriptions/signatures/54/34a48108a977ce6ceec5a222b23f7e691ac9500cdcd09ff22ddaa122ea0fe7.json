@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Find the shared prefix boundary and whether a lane has later work.","flow_signature":"Path steps advance through shared steps; defer steps update the prefix boundary or end the scan early.","boundary_signature":"A defer owned outside the root returns the full shared length and true."}

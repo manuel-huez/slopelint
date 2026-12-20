@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Describes a branch condition and any observed call result check.","flow_signature":"Dispatch handles recognized actions; otherwise condition detail and the opposite exit form the step description.","boundary_signature":"Call result checks include a one-based result slot in the action."}

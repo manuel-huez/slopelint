@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether an address is used only by a specified read through stores and selectors.","flow_signature":"References consume budget; stores must target the address, while field and index addresses recurse.","boundary_signature":"Negative budget or any other reference returns false."}

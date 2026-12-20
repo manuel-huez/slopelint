@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Indexes qualifying composite literals as workflow records across paths.","flow_signature":"Paths supply contiguous same-block steps; qualifying containers yield appended records.","boundary_signature":"No records are indexed when anchor count is below workflowStages."}

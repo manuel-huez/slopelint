@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Ranks a workflow match against a current best match.","flow_signature":"Higher score wins; ties prefer fewer outputs, then more rows.","boundary_signature":"A nil best match always makes the current match better."}

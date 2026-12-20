@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Describes a loaded global, captured value, or value type as text.","flow_signature":"A global uses its string form; a free variable includes capture text and type; others use type.","boundary_signature":"Captured descriptions include the free variable name."}

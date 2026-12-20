@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Traces a workflow body and returns its recorded paths.","flow_signature":"Cached anchors return existing paths; otherwise instruction effects form stages that a bounded walk visits.","boundary_signature":"A non-nil anchor map skips tracing and indexing."}

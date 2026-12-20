@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolves a selected value to its source operand and result slot.","flow_signature":"A port value follows argument and call result links until it reaches a source or limit.","boundary_signature":"Shared calls, constants, globals, functions, and builtins produce an empty operand."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Find the best related child workflow match and its position.","flow_signature":"Parent steps and candidate steps select called workflows; related pairs with allowed traces are compared for the best result.","boundary_signature":"Zero depth or a missing left call returns nil and index zero."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects a lane's root, evidence, and unseen workflow steps.","flow_signature":"The root label and member span are stored, then unseen path instructions are recorded and calls registered.","boundary_signature":"Evidence is added only when the lane index is greater than zero."}

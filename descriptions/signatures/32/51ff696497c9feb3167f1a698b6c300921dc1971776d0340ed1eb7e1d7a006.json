@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Normalizes a dereferenced field operand into an addressed selection.","flow_signature":"A dereference of an unselected field address derives a path; valid paths replace the operand.","boundary_signature":"Other operand forms and empty field paths return the original operand."}

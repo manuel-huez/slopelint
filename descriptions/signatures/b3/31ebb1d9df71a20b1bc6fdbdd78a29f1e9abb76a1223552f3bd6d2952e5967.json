@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns distinct enclosing functions for the group's seen instructions.","flow_signature":"Seen instructions resolve to enclosing functions, which are appended once in map iteration order.","boundary_signature":"Returned function order is unspecified."}

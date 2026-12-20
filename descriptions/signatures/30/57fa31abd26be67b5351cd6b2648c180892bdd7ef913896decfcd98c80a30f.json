@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the sole parent body when the body has one eligible caller.","flow_signature":"One parent and no callback use with a nonnegative argument index yield that parent.","boundary_signature":"Zero or multiple parents, or an indexed callback use, returns nil."}

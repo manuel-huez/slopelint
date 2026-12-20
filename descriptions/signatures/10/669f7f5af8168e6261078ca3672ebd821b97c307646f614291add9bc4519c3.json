@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds one workflow variation and a difference entry for each value.","flow_signature":"Variation fields are appended first, then values pair by index with names to form differences.","boundary_signature":"Each value indexes the names slice directly."}

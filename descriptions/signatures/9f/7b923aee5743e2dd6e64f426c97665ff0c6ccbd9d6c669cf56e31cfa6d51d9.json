@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds workflow bodies that write a field and records each write site.","flow_signature":"Field sites exclude tests and unresolved bodies, redirect closure writes, then record selectors and unique writers.","boundary_signature":"Closure sites without a matching nested body are skipped."}

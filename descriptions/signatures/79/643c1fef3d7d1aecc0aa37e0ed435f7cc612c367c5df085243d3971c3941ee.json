@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates an edit proposal describing a repeated workflow and its tests.","flow_signature":"A workflow family supplies members and links; collection and comparison produce a finished edit.","boundary_signature":"Output field processing runs only when the first member has output."}

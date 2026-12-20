@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decides whether a callback use may be forwarded through a caller path.","flow_signature":"A use site and depth may resolve a call, enter its return path, then test argument forwarding.","boundary_signature":"Non-call sites, zero depth, unresolved paths, or invalid arguments return true."}

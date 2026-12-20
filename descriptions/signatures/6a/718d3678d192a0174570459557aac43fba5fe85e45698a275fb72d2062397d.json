@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Registers eligible callback uses found among a call's arguments.","flow_signature":"Each argument resolves to a body, then allowed uses are appended to target and call records.","boundary_signature":"Arguments without a target or permitted use add no records."}

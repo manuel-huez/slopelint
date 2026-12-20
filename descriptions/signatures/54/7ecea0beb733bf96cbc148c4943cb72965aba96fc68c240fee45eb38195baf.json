@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a workflow body once and records its names and match rows.","flow_signature":"Body membership prevents repeats; match rows are oriented, staged by common rows, then recorded.","boundary_signature":"Rows with nil first values are skipped."}

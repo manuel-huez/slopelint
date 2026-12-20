@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a record field's dotted name for a valid index.","flow_signature":"Gets the value's field record, checks the index against its field count, then prefixes the field name with a dot.","boundary_signature":"Returns an empty string when no record exists or the index is too large."}

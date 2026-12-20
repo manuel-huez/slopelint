@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds eligible call arguments for a parameter to the origin stack.","flow_signature":"Parameter identifies its function index; matching production calls append the argument at that index.","boundary_signature":"Calls with tests, target dependence, or mismatched argument counts are skipped."}

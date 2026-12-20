@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Follows value references and reports whether traversal should continue.","flow_signature":"Instruction reference selects store, field, call, conversion, binary, or branch handling and returns its traversal result.","boundary_signature":"Unrecognized instructions return true."}

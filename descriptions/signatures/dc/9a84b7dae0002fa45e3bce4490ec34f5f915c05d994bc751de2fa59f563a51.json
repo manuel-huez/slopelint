@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects writes and tests that supply a state slot.","flow_signature":"Field key guards recursion; field sites and stores mark openness, add writes, or follow source fields.","boundary_signature":"Repeated keys stop recursion; indirect or missing fields mark the slot open."}

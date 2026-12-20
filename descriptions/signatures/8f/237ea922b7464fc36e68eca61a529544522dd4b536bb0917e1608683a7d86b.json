@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether two workflow bodies share a traced anchor.","flow_signature":"Parent links reject the pair; otherwise both traces are built and anchor keys are compared.","boundary_signature":"Related returns false when either body is a parent of the other."}

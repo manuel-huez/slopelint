@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the underlying struct type, if present.","flow_signature":"Input type unwraps one pointer layer, then returns its underlying struct or nil.","boundary_signature":"Only one pointer layer is removed."}

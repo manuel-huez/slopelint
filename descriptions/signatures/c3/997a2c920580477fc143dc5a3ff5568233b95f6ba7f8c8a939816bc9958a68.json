@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Formats values as a comma-separated workflow string.","flow_signature":"Each input value is converted in order, then joined with comma and space separators.","boundary_signature":"An empty input produces an empty string."}

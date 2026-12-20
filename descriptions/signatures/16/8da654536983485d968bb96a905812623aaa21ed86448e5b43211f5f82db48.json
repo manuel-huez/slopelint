@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the highest-scoring related child match and its position.","flow_signature":"Parent match and candidate steps yield eligible related pairs, filtered by allowances, then recursively compared.","boundary_signature":"Zero depth or a missing left child returns nil and position zero."}

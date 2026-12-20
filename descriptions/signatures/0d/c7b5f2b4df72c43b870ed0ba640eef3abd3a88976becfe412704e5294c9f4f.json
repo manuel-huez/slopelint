@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a state transition for a valid typed field write.","flow_signature":"Dynamic value type and address position create a transition with caller-site path, then append it to results.","boundary_signature":"Returns without recording when type or address position is unavailable."}

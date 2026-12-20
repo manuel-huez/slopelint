@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a return path for values reaching a call site.","flow_signature":"Call and exit select reaching values, then a caller routine routes those values into a new path.","boundary_signature":""}

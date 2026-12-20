@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects state slots and returns readers grouped by field key.","flow_signature":"Function instructions record stores and invokes, then valid concrete type assertions add readers to field slots.","boundary_signature":"Skips invalid positions and assertions to interface types."}

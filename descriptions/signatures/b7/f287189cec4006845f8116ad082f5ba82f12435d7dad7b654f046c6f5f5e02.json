@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds ordered caller pairs drawn from distinct parent sets.","flow_signature":"Checks the parent-set size product, then inserts ordered pairs for every distinct left and right parent.","boundary_signature":"Adds no pairs when the size product exceeds the fanout limit."}

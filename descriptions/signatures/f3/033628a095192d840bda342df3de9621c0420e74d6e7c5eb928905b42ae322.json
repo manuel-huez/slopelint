@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps child return bindings to call results at a callee exit.","flow_signature":"Creates one-use parent bindings, maps a single result directly, or maps referenced extraction values by valid result index.","boundary_signature":"Extraction indexes beyond the exit result count are ignored."}

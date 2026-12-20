@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a concrete write type or marks the state as open.","flow_signature":"Write expression unwraps interface conversions, then records its concrete type and source span.","boundary_signature":"Nil, interface, or nil-valued expressions mark the state open without recording a write."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records state writes and their valid call input locations.","flow_signature":"Store location creates a write span; each input adds a typed state variant and may add a call span.","boundary_signature":"Invalid call positions add no input span."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Traces stored values and records writes to the selected field.","flow_signature":"Skips restricted or unstable slices, examines result stores, traces nonmatching field stores, and records matching writes.","boundary_signature":"Slices with bounds or unstable paths produce no store trace."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Formats an estimated line saving or added line count.","flow_signature":"Saved line count selects exact zero, one, or negative one text, otherwise formats its signed magnitude.","boundary_signature":"Zero has no estimated saving; negative values describe added lines."}

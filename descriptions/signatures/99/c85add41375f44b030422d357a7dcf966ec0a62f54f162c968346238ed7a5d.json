@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds or creates a state variant and records a write span.","flow_signature":"Default type is resolved, reused or stored as a variant, then receives the write span.","boundary_signature":"No distinct variant is created when the type already has one."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a return exit is admitted by the current path.","flow_signature":"Exit and caller paths must reach each exit and use block, with required successor edges present.","boundary_signature":"Returns false when the initial exit or any caller use fails its path checks."}

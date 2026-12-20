@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds workflow edits and returns substantial matches as ordered proposals.","flow_signature":"Function index seeds related pairs, compares them across bounded depths, then sorts matches by score and owner keys.","boundary_signature":"Returns nil when the seed pairs are empty."}

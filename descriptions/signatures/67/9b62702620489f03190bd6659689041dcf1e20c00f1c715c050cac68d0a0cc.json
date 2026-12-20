@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decide whether a live declaration can be removed after edges are lost.","flow_signature":"Liveness, root status, declaration kind, and field data determine whether removal is allowed.","boundary_signature":"A root remains non-removable unless its incoming edge was cut."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Bind helper type parameters to matching actual types and named package objects.","flow_signature":"Formal and actual type counts must match; each actual type string is compared before binding named objects.","boundary_signature":"Returns false for count or type string mismatches."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds one linter per package input and returns any loading error.","flow_signature":"Each input reuses an existing linter or loads its package and creates one; success returns the ordered list.","boundary_signature":"A package loading error stops the job run and is returned."}

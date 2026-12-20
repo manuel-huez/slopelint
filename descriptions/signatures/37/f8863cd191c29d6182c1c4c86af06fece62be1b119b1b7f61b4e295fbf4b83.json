@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Choose a file that owns the most eligible methods for a named type.","flow_signature":"Start with the type file, count eligible method files, choose a file with a greater count, then validate it.","boundary_signature":"Returns nil when the selected file is missing or generated."}

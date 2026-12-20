@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Describe a branch merge and its resulting removal analysis.","flow_signature":"The retained and removed branch owners configure a cascade that drops calls, rechecks dependents, and returns a removal.","boundary_signature":"The removal span covers the dropped function declaration."}

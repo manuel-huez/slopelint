@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Produce proposal results by checking edits or measuring changed packages.","flow_signature":"When no hit occurs, check the full package set; otherwise measure each changed package and return results.","boundary_signature":"A measurement error returns nil results and that error."}

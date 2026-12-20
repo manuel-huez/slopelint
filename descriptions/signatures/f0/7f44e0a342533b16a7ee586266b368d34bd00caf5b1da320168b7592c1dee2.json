@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognizes a condition that tests whether the output length equals zero.","flow_signature":"An unparenthesized condition is checked for equality between output length and numeric zero.","boundary_signature":"Other operators or operand forms return false."}

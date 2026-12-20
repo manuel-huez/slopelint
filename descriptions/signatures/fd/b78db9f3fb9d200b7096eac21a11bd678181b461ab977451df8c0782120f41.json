@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether an object can affect the selected build target.","flow_signature":"Object package and type select checks for unsafe builtins, constants, named types, or scalar underlying types.","boundary_signature":"Nil objects and objects without packages return false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return reflected decode targets for in-range call arguments.","flow_signature":"Function metadata finds wrapper argument uses, then valid indexes map arguments to typed decode targets.","boundary_signature":"Returns nil if inspection fails or no wrapper argument uses exist."}

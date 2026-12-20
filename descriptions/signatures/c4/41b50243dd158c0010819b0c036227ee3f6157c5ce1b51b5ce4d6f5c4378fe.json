@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Indexes type and value declarations while tracking constant initializers.","flow_signature":"Specs are visited in order; type specs are indexed, while value specs update initializer state and are indexed.","boundary_signature":"Only constants with omitted values reuse the prior initializer."}

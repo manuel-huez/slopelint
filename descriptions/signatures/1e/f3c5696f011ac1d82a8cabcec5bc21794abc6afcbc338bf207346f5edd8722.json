@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extract the first assignment's sole right-hand expression from a body.","flow_signature":"The first statement, or an if statement's initializer, is checked for one right-hand side and unparenthesized.","boundary_signature":"Returns nil for an empty body or any other statement shape."}

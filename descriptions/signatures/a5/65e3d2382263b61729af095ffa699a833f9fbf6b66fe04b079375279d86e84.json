@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record used parameters and receiver as ordered input bindings.","flow_signature":"Signature objects are collected, then body identifiers mark each first used object and append it to inputs.","boundary_signature":"Unused parameters and receiver are not added."}

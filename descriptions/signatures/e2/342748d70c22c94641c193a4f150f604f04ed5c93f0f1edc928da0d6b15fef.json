@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects reflected type parameter decodes found through invoked function literal argument calls.","flow_signature":"Package, call, scope, indexes, seen functions, and output feed nested call inspection and decode collection.","boundary_signature":""}

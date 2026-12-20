@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Add eligible struct field declarations as graph candidates.","flow_signature":"Type specification and package linter pass alias, struct, and field checks before adding each accepted field candidate.","boundary_signature":"Ignores aliases and non-struct types, or structs with nil fields."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Represent eligible fixed UTC date calls as marked algorithm expressions.","flow_signature":"Fixed UTC facts and a qualifying date call gate argument conversion and UTC marking.","boundary_signature":"Returns an empty string when UTC facts or call checks fail."}

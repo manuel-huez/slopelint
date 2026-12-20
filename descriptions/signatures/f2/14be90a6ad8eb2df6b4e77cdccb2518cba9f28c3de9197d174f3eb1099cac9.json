@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Build a stable key from atom roles and selected binding details.","flow_signature":"Atoms append role markers and role-dependent callable arities, folded names, or ordinary names to a string builder.","boundary_signature":"Unfolded type, constant, and literal names are omitted from the key."}

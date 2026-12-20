@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return packages with edits, sorted by package path.","flow_signature":"Original packages with nonempty edit lists are collected, then ordered by their type package paths.","boundary_signature":"Returns nil when no original package has edits."}

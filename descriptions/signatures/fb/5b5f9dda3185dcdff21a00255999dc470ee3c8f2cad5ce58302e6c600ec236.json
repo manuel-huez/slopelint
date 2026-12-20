@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Marks both functions in reports that establish a fixed behavior relationship.","flow_signature":"Existing reports are checked for clone kind or same decision; matching source and target functions are marked.","boundary_signature":"No qualifying reports produce an empty map."}

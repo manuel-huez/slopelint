@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Redirects merged calls and removes unused declarations when all edits succeed.","flow_signature":"Merged call sites are matched to owners and replaced, then unused declarations are removed.","boundary_signature":"Missing owners, nil syntax, or failed removal returns false."}

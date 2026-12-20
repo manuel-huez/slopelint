@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return the sole call expression in a one-statement function body.","flow_signature":"A single return or expression statement supplies an expression, which is returned only if it is a call.","boundary_signature":"Returns nil for nil or multi-statement bodies and returns with multiple results."}

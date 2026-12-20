@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Model statement flow and return a compact representation when supported.","flow_signature":"Statement list and tail route through branch, switch, block, return, assignment, or terminal handling.","boundary_signature":"Unsupported switch, return, or assignment paths return empty text."}

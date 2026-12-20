@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record a text replacement edit for a syntax node in a package.","flow_signature":"Package and node positions define an edit range; supplied text is appended to that package's edits.","boundary_signature":"Appends the edit without checking positions or text."}

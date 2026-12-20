@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates an algorithm model with supplied analysis and fresh canonical fact state.","flow_signature":"Combines syntax context and facts, initializes an empty value map, and marks the model canonical.","boundary_signature":""}

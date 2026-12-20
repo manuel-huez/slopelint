@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts formatted nonblank lines and selected control statements in a file.","flow_signature":"Formatted source lines and syntax nodes are traversed; nonblank lines and listed control nodes increment counters.","boundary_signature":"Formatting errors return before either count completes."}

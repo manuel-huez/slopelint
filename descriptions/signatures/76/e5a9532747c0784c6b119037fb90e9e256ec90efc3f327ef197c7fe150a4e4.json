@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record a valid guard and return its operation key.","flow_signature":"Operation and operands form a key; a valid key initializes guard storage if needed, records conjunction status and operands.","boundary_signature":"An empty operation key returns an empty string without recording a guard."}

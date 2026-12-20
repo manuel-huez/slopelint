@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Order two reports by priority, parameter count, and target weight.","flow_signature":"Compare priority first, then parameters, then reversed target weights; return the first nonzero comparison.","boundary_signature":""}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Match a scanned word directly or as a qualified member name.","flow_signature":"Exact words match immediately; otherwise a prefix check gates scanning a period and identifier.","boundary_signature":"Qualified matches require the scanned tokens to be a period and identifier."}

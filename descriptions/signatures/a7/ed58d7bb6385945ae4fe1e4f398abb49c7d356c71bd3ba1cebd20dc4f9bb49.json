@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Represent a direct selected field as a modeled field value.","flow_signature":"Selector metadata and base expression permit one field selection; last-pointer bases become last values.","boundary_signature":"Rejects indirect selections except when the base is the last-pointer marker."}

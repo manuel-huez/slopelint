@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether a function declaration is supported for relocation.","flow_signature":"The declaration file must exist, match the configured version, and contain no dot import.","boundary_signature":"A missing file or mismatched file version returns false."}

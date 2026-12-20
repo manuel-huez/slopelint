@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether another non-test package file retains an import path.","flow_signature":"Files other than the edited file are scanned for the path and an import not marked removed.","boundary_signature":"Test files are excluded; no qualifying import returns false."}

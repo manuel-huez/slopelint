@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return unified parameter or result type strings across signatures.","flow_signature":"Tuple positions from each signature form columns, then each column is unified into a returned string.","boundary_signature":"The first signature sets result length; an empty signature list panics."}

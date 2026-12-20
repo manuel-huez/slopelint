@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Indexes production declarations by adding roots for generated declarations and processing other declarations.","flow_signature":"Visits production declarations, adds root uses for generated entries, and sends remaining entries to declaration indexing.","boundary_signature":""}

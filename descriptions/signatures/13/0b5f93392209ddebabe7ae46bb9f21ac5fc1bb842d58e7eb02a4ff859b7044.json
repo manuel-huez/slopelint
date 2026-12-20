@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Find matching function groups whose edits pass validation.","flow_signature":"Candidate groups are described and edited; eligible groups consume checks and successful checks append matches.","boundary_signature":"Search stops checking groups after the shared maximum check count reaches zero."}

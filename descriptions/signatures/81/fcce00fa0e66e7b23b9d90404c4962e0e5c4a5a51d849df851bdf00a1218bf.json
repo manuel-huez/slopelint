@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Represent a supported field assignment as a set operation.","flow_signature":"Assignment must target a selector after the prefix; a last-pointer base or last index permits the set term.","boundary_signature":"Returns empty text for pointer-like fields or unsupported targets."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether an object remains valid after relocation.","flow_signature":"Nil, package, universe, and package-scope objects are handled by distinct binding checks.","boundary_signature":"A package-scope object is accepted only when it is a function included by the relocation."}

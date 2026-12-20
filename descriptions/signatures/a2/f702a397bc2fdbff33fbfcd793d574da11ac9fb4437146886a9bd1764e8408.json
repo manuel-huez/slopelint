@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the import declaration containing a sole matching import specification.","flow_signature":"Declarations are scanned for a single-spec import group matching the supplied specification.","boundary_signature":"If no such group exists, the specification itself is returned."}

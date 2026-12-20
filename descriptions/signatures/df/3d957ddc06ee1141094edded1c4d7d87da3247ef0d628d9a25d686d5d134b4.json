@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Group described functions that share shape, version, bindings, and signature counts.","flow_signature":"Function declarations are described; matching keys append patterns to groups in first-seen order.","boundary_signature":"Declarations without files or descriptions are skipped."}

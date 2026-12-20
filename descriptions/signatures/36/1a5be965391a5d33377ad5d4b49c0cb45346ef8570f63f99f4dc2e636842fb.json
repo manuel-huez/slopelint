@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether two types are uninstantiated named types with the same package and name.","flow_signature":"Both types must be named and have no arguments; package paths and object names must match.","boundary_signature":""}

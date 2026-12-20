@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return a supported imported package or an error for an unsupported path.","flow_signature":"Look up the path, accept a non-nil package unless the path is C, then return it.","boundary_signature":"Returns an unsupported import error for missing packages and for path C."}

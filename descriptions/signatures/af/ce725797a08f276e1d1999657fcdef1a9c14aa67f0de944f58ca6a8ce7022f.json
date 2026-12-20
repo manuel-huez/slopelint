@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collect reflected decode and marshal uses for a call, returning the discovered use set.","flow_signature":"Resolve the called function, filter decode targets, add generic targets, then process decode and marshal uses.","boundary_signature":"Returns nil when the call has no resolved function."}

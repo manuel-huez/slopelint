@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return the body statements of a recognized traversal loop.","flow_signature":"Check range or counted loop form, return its body list when recognized, otherwise return nil.","boundary_signature":"Returns nil when neither loop recognizer accepts the statement."}

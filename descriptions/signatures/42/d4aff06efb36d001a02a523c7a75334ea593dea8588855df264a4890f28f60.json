@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects repository behavior findings and returns them or a processing error.","flow_signature":"Package inputs and analysis options feed cached or fresh checks; successful checks produce issues.","boundary_signature":"A cache hit returns immediately; flow errors return no issues."}

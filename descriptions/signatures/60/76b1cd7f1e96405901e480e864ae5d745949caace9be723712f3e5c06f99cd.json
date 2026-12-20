@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Inspect active function branches for assertion quality and input checks.","flow_signature":"Skip nil or inactive functions, inspect valid failure branches, run checks, then recurse into anonymous functions.","boundary_signature":"Input checks run only when edits are enabled."}

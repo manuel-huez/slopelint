@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a body string by substituting bindings that differ across members.","flow_signature":"Atoms with differing bindings receive substitutions; unchanged spans and the final suffix are copied.","boundary_signature":"An empty substitution returns an empty string immediately."}

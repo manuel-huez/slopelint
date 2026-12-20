@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether two function signatures have matching contracts.","flow_signature":"Identical signatures pass directly; otherwise variadic flags and parameter and result slots must match.","boundary_signature":"Different variadic status returns false before slot checks."}

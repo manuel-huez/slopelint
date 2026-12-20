@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check prepared targets and return results for edited packages.","flow_signature":"Each path runs production and test checks as needed; edited units append their result.","boundary_signature":"Any production, view, or check error returns nil results immediately."}

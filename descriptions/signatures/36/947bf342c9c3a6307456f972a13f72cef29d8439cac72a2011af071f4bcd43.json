@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether two distinct branch owners have compatible callable routines.","flow_signature":"Both routines must be used, non-compile-only, receiver-free, and share a contract.","boundary_signature":"Nil owners and identical owners fail immediately."}

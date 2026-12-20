@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Looks up a rewrite proposal after validating package keys and edit locations.","flow_signature":"Packages and edits become keyed change records; valid records and proof are passed to lookup.","boundary_signature":"Missing keys or edits spanning files return false with a nil function."}

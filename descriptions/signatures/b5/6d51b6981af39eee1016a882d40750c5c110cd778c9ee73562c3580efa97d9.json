@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collect package import paths with test-file status.","flow_signature":"Each file's test suffix labels its imports; unquoted paths become keys in the dependency map.","boundary_signature":"Malformed quoted paths contribute the unquote result, including an empty path."}

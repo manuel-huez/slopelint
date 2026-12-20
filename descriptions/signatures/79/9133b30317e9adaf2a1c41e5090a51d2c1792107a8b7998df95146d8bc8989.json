@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether given constraints conflict under every guard assignment.","flow_signature":"Guards recurse with each literal and its negation appended; the base case checks conflict against given literals.","boundary_signature":"With no guards, returns the direct conflict result."}

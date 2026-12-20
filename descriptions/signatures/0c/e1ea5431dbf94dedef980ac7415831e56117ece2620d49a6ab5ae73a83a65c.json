@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Build and return a function header string from helper metadata.","flow_signature":"Argument names and types form parameter text, joined and combined with type parameters and result text.","boundary_signature":"An empty argument list produces empty parameter text between parentheses."}

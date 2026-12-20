@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks production files for a path and returns its result or an error.","flow_signature":"A checked path is reused; otherwise production files are checked and the result is stored.","boundary_signature":"A nil checked entry signals an import cycle; no production files also errors."}

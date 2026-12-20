@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns an identifier for a direct or indexed function expression.","flow_signature":"Generic index wrappers are removed, then the remaining expression is checked as an identifier.","boundary_signature":"Other expression forms return nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether both operands have supported scalar or clock types.","flow_signature":"Scalar operands pass; otherwise equality operators require both underlying types in clock facts.","boundary_signature":"Clock support applies only to equality and inequality operators."}

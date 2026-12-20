@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Mark a nonempty string as UTC and return it unchanged.","flow_signature":"A string is checked for emptiness, then recorded in a map and returned unchanged.","boundary_signature":"An empty string returns immediately and does not initialize or update the map."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Select an integer priority from report plan, kind, and target state.","flow_signature":"Implementation absence is checked first, then sibling clone and candidate block states choose priority values.","boundary_signature":"Earlier matching cases take precedence over later conditions."}

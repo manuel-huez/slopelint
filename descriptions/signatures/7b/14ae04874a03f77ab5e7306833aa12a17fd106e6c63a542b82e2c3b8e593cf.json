@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates call replacements when every call site has a safe target name.","flow_signature":"Routine call sites are mapped through a naming function and collected as replacements.","boundary_signature":"An empty name, nil syntax, or target-dependent site returns nil."}

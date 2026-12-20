@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Verifies a sorted rewrite proposal and returns its implementation.","flow_signature":"Each edit list is sorted by start then end; packages, edits, importer, and proof form a proposal for verification.","boundary_signature":"Verification receives the reuse setting."}

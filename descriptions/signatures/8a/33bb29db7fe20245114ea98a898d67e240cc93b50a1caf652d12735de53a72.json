@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a declaration index with package links and an empty graph.","flow_signature":"Packages initialize graph maps; linked names and the graph populate the returned index.","boundary_signature":"The input package slice is stored directly in the returned value."}

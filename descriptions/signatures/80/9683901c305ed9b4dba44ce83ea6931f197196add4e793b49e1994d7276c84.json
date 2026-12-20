@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds eligible function literals and returns their function metadata.","flow_signature":"Scans functions, skips non-literals, excluded bodies, and suppressed literals, then records candidate metadata.","boundary_signature":"Returns an empty slice when no function literal passes the filters."}

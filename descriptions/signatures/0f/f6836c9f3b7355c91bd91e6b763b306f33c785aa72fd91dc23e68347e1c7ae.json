@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collect reflected type parameter decodes from call arguments and delegated calls.","flow_signature":"Call targets supply types and codecs; contexts guide collection, followed by delegated and function literal scans.","boundary_signature":""}

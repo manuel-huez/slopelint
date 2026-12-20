@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns sorted unique paths reachable from the supplied roots.","flow_signature":"Roots are consumed as a queue; unseen paths add their users, then seen keys are sorted and returned.","boundary_signature":"Cycles terminate because each path is expanded once."}

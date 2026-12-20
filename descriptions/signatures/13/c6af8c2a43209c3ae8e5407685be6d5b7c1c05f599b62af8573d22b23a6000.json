@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Build a result expression from ordered cases and their fallback.","flow_signature":"Cases are traversed backward, combining tested values with the current fallback and recording the untested value.","boundary_signature":"An untested case outside the final position returns an empty string."}

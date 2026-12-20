@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Create bindings for a function within its package source context.","flow_signature":"Package file set, function file, type data, declaration, and an empty object map are stored in bindings.","boundary_signature":""}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Add function and general declarations to the declaration index.","flow_signature":"A declaration kind selects function or general declaration handling, then the matching index method runs.","boundary_signature":"Other declaration kinds are ignored."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether edits remove all uses of a named import.","flow_signature":"Import uses are scanned; each must fall inside an edit whose text lacks the import name and dot prefix.","boundary_signature":"Empty edits, dot or blank imports, or no uses return false."}

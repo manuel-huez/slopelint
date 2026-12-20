@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a loop uses the required counted-index pattern.","flow_signature":"The initializer, exclusive length bound, and increment must use the same index object.","boundary_signature":"The start value must match exactly, and the condition operator must be less-than."}

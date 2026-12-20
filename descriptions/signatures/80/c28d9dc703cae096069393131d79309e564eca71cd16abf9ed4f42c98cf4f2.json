@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Build and return dead code declarations from linter package data.","flow_signature":"Each linter supplies a dead code package; the collected packages are indexed and returned.","boundary_signature":""}

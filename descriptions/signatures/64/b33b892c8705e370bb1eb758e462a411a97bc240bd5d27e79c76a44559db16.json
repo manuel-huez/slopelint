@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decide whether a function signature meets the supported shape.","flow_signature":"Variadic and generic signatures fail; otherwise every result must have an empty name.","boundary_signature":"Returns false for variadic signatures or type parameters on the function or receiver."}

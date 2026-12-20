@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a typed arithmetic operation description for integer types.","flow_signature":"Integer type check gates operation construction using the operator, underlying type text, and operands.","boundary_signature":"Noninteger types return an empty string."}

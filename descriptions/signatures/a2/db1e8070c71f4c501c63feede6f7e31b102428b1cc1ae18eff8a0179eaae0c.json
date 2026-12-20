@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collect distinct reflected decode uses for a function's type parameters.","flow_signature":"Function and seen set feed inspection and decode collection; successful inspection returns deduplicated uses.","boundary_signature":"Returns nil and false when inspection fails."}

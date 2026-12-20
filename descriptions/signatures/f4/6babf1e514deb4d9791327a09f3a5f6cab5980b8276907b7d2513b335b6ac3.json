@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a comment group contains a recognized Go directive.","flow_signature":"Comment lines are checked for either supported prefix, returning true on the first match.","boundary_signature":"Nil groups and groups without matching prefixes return false."}

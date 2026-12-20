@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a function spans any reserved line in its source file.","flow_signature":"The function start and end lines are compared with reserved lines for its file.","boundary_signature":"Returns false when no reserved line falls within the inclusive function line range."}

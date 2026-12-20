@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Converts supported syntax into an atom and its visible text.","flow_signature":"An identifier, literal, or imported selector supplies binding data and text; other expressions yield empty values.","boundary_signature":"Unsupported expression forms return an empty atom and string."}

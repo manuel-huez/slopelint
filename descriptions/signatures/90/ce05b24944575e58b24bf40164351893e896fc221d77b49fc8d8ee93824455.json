@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Mark selections unstable when they use interface receivers or test functions.","flow_signature":"Field selections are stable; other interface receivers are unstable, then the selected object is checked.","boundary_signature":""}

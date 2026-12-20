@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Describe a shared pointer or slice element layer across a type column.","flow_signature":"Each unaliased type yields a pointer or slice marker and element; differing markers or other types fail.","boundary_signature":"An empty column returns an empty marker and empty next column."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a wrapper block that calls the generated helper with member-specific arguments.","flow_signature":"Arguments and type text form a call; a nonempty result marker prefixes return before block formatting.","boundary_signature":"An empty result marker emits a call without return."}

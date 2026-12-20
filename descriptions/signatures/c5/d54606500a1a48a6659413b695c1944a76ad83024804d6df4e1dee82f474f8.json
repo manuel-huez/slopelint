@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Format a signature's result types as a return clause.","flow_signature":"Result types become parts; none yields empty text, one yields a space prefix, and several use parentheses.","boundary_signature":"Multiple result types are joined with comma and space separators."}

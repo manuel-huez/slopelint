@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a call-visible identifier spelling when its binding can be resolved.","flow_signature":"Caller scope resolves the identifier first; otherwise exported names require a matching visible import alias.","boundary_signature":"Missing caller, scope, or valid import yields an empty string."}

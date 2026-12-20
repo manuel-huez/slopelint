@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Choose a type constraint string from the actual types.","flow_signature":"Inspect the first underlying type, require matching basic types excluding unsafe pointers, then return its tilde name.","boundary_signature":"Returns comparable when the basic-type condition fails."}

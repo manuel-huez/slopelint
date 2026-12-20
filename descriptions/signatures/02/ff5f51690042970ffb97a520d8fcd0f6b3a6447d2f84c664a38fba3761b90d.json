@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Retrieve a call result fact and apply its formula when available.","flow_signature":"Call and result slot resolve a function; recorded argument facts produce a formula or value.","boundary_signature":"Returns an empty fact when resolution fails or the slot exceeds results."}

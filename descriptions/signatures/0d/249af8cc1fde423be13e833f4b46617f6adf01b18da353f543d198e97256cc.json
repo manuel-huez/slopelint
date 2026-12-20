@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Process an instruction into frame state or report that processing cannot continue.","flow_signature":"Try local, copied field, phi, call, and value handling before applying the barrier.","boundary_signature":"Returns false when the barrier rejects the instruction."}

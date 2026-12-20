@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decide whether a type is supported by the current program configuration.","flow_signature":"Without layouts, require nonzero width; otherwise check tuple members or supported data, strings, and nilable types.","boundary_signature":"Empty or oversized tuples are rejected."}

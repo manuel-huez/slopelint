@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return cumulative field offsets when a struct layout can be represented.","flow_signature":"Struct type yields cached or newly accumulated field widths after layout checks pass.","boundary_signature":"Returns nil for unsupported structs, zero fields, blank fields, or exceeded limits."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Store a built-in or inlined call result in frame state.","flow_signature":"Handle built-ins first, then inline calls and store single or tuple results.","boundary_signature":"Returns false when built-in data is nil or inlining produces no results."}

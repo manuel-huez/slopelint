@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report whether two functions produce equivalent evaluated results.","flow_signature":"Reuse proof can succeed early; otherwise compare frames at configured widths and save proven reuse.","boundary_signature":"Evaluation failure or an unsolved frame difference returns false."}

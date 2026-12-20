@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Create and return a program with decision limits and initialized maps.","flow_signature":"Build a program from the resolver, then initialize layout and constant maps.","boundary_signature":""}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report whether a function meets closure, type parameter, block, and parameter limits.","flow_signature":"Check no free variables or type parameters, then enforce block and parameter count limits.","boundary_signature":""}

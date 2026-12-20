@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Evaluate a function and return its frame when supported and complete.","flow_signature":"Bind supported inputs, compile the frame, then check result count, return state, and node limit.","boundary_signature":"Returns nil when types fail support, compilation fails, or limits are exceeded."}

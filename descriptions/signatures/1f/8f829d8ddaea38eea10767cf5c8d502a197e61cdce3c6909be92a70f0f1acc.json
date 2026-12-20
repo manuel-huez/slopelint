@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return supported built-in length, minimum, or maximum values.","flow_signature":"Length returns stored size; minimum and maximum select among argument data using result signedness.","boundary_signature":"Unknown built-ins or zero-width min/max results yield an empty value."}

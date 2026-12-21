@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether two integer or boolean calculations have the same structure.","flow_signature":"Total values pass type checks, then matching binary, unary, or conversion forms compare operators and operands.","boundary_signature":"Unsupported forms or failed checks return false."}

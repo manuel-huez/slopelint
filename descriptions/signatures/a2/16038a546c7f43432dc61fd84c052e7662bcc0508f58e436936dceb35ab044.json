@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports the impact of removing selected fallback branches.","flow_signature":"Function skips drop branch edges and calls, then dependency analysis and dirty-owner rechecks feed the finished removal result.","boundary_signature":"Test references are recorded for each affected owner."}

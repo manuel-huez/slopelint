@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Produces an arithmetic expression for an integer type.","flow_signature":"Integer types pass to the operator formatter with the underlying type string and both operand texts.","boundary_signature":"Noninteger types return an empty string."}

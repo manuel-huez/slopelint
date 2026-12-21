@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a linear difference for matching integer operands.","flow_signature":"Identically typed integer values expand into a form with positive and negative coefficients, returning the form and expansion status.","boundary_signature":"Type mismatch returns nil and false."}

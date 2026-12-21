@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds test spans that reference the supplied functions.","flow_signature":"Function owner keys seed test references; dependency analysis returns concatenated test and helper spans.","boundary_signature":"An empty function list still runs dependency analysis."}

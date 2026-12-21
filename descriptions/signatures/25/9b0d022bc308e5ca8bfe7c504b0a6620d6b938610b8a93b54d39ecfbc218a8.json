@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds fallback impact details to a refactoring proposal.","flow_signature":"Removal cuts trigger impact analysis; its tests, unused items, cascades, and qualifying impact are added to the proposal.","boundary_signature":"No cuts leave the proposal unchanged."}

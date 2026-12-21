@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Evaluates a binary operation or derives an integer fact from it.","flow_signature":"Operand facts are evaluated first; unknown integer results use comparison analysis or linear expansion.","boundary_signature":"Known values and noninteger left operands return the initial evaluation directly."}

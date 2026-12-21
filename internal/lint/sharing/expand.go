@@ -2,9 +2,12 @@ package sharing
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
 	"slices"
+	"strconv"
 
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	"github.com/manuel-huez/slopelint/internal/lint/rewrite"
 )
 
@@ -12,33 +15,13 @@ import (
 // checked against the OLD tree, independently of the shape index. Names
 // bound by the helper are substituted by object identity, never spelling.
 func (h *helper) verify(p rewrite.Package) bool {
-	var shared *ast.FuncDecl
-
-	byName := make(map[string]*ast.FuncDecl)
-
-	for _, file := range p.Files {
-		for _, decl := range file.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok {
-				continue
-			}
-
-			obj := p.TypesInfo.Defs[fn.Name].(*types.Func)
-
-			byName[obj.FullName()] = fn
-			if fn.Recv == nil && fn.Name.Name == h.name {
-				shared = fn
-			}
-		}
-	}
-
-	if shared == nil {
+	fn := function(p, h.name)
+	if fn == nil || !h.search.FitsHelper(p, fn) {
 		return false
 	}
 
 	for i, m := range h.members {
-		wrapper := byName[m.fullName]
-		if wrapper == nil || !h.checkMember(p, shared, wrapper, i) {
+		if !h.checkMember(p, fn, m, i) {
 			return false
 		}
 	}
@@ -46,66 +29,69 @@ func (h *helper) verify(p rewrite.Package) bool {
 	return true
 }
 
-func wrapperCall(fn *ast.FuncDecl) *ast.CallExpr {
-	if fn.Body == nil || len(fn.Body.List) != 1 {
-		return nil
+func (h *helper) checkMember(p rewrite.Package, fn *ast.FuncDecl, orig *pattern, index int) bool {
+	start := orig.site.Start
+	if start == token.NoPos {
+		start = orig.fn.Body.Pos()
 	}
 
-	var e ast.Expr
-
-	switch stmt := fn.Body.List[0].(type) {
-	case *ast.ReturnStmt:
-		if len(stmt.Results) != 1 {
-			return nil
-		}
-
-		e = stmt.Results[0]
-	case *ast.ExprStmt:
-		e = stmt.X
-	}
-
-	call, _ := e.(*ast.CallExpr)
-
-	return call
-}
-
-func calledName(fn ast.Expr) *ast.Ident {
-	switch x := fn.(type) {
-	case *ast.IndexExpr:
-		fn = x.X
-	case *ast.IndexListExpr:
-		fn = x.X
-	}
-
-	id, _ := fn.(*ast.Ident)
-
-	return id
-}
-
-func (h *helper) checkMember(p rewrite.Package, shared, wrapper *ast.FuncDecl, index int) bool {
-	call := wrapperCall(wrapper)
+	call := p.Call(start, orig.prefix)
 	if call == nil || len(call.Args) != len(h.args) {
 		return false
 	}
 
-	id := calledName(call.Fun)
-	if id == nil || p.TypesInfo.Uses[id] != p.TypesInfo.Defs[shared.Name] {
+	id := astutil.CalleeIdent(call.Fun)
+	if id == nil || p.TypesInfo.Uses[id] != p.TypesInfo.Defs[fn.Name] {
 		return false
 	}
 
-	b := scope(p, shared)
-
-	orig := h.members[index]
-	if !h.bindTypes(b, id, index) || !h.bindValues(b, call, wrapper, index) {
+	b := scope(p, fn)
+	if !h.bindTypes(b, id, index) || !h.bindValues(b, call, orig, index) {
 		return false
+	}
+
+	return orig.matches(b)
+}
+
+// Strip only the return added for live locals, then prove each returned
+// value refers to the same binding as in the original statement list.
+func (m *pattern) matches(b *bindings) bool {
+	var ret *ast.ReturnStmt
+
+	if len(m.outputs) > 0 {
+		fn := *b.decl
+		body := *fn.Body
+		last := len(body.List) - 1
+
+		ret, _ = body.List[last].(*ast.ReturnStmt)
+		if ret == nil || len(ret.Results) != len(m.outputs) {
+			return false
+		}
+
+		body.List = body.List[:last]
+		body.Rbrace = ret.Pos()
+		fn.Body = &body
+		b.decl = &fn
 	}
 
 	expanded := b.describe()
+	if expanded == nil || m.shape != expanded.shape ||
+		!slices.EqualFunc(
+			m.atoms,
+			expanded.atoms,
+			func(x, y atom) bool { return x.binding == y.binding },
+		) {
+		return false
+	}
 
-	return expanded != nil && orig.shape == expanded.shape &&
-		slices.EqualFunc(orig.atoms, expanded.atoms, func(x, y atom) bool {
-			return x.binding == y.binding
-		})
+	for i, slot := range m.outputs {
+		id, ok := ret.Results[i].(*ast.Ident)
+		if !ok || b.identify(id) != slot {
+			return false
+		}
+	}
+
+	return true
 }
 
 func (h *helper) bindTypes(b *bindings, id *ast.Ident, index int) bool {
@@ -130,19 +116,30 @@ func (h *helper) bindTypes(b *bindings, id *ast.Ident, index int) bool {
 	return true
 }
 
+func sameResults(a, b *types.Signature) bool {
+	if a.Results().Len() != b.Results().Len() {
+		return false
+	}
+
+	for i := range a.Results().Len() {
+		if !sameType(a.Results().At(i).Type(), b.Results().At(i).Type()) {
+			return false
+		}
+	}
+
+	return true
+}
+
 func (h *helper) bindValues(
 	b *bindings,
 	call *ast.CallExpr,
-	wrapper *ast.FuncDecl,
-	index int,
+	orig *pattern, index int,
 ) bool {
 	fn := b.info.Defs[b.decl.Name].(*types.Func).Signature()
 	site := b.info.TypeOf(call.Fun).(*types.Signature)
-	caller := &bindings{decl: wrapper, info: b.info, objects: make(map[types.Object]binding)}
-	signature := b.info.Defs[wrapper.Name].(*types.Func).Signature()
-	caller.arguments(signature)
 
-	if len(caller.inputs) != h.inputs || !types.Identical(signature.Results(), site.Results()) {
+	caller := &bindings{decl: orig.fn, info: b.info, objects: make(map[types.Object]binding)}
+	if !sameResults(orig.signature, site) {
 		return false
 	}
 
@@ -153,15 +150,27 @@ func (h *helper) bindValues(
 			return false
 		}
 
-		value, _ := caller.atom(arg)
+		var key binding
 
-		key := value.binding
 		if i < h.inputs {
-			if key.role != "input" || caller.inputs[i].Name() != h.args[i].actual[index] {
+			id, ok := arg.(*ast.Ident)
+			if !ok || id.Name != orig.inputs[i].Name() ||
+				!sameType(orig.inputs[i].Type(), b.info.TypeOf(arg)) {
 				return false
 			}
-		} else if key != h.args[i].bindings[index] {
-			return false
+
+			if v, ok := b.info.Uses[id].(*types.Var); !ok || v.Parent() == v.Pkg().Scope() {
+				return false
+			}
+
+			key = binding{role: inputRole, name: strconv.Itoa(i)}
+		} else {
+			value, _ := caller.atom(arg)
+
+			key = value.binding
+			if key != h.args[i].bindings[index] {
+				return false
+			}
 		}
 
 		b.objects[fn.Params().At(i)] = key

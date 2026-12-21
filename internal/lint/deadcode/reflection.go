@@ -489,10 +489,7 @@ func addReflectedHookUse(
 		return false
 	}
 
-	key := deadCodeObjectKey(fn)
-	if key != "" {
-		out[key] = struct{}{}
-	}
+	addReflectedHookFuncUse(out, fn)
 
 	return true
 }

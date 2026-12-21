@@ -18,6 +18,7 @@ import (
 )
 
 const (
+	inputRole    = "input"
 	literalRole  = "literal"
 	functionRole = "function"
 	typeRole     = "type"
@@ -37,12 +38,15 @@ type atom struct {
 	obj      types.Object
 	typ      types.Type
 	folded   bool
+	called   bool
 	from, to int
 }
 
 type pattern struct {
 	fn        *ast.FuncDecl
-	fullName  string
+	site      Site
+	outputs   []binding
+	prefix    string
 	signature *types.Signature
 	inputs    []*types.Var
 	atoms     []atom
@@ -152,7 +156,7 @@ func (b *bindings) arguments(sig *types.Signature) {
 
 		if obj := b.info.Uses[id]; params[obj] {
 			delete(params, obj)
-			b.objects[obj] = binding{role: "input", name: strconv.Itoa(len(b.inputs))}
+			b.objects[obj] = binding{role: inputRole, name: strconv.Itoa(len(b.inputs))}
 			b.inputs = append(b.inputs, obj.(*types.Var))
 		}
 	}
@@ -164,17 +168,24 @@ func (b *bindings) describe() *pattern {
 		fn:        b.decl,
 		inputs:    b.inputs,
 		signature: obj.Signature(),
-		fullName:  obj.FullName(),
+		site:      Site{Decl: b.decl},
 	}
 
 	var words []string
 
-	var constantEnd, skipUntil token.Pos
+	var (
+		constantEnd, skipUntil token.Pos
+		callee                 ast.Expr
+	)
 
 	for n := range ast.Preorder(b.decl.Body) {
 		x, ok := n.(ast.Expr)
 		if !ok || x.Pos() < skipUntil {
 			continue
+		}
+
+		if call, ok := x.(*ast.CallExpr); ok {
+			callee = call.Fun
 		}
 
 		a, word := b.atom(x)
@@ -185,6 +196,7 @@ func (b *bindings) describe() *pattern {
 
 			a.typ = b.info.TypeOf(x)
 			a.folded = x.Pos() < constantEnd
+			a.called = x == callee
 			p.atoms = append(p.atoms, a)
 			words = append(words, word)
 			skipUntil = x.End()

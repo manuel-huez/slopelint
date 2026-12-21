@@ -28,6 +28,7 @@ type argument struct {
 
 type helper struct {
 	parameters
+	search       *Search
 	members      []*pattern
 	name, result string
 	args         []argument
@@ -43,53 +44,25 @@ func (h *helper) header() string {
 	return "func " + h.name + h.types(-1) + "(" + strings.Join(params, ", ") + ")" + h.result + " "
 }
 
-func (h *helper) wrapper(index int) string {
+func (h *helper) wrapper(index int) rewrite.Edit {
 	args := make([]string, len(h.args))
 	for i, a := range h.args {
 		args[i] = a.actual[index]
 	}
 
 	call := h.name + h.types(index) + "(" + strings.Join(args, ", ") + ")"
-	if h.result != "" {
-		call = "return " + call
+
+	m := h.members[index]
+	if m.site.Start.IsValid() {
+		return rewrite.Edit{Start: m.site.Start, End: m.site.End, Text: m.prefix + call}
 	}
 
-	return "{\n\t" + call + "\n}"
-}
-
-func (h *helper) prepare(p rewrite.Package) {
-	h.pkg = p.TypesPkg
-	h.used = make(map[string]bool)
-
-	sigs := make(signatures, len(h.members))
-	for i, m := range h.members {
-		sigs[i] = m.signature
-
-		h.qualifiers = append(h.qualifiers, qualifier(p.TypesInfo, p.File(m.fn.Pos()), p.TypesPkg))
-		for n := range ast.Preorder(m.fn) {
-			if id, ok := n.(*ast.Ident); ok {
-				h.used[id.Name] = true
-			}
-		}
+	m.prefix = "{\n\t"
+	if m.signature.Results().Len() > 0 {
+		m.prefix += "return "
 	}
 
-	first := h.members[0]
-	h.name = h.fresh(h.commonName())
-	h.inputs = len(first.inputs)
-
-	for i, input := range first.inputs {
-		ts := make(column, len(h.members))
-
-		args := make([]string, len(h.members))
-		for j, m := range h.members {
-			ts[j] = m.inputs[i].Type()
-			args[j] = m.inputs[i].Name()
-		}
-
-		h.args = append(h.args, argument{name: input.Name(), typ: h.unify(ts), actual: args})
-	}
-
-	h.result = h.returns(sigs)
+	return rewrite.Edit{Start: m.fn.Body.Pos(), End: m.fn.Body.End(), Text: m.prefix + call + "\n}"}
 }
 
 // Prefer the operation shared by all callers over the first caller's
@@ -211,7 +184,18 @@ func (h *helper) body() string {
 
 	code.WriteString(first.body[pos:])
 
-	return code.String()
+	body := code.String()
+
+	if len(first.outputs) > 0 {
+		var names []string
+		for out := range first.signature.Results().Variables() {
+			names = append(names, out.Name())
+		}
+
+		body = strings.TrimSuffix(body, "}") + "\nreturn " + strings.Join(names, ", ") + "\n}"
+	}
+
+	return body
 }
 
 func formatted(s string) string {
@@ -223,11 +207,41 @@ func formatted(s string) string {
 	return strings.TrimSpace(string(out))
 }
 
-func (h *helper) changes(p rewrite.Package, paramLimit int) []rewrite.Edit {
-	h.prepare(p)
+func (h *helper) changes(p rewrite.Package) []rewrite.Edit {
+	h.pkg = p.TypesPkg
+
+	sigs := make(signatures, len(h.members))
+	for i, m := range h.members {
+		sigs[i] = m.signature
+
+		h.qualifiers = append(h.qualifiers, qualifier(p.TypesInfo, p.File(m.fn.Pos()), p.TypesPkg))
+		for n := range ast.Preorder(m.fn) {
+			if id, ok := n.(*ast.Ident); ok {
+				h.used[id.Name] = true
+			}
+		}
+	}
+
+	first := h.members[0]
+	h.name = h.fresh(h.commonName())
+	h.inputs = len(first.inputs)
+
+	for i, input := range first.inputs {
+		ts := make(column, len(h.members))
+
+		args := make([]string, len(h.members))
+		for j, m := range h.members {
+			ts[j] = m.inputs[i].Type()
+			args[j] = m.inputs[i].Name()
+		}
+
+		h.args = append(h.args, argument{name: input.Name(), typ: h.unify(ts), actual: args})
+	}
+
+	h.result = h.returns(sigs)
 
 	body := h.body()
-	if body == "" || len(h.vars) > maxTypes || len(h.args) > paramLimit ||
+	if body == "" || len(h.vars) > maxTypes || len(h.args) > h.search.ParamLimit ||
 		len(h.args)-h.inputs > maxVariations {
 		return nil
 	}
@@ -240,14 +254,11 @@ func (h *helper) changes(p rewrite.Package, paramLimit int) []rewrite.Edit {
 	}
 
 	edits := make([]rewrite.Edit, 0, len(h.members)+1)
-	for i, m := range h.members {
-		edits = append(
-			edits,
-			rewrite.Edit{Start: m.fn.Body.Pos(), End: m.fn.Body.End(), Text: h.wrapper(i)},
-		)
+	for i := range h.members {
+		edits = append(edits, h.wrapper(i))
 	}
 
-	end := h.members[0].fn.End()
+	end := rewrite.End(p.File(first.fn.Pos()))
 
 	return append(edits, rewrite.Edit{Start: end, End: end, Text: "\n\n" + code})
 }

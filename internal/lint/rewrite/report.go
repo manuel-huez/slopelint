@@ -1,9 +1,11 @@
 package rewrite
 
 import (
+	"errors"
 	"go/ast"
 	"go/token"
 	"go/types"
+	"maps"
 	"slices"
 	"strings"
 
@@ -37,39 +39,36 @@ type Proposal struct {
 	Validate func(Package) bool
 }
 
-// Verify measures the exact sources of a successful proof. Even on a
-// cache hit no proposed source text or position is loaded from disk.
+// Verify measures the edit once. Stop before type checking if there is no
+// reduction. A cached proof still needs the current source positions.
 func (p Proposal) Verify(reuse Reuse) *observe.Implementation {
-	var (
-		hit      bool
-		remember func()
-	)
+	syntax, change, err := p.measure()
+	if err != nil || !change.Improves() {
+		return nil
+	}
+
+	var remember func()
+
 	if reuse != nil {
+		var hit bool
+
 		hit, remember = reuse(p)
-	}
-
-	changed := p.changed()
-	if len(changed) == 0 || len(changed) != len(p.Edits) {
-		return nil
-	}
-
-	results, err := p.results(changed, hit)
-	if err != nil || len(results) != len(changed) {
-		return nil
-	}
-
-	change := &observe.Implementation{
-		Proof:       p.Proof,
-		Assumptions: []string{"Checked for the selected Go build and loaded source files only."},
-	}
-
-	for i, original := range changed {
-		result := results[i]
-		if !hit && p.Validate != nil && !p.Validate(result.Package) {
-			return nil
+		if hit {
+			return change
 		}
+	}
 
-		original.record(change, p.Edits[original.TypesPkg], result)
+	checked, err := checkSet(p.Packages, syntax, p.Importer)
+	if err != nil || len(checked) != len(syntax) {
+		return nil
+	}
+
+	if p.Validate != nil {
+		for _, result := range checked {
+			if !p.Validate(result.Package) {
+				return nil
+			}
+		}
 	}
 
 	if remember != nil {
@@ -77,6 +76,33 @@ func (p Proposal) Verify(reuse Reuse) *observe.Implementation {
 	}
 
 	return change
+}
+
+func (p Proposal) measure() (map[*types.Package]*Result, *observe.Implementation, error) {
+	changes := p.changed()
+	if len(changes) == 0 || len(changes) != len(p.Edits) {
+		return nil, nil, errors.New("need edits for loaded packages")
+	}
+
+	syntax := make(map[*types.Package]*Result, len(changes))
+
+	change := &observe.Implementation{
+		Proof:       p.Proof,
+		Assumptions: []string{"Checked for the selected Go build and loaded source files only."},
+	}
+	for _, src := range changes {
+		edits := p.Edits[src.TypesPkg]
+
+		result, err := src.Measure(edits)
+		if err != nil {
+			return nil, nil, err
+		}
+
+		syntax[src.TypesPkg] = result
+		src.record(change, edits, result)
+	}
+
+	return syntax, change, nil
 }
 
 func (p Proposal) changed() []Package {
@@ -96,24 +122,6 @@ func (p Proposal) changed() []Package {
 	return changed
 }
 
-func (p Proposal) results(changed []Package, hit bool) ([]*Result, error) {
-	if !hit {
-		return CheckSet(p.Packages, p.Edits, p.Importer)
-	}
-
-	results := make([]*Result, len(changed))
-	for i, original := range changed {
-		r, err := original.Measure(p.Edits[original.TypesPkg])
-		if err != nil {
-			return nil, err
-		}
-
-		results[i] = r
-	}
-
-	return results, nil
-}
-
 // record adds the original positions and the measured change for one
 // package in a checked edit. The new syntax has different byte offsets.
 func (p Package) record(change *observe.Implementation, edits []Edit, next *Result) {
@@ -122,6 +130,24 @@ func (p Package) record(change *observe.Implementation, edits []Edit, next *Resu
 	change.Before += next.BeforeDecisions
 
 	change.After += next.AfterDecisions
+	cost := &change.Delta
+	cost.Tokens += next.Delta.Tokens
+	cost.Functions += next.Delta.Functions
+	cost.Parameters += next.Delta.Parameters
+	cost.Calls += next.Delta.Calls
+	cost.Arguments += next.Delta.Arguments
+
+	cost.Imports += next.Delta.Imports
+	for _, name := range slices.Sorted(maps.Keys(next.exports)) {
+		qualified := p.TypesPkg.Path() + "." + name
+		switch next.exports[name] {
+		case 1:
+			cost.Introduced = append(cost.Introduced, qualified)
+		case -1:
+			cost.Retired = append(cost.Retired, qualified)
+		}
+	}
+
 	for _, edit := range edits {
 		change.Edits = append(change.Edits, observe.SourceEdit{
 			Package: p.TypesPkg.Path(), From: edit.Start, To: edit.End,
@@ -130,6 +156,16 @@ func (p Package) record(change *observe.Implementation, edits []Edit, next *Resu
 			Text:  edit.Text,
 		})
 	}
+}
+
+// End is the insertion point past the last declaration and its comments.
+func End(file *ast.File) token.Pos {
+	end := file.End()
+	if n := len(file.Comments); n != 0 {
+		end = max(end, file.Comments[n-1].End())
+	}
+
+	return end
 }
 
 // File returns the compiled file containing the original position.

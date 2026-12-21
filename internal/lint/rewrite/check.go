@@ -9,14 +9,16 @@ import (
 	"go/ast"
 	"go/format"
 	"go/parser"
+	"go/scanner"
 	"go/token"
 	"go/types"
 	"maps"
 	"os"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
+
+	"github.com/manuel-huez/slopelint/internal/lint/observe"
 )
 
 // Package includes all files from one compilation, including any test files.
@@ -27,6 +29,8 @@ type Package struct {
 	TypesInfo *types.Info
 	// Input objects whose linkage or definition depends on the build.
 	Excluded map[types.Object]bool
+	// Source offsets of edits in the reparsed tree, indexed by original position.
+	replacements map[token.Pos]token.Pos
 }
 
 // Edit replaces [Start, End) in the original file. Equal positions insert text.
@@ -41,22 +45,28 @@ type Result struct {
 	Package
 	BeforeLines, AfterLines         int
 	BeforeDecisions, AfterDecisions int
+	Delta                           observe.Cost
+	exports                         map[string]int
 }
 
-// Measure reparses edits without checking types. Use it to recount an already
-// verified rewrite. Its result has nil TypesPkg and TypesInfo.
+// Measure orders edits by source position and reparses them without
+// checking types. Its result has nil TypesPkg and TypesInfo.
 func (p Package) Measure(edits []Edit) (*Result, error) {
 	if p.FSet == nil || len(edits) == 0 {
 		return nil, errors.New("need a file set and edits")
 	}
+
+	// Use the same order for source ranges, the reparse and the proof key.
+	slices.SortFunc(edits, Edit.compare)
 
 	changes, err := p.group(edits)
 	if err != nil {
 		return nil, err
 	}
 
-	r := new(Result)
+	r := &Result{exports: make(map[string]int)}
 	r.FSet = token.NewFileSet()
+	r.replacements = make(map[token.Pos]token.Pos)
 	r.Files = slices.Clone(p.Files)
 
 	// Preserve the positions of unchanged syntax and imported objects. Parse
@@ -96,8 +106,7 @@ func (p Package) imports() map[dependency]bool {
 	for _, file := range p.Files {
 		test := strings.HasSuffix(p.FSet.File(file.Pos()).Name(), "_test.go")
 		for _, spec := range file.Imports {
-			path, _ := strconv.Unquote(spec.Path.Value)
-			imported[dependency{path, test}] = true
+			imported[dependency{importPath(spec), test}] = true
 		}
 	}
 
@@ -174,15 +183,15 @@ func source(f *token.File, original *ast.File) ([]byte, error) {
 	return src, nil
 }
 
+func (a Edit) compare(b Edit) int {
+	return cmp.Or(cmp.Compare(a.Start, b.Start), cmp.Compare(a.End, b.End))
+}
+
 func (r *Result) apply(i int, f *token.File, batch []Edit) error {
 	src, err := source(f, r.Files[i])
 	if err != nil {
 		return err
 	}
-
-	slices.SortFunc(batch, func(a, b Edit) int {
-		return cmp.Or(cmp.Compare(a.Start, b.Start), cmp.Compare(a.End, b.End))
-	})
 
 	var buf bytes.Buffer
 
@@ -195,6 +204,7 @@ func (r *Result) apply(i int, f *token.File, batch []Edit) error {
 		}
 
 		buf.Write(src[offset:start])
+		r.replacements[e.Start] = token.Pos(r.FSet.Base() + buf.Len())
 		buf.WriteString(e.Text)
 		offset = f.Offset(e.End)
 	}
@@ -207,12 +217,12 @@ func (r *Result) apply(i int, f *token.File, batch []Edit) error {
 	}
 
 	if !strings.HasSuffix(f.Name(), "_test.go") {
-		if err := measure(f, r.Files[i], &r.BeforeLines, &r.BeforeDecisions); err != nil {
+		if err := r.measure(f, r.Files[i], -1); err != nil {
 			return err
 		}
 
 		after := r.FSet.File(updated.Pos())
-		if err := measure(after, updated, &r.AfterLines, &r.AfterDecisions); err != nil {
+		if err := r.measure(after, updated, 1); err != nil {
 			return err
 		}
 	}
@@ -222,7 +232,45 @@ func (r *Result) apply(i int, f *token.File, batch []Edit) error {
 	return nil
 }
 
-func measure(f *token.File, file *ast.File, lines, decisions *int) error {
+// Call retrieves the typed call at the expected offset within a replacement.
+func (p Package) Call(start token.Pos, prefix string) *ast.CallExpr {
+	at, ok := p.replacements[start]
+	if !ok {
+		return nil
+	}
+
+	at += token.Pos(len(prefix))
+
+	var call *ast.CallExpr
+
+	file := p.File(at)
+	if file == nil {
+		return nil
+	}
+
+	ast.Inspect(file, func(n ast.Node) bool {
+		if n == nil || n.Pos() > at || n.End() <= at {
+			return false
+		}
+
+		if c, ok := n.(*ast.CallExpr); ok && c.Pos() == at {
+			call = c
+			return false
+		}
+
+		return true
+	})
+
+	return call
+}
+
+func (r *Result) measure(f *token.File, file *ast.File, sign int) error {
+	lines, decisions := &r.BeforeLines, &r.BeforeDecisions
+	if sign > 0 {
+		lines, decisions = &r.AfterLines, &r.AfterDecisions
+	}
+
+	delta := &r.Delta
 	// format.Node can add a temporary file when it sorts imports.
 	set := token.NewFileSet()
 	set.AddExistingFiles(f)
@@ -238,8 +286,21 @@ func measure(f *token.File, file *ast.File, lines, decisions *int) error {
 		}
 	}
 
+	delta.Tokens += sign * tokenCount(buf.Bytes())
+
+	delta.Imports += sign * len(file.Imports)
 	for n := range ast.Preorder(file) {
-		switch n.(type) {
+		switch v := n.(type) {
+		case *ast.CallExpr:
+			delta.Calls += sign
+			delta.Arguments += sign * len(v.Args)
+		case *ast.FuncDecl:
+			delta.Functions += sign
+			if v.Recv == nil && v.Name.IsExported() {
+				r.exports[v.Name.Name] += sign
+			}
+
+			delta.Parameters += sign * v.Type.Params.NumFields()
 		case *ast.IfStmt,
 			*ast.ForStmt,
 			*ast.RangeStmt,
@@ -251,6 +312,25 @@ func measure(f *token.File, file *ast.File, lines, decisions *int) error {
 	}
 
 	return nil
+}
+
+// Do not charge a line break as syntax or count comments as code.
+func tokenCount(src []byte) int {
+	var lex scanner.Scanner
+	lex.Init(token.NewFileSet().AddFile("", -1, len(src)), src, nil, 0)
+
+	count := 0
+
+	for {
+		_, tok, lit := lex.Scan()
+		if tok == token.EOF {
+			return count
+		}
+
+		if tok != token.SEMICOLON || lit != "\n" {
+			count++
+		}
+	}
 }
 
 type imports map[string]*types.Package

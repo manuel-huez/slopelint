@@ -135,9 +135,8 @@ than the typed Go rules.
 | `detached_context` | `context.Background()` or `context.TODO()` where the function or its caller already has a context | ✅ | – | – |
 | `behavior_clone` | Functions or blocks with the same behavior, even with other names or independent statements in another order | ✅ | – | – |
 | `parametric_clone` | Functions or blocks that differ only in one or two constants, fields, callees, or types | ✅ | – | – |
-| `sibling_clone` | Similar Go functions and sections, including distinct algorithms proved to return the same value. Standalone warning. | ✅ | – | – |
+| `sibling_clone` | Go implementations with a checked sharing proposal or evidence of equivalent behavior under stated assumptions. Standalone warning. | ✅ | – | – |
 | `narrow_state` | Interface values that consumers repeatedly unpack into concrete types | ✅ | – | – |
-| `repeated_workflow` | Shared work across Go functions, helpers and callbacks | ✅ | – | – |
 | `dead_code`, `local_field` | Unreachable declarations, fields never set or never read in production, fields one function could keep as a local | ✅ | – | – |
 | `untested_path` | A production path with no in-process route from Go tests | ✅ | – | – |
 | `ineffective_assertion` | A Go test condition that cannot trigger its failure call | ✅ | – | – |
@@ -606,8 +605,8 @@ tests, call a model or require a scenario file.
   loaded sources for writes and address-taking.
 - `parametric_clone` blocks when the copies have the same structure and
   differ in a small set of values that can become parameters.
-- `sibling_clone` warns when the steps look alike or a proof needs an
-  assumption. For example, two sorts may put equal keys in a different
+- `sibling_clone` warns about a checked way to share code or a match
+  that needs an assumption. Two sorts can put equal keys in a different
   order. A callback can inspect its caller. Check those differences
   before sharing code.
 - The same warning can identify different implementations of a pure
@@ -629,26 +628,44 @@ The report reuses successful result comparisons and rewrite checks when
 their inputs match. It still rebuilds the source evidence, so it takes
 longer than a cached scan.
 
-Each entry groups the copies under `groups`. Matching calls can connect
-a group of helpers to their callers. For operation matches, `runs` lists
-the physical lines that match across every member, in source order.
-`section` marks a match inside a function.
+Each entry identifies the source locations in `groups`.
+`section` marks a match inside a function. An existing error can
+include a checked edit without changing the severity of the error.
 
-`branches.consolidations` ranks proposals by `netLines`. With no
-`implementation`, this is an estimate based on repeated code
-(`matchedLines`) and the cost of sharing it (`addedLines`).
+`branches.consolidations` lists checked edits first, ordered by tokens
+saved. Ties favor smaller changes to the interface and callers.
+Without an `implementation`, `netLines` is an estimate based on repeated
+code (`matchedLines`) and the cost of sharing it (`addedLines`).
 
-With an `implementation`, Slopelint checked a concrete edit in memory.
+Slopelint checks proposed edits in memory.
 
-- Within a package, it can replace repeated bodies with calls to a
-  shared helper. Types, constants and functions can vary. Slopelint
+- First it looks for an existing implementation. It can redirect direct
+  calls, move an implementation to the package that owns its type, or
+  replace a sequence of statements with a call. A forwarding function
+  must pass the same arguments in order. Slopelint reads its body.
+  A caller can use a helper from another package if the dependency
+  already exists. The report names any new exports.
+- Several callers can build the same named struct from the same fields
+  or simple getters. Slopelint looks for a matching constructor in the
+  type's package before it suggests a new one. Differing constants and
+  scalar inputs stay at the call sites.
+- Within a package, whole functions or consecutive statements can share
+  a new helper. Types, constants and functions can vary. Slopelint
   substitutes each caller's arguments back into the helper and checks
-  that the operations and name bindings match the original.
-- With all direct callers available, it can redirect calls to an
-  equivalent function or move it to the package that owns its type.
-  It rechecks references, arguments and guards. `impact` includes
-  possible follow-up changes. ONLY edits in `implementation.edits`
-  count toward measured savings.
+  the operations, bindings and returned locals. The new helper must pass
+  the usual function size checks. Slopelint skips sections with
+  unsupported exits, captured variables or uncertain assignments.
+
+A proposed edit must reduce formatted nonblank production lines without
+adding control statements. It must also remove tokens or functions.
+`delta` gives the change in Go tokens, function declarations, declared
+parameters, call expressions, arguments and imports. Call expressions
+include type conversions and their arguments. These counts describe the
+source. They do NOT predict how often a call runs. Negative counts mean
+fewer items. Check added and removed exported function names separately.
+A new helper can still add work for callers. `impact` can include
+follow-up changes. ONLY `implementation.edits` count toward measured
+savings.
 
 Read `proof` and `assumptions` before using an edit. Each range starts at
 `start` and stops before `end` in the original file. Columns count bytes
@@ -661,20 +678,19 @@ one measurement when multiple proposals pass a joint type check and
 dependency checks. The behavior evidence applies to each proposal
 separately. Do NOT add the independent counts. Rerun after each edit.
 
-`branches.comparisons` reports the size of the similarity search.
-It indexes functions with at least 6 lines and 20 to 1,536 operations.
-It compares up to 48 candidates per function and skips common sequences
-at more than 64 sites. Sections span up to 16 adjacent statements.
-`limited` counts functions affected by the size or candidate cap.
-These limits apply to the search for similar operations. The exact
-checks run separately.
+`branches.comparisons` describes the search for shared code.
+The search considers up to 12 consecutive statements and 512 syntax
+nodes per helper body. Groups larger than 32 can be skipped. Each
+owner package gets up to 32 checks across reuse, construction and
+extraction. The search can miss matches. Independent proofs of
+equivalence run separately.
 
 ### Comparing Go designs
 
 Run `slopelint -closed-world ./...` at the root of a Go module with a
-production main package. Two warnings compare designs using the same
-typed calls, field uses and test references as the existing checks.
-They do NOT execute the program or its tests. No scenario file is needed.
+production main package. The `narrow_state` warning uses typed calls,
+field uses and test references. It does NOT run the program or its tests
+or require a scenario file.
 
 Use `-explain-branches -json` to inspect `branches.refactorings`.
 Each entry identifies the target, the change to consider and its limits.
@@ -693,37 +709,11 @@ Each entry identifies the target, the change to consider and its limits.
   its location. A listed input may never occur.
   `families` counts handlers of an invoked interface.
   Their size and fallback lines measure scope, NOT savings.
-- `repeated_workflow` finds ordered steps in functions, helpers and
-  callbacks. A family needs a result passed between related calls or
-  a common sequence of state updates across helpers. Calls with the
-  same names alone are insufficient. A complete struct literal can
-  form a family even when its callers do different work. Its calls
-  must fill the same fields of the same named type in the same order.
 
 The `tests` field identifies relevant test code. A reference does NOT
 prove that an assertion needs the behavior. For unreachable fallbacks,
 `impact` shows other code that loses its last use. The count excludes
-tests. Neither warning estimates the savings from a hypothetical rewrite.
-
-#### Reading a repeated workflow
-
-1. Compare `steps` with `workflow.members`. Each member contributes one
-   possible path. A callback registration does NOT prove execution.
-2. Read `workflow.connections` to see which result supplies which
-   argument or field. `sharedInputs` distinguishes reuse of a value
-   from separate reads of one location. Preserve those reads.
-   Each entry in `variations` lists values in member order.
-   Check literal configuration, inputs, field presence, behavior and
-   results separately. An omitted field may have a valid default.
-3. Check early exits, cleanup order and what each caller does next.
-   A shared sequence can still have different effects in each caller.
-
-The search follows up to two helper levels and 16 paths per function.
-It limits each function to 128 basic blocks and each direct path to
-64 steps and one loop iteration. For operations with more than 32
-callers, the search uses matching data flow and can sample pairs.
-It can miss matches. A warning does NOT prove equivalent behavior or
-that a line can be deleted.
+tests.
 
 ### Directives
 

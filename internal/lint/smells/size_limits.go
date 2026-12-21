@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/manuel-huez/slopelint/internal/lint/outline"
+	"github.com/manuel-huez/slopelint/internal/lint/rewrite"
 )
 
 const (
@@ -449,6 +450,21 @@ func (l sizeLimitCheck) outlineFuncs(fn *ast.FuncDecl) []outline.Func {
 	}
 
 	return funcs
+}
+
+// Check the generated signature and body, including any locals that
+// now have to be returned to the caller.
+func helperFits(p rewrite.Package, fn *ast.FuncDecl) bool {
+	check := sizeLimitCheck{
+		newRuleEnv(&Package{FSet: p.FSet, TypesPkg: p.TypesPkg, TypesInfo: p.TypesInfo}),
+	}
+	for _, part := range check.outlineFuncs(fn) {
+		if len(funcOutlineFindings(part)) != 0 {
+			return false
+		}
+	}
+
+	return true
 }
 
 // resultCount counts results without a trailing error: that is how Go

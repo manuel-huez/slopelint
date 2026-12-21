@@ -6,11 +6,11 @@ import (
 	"go/types"
 	"maps"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	"github.com/manuel-huez/slopelint/internal/lint/observe"
+	"github.com/manuel-huez/slopelint/internal/lint/rewrite"
 	"golang.org/x/tools/go/ssa"
 )
 
@@ -66,6 +66,7 @@ type Merge struct {
 	Impact     *observe.Removal
 	Calls      []Replacement
 	MoveTo     *types.TypeName
+	Name       string
 	required   []*ast.FuncDecl
 }
 
@@ -94,7 +95,7 @@ func Independent(merges []Merge) bool {
 type Replacement struct {
 	Files  *token.FileSet
 	Syntax *ast.CallExpr
-	Callee string
+	Callee rewrite.Reference
 }
 
 // Deletions evaluates guard cuts and populates each merge's impact.
@@ -261,20 +262,6 @@ func (p *Program) Functions(yield func(*Package, observe.Routine) bool) {
 	}
 }
 
-// TestReferences finds test functions and fixtures that name these
-// declarations directly or through other test helpers.
-func (p *Program) TestReferences(functions []*ssa.Function) []observe.Span {
-	c := p.newCascade()
-	for _, fn := range functions {
-		c.testRefs[p.owners[fn].key] = struct{}{}
-	}
-
-	var impact observe.Removal
-	c.testDependencies(&impact)
-
-	return slices.Concat(impact.Tests, impact.TestHelpers)
-}
-
 // RecordFallback adds a proven rejection arm to the normal removal analysis.
 // The default of a type switch has no boolean expression to put in FixedArms.
 func (sim *Program) RecordFallback(
@@ -366,7 +353,14 @@ func (sim *Program) resolveMerge(
 ) Merge {
 	var target *types.TypeName
 
-	calls := replacements(drop, keep.visibleName)
+	name := keep.site.fn.Name.Name
+	// Both sides need to be callable after combining private functions
+	// from different packages, even if a caller uses a file-local alias.
+	if keep.site.pkg != drop.site.pkg && !drop.site.fn.Name.IsExported() {
+		name = rewrite.PublicName(name)
+	}
+
+	calls := replacements(drop, keep.site.pkg.TypesPkg, name)
 	if calls == nil && keep.site.pkg != drop.site.pkg {
 		target, calls = jointOwner(keep, drop)
 	}
@@ -399,6 +393,7 @@ func (sim *Program) resolveMerge(
 		Keep:     keep.site.fn,
 		Drop:     drop.site.fn,
 		MoveTo:   target,
+		Name:     name,
 		Calls:    calls,
 		Impact:   sim.merge(keep, drop),
 		required: required,
@@ -470,9 +465,7 @@ func jointOwner(keep, drop *branchOwner) (*types.TypeName, []Replacement) {
 		return nil, nil
 	}
 
-	atSite := func(site observe.CallSite) string { return visibleName(site, path, name, "") }
-
-	a, b := replacements(keep, atSite), replacements(drop, atSite)
+	a, b := replacements(keep, target.Pkg(), name.Name), replacements(drop, target.Pkg(), name.Name)
 	if a == nil || b == nil {
 		return nil, nil
 	}
@@ -545,7 +538,7 @@ func compatible(keep, drop *branchOwner) bool {
 }
 
 // Separate importers can load distinct objects for a single declaration.
-// Only admit simple named value types here. CheckSet then checks all
+// Only admit simple named value types here. The rewrite checks all
 // edited calls again under one importer before confirming the redirect.
 func sameContract(a, b *types.Signature) bool {
 	if types.Identical(a, b) {
@@ -593,65 +586,24 @@ func sameNamed(a, b types.Type) bool {
 			nil && y.Obj().Pkg() != nil && x.Obj().Name() == y.Obj().Name() && x.Obj().Pkg().Path() == y.Obj().Pkg().Path()
 }
 
-func replacements(owner *branchOwner, callee func(observe.CallSite) string) []Replacement {
+func replacements(owner *branchOwner, target *types.Package, name string) []Replacement {
 	var calls []Replacement
 
 	for _, site := range owner.routine.Calls {
-		name := callee(site)
-		if name == "" || site.Syntax == nil || site.TargetDependent {
+		caller := observe.Enclosing(site.Call.Parent()).Package()
+		if caller == nil || site.Syntax == nil || site.TargetDependent {
 			return nil
 		}
 
-		calls = append(calls, Replacement{site.Files, site.Syntax, name})
+		ref := rewrite.ReferenceAt(caller.Pkg, site.Syntax.Fun.Pos(), target, name)
+		if ref.Name == "" {
+			return nil
+		}
+
+		calls = append(calls, Replacement{site.Files, site.Syntax, ref})
 	}
 
 	return calls
-}
-
-// A caller must be able to name the survivor without moving declarations
-// or introducing an import. Check for local shadowing at the actual call.
-func (keep *branchOwner) visibleName(site observe.CallSite) string {
-	return visibleName(site, keep.site.pkg.ImportPath, keep.site.fn.Name, keep.key)
-}
-
-func visibleName(site observe.CallSite, path string, name *ast.Ident, key string) string {
-	caller := observe.Enclosing(site.Call.Parent()).Package()
-	if caller == nil {
-		return ""
-	}
-
-	pos := site.Call.Pos()
-	pkg := caller.Pkg.Scope()
-
-	scope := pkg.Innermost(pos)
-	if scope == nil {
-		return ""
-	}
-
-	if _, obj := scope.LookupParent(name.Name, pos); key != "" && deadCodeObjectKey(obj) == key {
-		return name.Name
-	}
-
-	if !name.IsExported() {
-		return ""
-	}
-
-	file := scope
-	for file.Parent() != pkg {
-		file = file.Parent()
-	}
-
-	for _, alias := range file.Names() {
-		imported, ok := file.Lookup(alias).(*types.PkgName)
-		if ok && imported.Imported().Path() == path {
-			_, obj := scope.LookupParent(alias, pos)
-			if obj == imported {
-				return alias + "." + name.Name
-			}
-		}
-	}
-
-	return ""
 }
 
 func (graph *deadCodeGraph) simulation(scan *usageScan) *Program {

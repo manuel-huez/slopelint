@@ -80,6 +80,7 @@ type assertionQuery struct {
 	index     suite
 	resolve   callResolver
 	edits     changes
+	relevant  map[*ssa.Function]bool
 	roots     map[*ssa.Function]bool
 	limit     int
 	target    func(types.Object) bool
@@ -100,8 +101,12 @@ func (s Scenarios) checkAssertions(
 		lookup:  s.lookup,
 		target:  target,
 	}
-	if q.report == nil && len(s.productionEdits) == 0 {
-		q.edits = nil
+	if q.report == nil {
+		if len(s.productionEdits) == 0 {
+			q.edits = nil
+		} else {
+			q.relevant = s.editOwners(edits)
+		}
 	}
 
 	for _, d := range s.decls {
@@ -127,6 +132,58 @@ func (s Scenarios) checkAssertions(
 	}
 
 	return q.findings
+}
+
+// Only production-safe edits need a rejecting test in an ordinary scan.
+func (s Scenarios) editOwners(edits changes) map[*ssa.Function]bool {
+	owners := make(map[*ssa.Function]bool)
+
+	for branch, pair := range edits {
+		for i := range pair {
+			if _, ok := s.productionEdits[&pair[i]]; ok {
+				owners[branch.Parent()] = true
+			}
+		}
+	}
+
+	return owners
+}
+
+// Use the same resolver as replay. It can follow a direct call through a
+// wrapper whose callers are absent from the index. Keep cycles and deep
+// paths in scope until we can rule out every call in the body.
+func (q assertionQuery) reachesEdit(fn *ssa.Function, left int) bool {
+	if seen, ok := q.relevant[fn]; ok {
+		return seen
+	}
+
+	if left <= 0 {
+		return true
+	}
+
+	q.relevant[fn] = true
+	for _, child := range fn.AnonFuncs {
+		if q.reachesEdit(child, left-1) {
+			return true
+		}
+	}
+
+	for _, block := range fn.Blocks {
+		for _, ins := range block.Instrs {
+			call, ok := ins.(*ssa.Call)
+			if !ok {
+				continue
+			}
+
+			if next := q.resolve(call); next != nil && q.reachesEdit(next, left-1) {
+				return true
+			}
+		}
+	}
+
+	q.relevant[fn] = false
+
+	return false
 }
 
 func (q *assertionQuery) inspect(
@@ -162,7 +219,7 @@ func (q *assertionQuery) inspect(
 			q.checkQuality(&check, d)
 		}
 
-		if q.edits == nil {
+		if q.edits == nil || q.skipReplay(check) {
 			continue
 		}
 
@@ -181,6 +238,34 @@ func (q *assertionQuery) inspect(
 
 func (q assertionQuery) testBody(d Routine) bool {
 	return d.TestOnly && (d.NamedTest() || !d.TestEntry && q.index[d.Function].hasTestInputs())
+}
+
+// Keep unresolved assertions and the full budget of a shared helper when
+// any caller could reject an edit. A truncated caller walk also needs replay.
+func (q assertionQuery) skipReplay(check predicate) bool {
+	if q.relevant == nil {
+		return false
+	}
+
+	left := maxOperands
+
+	p := bindings{returns: &returnFacts{resolve: q.resolve}}
+	if p.obstacles(check.branch.Cond, &left)&(dynamicCall|unavailableCall) != 0 || left == 0 {
+		return false
+	}
+
+	unrelated := func(root *ssa.Function, via []invocation) bool {
+		for _, frame := range via {
+			if q.reachesEdit(frame.fn, q.limit) {
+				return false
+			}
+		}
+
+		return !q.reachesEdit(root, q.limit)
+	}
+	budget := instructionBudget
+
+	return q.callers(check.branch.Parent(), nil, &budget, unrelated)
 }
 
 func (q assertionQuery) checkInputs(check predicate) {

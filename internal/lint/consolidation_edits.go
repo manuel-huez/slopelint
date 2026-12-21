@@ -1,11 +1,9 @@
 package lint
 
 import (
-	"cmp"
 	"go/ast"
 	"go/token"
 	"go/types"
-	"slices"
 
 	"github.com/manuel-huez/slopelint/internal/lint/deadcode"
 	"github.com/manuel-huez/slopelint/internal/lint/observe"
@@ -130,7 +128,7 @@ func (x *editIndex) verifyMerges(
 				continue
 			}
 
-			if change := x.redirect(m); change.Improves() {
+			if change := x.redirect(m); change != nil {
 				plans[i].Proposal.Implementation = change
 				chosen[i] = m
 
@@ -140,11 +138,29 @@ func (x *editIndex) verifyMerges(
 	}
 }
 
+// Several proposals may append new declarations to the same file.
+// Combine those insertions in proposal order. The usual overlap and
+// name checks still apply to the rest of the batch.
+func (c sourceChanges) include(p rewrite.Package, edit observe.SourceEdit) {
+	batch := c[p.TypesPkg]
+	if edit.From == edit.To && rewrite.End(p.File(edit.From-1)) == edit.From {
+		for i, prev := range batch {
+			if prev.Start == edit.From && prev.End == edit.From {
+				batch[i].Text += edit.Text
+				return
+			}
+		}
+	}
+
+	c[p.TypesPkg] = append(batch, rewrite.Edit{Start: edit.From, End: edit.To, Text: edit.Text})
+}
+
 // Do not sum independent forecasts. Overlapping ranges, helper collisions
 // and incompatible edits prevent a joint line count.
 func (x *editIndex) combined(report *observe.Report) {
 	changes := make(sourceChanges)
 	count := 0
+	edits := 0
 
 	for _, p := range report.Consolidations {
 		if p.Implementation == nil {
@@ -153,12 +169,9 @@ func (x *editIndex) combined(report *observe.Report) {
 
 		count++
 
+		edits += len(p.Implementation.Edits)
 		for _, e := range p.Implementation.Edits {
-			key := x.byPath[e.Package].TypesPkg
-			changes[key] = append(
-				changes[key],
-				rewrite.Edit{Start: e.From, End: e.To, Text: e.Text},
-			)
+			changes.include(x.byPath[e.Package], e)
 		}
 	}
 
@@ -169,9 +182,9 @@ func (x *editIndex) combined(report *observe.Report) {
 	if result := x.check(
 		changes,
 		"Check all proposed implementations together",
-	); result.Improves() {
+	); result != nil {
 		report.Combined = &observe.Combined{
-			Proposals: count, EditCount: len(result.Edits), Measured: result.Measured,
+			Proposals: count, EditCount: edits, Measured: result.Measured,
 		}
 	}
 }
@@ -189,7 +202,7 @@ func (x *editIndex) redirect(m deadcode.Merge) *observe.Implementation {
 	}
 
 	for pkg := range c {
-		c.clearImports(x.byPath[pkg.Path()])
+		c[pkg] = x.byPath[pkg.Path()].ClearImports(c[pkg])
 	}
 
 	change := x.check(
@@ -207,13 +220,22 @@ func (x *editIndex) redirect(m deadcode.Merge) *observe.Implementation {
 }
 
 func (x *editIndex) redirectCalls(c sourceChanges, m deadcode.Merge) bool {
+	if m.Name != m.Keep.Name.Name {
+		p, ok := x.owners[m.Keep]
+		if !ok || !p.Expose(m.Keep, m.Name, c) {
+			return false
+		}
+	}
+
+	imported := make(rewrite.CallImports)
+
 	for _, call := range m.Calls {
 		caller, ok := x.bySet[call.Files]
-		if !ok || call.Syntax == nil {
+		if !ok || !imported.Ensure(caller, call.Syntax.Fun.Pos(), call.Callee, c) {
 			return false
 		}
 
-		c.replace(caller, call.Syntax.Fun, call.Callee)
+		c.replace(caller, call.Syntax.Fun, call.Callee.Name)
 	}
 
 	for _, unused := range m.Impact.Unused {
@@ -226,12 +248,6 @@ func (x *editIndex) redirectCalls(c sourceChanges, m deadcode.Merge) bool {
 }
 
 func (x *editIndex) check(c sourceChanges, proof string) *observe.Implementation {
-	for _, edits := range c {
-		slices.SortFunc(edits, func(a, b rewrite.Edit) int {
-			return cmp.Or(cmp.Compare(a.Start, b.Start), cmp.Compare(a.End, b.End))
-		})
-	}
-
 	return rewrite.Proposal{
 		Packages: x.packages,
 		Edits:    c,

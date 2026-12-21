@@ -4,9 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"maps"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/manuel-huez/slopelint/internal/lint/deadcode"
@@ -69,14 +67,11 @@ func (x *editIndex) move(c sourceChanges, m deadcode.Merge) bool {
 	}
 
 	if len(group.imports) != 0 {
-		c[dst.TypesPkg] = append(c[dst.TypesPkg], group.addImports(file))
+		c[dst.TypesPkg] = append(c[dst.TypesPkg], rewrite.AddImports(file, group.imports))
 	}
 
 	// Insert after the last declaration, past any trailing comment on it.
-	pos := file.End()
-	if n := len(file.Comments); n != 0 {
-		pos = max(pos, file.Comments[n-1].End())
-	}
+	pos := rewrite.End(file)
 
 	c[dst.TypesPkg] = append(
 		c[dst.TypesPkg],
@@ -233,35 +228,13 @@ func (r *relocation) importName(pkg *types.PkgName) bool {
 	}
 
 	if name != pkg.Imported().Name() || r.names[name] ||
-		!retainedImport(r.to, nil, strconv.Quote(path), nil) {
+		!r.to.Imports(path) {
 		return false
 	}
 
 	r.imports[name] = path
 
 	return true
-}
-
-func (r *relocation) addImports(file *ast.File) rewrite.Edit {
-	specs := slices.Sorted(maps.Values(r.imports))
-	for i, path := range specs {
-		specs[i] = strconv.Quote(path)
-	}
-
-	for _, decl := range file.Decls {
-		if imp, ok := decl.(*ast.GenDecl); ok && imp.Tok == token.IMPORT && imp.Lparen.IsValid() {
-			pos := imp.Lparen + 1
-			return rewrite.Edit{Start: pos, End: pos, Text: "\n\t" + strings.Join(specs, "\n\t")}
-		}
-	}
-
-	pos := file.Name.End()
-
-	return rewrite.Edit{
-		Start: pos,
-		End:   pos,
-		Text:  "\n\nimport " + strings.Join(specs, "\nimport "),
-	}
 }
 
 // A private comparator or predicate moves with the algorithm. Its deletion
@@ -295,95 +268,4 @@ func (r *relocation) include(helper *types.Func) bool {
 	}
 
 	return false
-}
-
-// A redirected call can be the last use of an import in a file. Remove
-// the spec only if another production file retains the dependency. This
-// keeps the package initialization graph unchanged.
-func (c sourceChanges) clearImports(p rewrite.Package) {
-	byFile := map[*ast.File][]rewrite.Edit{}
-
-	for _, e := range c[p.TypesPkg] {
-		if f := p.File(e.Start); f != nil {
-			byFile[f] = append(byFile[f], e)
-		}
-	}
-
-	for f, batch := range byFile {
-		for _, spec := range f.Imports {
-			if spec.Doc != nil || spec.Comment != nil || !removedImport(p, f, spec, batch) {
-				continue
-			}
-
-			if retainedImport(p, f, spec.Path.Value, byFile) {
-				c.replace(p, importNode(f, spec), "")
-			}
-		}
-	}
-}
-
-func retainedImport(
-	p rewrite.Package,
-	edited *ast.File,
-	path string,
-	changed map[*ast.File][]rewrite.Edit,
-) bool {
-	for _, file := range p.Files {
-		if file != edited && !strings.HasSuffix(p.FSet.File(file.Pos()).Name(), "_test.go") &&
-			slices.ContainsFunc(file.Imports, func(spec *ast.ImportSpec) bool {
-				return spec.Path.Value == path && !removedImport(p, file, spec, changed[file])
-			}) {
-			return true
-		}
-	}
-
-	return false
-}
-
-func removedImport(
-	p rewrite.Package,
-	file *ast.File,
-	spec *ast.ImportSpec,
-	edits []rewrite.Edit,
-) bool {
-	if len(edits) == 0 {
-		return false
-	}
-
-	pkg := p.TypesInfo.PkgNameOf(spec)
-	if pkg == nil || pkg.Name() == "." || pkg.Name() == "_" {
-		return false
-	}
-
-	used := false
-
-	for n := range ast.Preorder(file) {
-		id, ok := n.(*ast.Ident)
-		if !ok || p.TypesInfo.Uses[id] != pkg {
-			continue
-		}
-
-		used = true
-
-		if !slices.ContainsFunc(edits, func(e rewrite.Edit) bool {
-			return e.Start <= id.Pos() && e.End >= id.End() &&
-				!strings.HasPrefix(e.Text, pkg.Name()+".")
-		}) {
-			return false
-		}
-	}
-
-	return used
-}
-
-// A single import includes the keyword. A grouped spec does not.
-func importNode(file *ast.File, spec *ast.ImportSpec) ast.Node {
-	for _, decl := range file.Decls {
-		imp, ok := decl.(*ast.GenDecl)
-		if ok && imp.Tok == token.IMPORT && len(imp.Specs) == 1 && imp.Specs[0] == spec {
-			return imp
-		}
-	}
-
-	return spec
 }

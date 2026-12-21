@@ -11,13 +11,13 @@ import (
 	"strings"
 )
 
-// CheckSet checks a proposal and its loaded reverse dependencies. Supply one
+// checkSet checks a proposal and its loaded reverse dependencies. Supply one
 // compiled target per import path, including any in-package tests. Only edited
 // targets appear in the result, once each, in import path order. Supply one
 // importer for unchanged dependencies if the targets were loaded separately.
-func CheckSet(
+func checkSet(
 	pkgs []Package,
-	edits map[*types.Package][]Edit,
+	measured map[*types.Package]*Result,
 	external types.Importer,
 ) ([]*Result, error) {
 	loaded := make(map[string]Package)
@@ -42,7 +42,7 @@ func CheckSet(
 
 	var roots []string
 
-	for pkg := range edits {
+	for pkg := range measured {
 		if pkg == nil || loaded[pkg.Path()].TypesPkg != pkg {
 			return nil, errors.New("edited package is not a loaded target")
 		}
@@ -68,7 +68,7 @@ func CheckSet(
 	}
 
 	for _, path := range paths {
-		if _, err := b.prepare(loaded[path], edits); err != nil {
+		if _, err := b.prepare(loaded[path], measured); err != nil {
 			return nil, err
 		}
 	}
@@ -100,7 +100,7 @@ type unit struct {
 	edited   bool
 }
 
-func (b batch) prepare(p Package, edits map[*types.Package][]Edit) (*unit, error) {
+func (b batch) prepare(p Package, measured map[*types.Package]*Result) (*unit, error) {
 	path := p.TypesPkg.Path()
 	if u := b.units[path]; u != nil {
 		return u, nil
@@ -110,16 +110,9 @@ func (b batch) prepare(p Package, edits map[*types.Package][]Edit) (*unit, error
 		return nil, errors.New("need complete typed packages")
 	}
 
-	changes, edited := edits[p.TypesPkg]
-	r := &Result{Package: p}
-
-	if edited {
-		var err error
-
-		r, err = p.Measure(changes)
-		if err != nil {
-			return nil, err
-		}
+	r, edited := measured[p.TypesPkg]
+	if !edited {
+		r = &Result{Package: p}
 	}
 
 	prod, err := r.productionFiles()

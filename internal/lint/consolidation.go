@@ -13,8 +13,34 @@ import (
 
 	deadcodecheck "github.com/manuel-huez/slopelint/internal/lint/deadcode"
 	"github.com/manuel-huez/slopelint/internal/lint/observe"
+	"github.com/manuel-huez/slopelint/internal/lint/rewrite"
 	smellcheck "github.com/manuel-huez/slopelint/internal/lint/smells"
 )
+
+// Only inspect an external forwarder in the standard library from
+// the selected toolchain. Never infer its behavior from its name.
+func (load *packageLoadContext) standardSource(path string) *rewrite.Package {
+	if load == nil {
+		return nil
+	}
+
+	meta := load.byImportPath[path]
+	if meta == nil || !meta.Standard {
+		return nil
+	}
+
+	p, err := loadOne(meta, load)
+	if err != nil {
+		return nil
+	}
+
+	return &rewrite.Package{
+		FSet:      p.FSet,
+		Files:     p.compiledFiles,
+		TypesPkg:  p.TypesPkg,
+		TypesInfo: p.TypesInfo,
+	}
+}
 
 // A dependency's init can reassign time.UTC before the first call. The
 // typed scan covers lint targets. Check the remaining non-standard sources
@@ -105,16 +131,6 @@ type consolidationKey struct {
 	position, kind string
 }
 
-func consolidationIssues(issues []Issue) map[consolidationKey]int {
-	byPosition := make(map[consolidationKey]int)
-
-	for i, issue := range issues {
-		byPosition[consolidationKey{issuePosition(issue).String(), issue.Kind}] = i
-	}
-
-	return byPosition
-}
-
 func keyForConsolidation(p observe.Consolidation) consolidationKey {
 	return consolidationKey{p.Groups[0].Siblings[0].Position, p.Kind}
 }
@@ -129,12 +145,22 @@ func reportConsolidations(
 		report.Comparisons = plans.Comparisons
 	}
 
-	byPosition := consolidationIssues(issues)
+	// Different comparisons can point to the same statement.
+	type diagnostic struct {
+		consolidationKey
+		message string
+	}
+
+	byFinding := make(map[diagnostic]int, len(issues))
+	for i, issue := range issues {
+		key := consolidationKey{issuePosition(issue).String(), issue.Kind}
+		byFinding[diagnostic{key, issue.Message}] = i
+	}
 
 	for i, plan := range plans.Plans {
 		proposal := plan.Proposal
 
-		j, ok := byPosition[keyForConsolidation(proposal)]
+		j, ok := byFinding[diagnostic{keyForConsolidation(proposal), plan.Diagnostic}]
 		if !ok {
 			continue
 		}
@@ -188,10 +214,13 @@ func finalizeConsolidations(report *observe.Report, issues []Issue) {
 		return
 	}
 
-	visible := consolidationIssues(issues)
+	visible := make(map[consolidationKey]bool, len(issues))
+	for _, issue := range issues {
+		visible[consolidationKey{issuePosition(issue).String(), issue.Kind}] = true
+	}
+
 	report.Refactorings = slices.DeleteFunc(report.Refactorings, func(p observe.Refactoring) bool {
-		_, ok := visible[consolidationKey{p.Position, p.Kind}]
-		return !ok
+		return !visible[consolidationKey{p.Position, p.Kind}]
 	})
 	slices.SortFunc(report.Refactorings, func(a, b observe.Refactoring) int {
 		return cmp.Or(
@@ -205,7 +234,7 @@ func finalizeConsolidations(report *observe.Report, issues []Issue) {
 	report.Consolidations = slices.DeleteFunc(
 		report.Consolidations,
 		func(p observe.Consolidation) bool {
-			_, ok := visible[keyForConsolidation(p)]
+			ok := visible[keyForConsolidation(p)]
 			if !ok && p.Implementation != nil {
 				report.Combined = nil
 			}
@@ -214,8 +243,5 @@ func finalizeConsolidations(report *observe.Report, issues []Issue) {
 		},
 	)
 
-	slices.SortStableFunc(
-		report.Consolidations,
-		func(a, b observe.Consolidation) int { return cmp.Compare(b.NetLines, a.NetLines) },
-	)
+	slices.SortStableFunc(report.Consolidations, observe.Consolidation.Compare)
 }

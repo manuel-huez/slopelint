@@ -484,6 +484,10 @@ func repoBehaviorIssues(
 
 	plans := consolidationOptions(opts, inputs, results, pkgs)
 	plans.FixedUTC = fixedUTC
+	index := indexEdits(pkgs, loadContext, plans.Reuse)
+	plans.Packages = index.packages
+	plans.Importer = index.external
+	plans.Dependency = loadContext.standardSource
 
 	clones, program := smellcheck.RunBehaviorRepo(pkgs, &plans)
 	for pkg, findings := range clones {
@@ -507,7 +511,6 @@ func repoBehaviorIssues(
 		issues = append(issues, l.issues()...)
 	}
 
-	index := indexEdits(pkgs, loadContext, plans.Reuse)
 	issues = index.simulateChanges(issues, results, simulate, opts.BranchReport, plans)
 
 	storeRepoBehaviorCache(cache, files, issues)

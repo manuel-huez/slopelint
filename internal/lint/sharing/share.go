@@ -12,7 +12,9 @@ import (
 )
 
 type Match struct {
-	Members  []*ast.FuncDecl
+	Members  []Site
+	Action   string
+	priority int
 	Name     string
 	Change   *observe.Implementation
 	Repeated int
@@ -27,48 +29,8 @@ const (
 	maxChecks    = 32
 )
 
-// Find checks groups of typed declarations with matching operations in one
-// package. A shared key alone never justifies a replacement.
-func Find(
-	p rewrite.Package,
-	groups [][]*ast.FuncDecl,
-	paramLimit int,
-	reuse rewrite.Reuse,
-) []Match {
-	var results []Match
-
-	checks := maxChecks
-	for _, decls := range groups {
-		if len(decls) < 2 || checks == 0 {
-			continue
-		}
-
-		candidates := describe(p, decls)
-		for _, group := range candidates {
-			if len(group) < 2 || checks == 0 {
-				continue
-			}
-
-			h := helper{members: group}
-
-			edits := h.changes(p, paramLimit)
-			if len(edits) == 0 {
-				continue
-			}
-
-			checks--
-
-			if m, ok := h.check(p, edits, reuse); ok {
-				results = append(results, m)
-			}
-		}
-	}
-
-	return results
-}
-
-func (h *helper) check(p rewrite.Package, edits []rewrite.Edit, reuse rewrite.Reuse) (Match, bool) {
-	const proof = "The helper and all wrappers type-check. Substituting each caller's types, values and functions reproduces its original operations and bindings."
+func (h *helper) check(p rewrite.Package, edits []rewrite.Edit) (Match, bool) {
+	const proof = "The helper and all callers type-check. Substituting each caller's types, values and functions reproduces its original operations and bindings."
 
 	proposal := rewrite.Proposal{
 		Packages: []rewrite.Package{p},
@@ -77,8 +39,8 @@ func (h *helper) check(p rewrite.Package, edits []rewrite.Edit, reuse rewrite.Re
 		Validate: h.verify,
 	}
 
-	change := proposal.Verify(reuse)
-	if !change.Improves() {
+	change := proposal.Verify(h.search.Reuse)
+	if change == nil {
 		return Match{}, false
 	}
 
@@ -87,10 +49,15 @@ func (h *helper) check(p rewrite.Package, edits []rewrite.Edit, reuse rewrite.Re
 		"Calls must not depend on stack frames or caller identity.",
 	)
 
-	m := Match{Name: h.name, Change: change}
+	m := Match{
+		priority: extraction,
+		Action:   "Share the repeated operations with",
+		Name:     h.name,
+		Change:   change,
+	}
 	for i, f := range h.members {
-		m.Members = append(m.Members, f.fn)
-		if i > 0 {
+		m.Members = append(m.Members, f.site)
+		if i > 0 || f.site.Start.IsValid() {
 			for line := range strings.Lines(f.body) {
 				if strings.TrimSpace(line) != "" {
 					m.Repeated++
@@ -189,46 +156,25 @@ func exactReceiver(s *types.Selection) bool {
 		types.Identical(fn.Signature().Recv().Type(), s.Recv())
 }
 
-func describe(p rewrite.Package, funcs []*ast.FuncDecl) [][]*pattern {
+func groupPatterns(p rewrite.Package, patterns []*pattern) [][]*pattern {
 	type key struct {
 		shape, version, fixed string
 		inputs, results       int
+		outputs               string
 	}
 
 	indices := make(map[key]int)
 
 	var groups [][]*pattern
 
-	remaining := maxMembers
-	for _, fn := range funcs {
-		if remaining == 0 {
-			break
-		}
-
-		if !eligible(p, fn) {
-			continue
-		}
-
-		remaining--
-
-		b := scope(p, fn)
-		if b.file == nil {
-			continue
-		}
-
-		b.arguments(p.TypesInfo.Defs[fn.Name].(*types.Func).Signature())
-
-		m := b.describe()
-		if m == nil {
-			continue
-		}
-
+	for _, m := range patterns {
 		k := key{
 			m.shape,
-			p.TypesInfo.FileVersions[b.file],
+			p.TypesInfo.FileVersions[p.File(m.fn.Pos())],
 			m.fixedBindings(),
 			len(m.inputs),
 			m.signature.Results().Len(),
+			m.outputKey(),
 		}
 
 		index, known := indices[k]
@@ -243,6 +189,15 @@ func describe(p rewrite.Package, funcs []*ast.FuncDecl) [][]*pattern {
 	}
 
 	return groups
+}
+
+func (p *pattern) outputKey() string {
+	var key strings.Builder
+	for _, out := range p.outputs {
+		key.WriteString(out.role + out.name + "/")
+	}
+
+	return key.String()
 }
 
 // Group fixed bindings before proposing a helper. A parser held in a

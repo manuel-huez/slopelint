@@ -14,7 +14,7 @@ import (
 type sourceFile struct{ name, src string }
 
 func (p Package) check(edits []Edit) (*Result, error) {
-	results, err := CheckSet([]Package{p}, map[*types.Package][]Edit{p.TypesPkg: edits}, nil)
+	results, err := checkEdits([]Package{p}, map[*types.Package][]Edit{p.TypesPkg: edits}, nil)
 	if err != nil {
 		return nil, err
 	}

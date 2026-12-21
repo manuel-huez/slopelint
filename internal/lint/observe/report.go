@@ -71,26 +71,9 @@ type Refactoring struct {
 	Families     []StateFamily  `json:"families,omitempty"`
 	Routes       []StateRoute   `json:"routes,omitempty"`
 	Variants     []StateVariant `json:"variants,omitempty"`
-	Workflow     *WorkflowPlan  `json:"workflow,omitempty"`
 	Impact       *Removal       `json:"impact,omitempty"`
 	Removed      []Span         `json:"removed,omitempty"`
 	RemovedLines int            `json:"removedLines,omitempty"`
-}
-
-// WorkflowPlan records ordered steps and differences between possible paths.
-type WorkflowPlan struct {
-	Members      []Span              `json:"members"`
-	Connections  []string            `json:"connections,omitempty"`
-	SharedInputs []string            `json:"sharedInputs,omitempty"`
-	Variations   []WorkflowVariation `json:"variations,omitempty"`
-}
-
-// WorkflowVariation compares a single argument, field, exit or intervening
-// operation. Values are in the same order as WorkflowPlan.Members.
-type WorkflowVariation struct {
-	At     string   `json:"at"`
-	Kind   string   `json:"kind"`
-	Values []string `json:"values"`
 }
 
 // DecisionCount compares control statements before and after a checked edit.
@@ -201,8 +184,7 @@ type Comparisons struct {
 	Sections  int `json:"sections"`
 }
 
-// Consolidation covers one change. A caller and its repeated helpers
-// form separate groups within the same change. Impact includes the original
+// Consolidation covers one proposed change. Impact includes the original
 // deletion, so its span must not be added to the estimated saving.
 type Consolidation struct {
 	Kind         string          `json:"kind"`
@@ -226,9 +208,12 @@ type Implementation struct {
 	Measured
 }
 
-// Improves requires a shorter result without adding control statements.
+// Redirecting to an existing definition can add package qualifiers but
+// remove an entire implementation. A new helper has to shrink the code
+// itself, not just put it on fewer lines.
 func (m *Implementation) Improves() bool {
-	return m != nil && m.AfterLines < m.BeforeLines && m.After <= m.Before
+	return m.AfterLines < m.BeforeLines && m.After <= m.Before &&
+		(m.Delta.Functions < 0 || m.Delta.Tokens < 0)
 }
 
 // Combined is present only when all published implementations type-check
@@ -243,6 +228,46 @@ type Measured struct {
 	BeforeLines int `json:"linesBefore"`
 	AfterLines  int `json:"linesAfter"`
 	DecisionCount
+	Delta Cost `json:"delta"`
+}
+
+// Cost counts additions minus removals across the edited production files.
+// Functions and parameters count declarations. Call expressions and
+// their arguments include conversions, even on a syntax-only cache hit.
+// A moved export both leaves one package and enters another.
+type Cost struct {
+	Tokens     int      `json:"tokens"`
+	Functions  int      `json:"functions"`
+	Parameters int      `json:"parameters"`
+	Calls      int      `json:"calls"`
+	Arguments  int      `json:"arguments"`
+	Imports    int      `json:"imports"`
+	Introduced []string `json:"introducedExports,omitempty"`
+	Retired    []string `json:"retiredExports,omitempty"`
+}
+
+// Compare ranks measured reductions ahead of estimates. Use interface
+// costs to break ties between edits that remove the same amount of code.
+func (c Consolidation) Compare(other Consolidation) int {
+	a, b := c.Implementation, other.Implementation
+	switch {
+	case a != nil && b == nil:
+		return -1
+	case a == nil && b != nil:
+		return 1
+	case a != nil:
+		return cmp.Or(a.Delta.Compare(b.Delta), cmp.Compare(other.NetLines, c.NetLines))
+	}
+
+	return cmp.Compare(other.NetLines, c.NetLines)
+}
+
+func (c Cost) Compare(other Cost) int {
+	return cmp.Or(cmp.Compare(c.Tokens, other.Tokens),
+		cmp.Compare(len(c.Introduced), len(other.Introduced)),
+		cmp.Compare(c.Functions, other.Functions), cmp.Compare(c.Parameters, other.Parameters),
+		cmp.Compare(c.Arguments, other.Arguments), cmp.Compare(c.Calls, other.Calls),
+		cmp.Compare(c.Imports, other.Imports))
 }
 
 // Reduction describes a measured improvement without including estimates.
@@ -250,6 +275,19 @@ func (m Measured) Reduction() string {
 	text := fmt.Sprintf("reduces nonblank production lines by %d", m.BeforeLines-m.AfterLines)
 	if m.Before > m.After {
 		text += fmt.Sprintf(" and control statements by %d", m.Before-m.After)
+	}
+
+	if m.Delta.Tokens != 0 {
+		text += fmt.Sprintf(
+			" (Go tokens %+d, function declarations %+d, call arguments including conversions %+d)",
+			m.Delta.Tokens,
+			m.Delta.Functions,
+			m.Delta.Arguments,
+		)
+	}
+
+	if len(m.Delta.Introduced) > 0 {
+		text += ". New exports include " + strings.Join(m.Delta.Introduced, ", ")
 	}
 
 	return text
@@ -267,19 +305,9 @@ type SourceEdit struct {
 }
 
 type FunctionGroup struct {
-	Reference Span          `json:"reference"`
-	Siblings  []Span        `json:"siblings"`
-	Section   bool          `json:"section,omitempty"`
-	Evidence  string        `json:"evidence,omitempty"`
-	Runs      []SharedLines `json:"runs,omitempty"`
-}
-
-// SharedLines names a contiguous run in the reference and in each
-// sibling, in group order. Line numbers are one-based source lines.
-type SharedLines struct {
-	Reference int   `json:"reference"`
-	Siblings  []int `json:"siblings"`
-	Lines     int   `json:"lines"`
+	Reference Span   `json:"reference"`
+	Siblings  []Span `json:"siblings"`
+	Section   bool   `json:"section,omitempty"`
 }
 
 // TestOverlap groups tests with the same nonempty set of changes that

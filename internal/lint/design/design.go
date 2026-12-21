@@ -17,10 +17,7 @@ import (
 	"golang.org/x/tools/go/ssa"
 )
 
-const (
-	NarrowState      = "narrow_state"
-	RepeatedWorkflow = "repeated_workflow"
-)
+const NarrowState = "narrow_state"
 
 // Keep design proposals separate from proven guard cuts. All alternatives
 // share the same live declarations, typed calls, field uses and test roots.
@@ -92,7 +89,7 @@ func Analyze(program *deadcode.Program, report *observe.Report) []deadcode.Findi
 		)
 	})
 
-	proposals := append(d.narrowStates(), d.workflows()...)
+	proposals := d.narrowStates()
 	findings := d.guards
 
 	for _, e := range proposals {

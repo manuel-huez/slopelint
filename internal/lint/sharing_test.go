@@ -25,6 +25,7 @@ func parseCount(s string)(Count,error){ return Count(s),nil }
 func parseFlag(s string)(Flag,error){ return Flag(len(s)>0),nil }
 
 func (s *Score) Decode(raw []byte) error {
+ if len(raw)==0 { return nil }
 	item, err := parseScore(string(raw))
 	if err != nil {
 		return err
@@ -35,6 +36,7 @@ func (s *Score) Decode(raw []byte) error {
 `
 	other := `package decoder
 func (d *Count) Decode(data []byte) error {
+ if len(data)==0 { return nil }
 	count, failure := parseCount(string(data))
 	if failure != nil {
 		return failure
@@ -44,6 +46,7 @@ func (d *Count) Decode(data []byte) error {
 }
 
 func (d *Flag) Decode(data []byte) error {
+ if len(data)==0 { return nil }
 	flag, failure := parseFlag(string(data))
 	if failure != nil {
 		return failure
@@ -56,6 +59,7 @@ type Text string
 type Args string
 func parseArgs(s ...string)(Args,error){return Args(s[0]),nil}
 func(d *Args) Decode(data []byte) error {
+ if len(data)==0 { return nil }
 	item, err := parseArgs(string(data))
 	if err != nil {
 		return err
@@ -65,6 +69,7 @@ func(d *Args) Decode(data []byte) error {
 }
 var parseText=func(s string)(Text,error){return Text(s),nil}
 func (d *Text) Decode(data []byte) error {
+ if len(data)==0 { return nil }
 	item, err := parseText(string(data))
 	if err != nil {
 		return err
@@ -130,17 +135,27 @@ func parseExtra(s string)(Extra,error){return Extra(len(s)+1),nil}
 		t.Fatalf("missing typed implementation for Decode: %+v", plan)
 	}
 
-	if len(impl.Edits) != 4 || impl.Before-impl.After != 2 || plan.NetLines != 7 ||
+	if len(impl.Edits) != 4 || impl.Before-impl.After != 4 || impl.Delta.Tokens >= 0 ||
+		impl.Delta.Functions != 1 ||
 		plan.NetLines != impl.BeforeLines-impl.AfterLines {
 		t.Fatalf("unverified cost %d or wrong participants: %+v", plan.NetLines, impl)
 	}
 
-	helper := impl.Edits[3].Text
-	if !strings.Contains(helper, "func sharedDecode[") ||
-		!strings.Contains(helper, "func(string) (T, error)") ||
-		!strings.Contains(impl.Edits[2].Text, "parseFlag") {
-		t.Fatalf("wrong generated calls: %+v", impl.Edits)
+	code := proposedCode(impl)
+	for _, want := range []string{"func sharedDecode[", "func(string) (T, error)", "parseFlag"} {
+		if !strings.Contains(code, want) {
+			t.Errorf("missing %q in %s", want, code)
+		}
 	}
+}
+
+func proposedCode(impl *observe.Implementation) string {
+	var code strings.Builder
+	for _, e := range impl.Edits {
+		code.WriteString(e.Text + "\n")
+	}
+
+	return code.String()
 }
 
 func cachedProposals(t *testing.T, dir, cache string, wantHit bool) observe.Report {
@@ -294,6 +309,9 @@ func TestSharedHelperInfersImportedParserAndMethod(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "values", "values.go"), `package values
 type User string
 type Score int
+type Label string
+func(v Label) Empty() bool { return v=="-" }
+func LabelOf(s string)(Label,error) { return Label("tag:"+s),nil }
 func(v User) Empty() bool { return v=="" }
 func(v Score) Empty() bool { return v<=0 }
 func UserOf(s string)(User,error) { return User(s),nil }
@@ -303,7 +321,7 @@ func ScoreOf(s string)(Score,error) { return Score(len(s)),nil }
 	var src strings.Builder
 	src.WriteString("package optional\nimport (\"errors\"; \"example.com/sample/values\")\n")
 
-	for _, name := range []string{"User", "Score"} {
+	for _, name := range []string{"User", "Score", "Label"} {
 		fmt.Fprintf(&src, `func Read%[1]s(value *string)(*values.%[1]s,error){
  if value==nil {
   // Missing values are valid.
@@ -321,18 +339,34 @@ func ScoreOf(s string)(Score,error) { return Score(len(s)),nil }
 `, name)
 	}
 
-	writeFile(t, filepath.Join(dir, "optional.go"), src.String())
+	path := filepath.Join(dir, "optional.go")
+
+	// For two parsers the extra parameters and wrapper calls cost more
+	// tokens than the duplicated body. The third copy tips the balance.
+	two, _, _ := strings.Cut(src.String(), "func ReadLabel")
+	writeFile(t, path, two)
+
+	var pair observe.Report
+	lintInDirWithOptions(t, dir, Options{BranchReport: &pair})
+
+	for _, plan := range pair.Consolidations {
+		if plan.Implementation != nil {
+			t.Fatalf("costly helper: %+v", plan.Implementation)
+		}
+	}
+
+	writeFile(t, path, src.String())
 
 	var report observe.Report
 	lintInDirWithOptions(t, dir, Options{BranchReport: &report})
 
 	for _, plan := range report.Consolidations {
 		if impl := plan.Implementation; impl != nil {
-			helper := impl.Edits[len(impl.Edits)-1].Text
+			helper := proposedCode(impl)
 			if strings.Contains(helper, "func sharedRead[") &&
 				strings.Contains(helper, "Empty() bool") &&
 				strings.Contains(helper, "// Missing values are valid.") &&
-				strings.Contains(impl.Edits[0].Text, "values.UserOf") {
+				strings.Contains(helper, "values.UserOf") {
 				return
 			}
 

@@ -192,21 +192,6 @@ func (s Scenarios) Callee(call *ssa.Call) *ssa.Function {
 	return s.resolve(call, s.lookup)
 }
 
-// CompatibleExit binds one possible helper result. Reuse its facts for
-// all paths through this call site. A nil predicate rules out the exit.
-func (s Scenarios) CompatibleExit(
-	call *ssa.Call,
-	exit *ssa.Return,
-	inner map[*ssa.If]bool,
-) func(map[*ssa.If]bool) bool {
-	child, ok := newBindings(s.returns).enterCall(call, exit.Parent())
-	if !ok || !child.permits(inner) {
-		return nil
-	}
-
-	return child.atExit(call, exit).permits
-}
-
 // Keep sibling results together. A caller can use one result as a guard
 // on another. Never use a fact from one exit on a later loop iteration.
 func (child bindings) atExit(call *ssa.Call, exit *ssa.Return) bindings {
@@ -420,16 +405,6 @@ func (p ReturnPath) Stable(v ssa.Value) bool {
 	}
 
 	return memory.stableResult(v)
-}
-
-func (env bindings) permits(choices map[*ssa.If]bool) bool {
-	for branch, want := range choices {
-		if got, known := env.get(branch.Cond).boolean(); known && want != got {
-			return false
-		}
-	}
-
-	return true
 }
 
 func (index suite) resolve(call *ssa.Call, lookup Lookup) *ssa.Function {

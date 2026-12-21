@@ -47,13 +47,13 @@ type behaviorToken struct {
 }
 
 type behaviorStmtEncoder struct {
-	callee   *ast.Ident // Only a direct call can use the body in place of its identity.
-	b        behaviorPackage
-	typeKeys *behaviorTypeEncoder
-	tokens   []behaviorToken
-	pending  strings.Builder
-	// inPath encodes a field chain field by field, for a path's parts.
-	inPath bool
+	callee                   *ast.Ident // Only a direct call can use the body in place of its identity.
+	b                        behaviorPackage
+	typeKeys                 *behaviorTypeEncoder
+	tokens                   []behaviorToken
+	pending                  strings.Builder
+	shape                    strings.Builder
+	encodeFieldsIndividually bool
 }
 
 func (e *behaviorStmtEncoder) add(token behaviorToken) {
@@ -82,6 +82,7 @@ func (e *behaviorStmtEncoder) visit(node ast.Node) bool {
 	switch node := node.(type) {
 	case nil:
 		e.pending.WriteByte(')')
+		e.shape.WriteByte(')')
 	case *ast.Ident:
 		e.ident(node)
 	case *ast.BasicLit:
@@ -90,7 +91,10 @@ func (e *behaviorStmtEncoder) visit(node ast.Node) bool {
 		e.selector(node)
 	default:
 		e.pending.WriteByte('(')
-		e.pending.WriteString(behaviorNodeTag(node))
+
+		tag := behaviorNodeTag(node)
+		e.pending.WriteString(tag)
+		e.shape.WriteString(tag)
 
 		return true
 	}
@@ -213,8 +217,8 @@ func (e *behaviorStmtEncoder) selector(sel *ast.SelectorExpr) {
 		return
 	}
 
-	if path, ok := e.b.localPath(sel); ok && !e.inPath {
-		parts := &behaviorStmtEncoder{b: e.b, typeKeys: e.typeKeys, inPath: true}
+	if path, ok := e.b.localPath(sel); ok && !e.encodeFieldsIndividually {
+		parts := &behaviorStmtEncoder{b: e.b, typeKeys: e.typeKeys, encodeFieldsIndividually: true}
 		parts.selector(sel)
 		e.add(behaviorToken{
 			kind:  behaviorTokenPath,
@@ -871,28 +875,49 @@ func (b behaviorPackage) valuePath(sel *ast.SelectorExpr) bool {
 	}
 }
 
-// behaviorEscapedVars returns the local variables whose address is taken or
-// that a closure captures; memory writes may change them.
+// Taking a method value or calling a pointer method can implicitly take
+// the address of an addressable receiver, even before a matched section.
+func implicitAddress(info *types.Info, sel *ast.SelectorExpr) types.Object {
+	s := info.Selections[sel]
+	if s == nil || s.Kind() != types.MethodVal {
+		return nil
+	}
+
+	if _, ok := s.Obj().(*types.Func).Signature().Recv().Type().(*types.Pointer); !ok {
+		return nil
+	}
+
+	root := behaviorAddressedVar(info, sel.X)
+	if root == nil {
+		return nil
+	}
+	// Taking a field's address through a pointer does not expose
+	// the storage of the local holding that pointer.
+	if _, ptr := root.Type().Underlying().(*types.Pointer); ptr {
+		return nil
+	}
+
+	return root
+}
+
+// behaviorEscapedVars returns local variables whose address is taken or
+// that a closure captures. Memory writes may change them.
 func behaviorEscapedVars(info *types.Info, decl *ast.FuncDecl) map[types.Object]struct{} {
 	escaped := make(map[types.Object]struct{})
 
 	ast.Inspect(decl.Body, func(node ast.Node) bool {
-		switch node := node.(type) {
-		case *ast.UnaryExpr:
-			if node.Op != token.AND {
-				return true
-			}
+		var addr types.Object
 
-			if root := behaviorAddressedVar(info, node.X); root != nil {
-				escaped[root] = struct{}{}
+		switch node := node.(type) {
+		case *ast.SelectorExpr:
+			addr = implicitAddress(info, node)
+		case *ast.UnaryExpr:
+			if node.Op == token.AND {
+				addr = behaviorAddressedVar(info, node.X)
 			}
 		case *ast.SliceExpr:
-			if _, array := info.TypeOf(node.X).Underlying().(*types.Array); !array {
-				return true
-			}
-
-			if root := behaviorAddressedVar(info, node.X); root != nil {
-				escaped[root] = struct{}{}
+			if _, array := info.TypeOf(node.X).Underlying().(*types.Array); array {
+				addr = behaviorAddressedVar(info, node.X)
 			}
 		case *ast.FuncLit:
 			ast.Inspect(node.Body, func(inner ast.Node) bool {
@@ -909,6 +934,10 @@ func behaviorEscapedVars(info *types.Info, decl *ast.FuncDecl) map[types.Object]
 
 				return true
 			})
+		}
+
+		if addr != nil {
+			escaped[addr] = struct{}{}
 		}
 
 		return true

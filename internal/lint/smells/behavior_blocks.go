@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/manuel-huez/slopelint/internal/lint/smells/sibling"
+	"github.com/manuel-huez/slopelint/internal/lint/sharing"
 )
 
 const (
@@ -43,11 +43,12 @@ type behaviorPackage struct {
 // behaviorBlockList is one statement list of a function: its body, a nested
 // block, or a case.
 type behaviorBlockList struct {
-	pkg   *Package
-	owner string
-	decl  *ast.FuncDecl
-	stmts []behaviorStmt
-	uses  map[types.Object][]token.Pos
+	pkg     *Package
+	owner   string
+	decl    *ast.FuncDecl
+	stmts   []behaviorStmt
+	uses    map[types.Object][]token.Pos
+	escaped map[types.Object]struct{}
 	// deps[i] has bit d set when statement i+d+1 depends on statement i.
 	deps []uint32
 }
@@ -66,6 +67,7 @@ type behaviorStmt struct {
 	firstLine, lastLine int
 	node                ast.Stmt
 	tokens              []behaviorToken
+	shape               uint64
 	keys                [behaviorKeyModes]uint64
 	nodes               int
 	// stmts counts this statement and every statement nested in it.
@@ -109,7 +111,7 @@ func (b behaviorPackage) blockLists() []*behaviorBlockList {
 			}
 
 			list := &behaviorBlockList{
-				pkg: b.pkg, owner: owner, decl: fn, uses: uses,
+				pkg: b.pkg, owner: owner, decl: fn, uses: uses, escaped: escaped,
 				stmts: make([]behaviorStmt, len(stmts)),
 			}
 			for idx, stmt := range stmts {
@@ -151,12 +153,15 @@ func (b behaviorPackage) behaviorStatement(
 	encoder.pending.WriteString(typeKeys.bounds)
 	ast.Inspect(stmt, encoder.visit)
 
+	hash := fnv.New64a()
+	_, _ = hash.Write([]byte(encoder.shape.String()))
 	file := b.pkg.FSet.File(stmt.Pos())
 	result := behaviorStmt{
 		firstLine: file.PositionFor(stmt.Pos(), false).Line,
 		lastLine:  file.PositionFor(stmt.End()-1, false).Line,
 		node:      stmt,
 		tokens:    encoder.finish(),
+		shape:     hash.Sum64(),
 		nodes:     behaviorNodeCount(stmt),
 		stmts:     behaviorStatementCount(stmt),
 		exits:     behaviorExits(stmt, behaviorBranchTargets{}),
@@ -552,35 +557,31 @@ func (l *behaviorBlockList) blockCost(members []int) behaviorBlockCost {
 	return cost
 }
 
-func (l *behaviorBlockList) sectionCost(first, last int) sibling.Cost {
-	if last < first || last-first >= behaviorMaxBlockSpan {
-		return sibling.Cost{}
+// Use the typed statement stream for lookup as well as exact comparison.
+// Type arguments, local names and literal values are resolved when the
+// candidate is checked, so they cannot split a template from its callers.
+func (l *behaviorBlockList) operations() sharing.Block {
+	b := sharing.Block{Decl: l.decl, Pkg: l.pkg.TypesPkg, Uses: l.uses, Escaped: l.escaped,
+		Statements: make([]sharing.Statement, len(l.stmts))}
+	for i, st := range l.stmts {
+		b.Statements[i] = sharing.Statement{
+			Node:  st.node,
+			Key:   st.shape,
+			Nodes: st.nodes,
+			Exits: st.exits,
+		}
 	}
 
-	members := make([]int, last-first+1)
-	for i := range members {
-		members[i] = first + i
-	}
-
-	if !l.extractable(members) {
-		return sibling.Cost{}
-	}
-
-	cost := l.blockCost(members)
-	if cost.stmts <= cost.keptPerCopy() {
-		return sibling.Cost{}
-	}
-
-	return cost.extraction()
+	return b
 }
 
-func (c behaviorBlockCost) extraction() sibling.Cost {
+func (c behaviorBlockCost) extraction() int {
 	lines := c.keptPerCopy()
 	if c.exits && !c.folds {
 		lines++ // closing brace of the new exit check
 	}
 
-	return sibling.Cost{Lines: lines, Result: c.result}
+	return lines
 }
 
 // keptPerCopy is the call, and for an exit that no later check covers, an

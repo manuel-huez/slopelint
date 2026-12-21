@@ -6,6 +6,22 @@ import (
 	"testing"
 )
 
+// Exercise the type checker even on small fixtures with no net reduction.
+func checkEdits(
+	pkgs []Package,
+	edits map[*types.Package][]Edit,
+	imp types.Importer,
+) ([]*Result, error) {
+	p := Proposal{Packages: pkgs, Edits: edits}
+
+	syntax, _, err := p.measure()
+	if err != nil {
+		return nil, err
+	}
+
+	return checkSet(pkgs, syntax, imp)
+}
+
 func TestJointRemovalPreservesDependencyInitialization(t *testing.T) {
 	t.Parallel()
 	dep := loadPackage(
@@ -99,7 +115,7 @@ func Check(v base.Value) base.Value { return owner.Absolute(owner.Use(v)) }
 	exports["side"] = loadPackage(t, "side", exports, pass).TypesPkg
 
 	change := map[*types.Package][]Edit{owner.TypesPkg: {{body.Pos(), body.End(), "{ return v }"}}}
-	if _, err := CheckSet(pkgs, change, exports); err != nil {
+	if _, err := checkEdits(pkgs, change, exports); err != nil {
 		t.Fatal(err)
 	}
 
@@ -117,7 +133,7 @@ func Absolute(v Value) Value {
 		},
 	}
 
-	if _, err := CheckSet(pkgs, edits, nil); err == nil {
+	if _, err := checkEdits(pkgs, edits, nil); err == nil {
 		t.Fatal("accepted a stale caller in an external test package")
 	}
 
@@ -126,7 +142,7 @@ func Absolute(v Value) Value {
 		{test.Pos(), test.End(), "{ return base.Absolute(owner.Use(v)) }"},
 	}
 
-	results, err := CheckSet(pkgs, edits, nil)
+	results, err := checkEdits(pkgs, edits, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +150,7 @@ func Absolute(v Value) Value {
 	checkMovedDeclaration(t, results)
 
 	edits[owner.TypesPkg][1].Text = "{ return base.ForTest(v) }"
-	if _, err := CheckSet(pkgs, edits, nil); err == nil {
+	if _, err := checkEdits(pkgs, edits, nil); err == nil {
 		t.Fatal("production code gained access to an in-package test declaration")
 	}
 }
@@ -210,12 +226,12 @@ func Today(v clock.Time) clock.Time { return convert.Date(shift.Start(v)) }
 		provider.TypesPkg: {{fn.Body.Pos(), fn.Body.End(), "{ v.Hour++; return v }"}},
 	}
 
-	if _, err := CheckSet(pkgs, edits, first); err != nil {
+	if _, err := checkEdits(pkgs, edits, first); err != nil {
 		t.Fatal(err)
 	}
 
 	edits[provider.TypesPkg] = []Edit{{fn.Type.Results.Pos(), fn.End(), "int { return v.Hour }"}}
-	if _, err := CheckSet(pkgs, edits, first); err == nil {
+	if _, err := checkEdits(pkgs, edits, first); err == nil {
 		t.Fatal("accepted a changed return type incompatible with an unchanged caller")
 	}
 }

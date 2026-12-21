@@ -280,6 +280,53 @@ func checkRejectedEdits(t *testing.T, issues []Issue) {
 	}
 }
 
+func TestClosedWorldReplaysRelevantChecks(t *testing.T) {
+	t.Parallel()
+
+	dir := newTestModule(t)
+	writeTestMain(t, dir, "println(lib.Pick(1))")
+	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
+func Pick(x int)int{if x==0{return 1};return 2}
+`)
+
+	scan := func(check string) {
+		t.Helper()
+		writeFile(t, filepath.Join(dir, "lib", "lib_test.go"), `package lib_test
+import ("testing";"example.com/sample/lib")
+func TestZero(t *testing.T){
+ t.Run("value",func(t *testing.T){
+  `+check+`
+ })
+}
+func requireOne(t *testing.T, n int){if n!=1{t.Fatal("wrong value")}}
+func TestIndependent(t *testing.T){
+ requireOne(t,1)
+ if n:=len(t.Name());n!=n{t.Fatal("wrong length")}
+}
+`)
+
+		issues, err := LintRepository(t.Context(), nil, dir, Options{ClosedWorld: true}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		rejected := slices.ContainsFunc(issues, func(issue Issue) bool {
+			return issue.Kind == testOnlyGuardKind && strings.Contains(issue.Message, "TestZero")
+		})
+		if !rejected || !hasIssueKind(issues, "ineffective_assertion") {
+			t.Fatalf("missing assertion diagnostics for %s:\n%s", check, joinMessages(issues))
+		}
+	}
+	scan(`if lib.Pick(0)!=1{t.Fatal("zero price")}`)
+
+	// Zero has no production callers, so it is absent from the caller index.
+	// Replay can still follow the direct call to it.
+	writeFile(t, filepath.Join(dir, "lib", "wrapper.go"), `package lib
+func Zero()int{return Pick(0)}
+`)
+	scan("requireOne(t,lib.Zero())")
+}
+
 func TestClosedWorldComparesIterations(t *testing.T) {
 	t.Parallel()
 

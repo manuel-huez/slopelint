@@ -243,6 +243,82 @@ func Promoted()int{return Outer{}.invoke()}
 	}
 }
 
+func TestPrivateMergeUsesExistingDependency(t *testing.T) {
+	t.Parallel()
+	dir := newTestModule(t)
+	writeTestMain(t, dir, "println(lib.Pair(17))")
+	writeFile(t, filepath.Join(dir, "price", "cost.go"), `package price
+func cost(n int) int {
+ if n<0{return 0}
+ return (n*9+5)/10
+}
+func Total(n int)int{return cost(n)+1}
+`)
+	writeFile(
+		t,
+		filepath.Join(dir, "lib", "other.go"),
+		"package lib\nimport p `example.com/sample/price`\nfunc Pair(n int) int{return p.Total(n)+use(n)}\n",
+	)
+	path := filepath.Join(dir, "lib", "use.go")
+
+	const src = `package lib
+import ("fmt")
+func amount(x int)int{
+ if x<0{return 0}
+ return (x*9+5)/10
+}
+func use(n int)int{
+ fmt.Println(n)
+ previous:=amount(n+1)
+ return amount(n)+previous
+}
+`
+	writeFile(t, path, src)
+
+	find := func() observe.Consolidation {
+		t.Helper()
+		out := algorithmFindings(t, dir)
+
+		c, ok := out["amount/cost"]
+		if !ok {
+			t.Fatalf("missing match: %+v", out)
+		}
+
+		return c
+	}
+
+	c := find()
+	if c.Implementation == nil {
+		t.Fatalf("missing edit: %+v", c)
+	}
+
+	code := proposedCode(c.Implementation)
+	if strings.Count(code, `"example.com/sample/price"`) != 1 ||
+		strings.Count(code, "price.Cost") != 2 ||
+		c.Implementation.Delta.Functions != -1 ||
+		len(c.Implementation.Delta.Introduced) != 1 {
+		t.Fatalf("unexpected edit: %+v", c.Implementation)
+	}
+	// A local value with the same method signature can make a wrong
+	// qualification compile. The original bindings must rule it out.
+	writeFile(
+		t,
+		path,
+		strings.Replace(
+			src,
+			"return amount(n)",
+			`price:=struct{Cost func(int)int}{func(int)int{return 0}}
+ println(price.Cost(n))
+ return amount(n)`,
+			1,
+		),
+	)
+
+	if v := find(); v.Implementation != nil {
+		t.Fatalf("shadowed target: %+v", v.Implementation)
+	}
+}
+
 func TestClosedWorldMergeRejectsJointRecursion(t *testing.T) {
 	t.Parallel()
 	dir := newTestModule(t)

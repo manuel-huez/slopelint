@@ -350,16 +350,12 @@ var ruleGuides = map[string]ruleGuide{
 		"Merge the copies into one function that every copy calls, taking the values each copy reads as parameters.",
 	},
 	"sibling_clone": {
-		"Similar Go implementations that could share code",
+		"Go implementations with a checked sharing proposal or evidence of equivalent behavior under stated assumptions",
 		"Compare the differences and side effects. Share the common steps only if the result is simpler.",
 	},
 	"narrow_state": {
 		"Interface data that callers have to unpack repeatedly",
 		"Consider a typed argument or distinct task variants. Preserve nil and invalid input handling.",
-	},
-	"repeated_workflow": {
-		"Shared work across Go functions, helpers and callbacks",
-		"Compare the inputs, effects, failure paths and sharing costs. Keep distinct behavior and cleanup order intact.",
 	},
 	"bool_mode_param": {
 		"Private functions switched by a literal bool",

@@ -206,6 +206,48 @@ func forwardedBodyCall(
 	return call, true
 }
 
+// directDelegate is stricter than a trivial wrapper. A conversion,
+// receiver, argument projection or explicit generic instantiation could
+// change the operation at the site being folded.
+func directDelegate(info *types.Info, fn *ast.FuncDecl) *types.Func {
+	obj, ok := funcDeclObject(info, fn)
+	if !ok || fn.Body == nil || fn.Recv != nil || len(fn.Body.List) != 1 ||
+		obj.Signature().TypeParams().Len() != 0 {
+		return nil
+	}
+
+	call, ok := forwardedBodyCall(info, fn, obj)
+	if !ok || !unchangedArguments(info, call, obj.Signature()) {
+		return nil
+	}
+
+	target, _, ok := calledFunc(info, call)
+	if !ok || target.Signature().Recv() != nil {
+		return nil
+	}
+
+	switch call.Fun.(type) {
+	case *ast.Ident, *ast.SelectorExpr:
+		return target.Origin()
+	}
+
+	return nil
+}
+
+func unchangedArguments(info *types.Info, call *ast.CallExpr, sig *types.Signature) bool {
+	if !types.Identical(info.TypeOf(call.Fun), sig) || len(call.Args) != sig.Params().Len() {
+		return false
+	}
+
+	for i, arg := range call.Args {
+		if !identRefersToObject(info, arg, sig.Params().At(i)) {
+			return false
+		}
+	}
+
+	return true
+}
+
 func directForwardedCall(stmt ast.Stmt, resultCount int) (*ast.CallExpr, bool) {
 	switch stmt := stmt.(type) {
 	case *ast.ReturnStmt:

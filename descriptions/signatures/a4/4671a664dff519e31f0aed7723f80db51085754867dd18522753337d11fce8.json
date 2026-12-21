@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a package check that verifies matching uses are bound to a destination.","flow_signature":"Each use in the same package path must satisfy the destination binding check for success.","boundary_signature":"Returns false on the first same-path use that fails binding."}

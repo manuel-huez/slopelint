@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Verifies that a helper function exists and satisfies every member check.","flow_signature":"The helper name must resolve to an eligible function; each member is checked in order before success.","boundary_signature":"Returns false when lookup fails or any member check fails."}

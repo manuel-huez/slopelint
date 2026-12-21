@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a locally rooted record field path to projection reads.","flow_signature":"Pure selector steps trace inward until an owner-package local record establishes the shared root.","boundary_signature":"A mismatched root or missing selector returns false without adding a read."}

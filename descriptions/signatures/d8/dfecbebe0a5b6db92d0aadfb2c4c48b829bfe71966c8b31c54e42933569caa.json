@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Measure formatted source structure and add signed counts to result metrics.","flow_signature":"File and syntax tree produce formatted text; nonblank lines and AST nodes update counts.","boundary_signature":"Formatting errors return immediately before any metrics are counted."}

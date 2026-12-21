@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Resolve and cache the package binding name for a function's forwarding target.","flow_signature":"Atom lookup checks cache, then source declaration and forwarding target before storing a name.","boundary_signature":"A failed lookup stores and returns the empty string."}

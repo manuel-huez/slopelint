@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether the object visible by name at a position equals the requested object.","flow_signature":"Innermost scope lookup at the position returns true only when its parent lookup object equals the requested object.","boundary_signature":"Returns false when no innermost scope exists."}

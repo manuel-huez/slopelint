@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether a signature has the replacement's expected result shape and type.","flow_signature":"Nil expected result requires zero results; otherwise one result must have the same type.","boundary_signature":"Multiple results fail when one expected result exists."}

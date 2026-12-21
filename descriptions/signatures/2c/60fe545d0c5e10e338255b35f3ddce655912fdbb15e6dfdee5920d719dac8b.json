@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Create an edit that replaces a member site or body with a helper call.","flow_signature":"Indexed actual arguments form a call; a valid site is replaced, otherwise the function body is replaced.","boundary_signature":"Body replacement appends a newline and closing brace."}

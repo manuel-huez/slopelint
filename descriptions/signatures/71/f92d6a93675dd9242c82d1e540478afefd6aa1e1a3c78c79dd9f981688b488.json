@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Find body reuse matches for eligible templates in the supplied order.","flow_signature":"Skip templates with zero or too many uses, build a destination, then append successful replacements.","boundary_signature":"Templates outside the inclusive range of one through maxMembers are skipped."}

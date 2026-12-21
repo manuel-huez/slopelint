@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a site overlaps an occupied site in the same declaration.","flow_signature":"Stored sites are scanned; invalid starts or intersecting half-open spans indicate overlap.","boundary_signature":"Touching span endpoints do not overlap when both starts are valid."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Computes a window fingerprint and total statement node count.","flow_signature":"Window statements add their keys and node counts to a fingerprint initialized with the whole-window flag.","boundary_signature":""}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records function inputs that the body actually uses.","flow_signature":"Parameters and receiver are tracked, then first body uses become ordered input bindings.","boundary_signature":"Unused parameters and receiver are not added to the input list."}

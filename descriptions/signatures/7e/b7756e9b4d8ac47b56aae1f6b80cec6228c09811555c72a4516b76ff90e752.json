@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds bounded statement windows for later matching.","flow_signature":"Top-level supported blocks add whole windows; statement runs add windows within node, exit, and count limits.","boundary_signature":"Whole windows require supported signatures and size at most maxNodes."}

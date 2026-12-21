@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return a cached package or load and cache a dependency package by path.","flow_signature":"Path checks primary packages, then dependency cache, then calls the loader when needed.","boundary_signature":"A nil loader leaves an unloaded dependency result nil without caching it."}

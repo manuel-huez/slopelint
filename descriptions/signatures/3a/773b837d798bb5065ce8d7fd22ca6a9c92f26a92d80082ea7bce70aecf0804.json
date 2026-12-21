@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a section pattern for a statement range or rejects it.","flow_signature":"Statements pass comment, directive, node, acceptance, limit, and pattern checks before results are bound.","boundary_signature":"Exiting statements, excess counts, failed acceptance, or nil patterns return nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Confirms that a call matches a member by binding its types and values.","flow_signature":"Call at the selected site must target the function and match argument count before bindings and pattern checks.","boundary_signature":"Returns false when no call exists or the argument count differs."}

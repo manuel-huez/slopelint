@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a reflected hook function use when a matching method exists.","flow_signature":"Type, candidate names, and tag locate a method; a found function is added to the output set.","boundary_signature":"Returns false when no reflected method matches."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Verifies source changes and returns the resulting implementation or nil.","flow_signature":"Changes, packages, importer, and proof form a proposal; verification uses the configured reuse value.","boundary_signature":""}

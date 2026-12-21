@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Describes a function body as a pattern or rejects it.","flow_signature":"Expression atoms and constants form text whose layout must match the collected words.","boundary_signature":"An unclassified atom or empty text causes a nil result."}

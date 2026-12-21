@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a comment intersects a replacement span.","flow_signature":"Comments in the source file match when their positions cross the replacement bounds.","boundary_signature":"Comments ending at the start or starting at the end do not match."}

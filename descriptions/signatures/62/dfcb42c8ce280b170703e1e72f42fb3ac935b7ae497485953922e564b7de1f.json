@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decide whether a type can be passed based on its unaliased or underlying form.","flow_signature":"Reject unaliased type parameters, then accept listed basic, map, slice, pointer, channel, or interface forms.","boundary_signature":"Unlisted underlying types return false."}

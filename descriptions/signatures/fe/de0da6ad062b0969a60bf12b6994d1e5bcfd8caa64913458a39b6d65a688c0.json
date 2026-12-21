@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Filter reports to visible, uncovered target spans in stable comparison order.","flow_signature":"Reports are stably sorted; warnings may be excluded and covered target spans are deleted per package.","boundary_signature":"Sibling clone reports are removed when warnings are excluded."}

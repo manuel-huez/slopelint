@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects statement block lists from eligible production functions in a package.","flow_signature":"Functions with bodies and no generated status yield lists for each nonempty statement sequence.","boundary_signature":"Functions without bodies or marked generated produce no block lists."}

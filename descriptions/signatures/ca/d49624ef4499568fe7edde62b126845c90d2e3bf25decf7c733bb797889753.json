@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Find functions that own branches containing production edits.","flow_signature":"Each branch edit pair is scanned; a production edit marks its parent function as an owner.","boundary_signature":"The result map contains only functions with a matching production edit."}

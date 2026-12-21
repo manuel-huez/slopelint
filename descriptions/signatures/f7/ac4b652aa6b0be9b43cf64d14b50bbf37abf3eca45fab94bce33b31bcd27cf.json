@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a call passes each signature parameter its own object.","flow_signature":"Function type and argument count must match before each argument is checked against its parameter object.","boundary_signature":"A type, count, or object mismatch returns false."}

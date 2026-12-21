@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return the later of a file's end position and its last comment end.","flow_signature":"Start with the file end, extend it to the final comment end when present, then return the position.","boundary_signature":"With no comments, returns the file end."}

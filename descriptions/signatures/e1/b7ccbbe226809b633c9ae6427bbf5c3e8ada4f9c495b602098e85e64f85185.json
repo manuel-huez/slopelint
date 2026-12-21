@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return a named top-level non-generic struct type, or nil when constraints fail.","flow_signature":"Aliased type must resolve to a named type with package scope ownership and struct underlying type.","boundary_signature":"Generic, local, package-less, or non-struct types return nil."}

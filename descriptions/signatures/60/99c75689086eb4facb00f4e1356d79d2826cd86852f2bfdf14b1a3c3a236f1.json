@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Add blocks to package groups and count top level indexed functions.","flow_signature":"Each block is grouped by package; top level blocks are also recorded as functions and increment the count.","boundary_signature":"Non-top-level blocks are grouped but do not change the function count."}

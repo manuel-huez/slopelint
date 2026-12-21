@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether an expression can receive assignment in a section.","flow_signature":"Unparenthesized identifiers, pointers, selectors, and indexes pass according to declaration, update, and type checks.","boundary_signature":"Blank identifiers and pointer dereferences always return true."}

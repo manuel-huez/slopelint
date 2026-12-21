@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Recognizes selected field reads or approved zero-argument method reads.","flow_signature":"A selector on a record yields its field or method spelling when selection and purity checks pass.","boundary_signature":"Calls with arguments and unsupported selections return nil and an empty string."}

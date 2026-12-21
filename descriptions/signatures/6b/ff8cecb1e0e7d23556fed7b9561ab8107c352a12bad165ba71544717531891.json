@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether another non-test file retains an import after planned edits.","flow_signature":"Files other than the edited file are checked for matching imports not removed by changes.","boundary_signature":"Test files are skipped, and the edited file is never considered."}

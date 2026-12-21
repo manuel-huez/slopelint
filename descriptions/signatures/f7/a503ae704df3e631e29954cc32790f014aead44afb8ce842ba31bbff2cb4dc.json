@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Converts a behavior block list into a sharing block with statement data.","flow_signature":"List metadata and uses populate the block; each stored statement maps its node, shape, size, and exit flag.","boundary_signature":""}

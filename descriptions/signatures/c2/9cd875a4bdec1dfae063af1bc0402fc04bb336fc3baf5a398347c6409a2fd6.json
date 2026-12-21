@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds edits to clear imports removed by edits when they remain unused.","flow_signature":"Edits group by file; uncommented removed imports retained nowhere else add an import-node deletion edit.","boundary_signature":"Imports with documentation or comments are skipped."}

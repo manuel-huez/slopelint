@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Loads a standard package source or returns nil when unavailable.","flow_signature":"A standard import path is loaded and converted to a rewrite package with compiled files and type data.","boundary_signature":"Nil context, absent metadata, nonstandard metadata, or load errors return nil."}

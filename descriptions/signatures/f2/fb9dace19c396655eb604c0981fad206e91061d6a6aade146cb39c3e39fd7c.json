@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Keep prioritized matches whose members do not overlap earlier retained matches.","flow_signature":"Stable-sort by priority and delta, discard overlapping members, then mark retained members as used.","boundary_signature":"Equal sort keys retain input order; map iteration is not used."}

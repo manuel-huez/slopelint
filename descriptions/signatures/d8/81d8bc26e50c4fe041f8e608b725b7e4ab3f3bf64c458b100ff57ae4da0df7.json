@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Create a checked implementation that removes, moves, and redirects a function.","flow_signature":"Merge details drive source edits and call redirects; imports clear before package checks run.","boundary_signature":"Missing owner, failed edits, or failed redirects return nil before checking."}

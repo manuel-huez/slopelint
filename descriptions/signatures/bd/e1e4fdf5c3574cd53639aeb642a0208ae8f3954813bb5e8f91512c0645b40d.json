@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Create an edit that inserts quoted import paths into an AST file.","flow_signature":"Sorted path values become quoted specs, inserted inside an import group or after the package name.","boundary_signature":"An empty path map still creates an insertion edit with empty text content."}

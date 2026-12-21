@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Bind section outputs and set the assignment prefix for the pattern.","flow_signature":"Output bindings and names are collected; writes choose equals, otherwise short declaration syntax is used.","boundary_signature":"No outputs leaves the pattern with its site and no prefix."}

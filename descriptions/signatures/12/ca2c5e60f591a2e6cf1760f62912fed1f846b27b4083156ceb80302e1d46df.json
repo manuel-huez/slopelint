@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a report and consolidation plan for a matched pair of code sites.","flow_signature":"Match members supply source spans, names, proof, and line counts for one sibling clone proposal.","boundary_signature":"A valid site start changes its candidate kind and replaces its stored span."}

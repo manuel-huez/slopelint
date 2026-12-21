@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collect findings by package and optionally append matching consolidation plans.","flow_signature":"Reports create package sinks, add diagnostic plans when supplied, then return sink findings.","boundary_signature":"A nil plans pointer skips plan creation but still records findings."}

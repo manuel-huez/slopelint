@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts scanned source tokens while excluding inserted newline semicolons.","flow_signature":"The scanner advances through source bytes and counts each token except newline semicolons.","boundary_signature":"The count ends at EOF; other semicolons count."}

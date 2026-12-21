@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds measured changes and source edits to an implementation record.","flow_signature":"A result updates line, decision, and cost totals; sorted export changes and edit details are appended.","boundary_signature":""}

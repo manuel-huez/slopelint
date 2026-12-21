@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Compare consolidations by implementation presence, delta, and net line count.","flow_signature":"Implementation presence decides first; otherwise delta comparison precedes descending net line count.","boundary_signature":"An item with implementation sorts before one without."}

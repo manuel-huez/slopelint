@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a source spelling for supported basic zero values.","flow_signature":"Underlying basic type selects empty string, false, or zero; unsupported types return false.","boundary_signature":"Non-basic types and basic types outside string, boolean, or numeric classes fail."}

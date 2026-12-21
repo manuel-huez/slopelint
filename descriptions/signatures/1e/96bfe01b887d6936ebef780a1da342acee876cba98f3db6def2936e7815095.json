@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether a function overlaps recorded function or source line coverage.","flow_signature":"Check the reported function map, then test recorded lines against the function's inclusive line span.","boundary_signature":"A matching reported function returns true before line checks."}

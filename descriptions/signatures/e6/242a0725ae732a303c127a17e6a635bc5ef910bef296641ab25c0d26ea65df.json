@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Build coverage maps for reported functions, proven functions, and occupied source lines.","flow_signature":"Scan report candidates, mark functions and proof status, or mark each covered line, then return coverage.","boundary_signature":"A candidate with a function skips source line marking."}

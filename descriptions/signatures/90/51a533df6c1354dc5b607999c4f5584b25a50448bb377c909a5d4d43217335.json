@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether a workflow family has repeated shared structure.","flow_signature":"Check containing families, then test linked final calls and matching prefixes against a longer family.","boundary_signature":"Returns false when no link targets the final shared step."}

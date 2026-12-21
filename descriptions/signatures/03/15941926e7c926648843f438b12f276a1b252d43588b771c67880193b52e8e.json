@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Describe an AST node as a sibling step for comparison.","flow_signature":"Classify nodes by AST type, derive literal or call keys when possible, and return a step.","boundary_signature":"Expression statements, parentheses, selectors, and blocks produce empty steps."}

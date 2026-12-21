@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Remove and emit the stack component ending at a specified root.","flow_signature":"Stack members are visited backward, then the matching suffix is reversed and emitted.","boundary_signature":"No action occurs when the root is absent from the stack."}

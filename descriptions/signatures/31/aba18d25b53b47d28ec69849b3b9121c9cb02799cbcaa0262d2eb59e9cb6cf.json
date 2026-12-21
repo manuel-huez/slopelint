@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Group eligible function descriptions by shape, version, bindings, and signature counts.","flow_signature":"Describe eligible functions, form grouping keys from metadata, then return grouped patterns.","boundary_signature":"Processing stops when the member limit reaches zero."}

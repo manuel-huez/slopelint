@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return a verified match for sharing repeated operations across callers.","flow_signature":"Verify proposed edits, add an assumption, count repeated nonblank body lines, then return the match.","boundary_signature":"Returns no match when proposal verification fails."}

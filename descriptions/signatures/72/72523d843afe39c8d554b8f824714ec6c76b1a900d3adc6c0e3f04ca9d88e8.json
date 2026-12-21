@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decide whether a function passes the size limit check.","flow_signature":"Outline function parts and return false on any findings; otherwise return true.","boundary_signature":""}

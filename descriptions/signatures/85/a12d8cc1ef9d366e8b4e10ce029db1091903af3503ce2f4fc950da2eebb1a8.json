@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Confirm that a generated helper fits and validates each member.","flow_signature":"Find the helper, check its fit, then validate each member in order.","boundary_signature":"Returns false when the helper is missing, does not fit, or any member check fails."}

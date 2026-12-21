@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Visits every connected component in an integer graph.","flow_signature":"Each unvisited graph index starts a traversal that emits discovered components.","boundary_signature":"Zero index marks an unvisited node."}

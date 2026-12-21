@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns sorted strongly connected components that meet the minimum cycle size.","flow_signature":"Graph components are visited, qualifying node lists are sorted, then the component list is sorted.","boundary_signature":"Components smaller than the minimum cycle size are excluded."}

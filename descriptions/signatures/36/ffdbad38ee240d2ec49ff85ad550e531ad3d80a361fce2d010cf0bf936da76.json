@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Add a function shape to the index and return its operation hash.","flow_signature":"Symbols initialize if nil, the function is encoded, then eligible steps append its shape and return a hash.","boundary_signature":"Methods append only when the step count meets or exceeds the minimum."}

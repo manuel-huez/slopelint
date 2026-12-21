@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Compute fallback impact for a removal after applying supplied cuts.","flow_signature":"Track tests, drop cut edges and calls, find dependents, recheck owners, then finish the removal.","boundary_signature":"The result limit comes from the first supplied function's routine."}

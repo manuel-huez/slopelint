@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Visit graph nodes and identify strongly connected components.","flow_signature":"Depth-first frames track edges and low links, then pop a component when its root is reached.","boundary_signature":"Already visited nodes update low links only while they remain on the stack."}

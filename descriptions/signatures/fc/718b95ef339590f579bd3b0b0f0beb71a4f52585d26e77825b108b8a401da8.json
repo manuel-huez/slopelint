@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Groups eligible function patterns by shape, bindings, version, and signature counts.","flow_signature":"Functions are capped, filtered, described, keyed by metadata, and appended to matching groups.","boundary_signature":"Functions without an eligible scope file or description are skipped."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Encodes function steps into shape and detail symbol sequences.","flow_signature":"Each step kind becomes a shape identifier; a nonempty key adds a distinct detail identifier.","boundary_signature":"Empty keys leave detail equal to shape."}

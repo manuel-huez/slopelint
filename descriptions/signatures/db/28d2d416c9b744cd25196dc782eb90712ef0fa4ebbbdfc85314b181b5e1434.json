@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Create an edit describing a repeated workflow and its checks.","flow_signature":"Workflow family members and links populate a plan, which is compared and returned as an edit.","boundary_signature":"The first member supplies steps, target selection, and optional output field analysis."}

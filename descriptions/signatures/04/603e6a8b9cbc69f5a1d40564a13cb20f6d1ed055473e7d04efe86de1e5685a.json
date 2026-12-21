@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Update change equivalence scope and proof, and count available counterexamples.","flow_signature":"Model results select all-input, production, test, or existing proof status before recording examples.","boundary_signature":"A nil report skips both modeled and counterexample counts."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Append a workflow variation when its values differ.","flow_signature":"Compare supplied text values, then append position, kind, and values to the workflow.","boundary_signature":"Identical values leave the workflow unchanged."}

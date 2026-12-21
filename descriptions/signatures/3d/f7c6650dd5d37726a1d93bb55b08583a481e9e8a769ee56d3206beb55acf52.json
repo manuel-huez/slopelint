@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decides whether a repository rule is checked under the current options.","flow_signature":"The rule kind and severity select unconditional handling or the repository dead-code option.","boundary_signature":"The similarity issue kind always returns false; unknown warning rules use the option."}

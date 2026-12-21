@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns input classes and reuse links while tracing workflow inputs.","flow_signature":"Anchored step ports resolve operands, add links from prior calls, and classify call inputs.","boundary_signature":"Ports with nil operand roots are skipped."}

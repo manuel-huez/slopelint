@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Produces edits for uncovered workflow families that are not repeated.","flow_signature":"Matches form extended families; coverage filters candidates, and proposals are returned for families not repeated.","boundary_signature":"Already joined matches and covered families are skipped."}

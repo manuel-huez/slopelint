@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record workflow variation values at a gap between steps.","flow_signature":"Choose a position from the step index, replace empty values, then record workflow behavior.","boundary_signature":"Index zero uses the position before step one."}

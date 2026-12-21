@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Analyze a program and return sorted state, workflow, and guard findings.","flow_signature":"Program packages and functions populate indexes, then sorted functions generate proposals and findings.","boundary_signature":"A nil package or missing type package is excluded from the package index."}

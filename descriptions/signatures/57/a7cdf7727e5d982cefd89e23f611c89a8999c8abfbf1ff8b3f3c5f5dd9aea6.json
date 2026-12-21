@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record detected parameter and result signature changes in a removal report.","flow_signature":"Affected owners are sorted, checked for unused or fixed values, then changes are stored.","boundary_signature":"Test references are marked only when an input exists and an owner gains changes."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Build a test dependency message for a removal.","flow_signature":"Positive test totals add a reference warning, and listed tests add the first test name.","boundary_signature":"Zero totals and no listed tests produce an empty string."}

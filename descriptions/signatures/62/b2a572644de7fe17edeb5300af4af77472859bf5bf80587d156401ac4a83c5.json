@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Add workflow output connections and report varying output fields.","flow_signature":"Named output fields create connections, then merged options are sorted and checked for variations.","boundary_signature":"Only the first workflow member supplies the output record and field names."}

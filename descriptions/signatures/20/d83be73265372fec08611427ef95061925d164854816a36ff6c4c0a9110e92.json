@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Compare workflow member paths and record gaps and staged inputs.","flow_signature":"Member edges map uses to sources, then path steps form gaps around shared steps for reporting.","boundary_signature":"Repeated unmatched steps within one gap are joined with the literal phrase then."}

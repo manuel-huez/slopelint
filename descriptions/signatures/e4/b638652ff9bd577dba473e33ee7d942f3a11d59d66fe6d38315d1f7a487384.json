@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether links or reused inputs connect a shared workflow action.","flow_signature":"Links and reuse join components, then shared actions are checked for inclusion and yield a boolean.","boundary_signature":"Returns false immediately when the link list is empty."}

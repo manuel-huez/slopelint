@@ -6,6 +6,7 @@ import (
 	"go/types"
 	"slices"
 
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	"github.com/manuel-huez/slopelint/internal/lint/observe/model"
 	"golang.org/x/tools/go/ssa"
 )
@@ -33,6 +34,25 @@ type Gap struct {
 	Files   *token.FileSet
 	Kind    string
 	Message string
+}
+
+// NamedTest identifies a Go test with one *testing.T parameter.
+func (d Routine) NamedTest() bool {
+	fn := d.Function
+	if !d.TestEntry || fn == nil || !astutil.TestName(fn.Name(), "Test") ||
+		len(fn.Params) != 1 || fn.Signature.Results().Len() != 0 ||
+		fn.Signature.Recv() != nil || fn.TypeParams().Len() != 0 {
+		return false
+	}
+
+	pointer, ok := types.Unalias(fn.Params[0].Type()).(*types.Pointer)
+	if !ok {
+		return false
+	}
+
+	t, ok := types.Unalias(pointer.Elem()).(*types.Named)
+
+	return ok && t.Obj().Pkg() != nil && t.Obj().Pkg().Path() == "testing" && t.Obj().Name() == "T"
 }
 
 type outcome uint8

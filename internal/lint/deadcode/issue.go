@@ -473,7 +473,11 @@ func (sim *Program) inputImpact(
 	report *observe.Report,
 ) string {
 	sites := scan.sites[key]
-	evidence := sim.graph.inputEvidence(sites, scan)
+
+	evidence := ""
+	if writers := testWriters(sites); writers != "" {
+		evidence = ". Test assignments in " + writers
+	}
 
 	decl := sim.graph.candidates[key]
 
@@ -547,38 +551,6 @@ func (edit *inputEdit) summary(impact observe.InputImpact) string {
 	return message
 }
 
-func (graph *deadCodeGraph) inputEvidence(
-	sites []fieldSite,
-	scan *usageScan,
-) string {
-	writers := testWriters(sites)
-	if writers == "" {
-		return ""
-	}
-
-	for _, guard := range sites {
-		if guard.test || guard.sel == nil || guard.fn == nil || !guard.returnsForZero() {
-			continue
-		}
-
-		key := graph.liveFunction(guard)
-		if key == "" {
-			continue
-		}
-
-		if evidence := scan.signatures.inputEvidence(
-			graph.candidates[key],
-			guard,
-			sites,
-			graph.edges,
-		); evidence != "" {
-			return evidence
-		}
-	}
-
-	return ". Test assignments in " + writers
-}
-
 func (graph *deadCodeGraph) sourceBody(obj *types.Func) observe.Body {
 	key := deadCodeObjectKey(obj)
 	decl := graph.candidates[key]
@@ -594,116 +566,6 @@ func (graph *deadCodeGraph) sourceBody(obj *types.Func) observe.Body {
 		Info:            decl.pkg.TypesInfo,
 		TargetDependent: graph.usesBuildTarget(key),
 	}
-}
-
-func (scan *signatureScan) inputEvidence(
-	root deadCodeDecl,
-	guard fieldSite,
-	sites []fieldSite,
-	edges deadCodeEdges,
-) string {
-	obj, ok := root.obj.(*types.Func)
-	if !ok {
-		return ""
-	}
-
-	// A changed recursive result can affect a later score via an opaque
-	// helper, even if the outer calls appear identical.
-	key := deadCodeObjectKey(obj)
-
-	sig := scan.functions[key]
-	if sig == nil || sig.fixed {
-		return ""
-	}
-
-	if _, recursive := edges.reachable(edges[key])[key]; recursive {
-		return ""
-	}
-
-	probe := observe.Probe{
-		Target:  scan.lookup.Stable(obj),
-		Resolve: scan.lookup.Stable,
-		Limit:   root.pkg.MaxStates,
-	}
-
-	// Keep the original field scenarios first under the shared limit.
-	var tests []fieldSite
-
-	for _, site := range sites {
-		if site.test && site.use&fieldInput != 0 {
-			tests = append(tests, site)
-		}
-	}
-
-	scan.checkInputTests(&probe, append(tests, sig.tests...))
-
-	return probe.Evidence(
-		selectorBase(guard),
-		guard.pkg.TypesInfo.Selections[guard.sel],
-		root.pkg.FSet,
-	)
-}
-
-func (scan *signatureScan) checkInputTests(probe *observe.Probe, tests []fieldSite) {
-	seen := make(map[*ast.FuncDecl]bool)
-	for _, site := range tests {
-		if site.fn == nil || seen[site.fn] {
-			continue
-		}
-
-		seen[site.fn] = true
-		if len(seen) > probe.Limit {
-			break
-		}
-
-		test, ok := site.pkg.TypesInfo.Defs[site.fn.Name].(*types.Func)
-		if !ok {
-			continue
-		}
-
-		probe.CheckTest(scan.calls.program.FuncValue(test), site.pkg.FSet)
-	}
-}
-
-func (site fieldSite) returnsForZero() bool {
-	if site.fn.Body == nil || len(site.fn.Body.List) <= 1 {
-		return false
-	}
-
-	guard, ok := site.fn.Body.List[0].(*ast.IfStmt)
-	if !ok || guard.Init != nil || guard.Else != nil || len(guard.Body.List) != 1 {
-		return false
-	}
-
-	ret, ok := guard.Body.List[0].(*ast.ReturnStmt)
-	if !ok {
-		return false
-	}
-
-	for _, result := range ret.Results {
-		v := site.pkg.TypesInfo.Types[result]
-		if v.Value == nil && !v.IsNil() {
-			return false
-		}
-	}
-
-	return site.zeroTest(ast.Unparen(guard.Cond))
-}
-
-func (site fieldSite) zeroTest(expr ast.Expr) bool {
-	// In len(load().items) == 0, load still runs on the early return.
-	if _, direct := ast.Unparen(site.sel.X).(*ast.Ident); !direct {
-		return false
-	}
-
-	if negation, ok := expr.(*ast.UnaryExpr); ok {
-		return negation.Op == token.NOT && ast.Unparen(negation.X) == site.sel
-	}
-
-	test, ok := expr.(*ast.BinaryExpr)
-
-	return ok && test.Op == token.EQL &&
-		site.comparesZero(test.X, test.Y)
 }
 
 func (decl deadCodeDecl) fieldIssue(kind string, message string) Finding {

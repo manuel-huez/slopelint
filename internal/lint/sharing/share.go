@@ -4,7 +4,6 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"reflect"
 	"strconv"
 	"strings"
 
@@ -28,21 +27,23 @@ const (
 	maxChecks    = 32
 )
 
-// Find compares declarations from one package. The index deliberately
-// ignores identifier spelling and concrete types. Neither shape nor
-// successful compilation alone is grounds to report a replacement.
-func Find(p rewrite.Package, decls []*ast.FuncDecl, paramLimit int, reuse rewrite.Reuse) []Match {
-	groups, order := candidateGroups(p, decls)
-
+// Find checks groups of typed declarations with matching operations in one
+// package. A shared key alone never justifies a replacement.
+func Find(
+	p rewrite.Package,
+	groups [][]*ast.FuncDecl,
+	paramLimit int,
+	reuse rewrite.Reuse,
+) []Match {
 	var results []Match
 
 	checks := maxChecks
-	for _, k := range order {
-		if len(groups[k]) < 2 || checks == 0 {
+	for _, decls := range groups {
+		if len(decls) < 2 || checks == 0 {
 			continue
 		}
 
-		candidates := describe(p, groups[k])
+		candidates := describe(p, decls)
 		for _, group := range candidates {
 			if len(group) < 2 || checks == 0 {
 				continue
@@ -64,32 +65,6 @@ func Find(p rewrite.Package, decls []*ast.FuncDecl, paramLimit int, reuse rewrit
 	}
 
 	return results
-}
-
-func candidateGroups(
-	p rewrite.Package,
-	decls []*ast.FuncDecl,
-) (map[string][]*ast.FuncDecl, []string) {
-	groups := make(map[string][]*ast.FuncDecl)
-
-	var order []string
-
-	for _, fn := range decls {
-		key := shape(p, fn)
-		if key == "" {
-			continue
-		}
-
-		if len(groups[key]) == 0 {
-			order = append(order, key)
-		}
-
-		if len(groups[key]) < maxMembers {
-			groups[key] = append(groups[key], fn)
-		}
-	}
-
-	return groups, order
 }
 
 func (h *helper) check(p rewrite.Package, edits []rewrite.Edit, reuse rewrite.Reuse) (Match, bool) {
@@ -129,27 +104,20 @@ func (h *helper) check(p rewrite.Package, edits []rewrite.Edit, reuse rewrite.Re
 	return m, true
 }
 
-func shape(p rewrite.Package, fn *ast.FuncDecl) string {
+func eligible(p rewrite.Package, fn *ast.FuncDecl) bool {
 	body := fn.Body
-	if body == nil || fn.Name.Name == "init" || fn.Name.Name == "_" || rewrite.Directive(fn.Doc) {
-		return ""
+	if fn.Name.Name == "init" || fn.Name.Name == "_" || rewrite.Directive(fn.Doc) {
+		return false
 	}
 
 	file := p.FSet.File(body.Pos())
 	if file == nil || file.Line(body.End())-file.Line(body.Pos()) < minBodyLines {
-		return ""
+		return false
 	}
 
-	obj, ok := p.TypesInfo.Defs[fn.Name].(*types.Func)
-	if !ok || !supported(obj.Signature()) {
-		return ""
+	if !supported(p.TypesInfo.Defs[fn.Name].(*types.Func).Signature()) {
+		return false
 	}
-
-	return operations(p.TypesInfo, body)
-}
-
-func operations(info *types.Info, body *ast.BlockStmt) string {
-	var key strings.Builder
 
 	count, statements := 0, 0
 	for n := range ast.Preorder(body) {
@@ -159,19 +127,12 @@ func operations(info *types.Info, body *ast.BlockStmt) string {
 			statements++
 		}
 
-		if count > maxNodes || !movable(info, n) {
-			return ""
+		if count > maxNodes || !movable(p.TypesInfo, n) {
+			return false
 		}
-
-		key.WriteString(reflect.TypeOf(n).Elem().Name())
-		key.WriteByte(0)
 	}
 
-	if statements <= 1 {
-		return ""
-	}
-
-	return key.String()
+	return statements > 1
 }
 
 func supported(sig *types.Signature) bool {
@@ -238,13 +199,23 @@ func describe(p rewrite.Package, funcs []*ast.FuncDecl) [][]*pattern {
 
 	var groups [][]*pattern
 
+	remaining := maxMembers
 	for _, fn := range funcs {
-		file := p.File(fn.Pos())
-		if file == nil {
+		if remaining == 0 {
+			break
+		}
+
+		if !eligible(p, fn) {
 			continue
 		}
 
+		remaining--
+
 		b := scope(p, fn)
+		if b.file == nil {
+			continue
+		}
+
 		b.arguments(p.TypesInfo.Defs[fn.Name].(*types.Func).Signature())
 
 		m := b.describe()
@@ -254,7 +225,7 @@ func describe(p rewrite.Package, funcs []*ast.FuncDecl) [][]*pattern {
 
 		k := key{
 			m.shape,
-			p.TypesInfo.FileVersions[file],
+			p.TypesInfo.FileVersions[b.file],
 			m.fixedBindings(),
 			len(m.inputs),
 			m.signature.Results().Len(),

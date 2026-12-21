@@ -70,7 +70,9 @@ func (c predicate) errorOnly() (*ssa.Call, int) {
 		v, other = other, v
 	}
 
-	if !model.IsNilConstant(other) || !isBuiltinError(v.Type()) || !soleUse(v, cmp) ||
+	if !model.IsNilConstant(other) ||
+		!types.Identical(v.Type(), types.Universe.Lookup("error").Type()) ||
+		!soleUse(v, cmp) ||
 		!soleUse(cmp, c.branch) {
 		return nil, 0
 	}
@@ -712,4 +714,14 @@ func limitedSource(a *ssa.Alloc, use ssa.Instruction) (ssa.Value, ssa.Instructio
 	}
 
 	return init.Val, init
+}
+
+func onlyLoads(addr ssa.Value) bool {
+	for _, ref := range *addr.Referrers() {
+		if op, ok := ref.(*ssa.UnOp); !ok || op.Op != token.MUL {
+			return false
+		}
+	}
+
+	return true
 }

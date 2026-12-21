@@ -76,6 +76,45 @@ func (s *workflowStep) container() *ast.CompositeLit {
 	return s.literal
 }
 
+func (step *workflowStep) locate(site ssa.CallInstruction) {
+	if step.call != nil {
+		return
+	}
+
+	pos := site.Common().Pos()
+
+	ast.PreorderStack(step.owner().Syntax(), nil, func(n ast.Node, stack []ast.Node) bool {
+		if pos < n.Pos() || pos >= n.End() {
+			return false
+		}
+
+		call, ok := n.(*ast.CallExpr)
+		if !ok || call.Lparen != pos {
+			return true
+		}
+
+		step.call = call
+
+		for i, node := range slices.Backward(stack) {
+			switch node.(type) {
+			case *ast.KeyValueExpr:
+				if i > 0 {
+					step.literal, _ = stack[i-1].(*ast.CompositeLit)
+				}
+
+				step.statement = node
+
+				return false
+			case ast.Stmt:
+				step.statement = node
+				return false
+			}
+		}
+
+		return false
+	})
+}
+
 // A keyed literal can be a whole shared operation inside otherwise
 // unrelated callers. The same calls must build the same fields of the
 // same named type. The other fields must be values a caller can pass.
@@ -242,7 +281,7 @@ func (o *workflowOutput) field(elt ast.Expr, info *types.Info, calls map[*ast.Ca
 	return true
 }
 
-func (g *workflowGroup) outputFields(f *workflowFamily, parts []workflowPart) {
+func (g *workflowGroup) outputFields(f *workflowFamily) {
 	o := f.members[0].output
 	record := o.typ.Obj().Name()
 	w := g.plan.Workflow
@@ -265,21 +304,10 @@ func (g *workflowGroup) outputFields(f *workflowFamily, parts []workflowPart) {
 		full := record + "." + field
 
 		kind, values := f.outputValues(field)
-		if kind == workflowOption && sameText(values) {
-			continue
-		}
-
-		if !sameText(values) {
-			g.variation(full, kind, values)
-		}
+		g.variation(full, kind, values)
 
 		if kind == workflowShape && g.field == "" {
 			g.field = full
-		}
-
-		parts[0].body = append(parts[0].body, "Accept "+full+" from each caller")
-		if _, existing := o.options[field]; !existing {
-			parts[0].body = append(parts[0].body, "Set "+full+" in the shared result")
 		}
 	}
 }

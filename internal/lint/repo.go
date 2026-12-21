@@ -166,8 +166,7 @@ func (opts Options) checksRepoRule(rule string) bool {
 	switch rule {
 	case smellcheck.SiblingClone:
 		return true
-	case "duplicate_test_case",
-		"ineffective_assertion",
+	case "ineffective_assertion",
 		"unused_result",
 		"unasserted_result",
 		constantResultKind,

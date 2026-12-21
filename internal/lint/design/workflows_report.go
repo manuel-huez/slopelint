@@ -43,14 +43,18 @@ func (s *workflowSearch) proposal(f *workflowFamily) edit {
 	g.plan.Target = g.plan.Workflow.Members[0]
 	g.plan.Tests = s.program.TestReferences(g.functions())
 
-	parts := g.compare(f)
+	g.compare(f)
+
 	if first.output != nil {
-		g.outputFields(f, parts)
+		g.outputFields(f)
 	}
 
-	g.estimate(f, parts)
+	g.plan.Action = g.action(first.shared)
+	g.plan.Limits = []string{
+		"One path per implementation, with at most one loop iteration. Registration does NOT imply execution. Check alternate exits, aliases and cleanup order.",
+	}
 
-	return g.finish(first.shared)
+	return g.edit
 }
 
 // A callback is part of the test evidence for the declaration that
@@ -182,60 +186,4 @@ func (g *workflowGroup) action(steps []*workflowStep) string {
 	}
 
 	return action
-}
-func (g *workflowGroup) finish(steps []*workflowStep) edit {
-	w := g.plan.Workflow
-
-	g.plan.AddedLines = len(w.Additions)
-	if w.FirstStep != 0 {
-		steps = steps[w.FirstStep-1 : w.LastStep]
-	}
-
-	g.plan.Action = g.action(steps)
-
-	g.plan.Limits = []string{
-		"One path per implementation, with at most one loop iteration. Registration does NOT imply execution. Check alternate exits, aliases and cleanup order.",
-	}
-	if w.Limit != "" {
-		g.plan.Limits = append(g.plan.Limits, w.Limit)
-	}
-
-	if w.FirstStep != 0 {
-		if g.field == "" && w.Limit != "" {
-			g.plan.Action += ". Keep deferred cleanup with the caller"
-		}
-
-		g.plan.Limits = append(
-			g.plan.Limits,
-			"Retain member 1 as the template. Count each repeated line once. Each entry in workflow.additions costs one line. Verify the proposed boundary before sharing.",
-		)
-	}
-
-	return g.edit
-}
-
-// Only one-line charges for repeated source are shared between plans.
-// An overlap does not lower the cost of either independent proposal.
-func markWorkflowOverlaps(edits []edit) {
-	type line struct {
-		file string
-		n    int
-	}
-
-	owners := make(map[line][]*observe.WorkflowPlan)
-
-	for _, e := range edits {
-		for _, span := range e.plan.Removed {
-			key := line{span.Start.Filename, span.Start.Line}
-			owners[key] = append(owners[key], e.plan.Workflow)
-		}
-	}
-
-	for _, plans := range owners {
-		if len(plans) > 1 {
-			for _, w := range plans {
-				w.OverlappingLines++
-			}
-		}
-	}
 }

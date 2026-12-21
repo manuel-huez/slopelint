@@ -428,7 +428,7 @@ func writeBranchReport(out io.Writer, report *observe.Report) error {
 	if len(report.Refactorings) > 0 {
 		fmt.Fprintf(
 			&b,
-			"  %d structural alternatives. See steps, differences and limits in branches.refactorings with -json\n",
+			"  %d structural alternatives. See evidence and limits in branches.refactorings with -json\n",
 			len(report.Refactorings),
 		)
 	}
@@ -482,20 +482,6 @@ func writeBranchReport(out io.Writer, report *observe.Report) error {
 			&b,
 			"  %d groups of tests reject the same changes if reached. See branches.testOverlap with -json\n",
 			len(report.TestOverlap),
-		)
-	}
-
-	fmt.Fprintf(
-		&b,
-		"  Indexed %d cases from %d of %d Go tests for duplicate checks\n",
-		report.IndexedCases, report.IndexedTests, report.Tests,
-	)
-
-	if report.UnverifiedMatches > 0 {
-		fmt.Fprintf(
-			&b,
-			"  Skipped %d matching cases with unproven repeatability\n",
-			report.UnverifiedMatches,
 		)
 	}
 

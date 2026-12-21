@@ -251,22 +251,34 @@ func (existing behaviorReports) sharedBodies(
 	pkgs []*Package,
 	analysis *behaviorSSAAnalysis,
 	byDecl map[*ast.FuncDecl]*behaviorCandidate,
-	skip map[*ast.FuncDecl]bool,
-	reserved map[*token.File]map[int]bool,
+	shapes map[*ast.FuncDecl]uint64,
+	used cloneCoverage,
 	reuse rewrite.Reuse,
 ) behaviorReports {
 	var reports behaviorReports
 
-	fixed := existing.provenFunctions()
-
 	for _, pkg := range pkgs {
-		var decls []*ast.FuncDecl
+		var groups [][]*ast.FuncDecl
+
+		index := make(map[uint64]int)
 
 		for _, fn := range analysis.candidates[pkg] {
-			decl, ok := fn.syntax.(*ast.FuncDecl)
-			if ok && !fixed[decl] {
-				decls = append(decls, decl)
+			decl, _ := fn.syntax.(*ast.FuncDecl)
+
+			key, ok := shapes[decl]
+			if !ok {
+				continue
 			}
+
+			i, exists := index[key]
+			if !exists {
+				i = len(groups)
+				index[key] = i
+
+				groups = append(groups, nil)
+			}
+
+			groups[i] = append(groups[i], decl)
 		}
 
 		src := rewrite.Package{
@@ -275,18 +287,18 @@ func (existing behaviorReports) sharedBodies(
 			TypesPkg:  pkg.TypesPkg,
 			TypesInfo: pkg.TypesInfo,
 		}
-		for _, match := range sharing.Find(src, decls, funcParamLimit, reuse) {
+		for _, match := range sharing.Find(src, groups, funcParamLimit, reuse) {
 			shared := sharedReport(match, byDecl)
 
 			attached := existing.enrich(shared, match)
 			if !attached && slices.ContainsFunc(match.Members, func(fn *ast.FuncDecl) bool {
-				return skip[fn] || touchesReserved(pkg.FSet, fn, reserved)
+				return used.overlaps(pkg.FSet, fn)
 			}) {
 				continue
 			}
 
 			for _, decl := range match.Members {
-				skip[decl] = true
+				used.reported[decl] = true
 			}
 
 			if !attached {
@@ -296,18 +308,6 @@ func (existing behaviorReports) sharedBodies(
 	}
 
 	return reports
-}
-
-func (existing behaviorReports) provenFunctions() map[*ast.FuncDecl]bool {
-	fixed := make(map[*ast.FuncDecl]bool)
-
-	for _, report := range existing {
-		if report.kind == behaviorCloneKind || report.sameDecision {
-			fixed[report.source.fn], fixed[report.target.fn] = true, true
-		}
-	}
-
-	return fixed
 }
 
 // A parametric diagnostic can already own one of the repeated regions.
@@ -351,13 +351,13 @@ func (existing behaviorReports) enrich(shared behaviorReport, match sharing.Matc
 	return false
 }
 
-func touchesReserved(
-	set *token.FileSet,
-	fn *ast.FuncDecl,
-	reserved map[*token.File]map[int]bool,
-) bool {
+func (used cloneCoverage) overlaps(set *token.FileSet, fn *ast.FuncDecl) bool {
+	if used.reported[fn] {
+		return true
+	}
+
 	f := set.File(fn.Pos())
-	for line := range reserved[f] {
+	for line := range used.lines[f] {
 		if f.Line(fn.Pos()) <= line && line <= f.Line(fn.End()) {
 			return true
 		}
@@ -412,18 +412,19 @@ func (reports behaviorReports) siblings(
 	// Attach a generated implementation to the same (widest) diagnostic
 	// that will survive removal of overlapping code sections.
 	slices.SortStableFunc(reports, compareReports)
-	skip, reserved := reports.occupied()
-	shared := reports.sharedBodies(pkgs, analysis, byDecl, skip, reserved, plans.Reuse)
+	used := reports.occupied()
 	stats := &plans.Comparisons
 
 	byFunction := make(map[*ast.FuncDecl]*sibling.Function)
 
-	var functions []*sibling.Function
+	var search sibling.Index
+
+	shapes := make(map[*ast.FuncDecl]uint64)
 
 	for _, pkg := range pkgs {
 		for _, fn := range analysis.named[pkg] {
 			decl := fn.syntax.(*ast.FuncDecl)
-			if skip[decl] {
+			if used.proven[decl] {
 				continue
 			}
 
@@ -431,7 +432,7 @@ func (reports behaviorReports) siblings(
 
 			source := &sibling.Function{
 				Decl: decl, Package: pkg.TypesPkg.Path(), Signature: fn.signature,
-				Filename: file.Name(), Span: byDecl[decl].span(), Reserved: reserved[file],
+				Filename: file.Name(), Span: byDecl[decl].span(), Reserved: used.lines[file],
 			}
 			if source.Span.Lines < sibling.MinLines {
 				continue
@@ -445,7 +446,7 @@ func (reports behaviorReports) siblings(
 			}
 
 			byFunction[decl] = source
-			functions = append(functions, source)
+			shapes[decl] = search.Add(source)
 		}
 	}
 
@@ -464,35 +465,49 @@ func (reports behaviorReports) siblings(
 		}
 	}
 
-	return append(shared, siblingReports(sibling.Compare(functions, stats), byDecl)...)
+	shared := reports.sharedBodies(pkgs, analysis, byDecl, shapes, used, plans.Reuse)
+
+	return append(shared, siblingReports(search.Compare(used.reported, stats), byDecl)...)
 }
 
-// Keep whole-function matches and their sections out of the heuristic
-// search. A different, disjoint section can still be worth extracting.
-func (reports behaviorReports) occupied() (map[*ast.FuncDecl]bool, map[*token.File]map[int]bool) {
-	skip := make(map[*ast.FuncDecl]bool)
-	reserved := make(map[*token.File]map[int]bool)
+// A checked edit may strengthen a reported match. Once proven, a whole
+// function needs no further search. Disjoint sections stay eligible.
+type cloneCoverage struct {
+	reported, proven map[*ast.FuncDecl]bool
+	lines            map[*token.File]map[int]bool
+}
+
+func (reports behaviorReports) occupied() cloneCoverage {
+	used := cloneCoverage{
+		reported: make(map[*ast.FuncDecl]bool),
+		proven:   make(map[*ast.FuncDecl]bool),
+		lines:    make(map[*token.File]map[int]bool),
+	}
 
 	for _, r := range reports {
 		for _, c := range []*behaviorCandidate{r.source, r.target} {
 			if c.fn != nil {
-				skip[c.fn] = true
+				used.reported[c.fn] = true
+				if r.kind == behaviorCloneKind || r.sameDecision {
+					used.proven[c.fn] = true
+				}
+
 				continue
 			}
 
 			f := c.pkg.FSet.File(c.pos)
-			if reserved[f] == nil {
-				reserved[f] = make(map[int]bool)
+			if used.lines[f] == nil {
+				used.lines[f] = make(map[int]bool)
 			}
 
 			end := f.PositionFor(c.end-1, false).Line
 			for line := f.PositionFor(c.pos, false).Line; line <= end; line++ {
-				reserved[f][line] = true
+				used.lines[f][line] = true
 			}
 		}
 	}
 
-	return skip, reserved
+	return used
 }
 
 func siblingReports(
@@ -616,7 +631,9 @@ func siblingStep(info *types.Info, node ast.Node, analysis *behaviorSSAAnalysis)
 	case *ast.ExprStmt, *ast.ParenExpr, *ast.SelectorExpr, *ast.BlockStmt:
 		return sibling.Step{}
 	case *ast.BasicLit:
-		return sibling.Step{Kind: n.Kind.String(), Key: n.Value}
+		// Literal spelling belongs to detail. A rune and an integer can
+		// have the same type after assignment or comparison.
+		return sibling.Step{Kind: "literal", Key: n.Value}
 	case *ast.RangeStmt, *ast.ForStmt:
 		return sibling.Step{Kind: "loop"}
 	case *ast.CallExpr:

@@ -8,6 +8,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	"github.com/manuel-huez/slopelint/internal/lint/observe/model"
 	"golang.org/x/tools/go/ssa"
 )
@@ -144,7 +145,7 @@ func totalOperation(ref ssa.Instruction, paths ...bindings) ssa.Value {
 func totalScalar(v ssa.Value, paths ...bindings) bool {
 	switch op := v.(type) {
 	case *ssa.Convert:
-		return integerType(op.X.Type()) && integerType(op.Type())
+		return astutil.IsInteger(op.X.Type()) && astutil.IsInteger(op.Type())
 	case *ssa.UnOp:
 		return op.Op == token.NOT || op.Op == token.SUB || op.Op == token.XOR
 	case *ssa.BinOp:
@@ -571,4 +572,15 @@ func (c comparison) indexed(x, index ssa.Value) (int, bool) {
 	}
 
 	return 0, false
+}
+
+// Field and index addresses have already passed their own checks. An
+// arbitrary pointer might be nil on just one of the two paths.
+func localAddress(v ssa.Value) bool {
+	switch v.(type) {
+	case *ssa.Alloc, *ssa.FieldAddr, *ssa.IndexAddr:
+		return true
+	default:
+		return false
+	}
 }

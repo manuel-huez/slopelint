@@ -8,6 +8,7 @@ import (
 	"math/bits"
 	"slices"
 
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	"golang.org/x/tools/go/ssa"
 )
 
@@ -19,11 +20,6 @@ import (
 type linearDelta map[ssa.Value]uint64
 
 const negative = ^uint64(0)
-
-func integerType(t types.Type) bool {
-	b, ok := t.Underlying().(*types.Basic)
-	return ok && b.Info()&types.IsInteger != 0
-}
 
 func word(x constant.Value) (uint64, bool) {
 	if x == nil || x.Kind() != constant.Int {
@@ -148,7 +144,7 @@ func (a *algebra) linear(d linearDelta, op *ssa.BinOp, scale uint64) bool {
 }
 
 func (a *algebra) subtract(x, y ssa.Value) (linearDelta, bool) {
-	if !integerType(x.Type()) || !types.Identical(x.Type(), y.Type()) {
+	if !astutil.IsInteger(x.Type()) || !types.Identical(x.Type(), y.Type()) {
 		return nil, false
 	}
 
@@ -252,7 +248,7 @@ func (r *relation) sameCalculation(x, y ssa.Value) bool {
 	// Arithmetic on floats can be fused or rounded differently. Even
 	// equal concatenations may expose different string backing stores.
 	if !totalScalar(x) || !totalScalar(y) ||
-		!integerType(x.Type()) && x.Type().Underlying() != types.Typ[types.Bool] {
+		!astutil.IsInteger(x.Type()) && x.Type().Underlying() != types.Typ[types.Bool] {
 		return false
 	}
 
@@ -701,7 +697,7 @@ func (c changedValues) scaled(x *ssa.BinOp) (linearDelta, bool) {
 // parameters. Two invocations must never share a symbol for an opaque
 // call, an address, a capture or a previous iteration inside the callee.
 func (p bindings) returnFormula(v ssa.Value) linearDelta {
-	if !integerType(v.Type()) {
+	if !astutil.IsInteger(v.Type()) {
 		return nil
 	}
 
@@ -718,7 +714,7 @@ func (p bindings) returnFormula(v ssa.Value) linearDelta {
 		}
 
 		param, ok := x.(*ssa.Parameter)
-		if !ok || param.Parent() != v.Parent() || !integerType(x.Type()) {
+		if !ok || param.Parent() != v.Parent() || !astutil.IsInteger(x.Type()) {
 			return nil
 		}
 	}
@@ -770,7 +766,7 @@ func (p bindings) binary(x *ssa.BinOp) fact {
 	left, right := p.get(x.X), p.get(x.Y)
 
 	value := evaluateBinary(x, left, right)
-	if value.known() || !integerType(x.X.Type()) {
+	if value.known() || !astutil.IsInteger(x.X.Type()) {
 		return value
 	}
 

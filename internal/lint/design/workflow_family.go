@@ -1,13 +1,14 @@
 package design
 
 import (
+	"go/ast"
 	"slices"
 
 	"golang.org/x/tools/go/ssa"
 )
 
 // Each lane is one real path through one implementation. Keep the
-// unaligned operations, including calls to helpers, for the edit plan.
+// unaligned operations, including calls to helpers, to report differences.
 type workflowLane struct {
 	root         *workflowBody
 	path, shared []*workflowStep
@@ -93,6 +94,39 @@ func (l workflowLane) unmatched() int {
 	return delta
 }
 
+// Three nested calls in one expression are not a workflow. Count
+// distinct statements and the separate fields of a constructed record.
+// Use syntax rather than line breaks, including for compact one-line Go.
+func (l workflowLane) substantial() bool {
+	sites := map[ast.Node]bool{}
+	writes := 0
+	local := false
+
+	for _, step := range l.shared {
+		if !step.anchor {
+			continue
+		}
+
+		switch op := step.ins.(type) {
+		case *ssa.Store:
+			writes++
+		case ssa.CallInstruction:
+			step.locate(op)
+
+			if step.statement != nil {
+				sites[step.statement] = true
+			}
+		}
+		// Forwarding to a matching helper is not another implementation.
+		local = local || step.owner() == l.root.fn
+		if local && len(sites)+writes >= workflowStages {
+			return true
+		}
+	}
+
+	return false
+}
+
 func (l workflowLane) crossesHelpers() bool {
 	var fn *ssa.Function
 
@@ -126,7 +160,7 @@ func (f *workflowFamily) add(l workflowLane) bool {
 	classes, reuse := l.traceInputs(f.classes)
 
 	links := intersection(f.links, l.edges)
-	if !state && !l.connected(links, reuse, 0, len(l.shared)) {
+	if !state && !l.connected(links, reuse) {
 		return false
 	}
 
@@ -188,30 +222,24 @@ func (group *workflowComponent) include(action string) bool {
 
 // Find one connected set of three distinct calls with a result handoff.
 // State writes also carry inputs for reporting, but cannot supply a call.
-func (l workflowLane) connected(links []workflowLink, reuse []workflowReuse, first, end int) bool {
+func (l workflowLane) connected(links []workflowLink, reuse []workflowReuse) bool {
 	if len(links) == 0 {
 		return false
 	}
 
-	groups := make([]workflowComponent, end)
+	groups := make([]workflowComponent, len(l.shared))
 	for _, link := range links {
-		if link.from < first || link.to >= end {
-			continue
-		}
-
 		if _, call := l.shared[link.to].ins.(ssa.CallInstruction); call {
 			groups[link.from].join(&groups[link.to]).result = true
 		}
 	}
 
 	for _, e := range reuse {
-		if e.first.step >= first && e.second.step < end {
-			groups[e.first.step].join(&groups[e.second.step])
-		}
+		groups[e.first.step].join(&groups[e.second.step])
 	}
 
-	for i := first; i < end; i++ {
-		if groups[i].include(l.shared[i].action) {
+	for i, step := range l.shared {
+		if groups[i].include(step.action) {
 			return true
 		}
 	}
@@ -388,68 +416,44 @@ func (s *workflowSearch) proposals(matches []*workflowMatch) []edit {
 		families = append(families, f)
 	}
 
-	// Match coverage and edit coverage differ. For example, two
-	// callers can also share an operation after building a record, yet
-	// the best extraction can be exactly the same record as in ten callers.
-	slices.SortStableFunc(
-		families,
-		func(a, b *workflowFamily) int { return len(b.members) - len(a.members) },
-	)
-
 	var edits []edit
 
-	chosen := make(workflowCoverage)
-
 	for _, f := range families {
-		if len(covered.containing(f.members...)) != 1 {
-			continue
-		}
-
-		e := s.proposal(f)
-
-		w := e.plan.Workflow
-		if w.FirstStep == 0 || chosen.selectRegion(f, w.FirstStep-1, w.LastStep) {
-			edits = append(edits, e)
+		if !covered.repeated(f) {
+			edits = append(edits, s.proposal(f))
 		}
 	}
-
-	markWorkflowOverlaps(edits)
 
 	return edits
 }
 
-func (c workflowCoverage) selectRegion(f *workflowFamily, first, end int) bool {
-	region := &workflowFamily{members: slices.Clone(f.members)}
-	for i, l := range region.members {
-		region.members[i].shared = l.shared[first:end]
+func (c workflowCoverage) repeated(f *workflowFamily) bool {
+	if len(c.containing(f.members...)) > 1 {
+		return true
 	}
 
-	for _, other := range c.containing(region.members...) {
-		if len(other.members) > len(region.members) && other.includes(region.members) {
+	// Passing a complete record to the same final call can duplicate a
+	// larger constructor match. Keep any other shared steps or cleanup.
+	last := len(f.members[0].shared) - 1
+	if !slices.ContainsFunc(f.links, func(link workflowLink) bool { return link.to == last }) {
+		return false
+	}
+
+	prefix := slices.Clone(f.members)
+	for i, l := range prefix {
+		if _, ok := l.shared[last].ins.(*ssa.Call); !ok {
+			return false
+		}
+
+		prefix[i].shared = l.shared[:last]
+		if o := l.shared[0].output; o == nil || !slices.Equal(o.steps, prefix[i].shared) {
 			return false
 		}
 	}
 
-	c.add(region)
-
-	return true
-}
-
-// Shared anchors can still surround different checks. Suppress a
-// smaller plan only when every selected step is already represented.
-func (f *workflowFamily) includes(members []workflowLane) bool {
-	for _, l := range members {
-		if !slices.ContainsFunc(f.members, func(other workflowLane) bool {
-			return other.root == l.root &&
-				slices.EqualFunc(l.shared, other.shared, func(a, b *workflowStep) bool {
-					return a.ins == b.ins && a.action == b.action && a.taken == b.taken
-				})
-		}) {
-			return false
-		}
-	}
-
-	return true
+	return slices.ContainsFunc(c.containing(prefix...), func(other *workflowFamily) bool {
+		return other.members[0].output != nil && len(other.members) > len(f.members)
+	})
 }
 
 func (c workflowCoverage) add(f *workflowFamily) {

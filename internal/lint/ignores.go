@@ -357,17 +357,9 @@ var ruleGuides = map[string]ruleGuide{
 		"Interface data that callers have to unpack repeatedly",
 		"Consider a typed argument or distinct task variants. Preserve nil and invalid input handling.",
 	},
-	"pass_through_record": {
-		"Intermediate records that forward fields between representations",
-		"Map the input directly to its consumers if the intermediate record owns no other behavior.",
-	},
 	"repeated_workflow": {
 		"Shared work across Go functions, helpers and callbacks",
 		"Compare the inputs, effects, failure paths and sharing costs. Keep distinct behavior and cleanup order intact.",
-	},
-	"specialize_layer": {
-		"Helpers whose callers select simpler implementations",
-		"Compare each caller's fixed choices and the cost of the surviving paths before removing the layer.",
 	},
 	"bool_mode_param": {
 		"Private functions switched by a literal bool",
@@ -580,10 +572,6 @@ var ruleGuides = map[string]ruleGuide{
 	"test_not_parallel": {
 		"Tests that run serially or call t.Parallel() twice",
 		"Do what the finding says. A serial test needs `//slopelint:serial <reason>` that names the shared state.",
-	},
-	"duplicate_test_case": {
-		"Go test cases with the same deterministic calls, inputs and failure checks",
-		"Keep one case or check a distinct outcome. A different label or diagnostic alone does not change the check.",
 	},
 	"ineffective_assertion": {
 		"A Go test condition cannot trigger its failure call",

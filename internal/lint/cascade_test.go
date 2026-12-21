@@ -372,41 +372,9 @@ func TestCounter(t *testing.T){
 		"read unused_result 1",
 		"wrapper unused_result 1",
 	}
-	if !slices.Equal(got, want) || len(root.Cascade) != 1 || len(root.RepeatedTests) != 0 ||
+	if !slices.Equal(got, want) || len(root.Cascade) != 1 ||
 		!strings.Contains(root.Message(), "unused parameter") {
 		t.Fatalf("unexpected signature changes %v, want %v. Root %+v", got, want, root)
-	}
-}
-
-func TestClosedWorldCascadeRepeatedTests(t *testing.T) {
-	t.Parallel()
-
-	dir := newTestModule(t)
-	writeTestMain(t, dir, `for _,n:=range []int{-3,4}{println(lib.Cost(n,n))}`)
-	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
-func Cost(n, extra int) int {
- if n<0{return 0}
- if n<0{return extra}
- return n
-}
-func Direct(n int) int { return n }
-`)
-	writeFile(t, filepath.Join(dir, "lib", "lib_test.go"), `package lib_test
-import ("testing";"example.com/sample/lib")
-func check(t *testing.T, option int){if lib.Cost(2,option)!=2{t.Fatal("value")}}
-func TestOptions(t *testing.T){
- for _,n:=range []int{1,2,2}{check(t,n)}
-}
-func TestArgument(t *testing.T){check(t,lib.Direct(3))}
-func TestOtherCheck(t *testing.T){if lib.Cost(2,4)<1{t.Fatal("low")}}
-func TestOtherInput(t *testing.T){if lib.Cost(3,5)!=2{t.Fatal("high")}}
-`)
-
-	root := checkCallerRemoval(t, dir)
-	if len(root.RepeatedTests) != 1 || root.RepeatedTests[0].Name != "TestOptions row 2" ||
-		root.RepeatedTests[0].SameAs != "TestOptions row 1" ||
-		!strings.Contains(root.Message(), "TestOptions row 2 repeats TestOptions row 1") {
-		t.Fatalf("expected one new duplicate after dropping extra, got %+v", root)
 	}
 }
 

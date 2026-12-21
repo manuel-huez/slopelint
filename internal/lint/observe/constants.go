@@ -660,11 +660,19 @@ func (c *Constants) zeroPredicate(call *ssa.Call) decision {
 		return decision{}
 	}
 
-	q := Probe{Limit: 1, Resolve: c.lookup.Stable}.newQuery()
-	q.trial = &trial{}
+	// This fact applies only after the call returns. Keep the call and its effects.
+	block := fn.Blocks[0]
 
-	result := q.run(fn, []shape{{kind: zero}})
-	if !result.numeric() || q.trial.invalid {
+	exit, ok := block.Instrs[len(block.Instrs)-1].(*ssa.Return)
+	if !ok || len(exit.Results) != 1 {
+		return decision{}
+	}
+
+	env := newBindings(nil)
+	env.values[fn.Params[0]] = zeroFact(fn.Params[0].Type())
+
+	value, known := env.get(exit.Results[0]).boolean()
+	if !known {
 		return decision{}
 	}
 
@@ -672,7 +680,7 @@ func (c *Constants) zeroPredicate(call *ssa.Call) decision {
 		source:    param,
 		pos:       call.Pos(),
 		operation: "call",
-		value:     result.n != 0,
+		value:     value,
 		known:     true,
 	}
 }

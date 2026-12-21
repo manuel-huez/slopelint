@@ -195,25 +195,24 @@ func finalizeConsolidations(report *observe.Report, issues []Issue) {
 	})
 	slices.SortFunc(report.Refactorings, func(a, b observe.Refactoring) int {
 		return cmp.Or(
-			cmp.Compare(b.NetLines, a.NetLines),
+			cmp.Compare(b.RemovedLines, a.RemovedLines),
 			cmp.Compare(a.Position, b.Position),
 			cmp.Compare(a.Kind, b.Kind),
 			cmp.Compare(a.Action, b.Action),
 		)
 	})
 
-	before := len(report.Consolidations)
 	report.Consolidations = slices.DeleteFunc(
 		report.Consolidations,
 		func(p observe.Consolidation) bool {
 			_, ok := visible[keyForConsolidation(p)]
+			if !ok && p.Implementation != nil {
+				report.Combined = nil
+			}
+
 			return !ok
 		},
 	)
-
-	if before != len(report.Consolidations) {
-		report.Combined = nil
-	}
 
 	slices.SortStableFunc(
 		report.Consolidations,

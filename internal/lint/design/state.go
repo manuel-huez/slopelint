@@ -434,7 +434,7 @@ func (s *stateSlot) proposal(d *index, decl deadcode.Field) (edit, bool) {
 
 	consumers := s.acceptedTypes(d.declarations)
 	if consumers <= 1 {
-		s.routes(d, nil, decl.Owner)
+		s.routes(d, nil, decl)
 		return edit{}, false
 	}
 
@@ -455,7 +455,7 @@ func (s *stateSlot) proposal(d *index, decl deadcode.Field) (edit, bool) {
 		return cmp.Or(cmp.Compare(a.Type, b.Type), observe.BySource(a.Writes[0], b.Writes[0]))
 	})
 
-	s.routes(d, &p, decl.Owner)
+	s.routes(d, &p, decl)
 	slices.SortFunc(p.Tests, observe.BySource)
 
 	p.Action = fmt.Sprintf(

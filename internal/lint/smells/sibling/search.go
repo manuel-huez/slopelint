@@ -91,21 +91,36 @@ func (d dictionary) id(s string) int {
 	return id
 }
 
-// Compare uses short runs of adjacent operations to shortlist candidates,
-// then compares complete ordered sequences. Input order breaks score ties.
-func Compare(functions []*Function, stats *observe.Comparisons) []Match {
-	symbols := make(dictionary)
+// Index uses the same operation sequence for the typed helper check and
+// the similarity search. Hashes only nominate candidates for verification.
+type Index struct {
+	symbols dictionary
+	methods []sequence
+}
 
-	var methods []sequence
+// Add returns the key for grouping implementations within a package.
+func (ix *Index) Add(fn *Function) uint64 {
+	if ix.symbols == nil {
+		ix.symbols = make(dictionary)
+	}
 
-	for _, f := range functions {
-		if len(f.Steps) < minSteps {
-			continue
-		}
+	s := encode(fn, ix.symbols)
+	if len(fn.Steps) >= minSteps {
+		ix.methods = append(ix.methods, s)
+	}
 
-		seq := encode(f, symbols)
-		seq.index = len(methods)
-		methods = append(methods, seq)
+	return operationHash(s.shape)
+}
+
+// Compare skips declarations already claimed by stronger checks.
+func (ix *Index) Compare(skip map[*ast.FuncDecl]bool, stats *observe.Comparisons) []Match {
+	ix.methods = slices.DeleteFunc(ix.methods, func(s sequence) bool { return skip[s.Decl] })
+
+	methods := ix.methods
+	for i := range methods {
+		methods[i].index = i
+		methods[i].keys = methods[i].fingerprints()
+		methods[i].rows = methods[i].lines()
 	}
 
 	stats.Indexed = len(methods)
@@ -175,9 +190,6 @@ func encode(fn *Function, symbols dictionary) sequence {
 			seq.detail[i] = symbols.id(step.Kind + "\x00" + step.Key)
 		}
 	}
-
-	seq.keys = seq.fingerprints()
-	seq.rows = seq.lines()
 
 	return seq
 }

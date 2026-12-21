@@ -557,8 +557,12 @@ func TestAlgorithmEquivalentDecisions(t *testing.T) {
 	dir := newTestModule(t)
 	writeTestMain(t, dir, `for _,x:=range []int{-3,4,50}{
  println(lib.Long(x),lib.Clip(x),lib.Limit(x),lib.Rare(x),lib.Effect(x),lib.Narrow(x))
+ get:=func()int{return x}; println(lib.Rank(get),lib.Score(get))
 }`)
 	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
+func Rank(get func()int)int{x:=get(); if x<0{return -1};return (x+3)*x}
+//slopelint:ignore sibling_clone -- callbacks can inspect their callers
+func Score(get func()int)int{x:=get(); if x<0{return -1};return (x+3)*x}
 func Long(x int)int{
  y:=max(x,0)
  if y<=20 {return y}

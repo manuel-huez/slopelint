@@ -288,7 +288,7 @@ func (m *comparison) check(edit Edit, diff differences) Result {
 
 	diff.lanes &= diff.values.read(cond)
 	if diff.lanes == 0 {
-		switch m.disagrees(assumptions) {
+		switch m.solve(assumptions, p.T) {
 		case -1:
 			// Is taking the other edge impossible, or immaterial? An
 			// observed input already rules out a fixed condition.
@@ -314,14 +314,6 @@ func (m *comparison) check(edit Edit, diff differences) Result {
 	r.Example = m.example(assumptions, diff)
 
 	return r
-}
-
-func (m *comparison) disagrees(assumptions []z.Lit) int {
-	if m.conflict(assumptions) {
-		return -1
-	}
-
-	return m.solve(assumptions, m.program.T)
 }
 
 func (m *comparison) solve(assumptions []z.Lit, domain z.Lit) int {

@@ -29,10 +29,10 @@ type dispatch struct {
 
 type assertions map[token.Pos]*dispatch
 
-func (s *stateSlot) routes(d *index, p *observe.Refactoring, field types.Type) {
+func (s *stateSlot) routes(d *index, p *observe.Refactoring, field deadcode.Field) {
 	outputs := stateOutputs{
 		declarations: d.declarations,
-		record:       field,
+		record:       field.Owner,
 		key:          s.key,
 		carrier:      make(map[types.Type]bool),
 	}
@@ -88,7 +88,7 @@ func (s *stateSlot) routes(d *index, p *observe.Refactoring, field types.Type) {
 		func(a, b observe.StateRoute) int { return observe.BySource(a.Consumer, b.Consumer) },
 	)
 
-	d.recheck(p, cuts)
+	d.recheck(p, cuts, field.Pkg.MaxStates)
 }
 
 func (d *index) route(owner *function, check *ssa.TypeAssert, group *dispatch) observe.StateRoute {

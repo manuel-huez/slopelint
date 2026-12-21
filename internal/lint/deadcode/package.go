@@ -261,80 +261,18 @@ func (p *Program) Functions(yield func(*Package, observe.Routine) bool) {
 	}
 }
 
-// TypeDeclaration also reports whether any use can observe a whole value.
-func (p *Program) TypeDeclaration(t *types.Named) (*Package, *ast.TypeSpec, bool) {
-	key := deadCodeObjectKey(t.Obj())
-	decl := p.graph.candidates[key]
-	node, _ := decl.node.(*ast.TypeSpec)
-	_, whole := p.scan.readAll[key]
-
-	return decl.pkg, node, whole
-}
-
-// Bypass measures the dependent functions and tests of a record
-// replacement. The source type and independently used helpers survive.
-func (p *Program) Bypass(
-	from, to *types.Named,
-	converters []*ssa.Function,
-) ([]*ssa.Function, []observe.Span) {
-	c := p.newCascade()
-	c.keep = deadCodeObjectKey(from.Obj())
-
-	return c.bypass(to, converters)
-}
-
-func (c *cascade) bypass(
-	to *types.Named,
-	converters []*ssa.Function,
-) ([]*ssa.Function, []observe.Span) {
-	c.testRefs[deadCodeObjectKey(to.Obj())] = struct{}{}
-	for field := range to.Underlying().(*types.Struct).Fields() {
-		c.testRefs[deadCodeStructFieldKeyFromNamed(to, field.Name())] = struct{}{}
-	}
-
-	for _, fn := range converters {
-		key := c.sim.owners[fn].key
-		c.testRefs[key] = struct{}{}
-		c.lost[key] = c.sim.graph.edges[key]
-	}
-
-	var helpers []*ssa.Function
-	// This is an edit to the type and its tests together. A test-only
-	// constructor would still need to change, so keep its test roots.
-	unused, _ := c.newlyUnused()
-	for _, key := range unused {
-		fn, ok := c.sim.graph.candidates[key].obj.(*types.Func)
-		if !ok {
-			continue
-		}
-
-		c.testRefs[key] = struct{}{}
-
-		helpers = append(helpers, c.sim.graph.calls.program.FuncValue(fn))
-	}
-
-	var affected observe.Removal
-	c.testDependencies(&affected)
-
-	return helpers, slices.Concat(affected.Tests, affected.TestHelpers)
-}
-
 // TestReferences finds test functions and fixtures that name these
 // declarations directly or through other test helpers.
 func (p *Program) TestReferences(functions []*ssa.Function) []observe.Span {
 	c := p.newCascade()
-	c.trackTests(functions)
+	for _, fn := range functions {
+		c.testRefs[p.owners[fn].key] = struct{}{}
+	}
 
 	var impact observe.Removal
 	c.testDependencies(&impact)
 
 	return slices.Concat(impact.Tests, impact.TestHelpers)
-}
-
-func (c *cascade) trackTests(functions []*ssa.Function) {
-	for _, fn := range functions {
-		c.testRefs[c.sim.owners[fn].key] = struct{}{}
-	}
 }
 
 // RecordFallback adds a proven rejection arm to the normal removal analysis.
@@ -365,20 +303,20 @@ func (sim *Program) RecordFallback(
 	return true
 }
 
-// Specialize rechecks only references removed from every projected copy.
-// The remaining calls, their effects and the tests still constrain the edit.
-func (p *Program) Specialize(
+// FallbackImpact follows the references lost when a group of unreachable
+// fallback branches is removed together.
+func (p *Program) FallbackImpact(
 	root observe.Removal,
-	functions []*ssa.Function,
 	cuts map[*ssa.Function][]observe.Exclusion,
+	limit int,
 ) observe.Removal {
 	c := p.newCascade()
-	c.trackTests(functions)
-
 	dirty := make(map[*branchOwner]struct{})
 
 	for fn, skips := range cuts {
 		owner := p.owners[fn]
+		c.testRefs[owner.key] = struct{}{}
+
 		for _, skip := range skips {
 			c.dropEdges(branchCut{site: owner.site, key: owner.key, skip: skip})
 			c.dropCalls(owner.site.fn, skip, dirty)
@@ -389,7 +327,7 @@ func (p *Program) Specialize(
 	c.dependents(&root, lines, dirty)
 	c.recheck(dirty, nil)
 
-	return c.finish(root, lines, p.owners[functions[0]].routine.Limit)
+	return c.finish(root, lines, limit)
 }
 
 func (sim *Program) mergeAll(merges []Merge) {

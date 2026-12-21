@@ -37,9 +37,6 @@ type Report struct {
 	Requirements       []Requirement   `json:"requirements,omitempty"`
 	AssertionObstacles []Obstacle      `json:"assertionObstacles,omitempty"`
 	Tests              int             `json:"tests"`
-	IndexedTests       int             `json:"indexedTests"`
-	IndexedCases       int             `json:"indexedCases"`
-	UnverifiedMatches  int             `json:"unverifiedMatches"`
 	Candidates         int             `json:"candidates"`
 	Modeled            int             `json:"modeled"`
 	Counterexamples    int             `json:"counterexamples"`
@@ -63,41 +60,29 @@ type Report struct {
 // Evidence identifies related source, not a deletion range. Only the union
 // of Removed contributes to RemovedLines. Tests are never counted as savings.
 type Refactoring struct {
-	Kind        string            `json:"kind"`
-	Position    string            `json:"position"`
-	Target      Span              `json:"target"`
-	Action      string            `json:"action"`
-	Evidence    []Span            `json:"evidence,omitempty"`
-	Steps       []string          `json:"steps,omitempty"`
-	Differences []string          `json:"differences,omitempty"`
-	Limits      []string          `json:"limits,omitempty"`
-	Tests       []Span            `json:"tests,omitempty"`
-	Families    []StateFamily     `json:"families,omitempty"`
-	Routes      []StateRoute      `json:"routes,omitempty"`
-	Variants    []StateVariant    `json:"variants,omitempty"`
-	Callers     []SpecializedCall `json:"callers,omitempty"`
-	Workflow    *WorkflowPlan     `json:"workflow,omitempty"`
-	*DecisionCount
-	Impact       *Removal `json:"impact,omitempty"`
-	Removed      []Span   `json:"removed,omitempty"`
-	RemovedLines int      `json:"removedLines,omitempty"`
-	AddedLines   int      `json:"addedLines,omitempty"`
-	NetLines     int      `json:"netLines,omitempty"`
+	Kind         string         `json:"kind"`
+	Position     string         `json:"position"`
+	Target       Span           `json:"target"`
+	Action       string         `json:"action"`
+	Evidence     []Span         `json:"evidence,omitempty"`
+	Steps        []string       `json:"steps,omitempty"`
+	Limits       []string       `json:"limits,omitempty"`
+	Tests        []Span         `json:"tests,omitempty"`
+	Families     []StateFamily  `json:"families,omitempty"`
+	Routes       []StateRoute   `json:"routes,omitempty"`
+	Variants     []StateVariant `json:"variants,omitempty"`
+	Workflow     *WorkflowPlan  `json:"workflow,omitempty"`
+	Impact       *Removal       `json:"impact,omitempty"`
+	Removed      []Span         `json:"removed,omitempty"`
+	RemovedLines int            `json:"removedLines,omitempty"`
 }
 
-// WorkflowPlan describes an extraction from the first member. The steps
-// of that member supply the common body. Every addition is one new line
-// in the proposed helper or a caller, not an edit to the program.
+// WorkflowPlan records ordered steps and differences between possible paths.
 type WorkflowPlan struct {
-	Limit            string              `json:"limit,omitempty"`
-	OverlappingLines int                 `json:"overlappingLines,omitempty"`
-	FirstStep        int                 `json:"firstStep,omitempty"`
-	LastStep         int                 `json:"lastStep,omitempty"`
-	Members          []Span              `json:"members"`
-	Connections      []string            `json:"connections,omitempty"`
-	SharedInputs     []string            `json:"sharedInputs,omitempty"`
-	Variations       []WorkflowVariation `json:"variations,omitempty"`
-	Additions        []string            `json:"additions,omitempty"`
+	Members      []Span              `json:"members"`
+	Connections  []string            `json:"connections,omitempty"`
+	SharedInputs []string            `json:"sharedInputs,omitempty"`
+	Variations   []WorkflowVariation `json:"variations,omitempty"`
 }
 
 // WorkflowVariation compares a single argument, field, exit or intervening
@@ -108,7 +93,7 @@ type WorkflowVariation struct {
 	Values []string `json:"values"`
 }
 
-// DecisionCount compares the original layer with all projected copies.
+// DecisionCount compares control statements before and after a checked edit.
 type DecisionCount struct {
 	Before int `json:"decisionsBefore"`
 	After  int `json:"decisionsAfter"`
@@ -130,18 +115,6 @@ func LineEstimate(saved int) string {
 	}
 
 	return fmt.Sprintf(". Estimated saving of %d lines", saved)
-}
-
-// SpecializedCall describes the work retained at one call after binding
-// its inputs. Code used by several calls can still require a shared helper.
-type SpecializedCall struct {
-	Evaluations []Span   `json:"evaluations,omitempty"`
-	Constant    string   `json:"constantResult,omitempty"`
-	Caller      Span     `json:"caller"`
-	Test        bool     `json:"test,omitempty"`
-	Inputs      []string `json:"inputs,omitempty"`
-	Unused      []string `json:"unusedParameters,omitempty"`
-	Retained    []Span   `json:"retained,omitempty"`
 }
 
 // StateVariant identifies concrete writes and the assertions that accept
@@ -329,28 +302,19 @@ type Redirect struct {
 // Signatures and test dependencies describe the final state of the
 // chain. Neither counts as deleted source.
 type Removal struct {
-	Delivery      *Delivery         `json:"delivery,omitempty"`
-	Position      string            `json:"position"`
-	Kind          string            `json:"kind"`
-	Keep          bool              `json:"keep"`
-	Lines         int               `json:"lines"`
-	Statements    Span              `json:"statements"`
-	Unused        []Span            `json:"unused,omitempty"`
-	TestOnly      []Span            `json:"testOnly,omitempty"`
-	Signatures    []SignatureChange `json:"signatures,omitempty"`
-	Tests         []Span            `json:"tests,omitempty"`
-	TestHelpers   []Span            `json:"testHelpers,omitempty"`
-	RepeatedTests []RepeatedTest    `json:"repeatedTests,omitempty"`
-	Cascade       []Removal         `json:"cascade,omitempty"`
-	Truncated     bool              `json:"truncated,omitempty"`
-}
-
-// RepeatedTest is conditional on both the arm and parameter removal.
-type RepeatedTest struct {
-	Name     string `json:"name"`
-	Position string `json:"position"`
-	SameAs   string `json:"sameAs"`
-	Original string `json:"original"`
+	Delivery    *Delivery         `json:"delivery,omitempty"`
+	Position    string            `json:"position"`
+	Kind        string            `json:"kind"`
+	Keep        bool              `json:"keep"`
+	Lines       int               `json:"lines"`
+	Statements  Span              `json:"statements"`
+	Unused      []Span            `json:"unused,omitempty"`
+	TestOnly    []Span            `json:"testOnly,omitempty"`
+	Signatures  []SignatureChange `json:"signatures,omitempty"`
+	Tests       []Span            `json:"tests,omitempty"`
+	TestHelpers []Span            `json:"testHelpers,omitempty"`
+	Cascade     []Removal         `json:"cascade,omitempty"`
+	Truncated   bool              `json:"truncated,omitempty"`
 }
 
 // SignatureChange describes one surviving function's parameter or result.
@@ -455,15 +419,6 @@ func (r Removal) testMessage(tests affectedDeclarations) string {
 		text += fmt.Sprintf(". Review test dependencies including %q", r.Tests[0].Name)
 	}
 
-	if len(r.RepeatedTests) != 0 {
-		test := r.RepeatedTests[0]
-		text += fmt.Sprintf(
-			". After removing unused parameters, %s repeats %s",
-			test.Name,
-			test.SameAs,
-		)
-	}
-
 	return text
 }
 
@@ -495,7 +450,7 @@ func (r *Report) comparison(change *Change, result model.Result) {
 	}
 
 	switch {
-	case result.All:
+	case result.All || change.EquivalentFor == allInputs:
 		change.EquivalentFor = allInputs
 		change.Proof = equivalentProof
 	case result.Production && result.Tests:

@@ -325,22 +325,21 @@ func formatListedNames(names []string, limit int) string {
 	return fmt.Sprintf("%s (+%d more)", strings.Join(names[:limit], ", "), len(names)-limit)
 }
 
-const (
-	tarjanUnseen = -1
-	minCycleSize = 2
-)
+const minCycleSize = 2
 
 // StronglyConnectedComponents returns every cycle component of at least two
 // nodes in edges, with members and components sorted in ascending node order.
 func StronglyConnectedComponents(edges [][]int) [][]int {
-	state := tarjanState{
-		edges:   edges,
-		index:   make([]int, len(edges)),
-		low:     make([]int, len(edges)),
-		onStack: make([]bool, len(edges)),
-	}
+	var cycles [][]int
 
-	return state.run()
+	visitComponents(edges, func(nodes []int) {
+		if len(nodes) >= minCycleSize {
+			cycles = append(cycles, slices.Sorted(slices.Values(nodes)))
+		}
+	})
+	slices.SortFunc(cycles, slices.Compare)
+
+	return cycles
 }
 
 type tarjanFrame struct {
@@ -355,51 +354,46 @@ type tarjanState struct {
 	onStack []bool
 	stack   []int
 	next    int
-	found   [][]int
+	emit    func([]int)
 }
 
-func (s *tarjanState) run() [][]int {
-	for i := range s.index {
-		s.index[i] = tarjanUnseen
+// visitComponents emits every component in dependency order, including
+// singletons. The traversal reuses the slice after emit returns.
+func visitComponents(edges [][]int, emit func([]int)) {
+	s := tarjanState{
+		edges:   edges,
+		index:   make([]int, len(edges)),
+		low:     make([]int, len(edges)),
+		onStack: make([]bool, len(edges)),
+		emit:    emit,
 	}
-
-	for start := range s.edges {
-		if s.index[start] == tarjanUnseen {
+	for start := range edges {
+		if s.index[start] == 0 {
 			s.visit(start)
 		}
 	}
-
-	slices.SortFunc(s.found, slices.Compare)
-
-	return s.found
 }
 
 func (s *tarjanState) push(node int) {
+	s.next++
 	s.index[node] = s.next
 	s.low[node] = s.next
-	s.next++
 	s.stack = append(s.stack, node)
 	s.onStack[node] = true
 }
 
 func (s *tarjanState) popComponent(root int) {
-	var component []int
-
-	for {
-		last := len(s.stack) - 1
-		member := s.stack[last]
-		s.stack = s.stack[:last]
+	for i, member := range slices.Backward(s.stack) {
 		s.onStack[member] = false
-		component = append(component, member)
-
 		if member == root {
-			break
-		}
-	}
+			component := s.stack[i:]
+			s.stack = s.stack[:i]
 
-	if len(component) >= minCycleSize {
-		slices.Sort(component)
-		s.found = append(s.found, component)
+			slices.Reverse(component)
+			s.emit(component)
+
+			return
+		}
 	}
 }
 
@@ -417,11 +411,11 @@ func (s *tarjanState) visit(start int) {
 			top.edge++
 
 			switch {
-			case s.index[to] == tarjanUnseen:
+			case s.index[to] == 0:
 				s.push(to)
 				work = append(work, tarjanFrame{node: to})
-			case s.onStack[to] && s.index[to] < s.low[node]:
-				s.low[node] = s.index[to]
+			case s.onStack[to]:
+				s.low[node] = min(s.low[node], s.index[to])
 			}
 
 			continue
@@ -431,9 +425,7 @@ func (s *tarjanState) visit(start int) {
 
 		if len(work) > 0 {
 			parent := work[len(work)-1].node
-			if s.low[node] < s.low[parent] {
-				s.low[parent] = s.low[node]
-			}
+			s.low[parent] = min(s.low[parent], s.low[node])
 		}
 
 		if s.low[node] == s.index[node] {

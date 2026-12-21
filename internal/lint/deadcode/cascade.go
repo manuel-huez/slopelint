@@ -620,8 +620,6 @@ func (c *cascade) recheckResults(
 func (c *cascade) signatureChanges(result *observe.Removal) {
 	var out []observe.SignatureChange
 
-	unused := make(map[*types.Var]bool)
-
 	discarded := c.discardedResults()
 	for _, owner := range slices.SortedFunc(maps.Keys(c.affected), compareOwner) {
 		before := len(out)
@@ -631,7 +629,6 @@ func (c *cascade) signatureChanges(result *observe.Removal) {
 		for i := range sig.Params().Len() {
 			param := sig.Params().At(i)
 			if owner.unusedParameter(param, skips) {
-				unused[param] = true
 				out = append(out, owner.change(param, i, "unused_parameter", ""))
 			} else if value, fixed := c.inputs.Fixed(param); fixed {
 				if _, prior := c.sim.original.Fixed(param); !prior {
@@ -655,7 +652,6 @@ func (c *cascade) signatureChanges(result *observe.Removal) {
 	}
 
 	result.Signatures = out
-	result.RepeatedTests = c.sim.graph.tests.recheck(unused)
 }
 
 func compareOwner(a, b *branchOwner) int {

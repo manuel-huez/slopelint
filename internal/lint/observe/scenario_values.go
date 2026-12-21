@@ -11,6 +11,8 @@ import (
 	"golang.org/x/tools/go/ssa"
 )
 
+const instructionBudget = 65536
+
 // Fields describe copied records and arrays. A slice always copies its
 // length, and keeps element facts only for checked read-only storage.
 type fact struct {
@@ -485,6 +487,11 @@ func (p bindings) reference(v ssa.Value) fact {
 	}
 
 	return value
+}
+
+func comparisonOp(op token.Token) bool {
+	_, ok := complement[op]
+	return ok
 }
 
 func evaluateBinary(x *ssa.BinOp, a, b fact) fact {

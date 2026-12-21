@@ -14,6 +14,7 @@ import (
 const (
 	workflowInspect = ".inspect"
 	workflowLoad    = ".load"
+	workflowSave    = ".save"
 )
 
 func TestWorkflowGroupsCallbackOutputs(t *testing.T) {
@@ -117,7 +118,7 @@ func checkWorkflowBindings(t *testing.T, p observe.Refactoring) {
 	t.Helper()
 
 	plan := p.Workflow
-	if plan == nil || p.AddedLines != len(plan.Additions) || len(plan.Members) != 3 ||
+	if plan == nil || len(plan.Members) != 3 ||
 		len(plan.Connections) != 2 ||
 		!strings.Contains(plan.Members[0].Name, "stream.Each") {
 		t.Fatalf("want two edges on all three registered callbacks: %+v", plan)
@@ -149,16 +150,6 @@ func checkWorkflowFields(t *testing.T, plan *observe.WorkflowPlan) {
 
 	if kinds["At"] != "field presence" || kinds["Name"] != "configuration" || len(kinds) != 2 {
 		t.Fatalf("wrong field differences: %v", kinds)
-	}
-
-	if strings.Count(
-		strings.Join(plan.Additions, " "),
-		"Accept a base record for argument 1 of step 3",
-	) != 1 {
-		t.Fatalf(
-			"want one argument for both variations of the published record: %+v",
-			plan.Additions,
-		)
 	}
 }
 
@@ -289,14 +280,6 @@ func c(o Order){
 			t.Fatalf("joined unrelated links: %+v", w)
 		}
 
-		if !strings.Contains(strings.Join(w.Additions, " "), "Accept a callback for argument") {
-			t.Fatalf("an intermediate value needs a local builder: %v", w.Additions)
-		}
-
-		if w.OverlappingLines == 0 || w.OverlappingLines != p.RemovedLines {
-			t.Fatalf("unmarked overlap in shared: %d of %d", w.OverlappingLines, p.RemovedLines)
-		}
-
 		got = append(got, w.Connections[0])
 	}
 
@@ -347,10 +330,6 @@ func start(o Order)Draft{
 		[]string{workflowInspect, workflowLoad, ".check", ".persist"},
 		[]string{"audit", "track"},
 	)
-
-	if !strings.Contains(strings.Join(p.Workflow.Additions, " "), "Return intermediate") {
-		t.Fatalf("no output for the caller's final step: %+v", p.Workflow)
-	}
 }
 
 func TestWorkflowPrefersConnectedPathAndPreservesScope(t *testing.T) {
@@ -397,31 +376,12 @@ func b(o Order){
 	checkWorkflowOrder(
 		t,
 		p,
-		[]string{"defer ", workflowInspect, workflowLoad, ".save"},
-		[]string{"(int)", "(int64)", "finishA", "finishB"},
+		[]string{"defer ", workflowInspect, workflowLoad, workflowSave},
+		[]string{"(int)", "(int64)", "type arguments", "finishA", "finishB"},
 	)
 
-	if !strings.Contains(strings.Join(p.Differences, " "), "type arguments") {
-		t.Fatal("missing generic type arguments")
-	}
-
-	if p.Workflow.FirstStep != 3 || p.Workflow.Limit == "" ||
-		strings.Contains(strings.Join(p.Steps, " "), ".unrelated") {
-		t.Fatalf("unsafe extraction or unrelated path: %+v", p.Workflow)
-	}
-	// Moving a late defer into the extracted helper would run cleanup
-	// before the caller's final step. Keep the finding without a cost.
-	dir = newTestModule(t)
-	writeTestMain(t, dir, "lib.Serve(lib.Order{})")
-
-	late := strings.NewReplacer(" defer release(o)\n", "", "  finish", "  defer release(o)\n  finish").
-		Replace(source)
-	writeFile(t, filepath.Join(dir, "lib", "lib.go"), late)
-
-	plan := oneWorkflow(t, dir)
-	if plan.Workflow.Limit == "" || plan.Workflow.FirstStep != 0 || plan.RemovedLines != 0 ||
-		plan.AddedLines != 0 {
-		t.Fatalf("unexpected estimate across a deferred effect: %+v", plan.Workflow)
+	if strings.Contains(strings.Join(p.Steps, " "), ".unrelated") {
+		t.Fatalf("unrelated path: %+v", p.Workflow)
 	}
 }
 
@@ -620,7 +580,7 @@ func c(o Order){
 	checkWorkflowOrder(
 		t,
 		p,
-		[]string{workflowInspect, ".note", workflowLoad, ".save"},
+		[]string{workflowInspect, ".note", workflowLoad, workflowSave},
 		[]string{".Red", ".Blue"},
 	)
 
@@ -665,12 +625,14 @@ func b(o Order)error{
 	writeFile(t, filepath.Join(dir, "lib", "lib.go"), source)
 
 	p := oneWorkflow(t, dir)
-	if strings.Count(strings.Join(p.Workflow.Additions, " "), "Propagate errors") != 2 {
-		t.Fatalf("both local tails still need error guards: %v", p.Workflow.Additions)
-	}
+	checkWorkflowOrder(
+		t,
+		p,
+		[]string{workflowLoad, workflowErrorStep, workflowSave},
+		[]string{"finishA", "finishB"},
+	)
 
-	// An error guard in just one member can stop the rest of that
-	// implementation. An ordinary optional callback cannot replace it.
+	// An error guard in just one member can stop that implementation.
 	dir = newTestModule(t)
 	writeTestMain(t, dir, "lib.Serve(lib.Order{})")
 
@@ -683,10 +645,12 @@ func b(o Order)error{
 	writeFile(t, filepath.Join(dir, "lib", "lib.go"), source)
 
 	p = oneWorkflow(t, dir)
-	if p.Workflow.FirstStep != 0 || !strings.Contains(p.Workflow.Limit, "early exit") ||
-		p.RemovedLines != 0 {
-		t.Fatalf("extracted across an unpaired early exit: %+v", p.Workflow)
-	}
+	checkWorkflowOrder(
+		t,
+		p,
+		[]string{workflowLoad, workflowSave},
+		[]string{"no extra step", workflowErrorStep},
+	)
 }
 
 func TestWorkflowBindsSharedWritesToArguments(t *testing.T) {
@@ -719,10 +683,6 @@ func finishB(t *State,p,q Key){t.A=p;t.B=q}
 		[]string{".first", ".second", "set .A", "set .B"},
 		[]string{"step 1 result 1", "step 2 result 1"},
 	)
-
-	if !strings.Contains(strings.Join(p.Workflow.Additions, " "), "Accept a callback for value") {
-		t.Fatalf("missing adaptation for reordered writes: %v", p.Workflow.Additions)
-	}
 }
 
 func TestWorkflowComparesTheRecordProducedByCalls(t *testing.T) {
@@ -836,35 +796,15 @@ func wrong(o Order,n int)Key{
 		t.Fatalf("did not preserve the output mapping and omitted field: %s", p.Action)
 	}
 
-	if !strings.Contains(strings.Join(w.SharedInputs, " "), "separate reads") ||
-		!strings.Contains(strings.Join(w.Additions, " "), "by reference") {
-		t.Fatalf("assumed loads returned a stable value: %v, %v", w.SharedInputs, w.Additions)
+	if !strings.Contains(strings.Join(w.SharedInputs, " "), "separate reads") {
+		t.Fatalf("assumed loads returned a stable value: %v", w.SharedInputs)
 	}
 
-	// Seven old literals occupy 45 lines. The helper is 14 lines,
-	// including four inputs, and there is one call at each of seven sites.
-	if p.NetLines != 24 {
-		t.Fatalf(
-			"want 45 - (14 + 7) lines, got %d - %d: %v",
-			p.RemovedLines,
-			p.AddedLines,
-			w.Additions,
-		)
-	}
-
-	for _, want := range []string{"Red", "Blue", "Accept argument 2", "Accept Key.Mode"} {
-		if !strings.Contains(
-			strings.Join(p.Differences, " ")+" "+strings.Join(w.Additions, " "),
-			want,
-		) {
-			t.Fatalf("missing %s in %v, %v", want, p.Differences, w.Additions)
-		}
-	}
+	checkWorkflowOrder(t, p, nil, []string{"Red", "Blue", ".Current", "Key.Mode", "Key.Class"})
 
 	links := strings.Join(w.Connections, " ")
-	if !strings.Contains(links, "sets Key.Owner") || !strings.Contains(links, "sets Key.Code") ||
-		!strings.Contains(strings.Join(w.Additions, " "), "Accept Key.Class") {
-		t.Fatalf("missing output connection or cost: %+v", w)
+	if !strings.Contains(links, "sets Key.Owner") || !strings.Contains(links, "sets Key.Code") {
+		t.Fatalf("missing output connection: %+v", w)
 	}
 }
 

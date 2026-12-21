@@ -87,7 +87,6 @@ type testGraph struct {
 	uses       *useCollector
 	sources    map[string]testBody
 	inactive   map[ast.Node]bool
-	recheck    observe.RecheckTests
 }
 
 // A source-only reference still needs a declaration after an edit.
@@ -415,10 +414,7 @@ func (graph *deadCodeGraph) testFindings(
 	}
 
 	signatures := scan.signatures
-	gaps, recheck := cases.DuplicateTests(signatures.target)
-	graph.tests.recheck = recheck
-
-	gaps = append(gaps, cases.CompareInputs(signatures.constants)...)
+	gaps := cases.CompareInputs(signatures.constants)
 	out = append(out, graph.signatureFindings(signatures)...)
 
 	gaps = append(

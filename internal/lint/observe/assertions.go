@@ -8,7 +8,6 @@ import (
 	"go/types"
 	"iter"
 	"path/filepath"
-	"slices"
 
 	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	"github.com/manuel-huez/slopelint/internal/lint/observe/model"
@@ -30,10 +29,6 @@ func (uses Uses) TestResult(
 	}
 
 	for check := range resultChecks(v, resolve) {
-		if check.reject == "" && check.want == nil {
-			continue
-		}
-
 		location := fset.PositionFor(check.pos, false)
 		if location.IsValid() {
 			target := fmt.Sprintf(
@@ -80,8 +75,6 @@ type resultCheck struct {
 	origin  ssa.Instruction
 	want    *ssa.Call
 	match   string
-	indices []int
-	number  requirement
 	pos     token.Pos
 	field   string
 	length  bool
@@ -90,7 +83,6 @@ type resultCheck struct {
 
 func (check resultCheck) descend(st *types.Struct, field int) resultCheck {
 	check.field += "." + st.Field(field).Name()
-	check.indices = append(slices.Clip(check.indices), field)
 
 	return check
 }
@@ -257,34 +249,6 @@ func instructionBefore(first, second ssa.Instruction) bool {
 	return false
 }
 
-// Keep the comparison in the direction "observed value op constant".
-type requirement struct {
-	op    token.Token
-	value int64
-}
-
-func (r requirement) accepts(n int) bool {
-	return constant.Compare(constant.MakeInt64(int64(n)), r.op, constant.MakeInt64(r.value))
-}
-
-// A range can satisfy an equality even when neither endpoint does.
-// For the other comparisons at least one endpoint must satisfy it.
-func (r requirement) rejects(lo, hi int) (int, bool) {
-	if r.op == token.EQL && int64(lo) <= r.value && r.value <= int64(hi) {
-		return 0, false
-	}
-
-	if r.accepts(lo) || r.accepts(hi) {
-		return 0, false
-	}
-
-	if int64(hi) <= r.value {
-		return hi, true
-	}
-
-	return lo, true
-}
-
 // The passing condition is the complement of the test's failure edge.
 // Only integer observations use the ordered comparisons.
 var complement = map[token.Token]token.Token{
@@ -310,7 +274,7 @@ func (check *resultCheck) operands(cmp, v ssa.Value) (*ssa.Const, token.Token) {
 		check.match = "instant"
 		left, right = x.Call.Args[0], x.Call.Args[1]
 	case *ssa.BinOp:
-		if _, ok := complement[x.Op]; !ok {
+		if !comparisonOp(x.Op) {
 			return nil, token.ILLEGAL
 		}
 
@@ -372,7 +336,8 @@ func (check resultCheck) compare(cmp, v ssa.Value, yield func(resultCheck) bool)
 			continue
 		}
 
-		if check.require(c, pass) && !yield(check) {
+		check.reject = rejectedValue(c, pass)
+		if check.reject != "" && !yield(check) {
 			return false
 		}
 	}
@@ -380,44 +345,23 @@ func (check resultCheck) compare(cmp, v ssa.Value, yield func(resultCheck) bool)
 	return true
 }
 
-// A numeric requirement can reject a whole range of results. For a
-// discarded result, report only a specific value the predicate rejects.
-func (check *resultCheck) require(c *ssa.Const, pass token.Token) bool {
-	check.reject = ""
-	check.number = requirement{}
-
-	if c.Value != nil && c.Value.Kind() == constant.Int {
-		if n, ok := constant.Int64Val(c.Value); ok {
-			check.number = requirement{pass, n}
-		}
-	}
-
-	switch {
-	case pass == token.EQL || pass == token.NEQ:
-		check.reject = rejectedValue(c, pass == token.NEQ)
-	case check.number.op == token.ILLEGAL:
-		return false
-	case !check.number.accepts(0):
-		check.reject = "0"
-	case pass == token.LSS || pass == token.GTR:
-		check.reject = scalarLiteral(c.Value)
-	}
-
-	return check.reject != "" || check.number.op != token.ILLEGAL
-}
-
-func rejectedValue(c *ssa.Const, rejectEqual bool) string {
+// Give one concrete value that fails the check when reached.
+func rejectedValue(c *ssa.Const, pass token.Token) string {
 	// Zero structs and arrays also have no scalar value in SSA.
 	if c.Value == nil {
-		if c.IsNil() && rejectEqual {
+		if c.IsNil() && pass == token.NEQ {
 			return nilLiteral
 		}
 
 		return ""
 	}
 
-	if rejectEqual {
+	if pass == token.NEQ {
 		return scalarLiteral(c.Value)
+	}
+
+	if pass != token.EQL {
+		return rejectedBound(c.Value, pass)
 	}
 
 	switch c.Value.Kind() {
@@ -435,6 +379,22 @@ func rejectedValue(c *ssa.Const, rejectEqual bool) string {
 		if constant.StringVal(c.Value) != "" {
 			return `""`
 		}
+	}
+
+	return ""
+}
+
+func rejectedBound(bound constant.Value, pass token.Token) string {
+	if _, ok := exactFact(bound).integer(); !ok {
+		return ""
+	}
+
+	if !constant.Compare(constant.MakeInt64(0), pass, bound) {
+		return "0"
+	}
+
+	if pass == token.LSS || pass == token.GTR {
+		return scalarLiteral(bound)
 	}
 
 	return ""
@@ -562,7 +522,7 @@ func sameDecision(a, b ssa.Value) (bool, bool) {
 	switch {
 	case x.Op == y.Op:
 		return true, true
-	case (x.Op == token.EQL || x.Op == token.NEQ || integerType(x.X.Type())) && complement[x.Op] == y.Op:
+	case (x.Op == token.EQL || x.Op == token.NEQ || astutil.IsInteger(x.X.Type())) && complement[x.Op] == y.Op:
 		return false, true
 	}
 

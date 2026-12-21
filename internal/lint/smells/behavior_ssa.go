@@ -169,14 +169,15 @@ func buildBehaviorSSAAnalysis(pkgs []*Package, program *ssa.Program) *behaviorSS
 // from export data may refer to a definition loaded in another package.
 func (a *behaviorSSAAnalysis) functionGraph(
 	roots []*ssa.Function,
-) ([]*ssa.Function, map[*ssa.Function][]*ssa.Function) {
-	edges := make(map[*ssa.Function][]*ssa.Function, len(roots))
-
-	var pending []*ssa.Function
+) ([]*ssa.Function, [][]int) {
+	index := make(map[*ssa.Function]int, len(roots))
+	functions := make([]*ssa.Function, 0, len(roots))
+	edges := make([][]int, 0, len(roots))
 
 	add := func(fn *ssa.Function) {
-		if a.aliases[fn] == nil {
-			pending = append(pending, fn)
+		if _, ok := index[fn]; !ok {
+			index[fn] = len(functions)
+			functions = append(functions, fn)
 			a.aliases[fn] = fn
 		}
 	}
@@ -184,15 +185,14 @@ func (a *behaviorSSAAnalysis) functionGraph(
 		add(fn)
 	}
 
-	functions := make([]*ssa.Function, 0, len(pending))
-	for len(pending) > 0 {
-		fn := pending[0]
-		pending = pending[1:]
-
-		functions = append(functions, fn)
+	// Visiting a body can discover further functions.
+	for len(edges) < len(functions) {
+		fn := functions[len(edges)]
 		for _, literal := range fn.AnonFuncs {
 			add(literal)
 		}
+
+		var callees []int
 
 		seen := make(map[*ssa.Function]bool)
 
@@ -206,9 +206,11 @@ func (a *behaviorSSAAnalysis) functionGraph(
 			target := a.aliases[callee]
 			if target != nil && !seen[target] {
 				seen[target] = true
-				edges[fn] = append(edges[fn], target)
+				callees = append(callees, index[target])
 			}
 		}
+
+		edges = append(edges, callees)
 	}
 
 	return functions, edges

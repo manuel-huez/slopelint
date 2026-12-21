@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/manuel-huez/slopelint/internal/lint/observe"
 )
 
 const (
@@ -285,4 +287,8 @@ func requireDeadCode(t *testing.T, dir string, kept, dead []string) {
 			t.Fatalf("missing dead-code finding %q, got:\n%s", message, joined)
 		}
 	}
+}
+
+func hasSpan(spans []observe.Span, name string) bool {
+	return slices.ContainsFunc(spans, func(s observe.Span) bool { return s.Name == name })
 }

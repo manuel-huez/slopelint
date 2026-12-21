@@ -3,6 +3,7 @@ package lint
 import (
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -123,10 +124,12 @@ func checkWorkflowOrder(t *testing.T, p observe.Refactoring, stages, variants []
 		steps = tail
 	}
 
-	details := strings.Join(p.Differences, "\n")
-	for _, variant := range variants {
-		if !strings.Contains(details, variant) {
-			t.Fatalf("missing %q in %v", variant, p.Differences)
+	for _, want := range variants {
+		if !slices.ContainsFunc(p.Workflow.Variations, func(v observe.WorkflowVariation) bool {
+			return strings.Contains(v.At, want) ||
+				strings.Contains(strings.Join(v.Values, "\n"), want)
+		}) {
+			t.Fatalf("missing %q in %v", want, p.Workflow.Variations)
 		}
 	}
 }
@@ -158,30 +161,14 @@ func checkWorkflowPlan(t *testing.T, p observe.Refactoring) {
 		},
 	)
 
-	if p.AddedLines == 0 || p.RemovedLines == 0 || p.NetLines != p.RemovedLines-p.AddedLines ||
-		len(p.Limits) == 0 || len(p.Evidence) == 0 {
-		t.Fatalf("missing sharing costs or risks: %+v", p)
+	if len(p.Limits) == 0 || len(p.Evidence) == 0 {
+		t.Fatalf("missing evidence or risks: %+v", p)
 	}
 
-	checkWorkflowSources(t, p)
-}
-
-func checkWorkflowSources(t *testing.T, p observe.Refactoring) {
-	t.Helper()
-
-	// Each duplicate contributes the two calls and three assignments
-	// in its own package, never the positions of an imported package.
-	const duplicateLines = 10
-	if p.RemovedLines != duplicateLines {
-		t.Fatalf("got %d distinct repeated lines in %v", p.RemovedLines, p.Removed)
-	}
-
-	for _, span := range p.Removed {
+	for _, span := range p.Workflow.Members {
 		dir, file := filepath.Split(span.Start.Filename)
-		if span.Lines != 1 || file != "run.go" ||
-			!strings.Contains(span.Name, "/"+filepath.Base(dir)+".") ||
-			strings.Contains(span.Name, "Request(") {
-			t.Fatalf("wrong source package or counted unique work: %+v", span)
+		if file != "run.go" || !strings.Contains(span.Name, "/"+filepath.Base(dir)+".") {
+			t.Fatalf("wrong source package: %+v", span)
 		}
 	}
 }

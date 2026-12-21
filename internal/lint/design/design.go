@@ -15,14 +15,11 @@ import (
 	"github.com/manuel-huez/slopelint/internal/lint/delivery"
 	"github.com/manuel-huez/slopelint/internal/lint/observe"
 	"golang.org/x/tools/go/ssa"
-	"golang.org/x/tools/go/types/typeutil"
 )
 
 const (
-	NarrowState       = "narrow_state"
-	RepeatedWorkflow  = "repeated_workflow"
-	PassThroughRecord = "pass_through_record"
-	SpecializeLayer   = "specialize_layer"
+	NarrowState      = "narrow_state"
+	RepeatedWorkflow = "repeated_workflow"
 )
 
 // Keep design proposals separate from proven guard cuts. All alternatives
@@ -95,39 +92,18 @@ func Analyze(program *deadcode.Program, report *observe.Report) []deadcode.Findi
 		)
 	})
 
-	return d.findings(program.Scenarios, report)
-}
+	proposals := append(d.narrowStates(), d.workflows()...)
+	findings := d.guards
 
-func (d *declarations) callee(pkg *deadcode.Package, call *ast.CallExpr) *function {
-	fn := typeutil.StaticCallee(pkg.TypesInfo, call)
-	if fn == nil {
-		return nil
+	for _, e := range proposals {
+		findings = append(findings, e.finding(report))
 	}
 
-	return d.byKey[fn.FullName()]
+	return findings
 }
 
 func spanOf(pkg *deadcode.Package, n ast.Node, name string) observe.Span {
 	return observe.Lines(nil).Add(pkg.FSet, name, n.Pos(), n.End())
-}
-
-func (d *index) findings(cases observe.Scenarios, report *observe.Report) []deadcode.Finding {
-	families := [][]edit{
-		d.narrowStates(),
-		d.representations(),
-		d.workflows(),
-		d.layers(cases),
-	}
-
-	findings := d.guards
-
-	for _, proposals := range families {
-		for _, edit := range proposals {
-			findings = append(findings, edit.finding(report))
-		}
-	}
-
-	return findings
 }
 
 // Every proposal starts from the original program. Count each physical
@@ -135,17 +111,13 @@ func (d *index) findings(cases observe.Scenarios, report *observe.Report) []dead
 func (e edit) finding(report *observe.Report) deadcode.Finding {
 	p := e.plan
 	p.Position = e.pkg.FSet.PositionFor(e.pos, false).String()
-	p.RemovedLines = countLines(p.Removed)
 
-	if p.Kind == NarrowState {
-		if p.RemovedLines > 0 {
-			p.Limits = append(
-				p.Limits,
-				"Removed lines measure unreachable fallback spans and their dependencies. The cost of the new typed boundary is unknown.",
-			)
-		}
-	} else {
-		p.NetLines = p.RemovedLines - p.AddedLines
+	if len(p.Removed) > 0 {
+		p.RemovedLines = countLines(p.Removed)
+		p.Limits = append(
+			p.Limits,
+			"Removed lines measure unreachable fallback spans and their dependencies. The cost of the new typed boundary is unknown.",
+		)
 	}
 
 	if report != nil {
@@ -153,11 +125,6 @@ func (e edit) finding(report *observe.Report) deadcode.Finding {
 	}
 
 	message := strings.TrimSuffix(p.Action, ".")
-	if p.Workflow != nil && p.Workflow.FirstStep == 0 {
-		message += ". " + p.Workflow.Limit
-	} else if p.Kind != NarrowState {
-		message += observe.LineEstimate(p.NetLines)
-	}
 
 	return deadcode.Finding{Kind: p.Kind, Pos: e.pos, FSet: e.pkg.FSet, Message: message}
 }
@@ -181,13 +148,20 @@ func (c removals) add(owner *function, n ast.Node) {
 	c[fn] = append(c[fn], observe.Exclusion{Start: n.Pos(), End: n.End()})
 }
 
-// Apply the proven exclusions to a private view of the existing call graph.
-// The enclosing structural change and its costs remain a separate estimate.
-func (d *index) impact(p *observe.Refactoring, functions []*ssa.Function, cuts removals) {
-	result := d.program.Specialize(
+// A second incoming edge at a join can bypass the condition.
+func edgeDominates(edge, target *ssa.BasicBlock) bool {
+	return len(edge.Preds) == 1 && edge.Dominates(target)
+}
+
+func (d *index) recheck(p *observe.Refactoring, cuts removals, limit int) {
+	if len(cuts) == 0 {
+		return
+	}
+
+	result := d.program.FallbackImpact(
 		observe.Removal{Position: p.Target.Position, Kind: p.Kind},
-		functions,
 		cuts,
+		limit,
 	)
 	p.Tests = slices.Concat(p.Tests, result.Tests, result.TestHelpers)
 	p.Removed = append(p.Removed, result.Unused...)
@@ -200,25 +174,4 @@ func (d *index) impact(p *observe.Refactoring, functions []*ssa.Function, cuts r
 	if result.Lines > 0 || len(result.TestOnly) > 0 || len(result.Signatures) > 0 {
 		p.Impact = &result
 	}
-}
-
-// A second incoming edge at a join can bypass the condition.
-func edgeDominates(edge, target *ssa.BasicBlock) bool {
-	return len(edge.Preds) == 1 && edge.Dominates(target)
-}
-
-func (d *index) recheck(p *observe.Refactoring, cuts removals) {
-	if len(cuts) == 0 {
-		return
-	}
-
-	var roots []*ssa.Function
-
-	for _, f := range d.functions {
-		if len(cuts[f.routine.Function]) > 0 {
-			roots = append(roots, f.routine.Function)
-		}
-	}
-
-	d.impact(p, roots, cuts)
 }

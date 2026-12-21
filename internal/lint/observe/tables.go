@@ -711,3 +711,7 @@ func bindRows(
 
 	return rows
 }
+
+func testingRun(fn *types.Func) bool {
+	return fn != nil && fn.FullName() == "(*testing.T).Run"
+}

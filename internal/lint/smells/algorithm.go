@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	"golang.org/x/tools/go/ssa"
 )
 
@@ -456,7 +457,7 @@ func (m *algorithmRoot) zeroInitial(decl *ast.DeclStmt, result types.Type) strin
 		return nilText
 	}
 
-	if basic, ok := result.Underlying().(*types.Basic); ok && basic.Info()&types.IsInteger != 0 {
+	if astutil.IsInteger(result) {
 		return "0"
 	}
 

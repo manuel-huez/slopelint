@@ -5,7 +5,6 @@ import (
 	"math/bits"
 	"math/rand/v2"
 
-	"github.com/go-air/gini/logic"
 	"github.com/go-air/gini/z"
 )
 
@@ -83,58 +82,4 @@ func (d differences) concrete(opaque z.Lit) func(z.Lit) bool {
 	bit := uint64(1) << bits.TrailingZeros64(usable)
 
 	return func(x z.Lit) bool { return d.values.read(x)&bit != 0 }
-}
-
-// Substitute the chosen edge and its necessary conditions into the
-// circuit. With these bits fixed, equal expressions can become the same
-// gate. A contradiction proves the requested difference impossible.
-// Otherwise the solver must still check the original circuit.
-func (m *comparison) conflict(required []z.Lit) bool {
-	p := m.program
-	bits := make(substitution, p.Len())
-	bits[p.T.Var()] = p.T
-
-	for _, x := range required {
-		if bits.read(x) == p.F {
-			return true
-		}
-
-		if x.IsPos() {
-			bits[x.Var()] = p.T
-		} else {
-			bits[x.Var()] = p.F
-		}
-	}
-
-	reduced := logic.NewCCap(p.Len())
-	for i := int(p.T.Var()) + 1; i < p.Len(); i++ {
-		a, b := p.Ins(p.At(i))
-		if a == z.LitNull {
-			if bits[i] == z.LitNull {
-				bits[i] = reduced.Lit()
-			}
-
-			continue
-		}
-
-		v := reduced.And(bits.read(a), bits.read(b))
-		if bits[i] == z.LitNull {
-			bits[i] = v
-		} else if bits[i] == v.Not() {
-			return true
-		}
-	}
-
-	return false
-}
-
-type substitution []z.Lit
-
-func (s substitution) read(x z.Lit) z.Lit {
-	v := s[x.Var()]
-	if v != z.LitNull && !x.IsPos() {
-		return v.Not()
-	}
-
-	return v
 }

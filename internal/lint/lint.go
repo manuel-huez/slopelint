@@ -385,8 +385,6 @@ func RuleSeverity(kind string) string {
 	case smellcheck.SiblingClone,
 		design.NarrowState,
 		design.RepeatedWorkflow,
-		design.PassThroughRecord,
-		design.SpecializeLayer,
 		"test_only_input",
 		testOnlyGuardKind,
 		"test_only_result",

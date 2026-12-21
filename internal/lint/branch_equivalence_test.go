@@ -341,7 +341,7 @@ func Stops(x int8)int8{
 func TestClosedWorldFollowsEquivalentEdits(t *testing.T) {
 	t.Parallel()
 
-	issues, _ := (branchFixture{
+	issues, report := (branchFixture{
 		entry: `for _, x := range []int{0,1,2,3} {
  b := x == 2
  y:=x-1
@@ -354,7 +354,7 @@ func TestClosedWorldFollowsEquivalentEdits(t *testing.T) {
  println(lib.Hash(b,x),lib.Compare(b,x),lib.Delayed(b,x),lib.Before(b,x))
  println(lib.Opaque(b),lib.SameCall(b),lib.TwoCalls(b),lib.Between(b,x))
  n,ok:=lib.Cached(m,x)
- println(n,ok,lib.Dynamic(nil,[]int{x}),lib.Count(m),lib.Array(nil))
+ println(n,ok,lib.Dynamic(nil,[]int{x}),lib.Count(map[int]int{x:1}),lib.Array(nil))
  xs:=[]int{x}
  if b{xs=nil}
  println(lib.Empty(""),lib.Empty("hello"),lib.Reuse(xs,xs),lib.Copied(xs,xs),lib.Writes(xs,xs,x))
@@ -460,6 +460,13 @@ func Count(m map[int]int)int{if m==nil{return 0};return len(m)}
 func Array(p *[3]int)int{if p==nil{return 0};return len(p)}
 `,
 	}).analyze(t)
+
+	// The caller passes a non-nil map, but the edit also works for nil.
+	if !slices.ContainsFunc(report.Changes, func(c observe.Change) bool {
+		return strings.HasSuffix(c.Function, ".Count") && !c.Keep && c.EquivalentFor == "all inputs"
+	}) {
+		t.Error("lost the all-input proof for Count")
+	}
 
 	var got []string
 

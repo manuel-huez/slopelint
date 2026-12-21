@@ -213,8 +213,8 @@ func (step *workflowStep) ports() []workflowPort {
 // A link survives a comparison only when both sides pass the same
 // numbered result to the same input of the later operation.
 type workflowLink struct {
-	from, to, slot          int
-	input, output, argument string
+	from, to, slot int
+	input, output  string
 }
 
 // A helper contributes only the exit selected for this path. If it
@@ -458,12 +458,11 @@ func (l *workflowLane) traceInputs(previous workflowClasses) (workflowClasses, [
 				l.edges = append(
 					l.edges,
 					workflowLink{
-						from:     j,
-						to:       i,
-						slot:     operand.slot,
-						input:    port.path,
-						output:   operand.selection,
-						argument: port.argument,
+						from:   j,
+						to:     i,
+						slot:   operand.slot,
+						input:  port.path,
+						output: operand.selection,
 					},
 				)
 			}

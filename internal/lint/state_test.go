@@ -155,7 +155,7 @@ func TestOther(t *testing.T){ p:=makePacket(false);relay(p.Data);inspect(packet{
 func checkStateTypes(t *testing.T, p observe.Refactoring) {
 	t.Helper()
 
-	if len(p.Variants) != 2 || len(p.Tests) == 0 || len(p.Limits) == 0 || p.NetLines != 0 {
+	if len(p.Variants) != 2 || len(p.Tests) == 0 || len(p.Limits) == 0 {
 		t.Fatalf("missing typed assignments, test or open path: %+v", p)
 	}
 

@@ -83,6 +83,29 @@ func (d *Flag) Update(data []byte) error {
 }
 `
 
+	// Methods with named results are ineligible even when their operations
+	// match. They must not exhaust the candidate limit before Decode.
+	_, body, _ := strings.Cut(src, "Decode(raw []byte) error")
+	body = strings.Replace(body, "parseScore", "parseExtra", 1)
+
+	var early strings.Builder
+
+	early.WriteString(`package decoder
+type Extra int
+func parseExtra(s string)(Extra,error){return Extra(len(s)+1),nil}
+`)
+
+	for i := range 32 {
+		fmt.Fprintf(
+			&early,
+			"func (s *Extra) Read%d(raw []byte, _ [%d]byte) (out error)%s",
+			i,
+			i,
+			body,
+		)
+	}
+
+	writeFile(t, filepath.Join(dir, "a.go"), early.String())
 	writeFile(t, filepath.Join(dir, "decode.go"), src)
 	writeFile(t, filepath.Join(dir, "other.go"), other)
 	cache := t.TempDir()
@@ -100,28 +123,24 @@ func (d *Flag) Update(data []byte) error {
 	)
 	cachedProposals(t, dir, cache, false)
 
-	for _, plan := range report.Consolidations {
-		impl := plan.Implementation
-		if impl == nil || plan.Kind != smells.SiblingClone {
-			continue
-		}
+	plan := byPair(report)["(*Score).Decode/(*Count).Decode"]
 
-		if len(impl.Edits) != 4 || impl.Before-impl.After != 2 || plan.NetLines != 7 ||
-			plan.NetLines != impl.BeforeLines-impl.AfterLines {
-			t.Fatalf("unverified cost %d or wrong participants: %+v", plan.NetLines, impl)
-		}
-
-		helper := impl.Edits[3].Text
-		if !strings.Contains(helper, "func sharedDecode[") ||
-			!strings.Contains(helper, "func(string) (T, error)") ||
-			!strings.Contains(impl.Edits[2].Text, "parseFlag") {
-			t.Fatalf("wrong generated calls: %+v", impl.Edits)
-		}
-
-		return
+	impl := plan.Implementation
+	if impl == nil || plan.Kind != smells.SiblingClone {
+		t.Fatalf("missing typed implementation for Decode: %+v", plan)
 	}
 
-	t.Fatalf("missing typed implementation: %+v", report.Consolidations)
+	if len(impl.Edits) != 4 || impl.Before-impl.After != 2 || plan.NetLines != 7 ||
+		plan.NetLines != impl.BeforeLines-impl.AfterLines {
+		t.Fatalf("unverified cost %d or wrong participants: %+v", plan.NetLines, impl)
+	}
+
+	helper := impl.Edits[3].Text
+	if !strings.Contains(helper, "func sharedDecode[") ||
+		!strings.Contains(helper, "func(string) (T, error)") ||
+		!strings.Contains(impl.Edits[2].Text, "parseFlag") {
+		t.Fatalf("wrong generated calls: %+v", impl.Edits)
+	}
 }
 
 func cachedProposals(t *testing.T, dir, cache string, wantHit bool) observe.Report {
@@ -239,18 +258,18 @@ func TestSharedHelperEnrichesParametricFinding(t *testing.T) {
 	var src strings.Builder
 	src.WriteString("package transform\n")
 
-	for i := range 3 {
+	for i, threshold := range []string{"0", "1", "'A'"} {
 		fmt.Fprintf(&src, `func Transform%d(xs []int) []int {
  var result []int
  for _,x:=range xs {
-  if x < %d {
+  if x < %s {
    continue
   }
   result = append(result,x)
  }
  return result
 }
-`, i, i)
+`, i, threshold)
 	}
 
 	writeFile(t, filepath.Join(dir, "transform.go"), src.String())

@@ -5,6 +5,12 @@ import "go/types"
 // Packages resolves declarations loaded both as export data and from source.
 type Packages map[string]*types.Package
 
+// IsInteger includes named types with an integer underlying type.
+func IsInteger(t types.Type) bool {
+	b, ok := t.Underlying().(*types.Basic)
+	return ok && b.Info()&types.IsInteger != 0
+}
+
 // PackageType reports whether a named type is declared at package scope.
 func PackageType(t *types.Named) bool {
 	o := t.Obj()

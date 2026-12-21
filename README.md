@@ -137,12 +137,9 @@ than the typed Go rules.
 | `parametric_clone` | Functions or blocks that differ only in one or two constants, fields, callees, or types | ✅ | – | – |
 | `sibling_clone` | Similar Go functions and sections, including distinct algorithms proved to return the same value. Standalone warning. | ✅ | – | – |
 | `narrow_state` | Interface values that consumers repeatedly unpack into concrete types | ✅ | – | – |
-| `pass_through_record` | Intermediate records that pass fields between representations | ✅ | – | – |
 | `repeated_workflow` | Shared work across Go functions, helpers and callbacks | ✅ | – | – |
-| `specialize_layer` | Helpers that simplify when specialized for their callers | ✅ | – | – |
 | `dead_code`, `local_field` | Unreachable declarations, fields never set or never read in production, fields one function could keep as a local | ✅ | – | – |
 | `untested_path` | A production path with no in-process route from Go tests | ✅ | – | – |
-| `duplicate_test_case` | Go test cases with the same deterministic calls, inputs and failure checks | ✅ | – | – |
 | `ineffective_assertion` | A Go test condition that cannot trigger its failure call | ✅ | – | – |
 | `masked_test_case` | A Go test accepts any error and its inputs prevent a later check | ✅ | – | – |
 | `untested_branch` | A production branch that the inputs from Go tests rule out | ✅ | – | – |
@@ -252,6 +249,7 @@ and the outcome needed to pass (`want`).
 
 | Field in `branches` | What it counts |
 | --- | --- |
+| `tests` | Named `*testing.T` tests in the loaded files |
 | `failureSites` | Distinct failure calls such as `t.Fatal` |
 | `assertions` | Predicates leading to those calls. Several can share a call. |
 | `constrained` | Predicates with a required outcome on at least one input |
@@ -332,26 +330,6 @@ Slopelint can follow shared table inputs and missing keys in literal
 JSON objects decoded into fresh structs. Unknown transformations,
 custom decoders and reused readers can prevent this proof.
 
-`duplicate_test_case` is a blocking check in `-closed-world` mode.
-It compares tests, literal table rows and subtests in the same Go package.
-It follows direct helpers and compares the sequence of calls, typed
-inputs and failure checks. It distinguishes different results of the
-same call, including an error, and distinguishes setup from a call that
-`&&` or `||` can skip. Local names, case labels and plain diagnostic
-text do not matter.
-
-Slopelint checks repeatability ONLY for matching cases. A call that
-reads changing state rules out a finding. Replaying a request against
-a warm cache can check a different outcome.
-
-With `-explain-branches -json`, compare `branches.indexedTests` with
-`branches.tests`, the number of named `*testing.T` tests in the loaded
-files. This includes platform-specific tests that cannot be compared.
-`indexedCases` counts the cases Slopelint could compare in those tests.
-`unverifiedMatches` counts matching cases where it could NOT establish
-repeatability. Unsupported setup can exclude a whole test. Zero duplicate
-findings alone cannot tell you how much of the suite was checked.
-
 `branches.removals` lists individual production edits, largest first.
 Each `position` points to the guard, even when a fixed parameter or
 return value explains it elsewhere. Slopelint retains the condition's
@@ -369,9 +347,6 @@ initial edit. `truncated` marks a chain with more edits pending.
 - `testOnly` lists declarations still referenced by test code. `tests`
   and `testHelpers` trace those references. They do NOT prove that a
   test is unnecessary.
-- `repeatedTests` pairs cases that would become duplicates after removing
-  the arm and its unused parameters. Only constant arguments can drop
-  out of the comparison. The same repeatability checks apply.
 - `delivery` gives the evidence for an unreachable queue fallback.
   `origins` lists possible values and marks test inputs. `through` lists
   relevant calls and queue operations in source order, NOT execution order.
@@ -551,36 +526,6 @@ also includes declarations that tests can still reference. Indirect
 writes and test requirements can invalidate a proposed edit. Neither
 count guarantees a saving.
 
-For an integer result guarded by that input, Slopelint can compare two
-changes against a Go test or a callback passed directly to `t.Run`. It
-uses collections built in the same straight-line sequence as the call.
-Captured values and values from earlier branches stay unknown.
-Both changes keep the work inside the function.
-
-- Slopelint checks integer values and collection lengths against the
-  bounds in a test. For example, a test requiring a score of at least two
-  rules out both returning zero and capping the score at one. A test
-  requiring a positive score rules out ONLY zero. Slopelint reports a
-  conflict when every modeled result of the edit fails a check if reached.
-  It skips checks that already contradict the original result.
-- If a helper chooses one item from a list, Slopelint can also check whether
-  capping the result at one keeps the same choice. It compares the ordered
-  calls, their arguments and the selected item for each possible score
-  sequence in the model. This applies ONLY to that call with those inputs.
-  An assertion that rules out the cap in another test takes priority.
-- When two options can tie under the cap, the warning can give a score
-  sequence for a reversed copy of the list. Use it to design a test.
-  The scores may depend on external data. The example does NOT establish
-  that a real run can produce them. A bound on one return applies ONLY
-  to that return, even if another path has a different cost.
-
-The comparison follows local copies, direct calls, bounded loops and
-slice lengths. It drops facts on possible writes through aliases and stops
-when it cannot bound the result. `-max-states` limits paths and score
-sequences. Slopelint runs NO application or test code. It does NOT prove
-the test passes, reaches that check or covers every supported input.
-Run again after an edit to find newly unused helpers.
-
 ### Go guard checks
 
 For `if a < b { return true }` followed by `return a <= b`, keep the
@@ -727,7 +672,7 @@ checks run separately.
 ### Comparing Go designs
 
 Run `slopelint -closed-world ./...` at the root of a Go module with a
-production main package. Four warnings compare designs using the same
+production main package. Two warnings compare designs using the same
 typed calls, field uses and test references as the existing checks.
 They do NOT execute the program or its tests. No scenario file is needed.
 
@@ -748,30 +693,17 @@ Each entry identifies the target, the change to consider and its limits.
   its location. A listed input may never occur.
   `families` counts handlers of an invoked interface.
   Their size and fallback lines measure scope, NOT savings.
-- `pass_through_record` follows copied, renamed or reordered fields.
-  It identifies the converters and types that lose their uses if
-  consumers use the original fields. Keep validation unless the
-  original values already pass it on every supported path.
 - `repeated_workflow` finds ordered steps in functions, helpers and
   callbacks. A family needs a result passed between related calls or
   a common sequence of state updates across helpers. Calls with the
   same names alone are insufficient. A complete struct literal can
   form a family even when its callers do different work. Its calls
   must fill the same fields of the same named type in the same order.
-- `specialize_layer` substitutes actual arguments through a helper and
-  its forwarders. Inspect `callers` for fixed inputs, expressions that
-  must still run and code that each caller keeps. Slopelint warns
-  when the projected code has fewer decisions and fewer lines. If all
-  callers take one path, a second declaration must also lose its use.
 
-Each alternative starts from the original program. `impact` shows
-additional changes after a helper or path loses its last use. `tests`
-identifies relevant test code. A reference does NOT prove that an
-assertion needs the behavior. Test lines do NOT count as savings.
-Line estimates count each affected source line once per alternative
-and charge for replacement code. A shared workflow can cost more
-lines than it saves. Slopelint omits a net estimate for a new typed
-boundary. Recheck after each change instead of adding estimates.
+The `tests` field identifies relevant test code. A reference does NOT
+prove that an assertion needs the behavior. For unreachable fallbacks,
+`impact` shows other code that loses its last use. The count excludes
+tests. Neither warning estimates the savings from a hypothetical rewrite.
 
 #### Reading a repeated workflow
 
@@ -783,13 +715,8 @@ boundary. Recheck after each change instead of adding estimates.
    Each entry in `variations` lists values in member order.
    Check literal configuration, inputs, field presence, behavior and
    results separately. An omitted field may have a valid default.
-3. Use `firstStep` and `lastStep` as inclusive, one-based positions
-   in `steps`. The estimate keeps member 1 as the template. Compare
-   `removed` with the calls, parameters, callbacks and returns in
-   `workflow.additions`. Each addition costs one line. `overlappingLines`
-   counts repeated lines also priced by another workflow. If no range
-   is given, `limit` explains why there is no estimate. An early exit
-   in one caller can prevent sharing a section that spans that exit.
+3. Check early exits, cleanup order and what each caller does next.
+   A shared sequence can still have different effects in each caller.
 
 The search follows up to two helper levels and 16 paths per function.
 It limits each function to 128 basic blocks and each direct path to

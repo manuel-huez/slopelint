@@ -6,7 +6,6 @@ import (
 	"hash/fnv"
 	"math"
 
-	"github.com/go-air/gini/z"
 	"golang.org/x/tools/go/ssa"
 )
 
@@ -166,7 +165,7 @@ func (index *Decisions) sameDecision(a, b *ssa.Function) bool {
 		}
 
 		m := p.compareFrames(x, y)
-		if m == nil || !m.equalOutputs() {
+		if m == nil || m.difference != p.F && m.solve(nil, m.difference) != -1 {
 			return false
 		}
 
@@ -180,43 +179,4 @@ func (index *Decisions) sameDecision(a, b *ssa.Function) bool {
 	}
 
 	return true
-}
-
-// A guarded result and a direct expression can reduce to the same bits
-// once the guards are fixed. Split on the more branched implementation,
-// with at most eight cases. Any unresolved case requires the full solver.
-func (m *comparison) equalOutputs() bool {
-	if m.difference == m.program.F {
-		return true
-	}
-
-	f := m.original
-	if len(f.fn.Blocks) < len(m.changed.fn.Blocks) {
-		f = m.changed
-	}
-
-	const maxGuards = 3
-
-	var guards []z.Lit
-
-	for _, b := range f.fn.Blocks {
-		if branch, ok := b.Instrs[len(b.Instrs)-1].(*ssa.If); ok {
-			guards = append(guards, f.get(branch.Cond).data[0])
-			if len(guards) == maxGuards {
-				break
-			}
-		}
-	}
-
-	return len(guards) > 0 && m.conflictInAllCases([]z.Lit{m.difference}, guards) ||
-		m.solve(nil, m.difference) == -1
-}
-
-func (m *comparison) conflictInAllCases(given, guards []z.Lit) bool {
-	if len(guards) == 0 {
-		return m.conflict(given)
-	}
-
-	return m.conflictInAllCases(append(given, guards[0]), guards[1:]) &&
-		m.conflictInAllCases(append(given, guards[0].Not()), guards[1:])
 }

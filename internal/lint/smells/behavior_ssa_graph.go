@@ -23,7 +23,7 @@ type behaviorSummary struct {
 // operation summaries use the same graph and recursive components.
 func (a *behaviorSSAAnalysis) summarizeFunctions(
 	functions []*ssa.Function,
-	edges map[*ssa.Function][]*ssa.Function,
+	edges [][]int,
 ) {
 	memory := behaviorMemoryBuilder{
 		aliases:   a.aliases,
@@ -31,15 +31,25 @@ func (a *behaviorSSAAnalysis) summarizeFunctions(
 	}
 
 	a.summaries = make(map[*ssa.Function]behaviorSummary, len(functions))
-	for _, component := range behaviorStrongComponents(functions, edges) {
-		fn := component[0]
-		recursive := len(component) > 1 || slices.Contains(edges[fn], fn)
+
+	var component []*ssa.Function
+
+	visitComponents(edges, func(nodes []int) {
+		component = component[:0]
+		for _, node := range nodes {
+			component = append(component, functions[node])
+		}
+
+		first := nodes[0]
+		recursive := len(nodes) > 1 || slices.Contains(edges[first], first)
 		memory.summarize(component, recursive)
 
 		if recursive {
 			behaviorSummarizeRecursiveComponent(component, a.summaries, a.aliases)
-			continue
+			return
 		}
+
+		fn := component[0]
 
 		encoded := newBehaviorSSAEncoder(fn, a.summaries, a.aliases).encode()
 		if encoded.ok {
@@ -48,7 +58,7 @@ func (a *behaviorSSAAnalysis) summarizeFunctions(
 				effects: encoded.effects,
 			}
 		}
-	}
+	})
 
 	for key, target := range a.objectTargets {
 		if summary, ok := a.summaries[target]; ok {
@@ -57,72 +67,6 @@ func (a *behaviorSSAAnalysis) summarizeFunctions(
 
 		a.objectMemory[key] = memory.summaries[target]
 	}
-}
-
-func behaviorStrongComponents(
-	functions []*ssa.Function,
-	edges map[*ssa.Function][]*ssa.Function,
-) [][]*ssa.Function {
-	state := behaviorTarjanState{
-		edges:   edges,
-		indexes: make(map[*ssa.Function]int, len(functions)),
-		low:     make(map[*ssa.Function]int, len(functions)),
-		onStack: make(map[*ssa.Function]bool, len(functions)),
-	}
-	for _, fn := range functions {
-		if _, visited := state.indexes[fn]; !visited {
-			state.visit(fn)
-		}
-	}
-
-	return state.components
-}
-
-type behaviorTarjanState struct {
-	edges      map[*ssa.Function][]*ssa.Function
-	nextIndex  int
-	indexes    map[*ssa.Function]int
-	low        map[*ssa.Function]int
-	stack      []*ssa.Function
-	onStack    map[*ssa.Function]bool
-	components [][]*ssa.Function
-}
-
-func (s *behaviorTarjanState) visit(fn *ssa.Function) {
-	s.nextIndex++
-	s.indexes[fn] = s.nextIndex
-	s.low[fn] = s.nextIndex
-	s.stack = append(s.stack, fn)
-	s.onStack[fn] = true
-
-	for _, callee := range s.edges[fn] {
-		if _, visited := s.indexes[callee]; !visited {
-			s.visit(callee)
-			s.low[fn] = min(s.low[fn], s.low[callee])
-		} else if s.onStack[callee] {
-			s.low[fn] = min(s.low[fn], s.indexes[callee])
-		}
-	}
-
-	if s.low[fn] != s.indexes[fn] {
-		return
-	}
-
-	component := make([]*ssa.Function, 0, 1)
-
-	for {
-		last := len(s.stack) - 1
-		member := s.stack[last]
-		s.stack = s.stack[:last]
-		s.onStack[member] = false
-
-		component = append(component, member)
-		if member == fn {
-			break
-		}
-	}
-
-	s.components = append(s.components, component)
 }
 
 func behaviorSummarizeRecursiveComponent(

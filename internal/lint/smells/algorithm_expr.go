@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	"golang.org/x/tools/go/ssa"
 )
 
@@ -413,16 +414,11 @@ func (m algorithmSyntax) directMethod(x *ast.SelectorExpr) bool {
 func algorithmArithmetic(op string, typ types.Type, x, y string) string {
 	// A string concatenation may allocate or fail. Substitution cannot
 	// duplicate or discard that allocation.
-	if !algorithmInteger(typ) {
+	if !astutil.IsInteger(typ) {
 		return ""
 	}
 
 	return algorithmOp(op+types.TypeString(typ.Underlying(), behaviorPackagePath), x, y)
-}
-
-func algorithmInteger(t types.Type) bool {
-	b, ok := t.Underlying().(*types.Basic)
-	return ok && b.Info()&types.IsInteger != 0
 }
 
 func (m *algorithmModel) binary(expr *ast.BinaryExpr) string {

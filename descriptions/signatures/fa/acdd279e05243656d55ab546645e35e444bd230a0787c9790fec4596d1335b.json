@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collect imported paths and mark whether each comes from a test file.","flow_signature":"Each file's test status is paired with every import path; the resulting map marks each dependency as present.","boundary_signature":"Repeated dependency entries overwrite the same map key with true."}

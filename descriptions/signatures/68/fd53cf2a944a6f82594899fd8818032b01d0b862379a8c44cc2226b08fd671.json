@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether an import path remains in another non-test file after edits.","flow_signature":"Other files are checked for a matching path whose import is not removed by that file's edits; a match returns true.","boundary_signature":"Test files do not count as retaining the import path."}

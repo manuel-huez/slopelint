@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a warning when multiple functions check state field types.","flow_signature":"Reader checks match canonical asserted types; matched variants are counted and formatted into a warning.","boundary_signature":"Returns an empty string when one or fewer functions match."}

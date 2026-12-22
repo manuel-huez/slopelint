@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Registers a valid state type and returns its variant when reporting is enabled.","flow_signature":"State-shaped types are canonicalized and looked up; reporting appends the write span to the variant.","boundary_signature":"Invalid shapes mark the slot open; disabled reporting returns nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the best tested change gap and records caller equivalence evidence.","flow_signature":"Tested changes pass unchanged checks; production equivalence and evidence select the returned gap.","boundary_signature":"Stops early on equivalent callers when no edits collection is supplied."}

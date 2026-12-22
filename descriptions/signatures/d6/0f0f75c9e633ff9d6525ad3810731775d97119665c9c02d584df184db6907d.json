@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"test","boundary_signature":"","contract_signature":"Algorithm findings map consolidation proposals by their paired keys.","scenario_signature":"A directory is analyzed in closed-world mode with a consolidation report enabled.","oracle_signature":"Run analysis and return the report’s consolidation entries indexed by pair."}

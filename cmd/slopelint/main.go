@@ -134,7 +134,7 @@ func runStandalone(ctx context.Context, args []string, stdout, stderr io.Writer)
 	explain := flags.Bool(
 		"explain-branches",
 		false,
-		"compare Go edits, show counterexamples, test constraints and cascading simplifications (implies -closed-world)",
+		"show Go edits, counterexamples, rejecting test checks and cascading simplifications (implies -closed-world)",
 	)
 	closedWorld := flags.Bool(
 		"closed-world",
@@ -370,54 +370,38 @@ func writeRemovals(b *strings.Builder, removals []observe.Removal) {
 }
 
 func writeConsolidations(b *strings.Builder, report *observe.Report) {
-	if len(report.Consolidations) > 0 {
-		first := report.Consolidations[0]
-		checked := 0
+	if len(report.Consolidations) == 0 {
+		return
+	}
 
-		for _, c := range report.Consolidations {
-			if c.Implementation != nil {
-				checked++
-			}
+	checked := 0
+
+	for _, c := range report.Consolidations {
+		if c.Implementation != nil {
+			checked++
 		}
+	}
 
+	fmt.Fprintf(
+		b,
+		"  %d consolidation proposals, %d with type-checked edits. See branches.consolidations with -json\n",
+		len(report.Consolidations),
+		checked,
+	)
+
+	if c := report.Combined; c != nil {
 		fmt.Fprintf(
 			b,
-			"  %d consolidation proposals, %d with type-checked edits. Largest projected saving is %d lines at %s. See branches.consolidations with -json\n",
-			len(report.Consolidations),
-			checked,
-			first.NetLines,
-			first.Groups[0].Siblings[0].Position,
+			"  %d proposals (%d source edits) type-check together. The combined change %s\n",
+			c.Proposals,
+			c.EditCount,
+			c.Reduction(),
 		)
-
-		if c := report.Combined; c != nil {
-			fmt.Fprintf(
-				b,
-				"  %d proposals (%d source edits) type-check together. The combined change %s\n",
-				c.Proposals,
-				c.EditCount,
-				c.Reduction(),
-			)
-		}
 	}
 }
 
 func writeBranchReport(out io.Writer, report *observe.Report) error {
 	var b strings.Builder
-	if search := report.Comparisons; search.Functions > 0 {
-		fmt.Fprintf(
-			&b,
-			"Go similarity search indexed %d of %d functions, compared %d function pairs and %d section pairs\n",
-			search.Indexed,
-			search.Functions,
-			search.Pairs,
-			search.Sections,
-		)
-
-		if search.Limited > 0 {
-			fmt.Fprintf(&b, "  Size or candidate limits affected %d functions\n", search.Limited)
-		}
-	}
-
 	writeConsolidations(&b, report)
 
 	if report.Unavailable != "" {
@@ -435,40 +419,10 @@ func writeBranchReport(out io.Writer, report *observe.Report) error {
 
 	fmt.Fprintf(
 		&b,
-		"Go test input analysis examined %d decisions in %d functions\n",
-		report.Decisions,
-		report.Functions,
-	)
-	fmt.Fprintf(
-		&b,
-		"  One outcome %d, both outcomes %d, unresolved %d\n",
-		report.Fixed,
-		report.Both,
-		report.Unknown,
-	)
-	fmt.Fprintf(
-		&b,
-		"  Go test predicates %d, failure sites %d, known results on at least one input %d\n"+
-			"  Predicates with required outcomes %d, traced to incompatible branch outcomes %d\n",
-		report.Assertions,
-		report.FailureSites,
-		report.Evaluated,
-		report.Constrained,
-		report.Traced,
-	)
-	fmt.Fprintf(
-		&b,
-		"  Compared %d of %d candidate edits, %d equivalent, %d preserve test outcomes\n"+
-			"  If reached, %d change a passing check, %d force failure with unknown baseline\n"+
-			"  %d show a different function return only, %d unresolved\n",
-		report.Edits,
-		report.Candidates,
+		"  %d equivalent changes, %d preserve test outcomes, %d turn a passing check into a failure if reached\n",
 		report.Equivalent,
 		report.Unasserted,
 		report.Rejected,
-		report.Required,
-		report.Different,
-		report.Edits-report.Equivalent-report.Unasserted-report.Rejected-report.Required-report.Different,
 	)
 	fmt.Fprintf(
 		&b,
@@ -507,25 +461,9 @@ func writeBranchReport(out io.Writer, report *observe.Report) error {
 		}
 	}
 
-	writeObstacles(&b, "Unresolved production decisions", report.Obstacles)
-	writeObstacles(&b, "Unresolved test predicates", report.AssertionObstacles)
-
 	_, err := io.WriteString(out, b.String())
 
 	return err
-}
-
-func writeObstacles(b *strings.Builder, label string, rows []observe.Obstacle) {
-	if len(rows) == 0 {
-		return
-	}
-
-	b.WriteString(label + "\n")
-
-	for _, row := range rows {
-		fmt.Fprintf(b, "  %d with %s (%d as sole cause)  %s\n",
-			row.Decisions, row.Reason, row.Alone, row.Example)
-	}
 }
 
 func similarityModeFromEnv() (similarityMode, error) {

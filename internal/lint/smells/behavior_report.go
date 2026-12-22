@@ -23,7 +23,6 @@ type Consolidations struct {
 	FixedUTC bool
 	sharing.Search
 	ReuseOutputs func(a, b *ssa.Function) (bool, func())
-	Comparisons  observe.Comparisons
 	Plans        []Plan
 }
 
@@ -123,7 +122,6 @@ func (reports behaviorReports) compare(
 	}
 
 	if plans != nil {
-		plans.Comparisons.Functions = len(byDecl)
 		reports = append(reports, reports.decisions(pkgs, analysis, byDecl, plans)...)
 	}
 
@@ -280,7 +278,7 @@ func (existing behaviorReports) sharedBodies(
 
 	var reports behaviorReports
 
-	for _, m := range plans.Find(blocks, &plans.Comparisons) {
+	for _, m := range plans.Find(blocks) {
 		shared := sharedReport(m, byDecl)
 		if !existing.enrich(shared, m, byDecl) {
 			reports = append(reports, shared)
@@ -379,15 +377,10 @@ func sharedReport(m sharing.Match, byDecl map[*ast.FuncDecl]*behaviorCandidate) 
 		left.name,
 		behaviorPositionText(left),
 	)
-	delta := m.Change.BeforeLines - m.Change.AfterLines
-	matched := max(m.Repeated, delta)
 	proposal := observe.Consolidation{
 		Kind:           SiblingClone,
 		Groups:         []observe.FunctionGroup{group},
 		Evidence:       m.Change.Proof,
-		MatchedLines:   matched,
-		AddedLines:     matched - delta,
-		NetLines:       delta,
 		Implementation: m.Change,
 	}
 
@@ -423,6 +416,7 @@ func (r behaviorReport) consolidation() *Plan {
 	}
 
 	src, dst := source.span(), target.span()
+
 	plan := &Plan{Proposal: observe.Consolidation{
 		Kind: r.kind,
 		Groups: []observe.FunctionGroup{
@@ -430,34 +424,9 @@ func (r behaviorReport) consolidation() *Plan {
 		},
 		Evidence: r.message,
 	}}
-	estimate := &plan.Proposal
-
-	if block {
-		estimate.MatchedLines = min(source.cost.lines, target.cost.lines)
-
-		const helperLines = 2 // signature and closing brace
-
-		estimate.AddedLines = source.cost.extraction() + target.cost.extraction() + helperLines
-		if source.cost.result || target.cost.result {
-			estimate.AddedLines++
-		}
-	} else {
-		// Retain both declarations until the call graph shows that the
-		// callers can name one survivor and the other can disappear.
-		estimate.MatchedLines = min(source.bodyLines(), target.bodyLines())
-		estimate.AddedLines = 4 // two calls, signature and closing brace
-
-		if r.kind == behaviorCloneKind || r.sameDecision {
-			plan.Keep, plan.Drop = source.fn, target.fn
-		}
+	if !block && (r.kind == behaviorCloneKind || r.sameDecision) {
+		plan.Keep, plan.Drop = source.fn, target.fn
 	}
-
-	estimate.AddedLines += r.parameters
-	if source.pkg != target.pkg {
-		estimate.AddedLines++
-	}
-
-	estimate.NetLines = max(0, estimate.MatchedLines-estimate.AddedLines)
 
 	return plan
 }

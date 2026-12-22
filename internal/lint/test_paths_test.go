@@ -560,12 +560,9 @@ func TestPortable(t *testing.T){if portable(true)!=1{t.Fatal("literal")}}
 	check(true, limited...)
 	check(true, limited...) // Replaying the cache must keep the same guard precedence.
 
-	report := new(observe.Report)
-	opts.BranchReport = report
+	opts.BranchReport = new(observe.Report)
 
 	check(true, limited...)
-
-	checkBranchReport(t, report, true)
 
 	opts.MaxStates = 0
 
@@ -577,27 +574,6 @@ func TestPortable(t *testing.T){if portable(true)!=1{t.Fatal("literal")}}
  if lib.Window(7,4)!=-1||lib.Price(false)!=0||lib.Mode("retry")!=2||lib.First(nil)!=-1{t.Fatal("fallback")}
 }`)
 	check(false)
-	checkBranchReport(t, report, false)
-}
-
-func checkBranchReport(t *testing.T, report *observe.Report, widened bool) {
-	t.Helper()
-	// Each global read counts once across both calls. The prefix
-	// literal cannot be another reason for the unknown result.
-	if !slices.ContainsFunc(report.Obstacles, func(o observe.Obstacle) bool {
-		return o.Reason == "memory read" && o.Decisions == 2 && o.Alone == 2
-	}) {
-		t.Fatalf("misclassified memory reads: %+v", report.Obstacles)
-	}
-
-	limited := slices.ContainsFunc(report.Obstacles, func(o observe.Obstacle) bool {
-		return o.Reason == "input limit" && o.Decisions > 0 && o.Example != ""
-	})
-	if limited != widened || report.Fixed == 0 || report.Unknown == 0 ||
-		!widened &&
-			report.Both == 0 || report.Decisions != report.Fixed+report.Both+report.Unknown {
-		t.Fatalf("wrong branch report (widened=%v): %+v", widened, report)
-	}
 }
 
 func TestClosedWorldFollowsRequestsThroughReturnedValues(t *testing.T) {

@@ -141,10 +141,6 @@ func reportConsolidations(
 	plans smellcheck.Consolidations,
 	redirects []deadcodecheck.Merge,
 ) {
-	if report != nil {
-		report.Comparisons = plans.Comparisons
-	}
-
 	// Different comparisons can point to the same statement.
 	type diagnostic struct {
 		consolidationKey
@@ -179,8 +175,6 @@ func reportConsolidations(
 
 			if impact := merge.Impact; impact != nil {
 				proposal.Impact = impact
-				proposal.AddedLines = 0
-				proposal.MatchedLines = impact.Statements.Lines
 				issues[j].Message += impact.Message()
 			}
 
@@ -189,13 +183,6 @@ func reportConsolidations(
 				issues[j].Message,
 				".",
 			) + ". The type-checked edit " + edit.Reduction()
-		} else if proposal.NetLines > 0 {
-			issues[j].Message = strings.TrimSuffix(
-				issues[j].Message,
-				".",
-			) + observe.LineEstimate(
-				proposal.NetLines,
-			)
 		}
 
 		if report != nil {

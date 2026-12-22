@@ -40,7 +40,8 @@ type Export struct {
 	Summary CallSummary
 }
 
-// Options configures a single-package flow run.
+// Options configures a single-package flow run. MaxStates must be positive.
+// External and Report are required.
 type Options struct {
 	// In the repository runner, check bodies after all packages are available.
 	DeferChecks bool
@@ -77,34 +78,20 @@ type returnState struct {
 
 // Run infers package call summaries and walks all functions in pkg.
 func Run(pkg *Package, opts Options) []Export {
-	if opts.MaxStates <= 0 {
-		opts.MaxStates = defaultMaxStates
-	}
-
-	external := opts.External
-	if external == nil {
-		external = func(*types.Func) (CallSummary, bool) { return CallSummary{}, false }
-	}
-
-	report := opts.Report
-	if report == nil {
-		report = discardFinding
-	}
-
 	values := pkg.prepare(opts.OnFunc)
 	q := values.q
-	explicit := collectContracts(pkg, report)
+	explicit := collectContracts(pkg, opts.Report)
 	funcs := summarizableFuncs(pkg)
 	calls := &callFacts{
 		q:        q,
 		budget:   stateBudget(opts.MaxStates),
 		explicit: explicit,
 		inferred: make(map[string]CallSummary, len(funcs)),
-		external: external,
+		external: opts.External,
 	}
 
 	parallel := smellcheck.ParallelParams(pkg.TypesInfo, pkg.Files, func(fn *types.Func) []int {
-		summary, _ := external(fn)
+		summary, _ := opts.External(fn)
 
 		return summary.ParallelParams
 	})
@@ -130,7 +117,7 @@ func Run(pkg *Package, opts Options) []Export {
 		values.sources = sources
 		q.pure = values
 
-		startBodyChecks(pkg, calls, nil, report)(nil)
+		startBodyChecks(pkg, calls, nil, opts.Report)(nil)
 	}
 
 	exports := make([]Export, 0, len(funcs))

@@ -165,58 +165,33 @@ type Field struct {
 	Node     *ast.Field
 	Pos      token.Pos
 	Name     string
-	Owner    types.Type
 	Indirect bool
 	Sites    []Write
 }
 
 type Write struct {
-	Pkg       *Package
-	Func      *ast.FuncDecl
-	Selector  *ast.SelectorExpr
-	Value     ast.Expr
-	Caller    string
-	InClosure bool
-	Test      bool
+	Pkg      *Package
+	Func     *ast.FuncDecl
+	Selector *ast.SelectorExpr
+	Value    ast.Expr
+	Caller   string
+	Test     bool
 }
 
-func (g *deadCodeGraph) field(key string) (Field, string) {
-	decl := g.candidates[key]
+// Field looks up evaluated writes only for fields used by a type assertion
+// or reached by following a copy of such a field.
+func (p *Program) Field(key string) (Field, bool) {
+	decl := p.graph.candidates[key]
+
 	node, ok := decl.node.(*ast.Field)
-
-	owner := g.candidates[decl.owner].obj
-	if !ok || owner == nil {
-		return Field{}, ""
+	if !ok || decl.owner == "" || p.graph.candidates[decl.owner].obj == nil {
+		return Field{}, false
 	}
 
-	return Field{
-		Pkg:   decl.pkg,
-		Node:  node,
-		Pos:   decl.pos,
-		Name:  decl.name,
-		Owner: owner.Type(),
-	}, decl.owner
-}
+	f := Field{Pkg: decl.pkg, Node: node, Pos: decl.pos, Name: decl.name}
 
-// Fields visits evaluated production writes and test references.
-func (p *Program) Fields(yield func(string, Field) bool) {
-	for key, sites := range p.scan.sites {
-		f, owner := p.graph.field(key)
-		if owner == "" {
-			continue
-		}
-
-		_, f.Indirect = p.scan.writeAll[owner]
-		p.collectWrites(&f, sites)
-
-		if len(f.Sites) > 0 && !yield(key, f) {
-			return
-		}
-	}
-}
-
-func (p *Program) collectWrites(f *Field, sites []fieldSite) {
-	for _, s := range sites {
+	_, f.Indirect = p.scan.writeAll[decl.owner]
+	for _, s := range p.scan.sites[key] {
 		if s.unevaluated || s.use&fieldAssign == 0 && !s.test {
 			continue
 		}
@@ -228,9 +203,11 @@ func (p *Program) collectWrites(f *Field, sites []fieldSite) {
 		f.Sites = append(
 			f.Sites,
 			Write{Pkg: s.pkg, Func: s.fn, Caller: s.callerName(), Selector: s.sel,
-				Value: s.writtenValue(), InClosure: s.inClosure, Test: s.test},
+				Value: s.writtenValue(), Test: s.test},
 		)
 	}
+
+	return f, len(f.Sites) > 0
 }
 
 func (site fieldSite) writtenValue() ast.Expr {
@@ -259,9 +236,4 @@ func FieldKey(t types.Type, path []int) string {
 	record := deadCodeStructType(owner)
 
 	return deadCodeStructFieldKeyFromNamed(owner, record.Field(path[len(path)-1]).Name())
-}
-
-func ReadOnlyField(info *types.Info, sel *ast.SelectorExpr, stack []ast.Node) bool {
-	use, _ := selectorUse(info, sel, stack)
-	return use == fieldRead
 }

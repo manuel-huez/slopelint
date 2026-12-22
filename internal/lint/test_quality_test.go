@@ -73,7 +73,7 @@ func unusedCheck(t *testing.T,n int){
 
 func TestClosedWorldMaskedErrors(t *testing.T) {
 	t.Parallel()
-	issues, report := (branchFixture{
+	issues, _ := (branchFixture{
 		entry: `println(lib.Verify("open",1))`,
 		lib: `package lib
 import ("errors"; "encoding/json"; "encoding/json/jsontext"; "net/http"; "io";"strings")
@@ -213,17 +213,5 @@ func TestSpecific(t *testing.T){
 		!strings.Contains(got, "rows [1 2] without field Level") ||
 		strings.Contains(got, "Specific") {
 		t.Fatalf("masked checks %v", hits)
-	}
-
-	var decisions []string
-
-	for _, r := range report.Requirements {
-		if strings.HasSuffix(r.Test, ".TestJSON") {
-			decisions = append(decisions, r.Baseline)
-		}
-	}
-
-	if strings.Join(decisions, ",") != "passes,passes,unknown,unknown" {
-		t.Fatalf("conditional results for the request rows %v", decisions)
 	}
 }

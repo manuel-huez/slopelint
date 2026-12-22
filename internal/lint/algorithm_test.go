@@ -612,7 +612,7 @@ func Narrow(x int)int{
 		r := results[pair]
 		if r.Kind != smells.SiblingClone || r.Impact == nil ||
 			!strings.Contains(r.Evidence, "every input") {
-			t.Fatalf("missing decision and merge estimate for %v: %+v", pair, results)
+			t.Fatalf("missing decision and merge impact for %v: %+v", pair, results)
 		}
 	}
 
@@ -671,7 +671,7 @@ func FirstClass(xs []int) int {
 
 	if len(result.Implementation.Edits) != 5 ||
 		!slices.Equal(spanNames(result.Impact.Unused), []string{"limit", "floor", "positive"}) ||
-		result.Impact.Lines != result.MatchedLines+3 ||
+		result.Impact.Lines != result.Impact.Statements.Lines+3 ||
 		result.NetLines != result.Implementation.BeforeLines-result.Implementation.AfterLines {
 		t.Fatalf(
 			"remove the predicate, constant and type alias, preserving the iota group: %+v",

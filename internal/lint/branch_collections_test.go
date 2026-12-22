@@ -5,8 +5,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/manuel-huez/slopelint/internal/lint/observe"
 )
 
 func TestClosedWorldCollectionChecks(t *testing.T) {
@@ -187,30 +185,28 @@ func TestIndex(t *testing.T){
 		name := change.Function[strings.LastIndexByte(change.Function, '.')+1:]
 		for _, w := range change.Checks {
 			test := w.Test[strings.LastIndexByte(w.Test, '.')+1:]
-			got = append(got, fmt.Sprintf("%s %t %s %s", name, change.Keep, test, w.Baseline))
+			got = append(got, fmt.Sprintf("%s %t %s", name, change.Keep, test))
 		}
 	}
 
 	slices.Sort(got)
 
 	want := []string{
-		"PackFlag true TestArray passes",
-		"PacketFor false TestPacket passes",
-		"PacketFor false TestPacket passes",
-		"Score false TestAdd passes",
-		"Score false TestArgument passes",
-		"Score false TestBuilt passes",
-		"Score false TestTable passes",
-		"Score true TestClone passes",
-		"Score true TestJoin passes",
-		"Score true TestPack passes",
-		"Score true TestRead passes",
-		"Score true TestTable passes",
-		"Select true TestDemand passes",
-		"Select true TestHelper passes",
+		"PackFlag true TestArray",
+		"PacketFor false TestPacket",
+		"PacketFor false TestPacket",
+		"Score false TestAdd",
+		"Score false TestArgument",
+		"Score false TestBuilt",
+		"Score false TestTable",
+		"Score true TestClone",
+		"Score true TestJoin",
+		"Score true TestPack",
+		"Score true TestRead",
+		"Score true TestTable",
+		"Select true TestDemand",
+		"Select true TestHelper",
 	}
-
-	checkExcludedCollections(t, report.Requirements)
 
 	// At the sole test input Score(false) is 1. Skipping that call in the
 	// loop changes neither append's operand nor the subsequent aliased read.
@@ -226,28 +222,5 @@ func TestIndex(t *testing.T){
 			report.Changes,
 			joinMessages(issues),
 		)
-	}
-}
-
-func checkExcludedCollections(t *testing.T, requirements []observe.Requirement) {
-	t.Helper()
-
-	var excluded []string
-
-	for _, req := range requirements {
-		if len(req.Excludes) > 0 {
-			excluded = append(excluded, req.Test[strings.LastIndexByte(req.Test, '.')+1:])
-		} else if strings.HasSuffix(req.Test, ".TestPacket") && req.Baseline != "unknown" {
-			t.Fatalf("read a mutable element as a copied field: %+v", req)
-		}
-	}
-
-	slices.Sort(excluded)
-
-	if !slices.Equal(
-		excluded,
-		[]string{"TestArray", "TestDemand", "TestHelper", "TestPacket", "TestPacket"},
-	) {
-		t.Fatalf("traced incompatible outcomes %v", excluded)
 	}
 }

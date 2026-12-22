@@ -150,7 +150,8 @@ func check(x int)bool{
 	var report observe.Report
 	lintInDirWithOptions(t, dir, Options{BranchReport: &report})
 
-	if len(report.Consolidations) != 2 || report.Consolidations[1].Implementation != nil {
+	if len(report.Consolidations) != 2 || report.Consolidations[1].Implementation != nil ||
+		report.Consolidations[1].NetLines != 0 {
 		t.Fatalf(
 			"expected a checked prefix and a duplicate without a suitable helper, got %+v",
 			report.Consolidations,
@@ -160,8 +161,7 @@ func check(x int)bool{
 	c := report.Consolidations[0]
 
 	impl := c.Implementation
-	if !c.Groups[0].Section || impl == nil || impl.Delta.Tokens >= 0 || len(impl.Edits) != 3 ||
-		c.NetLines != c.MatchedLines-c.AddedLines {
+	if !c.Groups[0].Section || impl == nil || impl.Delta.Tokens >= 0 || len(impl.Edits) != 3 {
 		t.Fatalf("unverified section or cost: %+v", c)
 	}
 

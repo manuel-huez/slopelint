@@ -221,16 +221,7 @@ func TestQuote(t *testing.T){
 		}
 
 		if name == "Price" && len(edit.Checks) == 1 {
-			got = append(
-				got,
-				fmt.Sprintf(
-					"%s %s %s %s",
-					name,
-					edit.EquivalentFor,
-					edit.Proof,
-					edit.Checks[0].Baseline,
-				),
-			)
+			got = append(got, fmt.Sprintf("%s %s %s", name, edit.EquivalentFor, edit.Proof))
 		}
 	}
 
@@ -238,7 +229,7 @@ func TestQuote(t *testing.T){
 
 	want := []string{
 		`Label ["fast"] ["one"] ["two"]`,
-		"Price production callers check rejects change passes",
+		"Price production callers check rejects change",
 	}
 
 	if !slices.Equal(got, want) || hasIssueKind(issues, redundantBranchKind) ||

@@ -39,19 +39,15 @@ type Edit struct {
 	Text       string
 }
 
-// Result contains the new syntax and totals for edited production files.
-// Unchanged syntax trees and imported types are shared and must stay read-only.
-type Result struct {
-	Package
-	BeforeLines, AfterLines         int
-	BeforeDecisions, AfterDecisions int
-	Delta                           observe.Cost
-	exports                         map[string]int
+// A proposal shares one set of totals across its edited packages.
+// Count exports separately in each package so a move records both names.
+type measurement struct {
+	*observe.Implementation
+	exports map[string]int
 }
 
-// Measure orders edits by source position and reparses them without
-// checking types. Its result has nil TypesPkg and TypesInfo.
-func (p Package) Measure(edits []Edit) (*Result, error) {
+// Reparse edits into a new package. Checking types is a separate step.
+func (p Package) rewrite(edits []Edit, change *observe.Implementation) (*Package, error) {
 	if p.FSet == nil || len(edits) == 0 {
 		return nil, errors.New("need a file set and edits")
 	}
@@ -64,7 +60,8 @@ func (p Package) Measure(edits []Edit) (*Result, error) {
 		return nil, err
 	}
 
-	r := &Result{exports: make(map[string]int)}
+	totals := measurement{change, make(map[string]int)}
+	r := new(Package)
 	r.FSet = token.NewFileSet()
 	r.replacements = make(map[token.Pos]token.Pos)
 	r.Files = slices.Clone(p.Files)
@@ -80,7 +77,7 @@ func (p Package) Measure(edits []Edit) (*Result, error) {
 	for i, file := range p.Files {
 		f := p.FSet.File(file.FileStart)
 		if batch := changes[f]; len(batch) != 0 {
-			if err := r.apply(i, f, batch); err != nil {
+			if err := r.apply(i, f, batch, totals); err != nil {
 				return nil, fmt.Errorf("rewrite %s: %w", f.Name(), err)
 			}
 		}
@@ -89,6 +86,8 @@ func (p Package) Measure(edits []Edit) (*Result, error) {
 	if !maps.Equal(p.imports(), r.imports()) {
 		return nil, errors.New("rewrite changes the package initialization graph")
 	}
+
+	totals.record(p, edits)
 
 	return r, nil
 }
@@ -187,7 +186,7 @@ func (a Edit) compare(b Edit) int {
 	return cmp.Or(cmp.Compare(a.Start, b.Start), cmp.Compare(a.End, b.End))
 }
 
-func (r *Result) apply(i int, f *token.File, batch []Edit) error {
+func (r *Package) apply(i int, f *token.File, batch []Edit, totals measurement) error {
 	src, err := source(f, r.Files[i])
 	if err != nil {
 		return err
@@ -217,12 +216,12 @@ func (r *Result) apply(i int, f *token.File, batch []Edit) error {
 	}
 
 	if !strings.HasSuffix(f.Name(), "_test.go") {
-		if err := r.measure(f, r.Files[i], -1); err != nil {
+		if err := totals.count(f, r.Files[i], -1); err != nil {
 			return err
 		}
 
 		after := r.FSet.File(updated.Pos())
-		if err := r.measure(after, updated, 1); err != nil {
+		if err := totals.count(after, updated, 1); err != nil {
 			return err
 		}
 	}
@@ -264,10 +263,10 @@ func (p Package) Call(start token.Pos, prefix string) *ast.CallExpr {
 	return call
 }
 
-func (r *Result) measure(f *token.File, file *ast.File, sign int) error {
-	lines, decisions := &r.BeforeLines, &r.BeforeDecisions
+func (r measurement) count(f *token.File, file *ast.File, sign int) error {
+	lines, decisions := &r.BeforeLines, &r.Before
 	if sign > 0 {
-		lines, decisions = &r.AfterLines, &r.AfterDecisions
+		lines, decisions = &r.AfterLines, &r.After
 	}
 
 	delta := &r.Delta

@@ -26,7 +26,7 @@ slopelint ./...
 | --- | --- |
 | `-json` | Emit `issues` and `rules`. Each issue has `position`, `kind`, `message` and `severity` (`error` or `warning`) |
 | `-closed-world` | Check dead code, inputs and return values with the module's `main` packages as all production entrypoints. Use `./...` from the module root |
-| `-explain-branches` | Compare Go edits, show counterexamples, trace test requirements and estimate cascading changes. Includes `-closed-world` |
+| `-explain-branches` | Compare Go edits, show counterexamples, identify test checks that reject an edit and estimate cascading changes. Includes `-closed-world` |
 | `-cache=false` | Ignore cached results |
 | `-max-states=N` | Symbolic states before widening (default 32) |
 | `-version` | Print version |
@@ -228,87 +228,35 @@ It groups dependent helpers under the first finding. A separate process
 can still run the code. Add a test that checks the outcome or remove the
 path if it is unsupported.
 
-Run `slopelint -explain-branches ./...` in a module with a production
-`main` package to inspect the analysis.
-The report counts decisions in production functions with tracked test
-inputs. Short-circuit expressions can contain several decisions.
-An input can force one outcome, different inputs can force both, or
-the outcome can remain unknown. These counts do NOT measure execution.
-Each unresolved decision counts once per observed cause. The report
-ranks causes by the number of decisions with that cause alone.
-Fixing a cause can expose another one.
+Run `slopelint -explain-branches -json ./...` at the root of a Go module
+with a production `main` package. Slopelint analyzes the current source.
+It does NOT run the tests or require a scenario file.
 
-With `-json`, read `branches.requirements` before `branches.changes`.
-Slopelint works back from existing Go tests through helpers and literal
-tables. It needs no scenario files. It can read arrays, slices and maps
-with constant string keys, including named tables with a single use.
-Rows start at 1 in source order. Map iteration order stays unknown.
-Each requirement gives the test, failure call, predicate, helper calls,
-and the outcome needed to pass (`want`).
+Each entry in `branches.changes` sets one decision to `keep` after
+evaluating it. With `operand: true`, the change affects ONLY that part
+of a `&&` or `||` condition when reached.
 
-| Field in `branches` | What it counts |
-| --- | --- |
-| `tests` | Named `*testing.T` tests in the loaded files |
-| `failureSites` | Distinct failure calls such as `t.Fatal` |
-| `assertions` | Predicates leading to those calls. Several can share a call. |
-| `constrained` | Predicates with a required outcome on at least one input |
-| `traced` | Predicates where that outcome rules out a branch in the code supplying the value |
-| `evaluated` | Predicates with a known result for at least one input, if reached |
+- `equivalent` preserves behavior within `equivalentFor`. Check whether
+  the proof covers all inputs, the current callers or what they observe.
+- `test outcomes unchanged` preserves the analyzed test results.
+  Production can still need that behavior.
+- `check rejects change` means a passing test check would fail on the
+  same input if both versions reached it. `checks` gives the test, failure
+  location, helper calls and any table row numbers, starting at 1.
+- `different return` gives a `counterexample` at function entry.
+  It includes the arguments, machine word size and results.
+  A caller may never supply that input.
+- `unresolved` with `equivalentFor` covers ONLY the named callers.
+  For example, an edit can preserve production behavior while its effect
+  on tests remains unknown.
 
-A predicate counts once even if several rows or helper calls supply
-requirements. `baseline` describes the original check **if reached**.
-For example, both 4 and 7 pass `value > 0`. Slopelint can prove that
-without knowing which value the caller gets. A failure on a conditional
-path does NOT establish that the test fails. See `assertionObstacles`
-for unresolved checks.
+Slopelint follows existing helpers and literal test tables. It compares
+up to `-max-states` branches per input and predicate, starting with the
+nearest calls. An unknown original result cannot establish that an edit
+breaks a test. Missing evidence or a partial proof does NOT justify a deletion.
 
-`excludes` lists original branch outcomes incompatible with a passing
-check. Changing a branch can break the assumption that excluded it.
-Use `changes` for the separate comparison on the same inputs.
-
-Slopelint tries the excluded outcomes first, then checks branches
-in the nearest calls before deeper helpers. It considers up to
-`-max-states` branches per input and predicate. It limits work on
-changes separately so earlier edits cannot crowd out later test rows.
-
-Each change forces one decision to the value in `keep` after evaluation.
-For a simple `if`, this selects one arm. With `operand: true`, it changes
-ONLY the indicated part of a `&&` or `||` condition when reached.
-For example, forcing `!valid` to false in `empty || !valid` keeps the
-empty check. It cannot justify deleting the whole condition.
-
-- `equivalent` preserves the observable behavior within the scope in
-  `equivalentFor`. Check whether the proof covers all inputs, the current
-  callers or only what those callers observe.
-- `test outcomes unchanged` preserves the observed results for the
-  analyzed tests. A production caller can still need that behavior.
-- `check rejects change` means a passing predicate becomes a failure
-  on the same input if both versions reach it.
-- `forces failure if checked` means the changed predicate must fail if
-  reached. The original result is unknown. The report says when forcing
-  the other outcome would make the same check pass.
-- `different return` gives a `counterexample` at function entry. It lists
-  the arguments, machine word size and results before and after the edit.
-  A caller may never supply that input. A function can return a different
-  value even if all current callers get the same answer.
-
-`modeled` counts edits compared with the Go solver. `counterexamples`
-counts concrete examples, including those paired with a narrower proof
-or a rejecting assertion. `different` counts edits where the example is
-the strongest result. A partial scope such as `production callers` with
-an unresolved test outcome does NOT justify a deletion.
-
-Slopelint excludes checks after a known test exit. For example, an
-earlier `t.Fatal` stops the test. An earlier `t.Error` lets it continue.
-An unlisted edit has NO proof. A skipped check, an unknown return or
-an analysis limit does NOT establish that an edit is safe.
-The report reuses package results, recomputes cross-package facts and
-does NOT affect lint severity or run the tests.
-
-`branches.testOverlap` groups named tests that reject the same nonempty
-set of changes. Each change must turn a passing check into a failure if
-reached. A test counts once per change, even if several rows or helpers
-detect it. The tests can still protect different behavior. Overlap alone
+`branches.testOverlap` groups tests that reject the same nonempty set
+of changes. They may also protect different behavior. Overlap alone
 does NOT produce a lint finding.
 
 `ineffective_assertion` blocks a check that cannot trigger its failure
@@ -634,8 +582,8 @@ include a checked edit without changing the severity of the error.
 
 `branches.consolidations` lists checked edits first, ordered by tokens
 saved. Ties favor smaller changes to the interface and callers.
-Without an `implementation`, `netLines` is an estimate based on repeated
-code (`matchedLines`) and the cost of sharing it (`addedLines`).
+Only a type-checked edit has `netLines`. Other entries identify related
+code for review. They do NOT predict how many lines a change would save.
 
 Slopelint checks proposed edits in memory.
 
@@ -678,7 +626,6 @@ one measurement when multiple proposals pass a joint type check and
 dependency checks. The behavior evidence applies to each proposal
 separately. Do NOT add the independent counts. Rerun after each edit.
 
-`branches.comparisons` describes the search for shared code.
 The search considers up to 12 consecutive statements and 512 syntax
 nodes per helper body. Groups larger than 32 can be skipped. Each
 owner package gets up to 32 checks across reuse, construction and
@@ -693,27 +640,19 @@ field uses and test references. It does NOT run the program or its tests
 or require a scenario file.
 
 Use `-explain-branches -json` to inspect `branches.refactorings`.
-Each entry identifies the target, the change to consider and its limits.
 
-- `narrow_state` links concrete writes to type assertions on the same
-  field. The `inputs` of a variant show calls, type arguments and
-  helper or callback returns that can supply the write. A returned
-  status can prevent a value from reaching the write. Slopelint uses
-  the checked generic signature and skips unresolved local types.
-  Compare `variants` with `routes`. A matching type alone does NOT
-  prove delivery. Routes separate production inputs from test inputs,
-  flag possible rejections and mark incomplete inputs as `unresolved`.
-  A transition describes an output. A route's `delivery` describes
-  which inputs a handler may receive. On unresolved routes, `origins`
-  can be incomplete. `delivery.blocked` lists the missing evidence and
-  its location. A listed input may never occur.
-  `families` counts handlers of an invoked interface.
-  Their size and fallback lines measure scope, NOT savings.
+- `variants` lists concrete writes and the type checks that accept them.
+  Each variant can include calls that supply the value.
+- `routes` lists possible production and test inputs for each handler.
+  `delivery` traces inputs through queues and direct calls.
+  `delivery.blocked` explains incomplete evidence.
+  An unresolved route cannot justify removal.
+- `tests` lists test references. A reference does NOT prove that a
+  test needs the behavior.
 
-The `tests` field identifies relevant test code. A reference does NOT
-prove that an assertion needs the behavior. For unreachable fallbacks,
-`impact` shows other code that loses its last use. The count excludes
-tests.
+For unreachable fallbacks, `impact` lists code that loses its last use.
+`removedLines` counts the fallback and its dependencies once. It excludes
+tests and the cost of changing the interface.
 
 ### Directives
 

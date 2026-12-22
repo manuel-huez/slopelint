@@ -127,7 +127,7 @@ func (l *packageLinter) compositeLitFieldUses(
 
 	out := make(map[string]struct{})
 
-	LiteralFields(
+	literalFields(
 		lit,
 		structType,
 		func(_ ast.Expr, _ *types.Var, fieldName string) {
@@ -559,7 +559,7 @@ func assignedValue(info *types.Info, expr ast.Expr, target types.Type) fieldUse 
 	}
 
 	value := info.Types[expr].Value
-	if target == nil || (value != nil && !types.IsInterface(target) && ZeroConstant(value)) {
+	if target == nil || (value != nil && !types.IsInterface(target) && zeroConstant(value)) {
 		return fieldAssign | fieldSet
 	}
 
@@ -583,7 +583,7 @@ func zeroValue(info *types.Info, expr ast.Expr, target types.Type) bool {
 	switch expr := expr.(type) {
 	case *ast.BasicLit:
 		value := info.Types[expr].Value
-		return value != nil && ZeroConstant(value)
+		return value != nil && zeroConstant(value)
 	case *ast.Ident:
 		return info.Uses[expr] == types.Universe.Lookup("false")
 	case *ast.CompositeLit:
@@ -594,16 +594,14 @@ func zeroValue(info *types.Info, expr ast.Expr, target types.Type) bool {
 	}
 }
 
-func ZeroConstant(value constant.Value) bool {
+func zeroConstant(value constant.Value) bool {
 	switch value.Kind() {
 	case constant.Bool:
 		return !constant.BoolVal(value)
 	case constant.String:
 		return constant.StringVal(value) == ""
-	case constant.Int, constant.Float, constant.Complex:
-		return constant.Sign(value) == 0
-	case constant.Unknown:
-		return false
+	case constant.Int, constant.Float, constant.Complex, constant.Unknown:
+		return constant.Sign(value) == 0 // Unknown has sign 1.
 	}
 
 	return false
@@ -623,7 +621,7 @@ func (scan *usageScan) addCompositeLit(site fieldSite, lit *ast.CompositeLit) {
 		scan.recordConstruction(deadCodeObjectKey(named.Obj()), site)
 	}
 
-	LiteralFields(
+	literalFields(
 		lit,
 		structType,
 		func(value ast.Expr, field *types.Var, name string) {

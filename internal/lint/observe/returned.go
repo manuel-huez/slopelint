@@ -242,27 +242,8 @@ type returnSite struct {
 	use, next *ssa.BasicBlock
 }
 
-func (s Scenarios) OpenReturns() ReturnPath {
+func (s Scenarios) openReturns() ReturnPath {
 	return ReturnPath{env: newBindings(s.returns)}
-}
-
-func (s Scenarios) Accepted(r *Routine, check *ssa.TypeAssert) ReturnPath {
-	values := newBindings(s.returns)
-	accepted := fact{dynamic: check.AssertedType, NonNil: true}
-	values.values[check.X] = accepted
-	// Helpers can receive the whole record, even when the type switch
-	// reads only one field. Bind the field on its unchanged source.
-	if root, path := ValueOrigin(check.X); root != nil && len(path) > 0 {
-		for _, index := range slices.Backward(path) {
-			accepted = fact{fields: map[int]fact{index: accepted}}
-		}
-
-		values.values[root] = accepted
-	}
-
-	p := paths{Routine: r}
-
-	return ReturnPath{env: values, blocks: p.route(values)}
 }
 
 // ProductionReturns reuses the call-specific paths already visited by
@@ -273,7 +254,7 @@ func (s Scenarios) ProductionReturns(call *ssa.Call) iter.Seq[ReturnPath] {
 
 		r := s.suite[fn]
 		if r == nil {
-			yield(s.OpenReturns())
+			yield(s.openReturns())
 			return
 		}
 
@@ -322,7 +303,7 @@ func (p ReturnPath) Results(
 
 		for _, block := range fn.Blocks {
 			exit, ok := block.Instrs[len(block.Instrs)-1].(*ssa.Return)
-			if !ok || slot >= len(exit.Results) || !child.Reaches(block) {
+			if !ok || slot >= len(exit.Results) || !child.reaches(block) {
 				continue
 			}
 
@@ -362,7 +343,7 @@ func (p ReturnPath) admits() bool {
 		caller := paths{Routine: &Routine{Function: site.call.Parent()}}
 
 		p = ReturnPath{env: values, blocks: caller.route(values)}
-		if !p.Reaches(site.use) || site.next != nil && !p.Edge(site.use, site.next) {
+		if !p.reaches(site.use) || site.next != nil && !p.env.possibleEdge(site.use, site.next) {
 			return false
 		}
 	}
@@ -372,40 +353,10 @@ func (p ReturnPath) admits() bool {
 
 func (p ReturnPath) ExitBlock() *ssa.BasicBlock { return p.incoming.exit.Block() }
 
-func (p ReturnPath) Reaches(b *ssa.BasicBlock) bool { return p.blocks[b.Index] }
+func (p ReturnPath) reaches(b *ssa.BasicBlock) bool { return p.blocks[b.Index] }
 
 // DynamicType returns a concrete type only when this invocation fixes it.
 func (p ReturnPath) DynamicType(v ssa.Value) types.Type { return p.env.get(v).dynamic }
-
-func (p ReturnPath) Edge(from, to *ssa.BasicBlock) bool {
-	return p.Reaches(from) && p.env.possibleEdge(from, to)
-}
-
-// A returned slice can be built by successive appends to the same
-// accumulator. Keep that append as the one permitted initializer. All
-// other aliases must be read only, including downstream uses of its result.
-func (p ReturnPath) Stable(v ssa.Value) bool {
-	memory := p.env.memory()
-
-	switch x := v.(type) {
-	case *ssa.Call:
-		if builtinNamed(x, "append") {
-			return memory.stableAppend(x)
-		}
-	case *ssa.Slice:
-		// The variadic operand is copied into the append result. That
-		// result has already been checked, including any loop backedge.
-		if uses := *x.Referrers(); len(uses) == 1 {
-			call, ok := uses[0].(*ssa.Call)
-			if ok && builtinNamed(call, "append") && len(call.Call.Args) == 2 &&
-				call.Call.Args[1] == x {
-				return true
-			}
-		}
-	}
-
-	return memory.stableResult(v)
-}
 
 func (index suite) resolve(call *ssa.Call, lookup Lookup) *ssa.Function {
 	obj := staticFunc(call)

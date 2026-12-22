@@ -65,7 +65,7 @@ func (p Proposal) Verify(reuse Reuse) *observe.Implementation {
 
 	if p.Validate != nil {
 		for _, result := range checked {
-			if !p.Validate(result.Package) {
+			if !p.Validate(*result) {
 				return nil
 			}
 		}
@@ -78,28 +78,25 @@ func (p Proposal) Verify(reuse Reuse) *observe.Implementation {
 	return change
 }
 
-func (p Proposal) measure() (map[*types.Package]*Result, *observe.Implementation, error) {
+func (p Proposal) measure() (map[*types.Package]*Package, *observe.Implementation, error) {
 	changes := p.changed()
 	if len(changes) == 0 || len(changes) != len(p.Edits) {
 		return nil, nil, errors.New("need edits for loaded packages")
 	}
 
-	syntax := make(map[*types.Package]*Result, len(changes))
+	syntax := make(map[*types.Package]*Package, len(changes))
 
 	change := &observe.Implementation{
 		Proof:       p.Proof,
 		Assumptions: []string{"Checked for the selected Go build and loaded source files only."},
 	}
 	for _, src := range changes {
-		edits := p.Edits[src.TypesPkg]
-
-		result, err := src.Measure(edits)
+		result, err := src.rewrite(p.Edits[src.TypesPkg], change)
 		if err != nil {
 			return nil, nil, err
 		}
 
 		syntax[src.TypesPkg] = result
-		src.record(change, edits, result)
 	}
 
 	return syntax, change, nil
@@ -124,32 +121,19 @@ func (p Proposal) changed() []Package {
 
 // record adds the original positions and the measured change for one
 // package in a checked edit. The new syntax has different byte offsets.
-func (p Package) record(change *observe.Implementation, edits []Edit, next *Result) {
-	change.BeforeLines += next.BeforeLines
-	change.AfterLines += next.AfterLines
-	change.Before += next.BeforeDecisions
-
-	change.After += next.AfterDecisions
-	cost := &change.Delta
-	cost.Tokens += next.Delta.Tokens
-	cost.Functions += next.Delta.Functions
-	cost.Parameters += next.Delta.Parameters
-	cost.Calls += next.Delta.Calls
-	cost.Arguments += next.Delta.Arguments
-
-	cost.Imports += next.Delta.Imports
-	for _, name := range slices.Sorted(maps.Keys(next.exports)) {
+func (m measurement) record(p Package, edits []Edit) {
+	for _, name := range slices.Sorted(maps.Keys(m.exports)) {
 		qualified := p.TypesPkg.Path() + "." + name
-		switch next.exports[name] {
+		switch m.exports[name] {
 		case 1:
-			cost.Introduced = append(cost.Introduced, qualified)
+			m.Delta.Introduced = append(m.Delta.Introduced, qualified)
 		case -1:
-			cost.Retired = append(cost.Retired, qualified)
+			m.Delta.Retired = append(m.Delta.Retired, qualified)
 		}
 	}
 
 	for _, edit := range edits {
-		change.Edits = append(change.Edits, observe.SourceEdit{
+		m.Edits = append(m.Edits, observe.SourceEdit{
 			Package: p.TypesPkg.Path(), From: edit.Start, To: edit.End,
 			Start: p.FSet.PositionFor(edit.Start, false).String(),
 			End:   p.FSet.PositionFor(edit.End, false).String(),

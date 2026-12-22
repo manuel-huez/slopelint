@@ -17,7 +17,6 @@ type Match struct {
 	priority int
 	Name     string
 	Change   *observe.Implementation
-	Repeated int
 }
 
 // Windows of one or two expressions rarely pay for a new declaration and
@@ -55,17 +54,8 @@ func (h *helper) check(p rewrite.Package, edits []rewrite.Edit) (Match, bool) {
 		Name:     h.name,
 		Change:   change,
 	}
-	for i, f := range h.members {
+	for _, f := range h.members {
 		m.Members = append(m.Members, f.site)
-		if i > 0 || f.site.Start.IsValid() {
-			for line := range strings.Lines(f.body) {
-				if strings.TrimSpace(line) != "" {
-					m.Repeated++
-				}
-			}
-
-			m.Repeated -= 2
-		}
 	}
 
 	return m, true

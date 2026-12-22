@@ -82,7 +82,6 @@ func (x *index) match(t *template, w window) {
 		return
 	}
 
-	x.stats.Pairs++
 	if t.pattern == nil {
 		t.pattern = x.section(t.block, t.stmts)
 		if t.pattern == nil {

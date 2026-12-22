@@ -68,7 +68,7 @@ func (s Scenarios) invokes(call *ssa.Call, callback *ssa.MakeClosure) bool {
 		return false
 	}
 
-	path, ok := s.OpenReturns().Enter(call, fn)
+	path, ok := s.openReturns().Enter(call, fn)
 	if !ok {
 		return false
 	}
@@ -81,7 +81,7 @@ func (s Scenarios) invokes(call *ssa.Call, callback *ssa.MakeClosure) bool {
 		p := fn.Params[i]
 		for _, use := range *p.Referrers() {
 			if invoke, ok := use.(ssa.CallInstruction); ok && invoke.Common().Value == p &&
-				path.Reaches(invoke.Block()) {
+				path.reaches(invoke.Block()) {
 				return true
 			}
 		}
@@ -114,7 +114,7 @@ func (p ReturnPath) bindCaptures(fn *ssa.Function, values bindings) ReturnPath {
 func (p ReturnPath) CallbackPaths(call *ssa.Call, binding *ssa.MakeClosure) iter.Seq[ReturnPath] {
 	return func(yield func(ReturnPath) bool) {
 		if binding == nil {
-			if p.Reaches(call.Block()) {
+			if p.reaches(call.Block()) {
 				yield(p)
 			}
 
@@ -123,7 +123,7 @@ func (p ReturnPath) CallbackPaths(call *ssa.Call, binding *ssa.MakeClosure) iter
 
 		for _, use := range *binding.Referrers() {
 			invoke, ok := use.(*ssa.Call)
-			if !ok || !p.Reaches(invoke.Block()) {
+			if !ok || !p.reaches(invoke.Block()) {
 				continue
 			}
 
@@ -134,7 +134,7 @@ func (p ReturnPath) CallbackPaths(call *ssa.Call, binding *ssa.MakeClosure) iter
 				path = p.bindCaptures(call.Parent(), newBindings(p.env.returns))
 			}
 
-			if ok && path.Reaches(call.Block()) && !yield(path) {
+			if ok && path.reaches(call.Block()) && !yield(path) {
 				return
 			}
 		}

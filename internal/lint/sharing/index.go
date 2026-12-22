@@ -7,7 +7,6 @@ import (
 	"go/types"
 	"slices"
 
-	"github.com/manuel-huez/slopelint/internal/lint/observe"
 	"github.com/manuel-huez/slopelint/internal/lint/rewrite"
 )
 
@@ -53,8 +52,7 @@ type Site struct {
 
 type index struct {
 	Search
-	stats *observe.Comparisons
-	pkgs  map[string]*rewrite.Package
+	pkgs map[string]*rewrite.Package
 	// Dependencies may supply evidence. They are never edit targets.
 	dependencies map[string]*rewrite.Package
 	blocks       map[*types.Package][]*Block
@@ -67,11 +65,10 @@ type index struct {
 // Find tries to call an existing implementation before introducing one.
 // Resolve conflicting edits against the original build, never against a
 // previous suggestion.
-func (s Search) Find(blocks []Block, stats *observe.Comparisons) []Match {
+func (s Search) Find(blocks []Block) []Match {
 	x := index{
 		delegates:    make(map[string]string),
 		Search:       s,
-		stats:        stats,
 		checks:       make(map[*types.Package]int),
 		pkgs:         make(map[string]*rewrite.Package),
 		dependencies: make(map[string]*rewrite.Package),
@@ -108,7 +105,6 @@ func (s Search) Find(blocks []Block, stats *observe.Comparisons) []Match {
 // implementation, including reuse of an existing function.
 func (x *index) reserve(pkg *types.Package) bool {
 	if x.checks[pkg] >= maxChecks {
-		x.stats.Limited++
 		return false
 	}
 
@@ -124,7 +120,6 @@ func (x *index) collect(blocks []Block) {
 		x.blocks[b.Pkg] = append(x.blocks[b.Pkg], b)
 		if b.top() {
 			x.functions = append(x.functions, b)
-			x.stats.Indexed++
 		}
 	}
 }

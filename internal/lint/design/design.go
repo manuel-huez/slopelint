@@ -1,4 +1,4 @@
-// Package design compares alternative designs against the live, typed program.
+// Package design checks the types written to and received through interface fields.
 package design
 
 import (
@@ -6,9 +6,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"maps"
 	"slices"
-	"strings"
 
 	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 	"github.com/manuel-huez/slopelint/internal/lint/deadcode"
@@ -23,20 +21,15 @@ const NarrowState = "narrow_state"
 // share the same live declarations, typed calls, field uses and test roots.
 type index struct {
 	delivery    *delivery.Index
-	guards      []deadcode.Finding
-	calls       map[string]*invocation
+	findings    []deadcode.Finding
+	report      *observe.Report
 	dispatch    observe.DispatchInputs
 	stateStores map[string][]*ssa.Store
 	instances   map[string][]typeArguments
-	*declarations
-	functions []*function
-	fields    map[string]deadcode.Field
-}
-
-type declarations struct {
-	program *deadcode.Program
-	byFunc  map[*ssa.Function]*function
-	byKey   map[string]*function
+	functions   []*function
+	program     *deadcode.Program
+	byFunc      map[*ssa.Function]*function
+	byKey       map[string]*function
 	astutil.Packages
 }
 
@@ -47,20 +40,22 @@ type function struct {
 	routine observe.Routine
 }
 
-type edit struct {
-	pkg  *deadcode.Package
-	pos  token.Pos
-	plan observe.Refactoring
+func (owner *function) name() string {
+	if owner.fn.Recv != nil {
+		return owner.key
+	}
+
+	return owner.fn.Name.Name
 }
 
-// Analyze issues conditional simplifications. None of these alternatives
-// changes reachability for the other analyses in this scan.
+// Analyze reports repeated type checks and proven unreachable queue fallbacks.
 func Analyze(program *deadcode.Program, report *observe.Report) []deadcode.Finding {
 	d := index{
-		declarations: &declarations{program: program, Packages: make(astutil.Packages),
-			byFunc: make(map[*ssa.Function]*function),
-			byKey:  make(map[string]*function)},
-		fields: maps.Collect(program.Fields),
+		program:  program,
+		report:   report,
+		Packages: make(astutil.Packages),
+		byFunc:   make(map[*ssa.Function]*function),
+		byKey:    make(map[string]*function),
 	}
 
 	for _, pkg := range program.Packages {
@@ -89,43 +84,16 @@ func Analyze(program *deadcode.Program, report *observe.Report) []deadcode.Findi
 		)
 	})
 
-	proposals := d.narrowStates()
-	findings := d.guards
+	d.narrowStates()
 
-	for _, e := range proposals {
-		findings = append(findings, e.finding(report))
-	}
-
-	return findings
+	return d.findings
 }
 
 func spanOf(pkg *deadcode.Package, n ast.Node, name string) observe.Span {
 	return observe.Lines(nil).Add(pkg.FSet, name, n.Pos(), n.End())
 }
 
-// Every proposal starts from the original program. Count each physical
-// line just once, even when removing a helper also removes a nested guard.
-func (e edit) finding(report *observe.Report) deadcode.Finding {
-	p := e.plan
-	p.Position = e.pkg.FSet.PositionFor(e.pos, false).String()
-
-	if len(p.Removed) > 0 {
-		p.RemovedLines = countLines(p.Removed)
-		p.Limits = append(
-			p.Limits,
-			"Removed lines measure unreachable fallback spans and their dependencies. The cost of the new typed boundary is unknown.",
-		)
-	}
-
-	if report != nil {
-		report.Refactorings = append(report.Refactorings, p)
-	}
-
-	message := strings.TrimSuffix(p.Action, ".")
-
-	return deadcode.Finding{Kind: p.Kind, Pos: e.pos, FSet: e.pkg.FSet, Message: message}
-}
-
+// A fallback and the helpers it makes unreachable can overlap.
 func countLines(spans []observe.Span) int {
 	lines := make(observe.Lines)
 
@@ -145,11 +113,6 @@ func (c removals) add(owner *function, n ast.Node) {
 	c[fn] = append(c[fn], observe.Exclusion{Start: n.Pos(), End: n.End()})
 }
 
-// A second incoming edge at a join can bypass the condition.
-func edgeDominates(edge, target *ssa.BasicBlock) bool {
-	return len(edge.Preds) == 1 && edge.Dominates(target)
-}
-
 func (d *index) recheck(p *observe.Refactoring, cuts removals, limit int) {
 	if len(cuts) == 0 {
 		return
@@ -167,6 +130,8 @@ func (d *index) recheck(p *observe.Refactoring, cuts removals, limit int) {
 		p.Removed = append(p.Removed, more.Statements)
 		p.Removed = append(p.Removed, more.Unused...)
 	}
+
+	p.RemovedLines = countLines(p.Removed)
 
 	if result.Lines > 0 || len(result.TestOnly) > 0 || len(result.Signatures) > 0 {
 		p.Impact = &result

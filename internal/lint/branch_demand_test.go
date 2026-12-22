@@ -41,96 +41,6 @@ func (f branchFixture) analyze(t *testing.T) ([]Issue, *observe.Report) {
 	return issues, report
 }
 
-func TestClosedWorldTracesRequirementsBeforeTestingEdits(t *testing.T) {
-	t.Parallel()
-	_, report := (branchFixture{
-		entry: `println(lib.Wrapped(nil),lib.Lookup(false),lib.Lookup(true),lib.Read(false).Queue.Size,lib.Read(true).Queue.Size)`,
-		core: `package core
-func Forward(err error) error {
- if err!=nil {return err}
- return nil
-}
-`,
-		lib: `package lib
-import "example.com/sample/core"
-func Wrapped(err error) error {return core.Forward(err)}
-func Lookup(ok bool) string {if !ok{return "missing"};return "ready"}
-type State struct{ Queue struct{ Size int } }
-func Read(ok bool)State{
- if ok{return State{Queue:struct{Size int}{Size:3}}}
- return State{}
-}
-`,
-		tests: `package lib_test
-import("testing";"os";"strings";"example.com/sample/lib")
-func requireOpen(t *testing.T,err error) {t.Helper();if err!=nil{t.Fatal(err)}}
-func TestOpen(t *testing.T){
- _,err:=os.Stat(t.Name())
- requireOpen(t,lib.Wrapped(err))
-}
-func TestLookup(t *testing.T){
- ok:=len(t.Name())>4
- if !strings.HasPrefix(lib.Lookup(ok),"read"){t.Fatal("missing")}
-}
-func TestSize(t *testing.T){
- state:=lib.Read(len(t.Name())>4)
- if 1>=state.Queue.Size{t.Error("empty")}
-}
-func TestExit(t *testing.T){
- t.SkipNow()
- if lib.Lookup(false)!="ready"{t.Fatal("skipped")}
-}
-`,
-	}).analyze(t)
-
-	if report.FailureSites != 4 || report.Constrained != 3 || report.Traced != 3 ||
-		report.Evaluated != 0 {
-		t.Fatalf("unexpected test scope %+v", report)
-	}
-
-	checkRequirements(t, report.Requirements)
-
-	// The error arm excludes a passing original only because err is
-	// non-nil on that edge. Forcing it also sends nil through return err.
-	for _, edit := range report.Changes {
-		if strings.HasSuffix(edit.Function, ".Forward") && len(edit.Checks) != 0 {
-			t.Fatalf("used a redirected guard as an assumption: %+v", edit)
-		}
-	}
-
-	if report.Required != 2 || report.Rejected != 0 {
-		t.Fatalf("unexpected replay %+v", report.Changes)
-	}
-}
-
-func checkRequirements(t *testing.T, demands []observe.Requirement) {
-	t.Helper()
-
-	var requirements []string
-
-	for _, req := range demands {
-		if len(req.Excludes) != 1 {
-			t.Fatalf("expected one incompatible outcome per check, got %+v", req)
-		}
-
-		if strings.HasSuffix(req.Test, ".TestOpen") &&
-			(len(req.Via) != 1 || !strings.Contains(req.Excludes[0].Position, "core.go:3:")) {
-			t.Fatalf("did not trace helper back to checked result %+v", req)
-		}
-
-		requirements = append(requirements, req.Want)
-	}
-
-	slices.Sort(requirements)
-
-	if !slices.Equal(
-		requirements,
-		[]string{`strings.HasPrefix(value, "read") == true`, "value == nil", "value > 1"},
-	) {
-		t.Fatalf("unexpected requirements %v", requirements)
-	}
-}
-
 // Two different values can pass the same check. Test that check on
 // every feasible return, including the ones introduced by an edit.
 func TestClosedWorldComparesRequiredOutcomes(t *testing.T) {
@@ -169,7 +79,7 @@ func TestMixed(t *testing.T){
 	}).analyze(t)
 
 	got := exactWitnesses(report)
-	if report.Evaluated != 3 || len(got) != 2 || !strings.HasSuffix(got[0], ".TestHelper") ||
+	if len(got) != 2 || !strings.HasSuffix(got[0], ".TestHelper") ||
 		!strings.HasSuffix(got[1], ".TestPositive") {
 		t.Fatalf("unexpected outcome proof %v, report %+v", got, report)
 	}
@@ -302,7 +212,7 @@ func TestWrap(t *testing.T){
 `,
 	}).analyze(t)
 
-	if report.Evaluated != 2 || report.Rejected != 1 {
+	if report.Rejected != 1 {
 		t.Fatalf("unexpected effects %+v", report)
 	}
 
@@ -415,9 +325,7 @@ func exactWitnesses(report *observe.Report) []string {
 
 	for _, change := range report.Changes {
 		for _, w := range change.Checks {
-			if w.Baseline == "passes" {
-				rejected = append(rejected, w.Test)
-			}
+			rejected = append(rejected, w.Test)
 		}
 	}
 
@@ -589,7 +497,7 @@ func unused(t *testing.T){if lib.Read(true).Count!=5{t.Fatal("unused")}}
 			rows = append(rows, w.Row)
 			got = append(
 				got,
-				fmt.Sprintf("%s %t %s %v %s", name, edit.Keep, test, rows, w.Baseline),
+				fmt.Sprintf("%s %t %s %v", name, edit.Keep, test, rows),
 			)
 		}
 	}
@@ -597,31 +505,29 @@ func unused(t *testing.T){if lib.Read(true).Count!=5{t.Fatal("unused")}}
 	slices.Sort(got)
 
 	want := []string{
-		"Check true TestCheck [0] unknown, opposite outcome passes",
+		// TestCheck and TestCompound have no proven passing baseline.
 		// Nested logging must not crowd out the caller's result.
-		"Priced false TestPrice [0] passes",
-		"Region operand:33 false TestInvalid [2] passes",
-		"Region operand:33 true TestRegion [0] passes",
-		"Region operand:5 false TestInvalid [1] passes",
-		"Region operand:5 true TestRegion [0] passes",
-		"Region true TestInvalid [1] passes",
-		"Region true TestInvalid [2] passes",
-		"Region true TestRegion [0] passes",
-		"Score false TestBothCalls [0] passes",
-		"Score false TestCompound [0] unknown",
-		"Score false TestInnerRows [0 1 0] passes",
-		"Score false TestReadTwice [0] passes",
-		"Score false TestReadTwice [0] passes",
-		"Score false TestTable [1] passes",
-		"Score false TestViaHelper [0 0] passes",
-		"Score true TestBothCalls [0] passes",
-		"Score true TestInnerRows [0 2 0] passes",
-		"Score true TestTable [2] passes",
-		"Visible false TestVisible [1] passes",
-		"Visible true TestVisible [2] passes",
+		"Priced false TestPrice [0]",
+		"Region operand:33 false TestInvalid [2]",
+		"Region operand:33 true TestRegion [0]",
+		"Region operand:5 false TestInvalid [1]",
+		"Region operand:5 true TestRegion [0]",
+		"Region true TestInvalid [1]",
+		"Region true TestInvalid [2]",
+		"Region true TestRegion [0]",
+		"Score false TestBothCalls [0]",
+		"Score false TestInnerRows [0 1 0]",
+		"Score false TestReadTwice [0]",
+		"Score false TestReadTwice [0]",
+		"Score false TestTable [1]",
+		"Score false TestViaHelper [0 0]",
+		"Score true TestBothCalls [0]",
+		"Score true TestInnerRows [0 2 0]",
+		"Score true TestTable [2]",
+		"Visible false TestVisible [1]",
+		"Visible true TestVisible [2]",
 	}
-	if !slices.Equal(got, want) || report.Unasserted != 2 || report.Rejected != 10 ||
-		report.Required != 1 {
+	if !slices.Equal(got, want) || report.Unasserted != 2 || report.Rejected != 10 {
 		t.Fatalf("checks %v, want %v. Report %+v", got, want, report)
 	}
 

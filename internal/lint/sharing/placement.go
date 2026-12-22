@@ -171,8 +171,6 @@ func (d destination) calls(
 			rewrite.Edit{Start: v.Start, End: v.End, Text: text},
 		)
 		m.Members = append(m.Members, v.Site)
-		f := p.FSet.File(v.Start)
-		m.Repeated += f.Line(v.End-1) - f.Line(v.Start) + 1
 	}
 
 	return true

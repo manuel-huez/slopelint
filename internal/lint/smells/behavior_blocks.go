@@ -64,12 +64,11 @@ const (
 )
 
 type behaviorStmt struct {
-	firstLine, lastLine int
-	node                ast.Stmt
-	tokens              []behaviorToken
-	shape               uint64
-	keys                [behaviorKeyModes]uint64
-	nodes               int
+	node   ast.Stmt
+	tokens []behaviorToken
+	shape  uint64
+	keys   [behaviorKeyModes]uint64
+	nodes  int
 	// stmts counts this statement and every statement nested in it.
 	stmts int
 	// exits is set when a return, break or continue inside would need a
@@ -155,19 +154,16 @@ func (b behaviorPackage) behaviorStatement(
 
 	hash := fnv.New64a()
 	_, _ = hash.Write([]byte(encoder.shape.String()))
-	file := b.pkg.FSet.File(stmt.Pos())
 	result := behaviorStmt{
-		firstLine: file.PositionFor(stmt.Pos(), false).Line,
-		lastLine:  file.PositionFor(stmt.End()-1, false).Line,
-		node:      stmt,
-		tokens:    encoder.finish(),
-		shape:     hash.Sum64(),
-		nodes:     behaviorNodeCount(stmt),
-		stmts:     behaviorStatementCount(stmt),
-		exits:     behaviorExits(stmt, behaviorBranchTargets{}),
-		defers:    behaviorDefers(stmt),
-		effects:   b.blockBehaviorEffects([]ast.Stmt{stmt}),
-		access:    b.statementAccess(stmt, escaped),
+		node:    stmt,
+		tokens:  encoder.finish(),
+		shape:   hash.Sum64(),
+		nodes:   behaviorNodeCount(stmt),
+		stmts:   behaviorStatementCount(stmt),
+		exits:   behaviorExits(stmt, behaviorBranchTargets{}),
+		defers:  behaviorDefers(stmt),
+		effects: b.blockBehaviorEffects([]ast.Stmt{stmt}),
+		access:  b.statementAccess(stmt, escaped),
 	}
 
 	for mode := range behaviorKeyModes {
@@ -521,7 +517,6 @@ func (l *behaviorBlockList) inside(pos token.Pos, members []int) bool {
 // writes, in statements: the function, which returns the results, and at
 // each copy a call, with a check for a kept exit.
 type behaviorBlockCost struct {
-	lines   int
 	stmts   int
 	result  bool
 	exits   bool
@@ -534,14 +529,10 @@ type behaviorBlockCost struct {
 func (l *behaviorBlockList) blockCost(members []int) behaviorBlockCost {
 	var cost behaviorBlockCost
 
-	previous := 0
-
 	for _, idx := range members {
 		stmt := l.stmts[idx]
-		cost.lines += max(0, stmt.lastLine-max(previous+1, stmt.firstLine)+1)
-		previous = stmt.lastLine
 		cost.stmts += stmt.stmts
-		cost.exits = cost.exits || l.stmts[idx].exits
+		cost.exits = cost.exits || stmt.exits
 	}
 	// A final return becomes return f(...). Other exits require a check
 	// at each call, unless an existing error check serves that purpose.
@@ -573,15 +564,6 @@ func (l *behaviorBlockList) operations() sharing.Block {
 	}
 
 	return b
-}
-
-func (c behaviorBlockCost) extraction() int {
-	lines := c.keptPerCopy()
-	if c.exits && !c.folds {
-		lines++ // closing brace of the new exit check
-	}
-
-	return lines
 }
 
 // keptPerCopy is the call, and for an exit that no later check covers, an

@@ -343,82 +343,22 @@ func TestTypeDispatchUsesCurrentCallers(t *testing.T) {
 	dir := newTestModule(t)
 	writeTestMain(t, dir, "lib.Serve()")
 	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
-type task struct { Body any; Data []byte }
+type task struct { Body any }
 type start struct{}
 type end struct{}
 func Serve() {
- run(task{Body:start{},Data:[]byte{1}})
+ run(task{Body:start{}})
  run(task{Body:end{}})
  checked(task{Body:start{}})
  permissive(task{Body:start{}})
  permissive(task{Body:end{}})
- overwritten(task{Body:start{}})
- reused(task{Body:start{}})
- filtered(task{Body:start{}})
 }
-func run(t task) (batch,error) {
+func run(t task) {
  switch t.Body.(type){
- case start: return relay(t,false),nil
- case end: return batch{},nil
- default: impossible(); return batch{},nil
+ case start: println("start")
+ case end: println("end")
+ default: impossible()
  }
-}
-type batch struct { Next []task }
-func relay(t task,b bool)batch{return pick(t,b)}
-func pick(t task,b bool)batch{
- if b{return batch{Next:[]task{{Body:"unreachable"}}}}
- if _,ok:=t.Body.(end);ok{return batch{Next:[]task{{Body:"wrong case"}}}}
- return follow(t)
-}
-func reused(t task) []task {
- switch t.Body.(type){
- case start:
-  base:=make([]task,1)
-  out:=append(base[:0],task{Body:"overwritten"})
-  base[0].Body=true
-  return out
- }
- return nil
-}
-func overwritten(t task) []task {
- switch t.Body.(type){
- case start:
-  xs:=[]task{{Body:"stale"}}
-  xs[0].Body=true
-  return xs
- }
- return nil
-}
-func follow(t task) batch {
- unrelated:=task{Body:"not queued"}
- println(unrelated.Body)
- var next []task
- for range t.Data {
-  item,ok:=replace(t)
-  if ok {next=append(next,item)}
- }
- return packageTasks(next)
-}
-func packageTasks(next []task)batch{
- return batch{Next:next}
-}
-func replace(t task)(task,bool){
- if len(t.Data)>1 {return task{Body:"rejected"},false}
- return stamp(t,end{}),true
-}
-func stamp(t task, v any) task {
- t.Body=v
- return t
-}
-func forward(t task)(task,bool){return replace(t)}
-func filtered(t task) task{
- switch t.Body.(type){
- case start:
-  next,ok:=forward(t)
-  if !ok{next=task{}}
-  return next
- }
- return task{}
 }
 func impossible(){println("fallback")}
 func checked(t task) {
@@ -466,9 +406,6 @@ func verifyDispatch(t *testing.T, p observe.Refactoring) {
 		)
 	}
 
-	verifyTransition(t, run, "follow", r["overwritten"], r["reused"])
-	verifyTransition(t, r["filtered"], "forward")
-
 	checked := r["checked"]
 	if len(checked.RejectedTests) != 1 || checked.RejectedTests[0] != "bool" ||
 		hasSpan(p.Removed, "negative") {
@@ -480,39 +417,13 @@ func verifyDispatch(t *testing.T, p observe.Refactoring) {
 	}
 }
 
-func verifyTransition(
-	t *testing.T,
-	run observe.StateRoute,
-	via string,
-	overwritten ...observe.StateRoute,
-) {
-	t.Helper()
-
-	for _, invalid := range overwritten {
-		if invalid.Consumer.Name == "" || len(invalid.Transitions) != 0 {
-			t.Errorf("missing consumer or stale output: %+v", invalid)
-		}
-	}
-
-	if len(run.Transitions) != 1 {
-		t.Fatalf("expected just the returned state: %+v", run)
-	}
-
-	move := run.Transitions[0]
-	if !strings.HasSuffix(move.From, ".start") || !strings.HasSuffix(move.To, ".end") ||
-		move.Write.Name != "stamp" || !hasSpan(move.Via, via) || !hasSpan(move.Via, "replace") {
-		t.Fatalf("wrong path between handlers: %+v", move)
-	}
-}
-
-func TestStateFamilyRequiresTheInvokedInterface(t *testing.T) {
+func TestStateRoutesSeparateInterfaceReceivers(t *testing.T) {
 	t.Parallel()
 
 	_, report := (branchFixture{entry: runOptions, core: `package core
 type Job struct { State any }
 type Worker interface{ Handle(Job)Job; Name()string }
 func Dispatch(w Worker,j Job) Job{return w.Handle(j)}
-func Return(j Job)Job{return j}
 `, lib: `package lib
 import "example.com/sample/core"
 type A struct{}
@@ -522,7 +433,7 @@ func(A)Name()string{return "A"}
 func(B)Name()string{return "B"}
 func(A)Handle(j core.Job) core.Job {
  switch j.State.(type) {
- case int:return core.Return(next(j))
+ case int:return next(j)
  default:panic("bad task")
  }
 }
@@ -557,28 +468,13 @@ func TestInvalid(t *testing.T) {
 }
 `}).analyze(t)
 	for _, p := range report.Refactorings {
-		if len(p.Families) != 1 {
-			continue
+		if p.Target.Name == "Job.State" {
+			checkRecipients(t, p.Routes)
+			return
 		}
-
-		checkFamily(t, p)
-
-		return
 	}
 
-	t.Fatal("no state family for core.Worker")
-}
-
-func checkFamily(t *testing.T, p observe.Refactoring) {
-	t.Helper()
-
-	g := p.Families[0]
-	if !strings.HasSuffix(g.Method, "core.Worker.Handle") || len(g.Implementations) != 2 ||
-		g.Consumers != 2 || g.Switches != 1 || g.FallbackLines == 0 || len(g.Invocations) != 1 {
-		t.Fatalf("unrelated method or missing dispatch evidence: %+v", g)
-	}
-
-	checkRecipients(t, p.Routes)
+	t.Fatal("no state routes for core.Job.State")
 }
 
 func checkRecipients(t *testing.T, routes []observe.StateRoute) {
@@ -589,13 +485,13 @@ func checkRecipients(t *testing.T, routes []observe.StateRoute) {
 	for _, r := range routes {
 		switch {
 		case strings.HasSuffix(r.Consumer.Name, ".A).Handle"):
-			checkRecipient(t, r, "int", "bool")
+			checkRecipient(t, r, "int")
 
 			if len(r.RejectedTests) != 1 || r.RejectedTests[0] != "bool" {
 				t.Fatalf("missed direct call to exported method: %+v", r)
 			}
 		case strings.HasSuffix(r.Consumer.Name, ".B).Handle"):
-			checkRecipient(t, r, "bool", "int")
+			checkRecipient(t, r, "bool")
 		default:
 			continue
 		}
@@ -608,12 +504,11 @@ func checkRecipients(t *testing.T, routes []observe.StateRoute) {
 	}
 }
 
-func checkRecipient(t *testing.T, r observe.StateRoute, input, output string) {
+func checkRecipient(t *testing.T, r observe.StateRoute, input string) {
 	t.Helper()
 
-	if !r.Unresolved || len(r.Production) != 1 || r.Production[0] != input ||
-		len(r.Transitions) != 1 || r.Transitions[0].To != output {
-		t.Fatalf("incorrect cross-package receiver or exit: %+v", r)
+	if !r.Unresolved || len(r.Production) != 1 || r.Production[0] != input {
+		t.Fatalf("incorrect cross-package receiver: %+v", r)
 	}
 }
 

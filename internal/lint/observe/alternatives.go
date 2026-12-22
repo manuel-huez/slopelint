@@ -18,6 +18,7 @@ const (
 	redundantBranch    = "redundant_branch"
 	redundantCondition = "redundant_condition"
 	branchArms         = 2
+	maxOperands        = 128
 )
 
 // The paths must return or meet at the same program point. At a join
@@ -258,7 +259,7 @@ func (s Scenarios) applyComparison(
 			gap = a.guard.provedChange(d, keep, r)
 		} else if !gap.Pos.IsValid() && s.testedBoth(a.branch) {
 			gap = a.guard.unasserted(d, keep)
-			pair.record(keep, unassertedProof)
+			edit.Proof = unassertedProof
 		}
 	}
 
@@ -656,8 +657,6 @@ func (r *routine) bestChange(s suite, a alternative, edits *choices) Gap {
 			continue
 		}
 
-		edits.record(keep, unknownProof)
-
 		proof := impact{useTrace: s.trace(), tests: true}
 		if !proof.unchanged(&r.tests, a, keep) {
 			continue
@@ -669,8 +668,8 @@ func (r *routine) bestChange(s suite, a alternative, edits *choices) Gap {
 		equivalent := proof.unchanged(&r.production, a, keep)
 		if equivalent {
 			edits.equivalent(keep, "observed results of production and test callers")
-		} else {
-			edits.record(keep, unassertedProof)
+		} else if edits != nil {
+			edits[keep].Proof = unassertedProof
 		}
 
 		if !best.Pos.IsValid() || equivalent && best.Kind != redundantBranch {

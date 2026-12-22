@@ -108,10 +108,6 @@ func (x *index) windows(p rewrite.Package, owners map[fingerprint][]*template) [
 	}
 
 	groups = slices.DeleteFunc(groups, func(g cluster) bool {
-		if len(g.members) > maxMembers {
-			x.stats.Limited++
-		}
-
 		return len(g.members) < minCopies || len(g.members) > maxMembers
 	})
 	// Prefer the most repeated work, then the longest single region.
@@ -169,7 +165,6 @@ func (x *index) describe(w window, p rewrite.Package) *pattern {
 		return nil
 	}
 
-	x.stats.Sections++
 	s.pattern.signature = types.NewSignatureType(
 		nil,
 		nil,
@@ -208,7 +203,6 @@ func (x *index) extract(p rewrite.Package, groups []cluster, taken occupied) []M
 
 	for _, g := range groups {
 		if x.checks[p.TypesPkg] >= maxChecks {
-			x.stats.Limited++
 			break
 		}
 
@@ -230,7 +224,6 @@ func (x *index) extract(p rewrite.Package, groups []cluster, taken occupied) []M
 				continue
 			}
 
-			x.stats.Pairs += len(group) - 1
 			h := helper{search: &x.Search, members: group, used: maps.Clone(names)}
 
 			edits := h.changes(p)

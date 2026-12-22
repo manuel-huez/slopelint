@@ -295,7 +295,7 @@ func TestSharedHelperEnrichesParametricFinding(t *testing.T) {
 	for _, c := range report.Consolidations {
 		if impl := c.Implementation; c.Kind == "parametric_clone" && impl != nil &&
 			len(impl.Edits) == 4 && c.NetLines == impl.BeforeLines-impl.AfterLines &&
-			c.NetLines == c.MatchedLines-c.AddedLines && strings.Contains(c.Evidence, impl.Proof) {
+			strings.Contains(c.Evidence, impl.Proof) {
 			return
 		}
 	}

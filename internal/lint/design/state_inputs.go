@@ -9,7 +9,7 @@ import (
 
 // The callback argument determines the body and the caller's guard
 // determines which of its results can supply the write.
-func (s *stateOrigins) returned(d *declarations, input stateOrigin) {
+func (s *stateOrigins) returned(d *index, input stateOrigin) {
 	call, slot := observe.ResultCallSlot(input.value)
 	if call == nil || call.Call.IsInvoke() {
 		return
@@ -33,7 +33,7 @@ func (s *stateOrigins) returned(d *declarations, input stateOrigin) {
 	s.concrete = append(s.concrete, trace.concrete...)
 }
 
-func (trace *inputResults) callbacks(d *declarations, input stateOrigin, call *ssa.Call, slot int) {
+func (trace *inputResults) callbacks(d *index, input stateOrigin, call *ssa.Call, slot int) {
 	value := call.Call.Value
 
 	src, binding := observe.CapturedValue(value)
@@ -68,7 +68,7 @@ func (trace *inputResults) callbacks(d *declarations, input stateOrigin, call *s
 
 // A named callback may have been imported without its body. Resolve
 // the checked declaration in the same index as direct calls.
-func (d *declarations) callback(value ssa.Value) *ssa.Function {
+func (d *index) callback(value ssa.Value) *ssa.Function {
 	switch callback := value.(type) {
 	case *ssa.MakeClosure:
 		return callback.Fn.(*ssa.Function)
@@ -107,7 +107,7 @@ func (trace *inputResults) follow(
 	trace.remaining--
 
 	for child, value := range path.Results(call, fn, slot, input.block, input.next) {
-		input.returnUse = returnUse{value: value, block: child.ExitBlock()}
+		input = stateOrigin{value: value, block: child.ExitBlock(), site: input.site}
 		if inner, index := observe.ResultCallSlot(value); inner != nil {
 			if target := trace.cases.Callee(inner); target != nil {
 				trace.follow(child, input, inner, target, index)

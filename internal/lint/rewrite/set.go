@@ -17,9 +17,9 @@ import (
 // importer for unchanged dependencies if the targets were loaded separately.
 func checkSet(
 	pkgs []Package,
-	measured map[*types.Package]*Result,
+	measured map[*types.Package]*Package,
 	external types.Importer,
-) ([]*Result, error) {
+) ([]*Package, error) {
 	loaded := make(map[string]Package)
 	users := make(map[string][]string)
 
@@ -56,7 +56,7 @@ func checkSet(
 
 	b := batch{
 		units:   make(map[string]*unit),
-		checked: make(map[string]*Result),
+		checked: make(map[string]*Package),
 	}
 
 	paths := dependents(users, roots)
@@ -95,12 +95,12 @@ func dependents(users map[string][]string, roots []string) []string {
 type unit struct {
 	original Package
 	allowed  imports
-	syntax   *Result
+	syntax   *Package
 	prod     []*ast.File
 	edited   bool
 }
 
-func (b batch) prepare(p Package, measured map[*types.Package]*Result) (*unit, error) {
+func (b batch) prepare(p Package, measured map[*types.Package]*Package) (*unit, error) {
 	path := p.TypesPkg.Path()
 	if u := b.units[path]; u != nil {
 		return u, nil
@@ -112,7 +112,7 @@ func (b batch) prepare(p Package, measured map[*types.Package]*Result) (*unit, e
 
 	r, edited := measured[p.TypesPkg]
 	if !edited {
-		r = &Result{Package: p}
+		r = &p
 	}
 
 	prod, err := r.productionFiles()
@@ -149,20 +149,20 @@ func (p Package) productionFiles() ([]*ast.File, error) {
 type batch struct {
 	loaded   map[string]Package
 	units    map[string]*unit
-	checked  map[string]*Result
+	checked  map[string]*Package
 	external types.Importer
 }
 
-func (b batch) checkTargets(paths []string, users map[string][]string) ([]*Result, error) {
-	tested := make(map[string]*Result)
+func (b batch) checkTargets(paths []string, users map[string][]string) ([]*Package, error) {
+	tested := make(map[string]*Package)
 
-	var results []*Result
+	var results []*Package
 
 	for _, path := range paths {
 		u := b.units[path]
 
 		var (
-			r   *Result
+			r   *Package
 			err error
 		)
 
@@ -199,7 +199,7 @@ func (b batch) checkTargets(paths []string, users map[string][]string) ([]*Resul
 // the same variant so named types match along every import path.
 func (b batch) testView(
 	path string,
-	tested map[string]*Result,
+	tested map[string]*Package,
 	users map[string][]string,
 ) (batch, error) {
 	base, ok := strings.CutSuffix(path, "_test")
@@ -243,7 +243,7 @@ func (b batch) testView(
 	return view, nil
 }
 
-func (b batch) production(path string) (*Result, error) {
+func (b batch) production(path string) (*Package, error) {
 	if checked, ok := b.checked[path]; ok {
 		if checked == nil {
 			return nil, fmt.Errorf("import cycle through %q", path)
@@ -269,7 +269,7 @@ func (b batch) production(path string) (*Result, error) {
 	return r, nil
 }
 
-func (b batch) check(u *unit, files []*ast.File) (*Result, error) {
+func (b batch) check(u *unit, files []*ast.File) (*Package, error) {
 	r := *u.syntax
 	r.Files = files
 	r.TypesInfo = nil
@@ -304,7 +304,7 @@ func (b batch) check(u *unit, files []*ast.File) (*Result, error) {
 	r.TypesPkg = pkg
 
 	if u.edited {
-		if err := u.checkInitialization(r.Package); err != nil {
+		if err := u.checkInitialization(r); err != nil {
 			return nil, err
 		}
 	}

@@ -9,12 +9,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/manuel-huez/slopelint/internal/lint/observe"
 )
 
 type sourceFile struct{ name, src string }
 
-func (p Package) check(edits []Edit) (*Result, error) {
-	results, err := checkEdits([]Package{p}, map[*types.Package][]Edit{p.TypesPkg: edits}, nil)
+func (p Package) check(edits []Edit) (*Package, error) {
+	results, _, err := checkEdits([]Package{p}, map[*types.Package][]Edit{p.TypesPkg: edits}, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +133,14 @@ func shared(v int) int {
 
 	checkSharedHelper(t, got)
 
-	totals := [4]int{got.BeforeLines, got.AfterLines, got.BeforeDecisions, got.AfterDecisions}
+	var change observe.Implementation
+
+	replay, err := p.rewrite(edits, &change)
+	if err != nil || replay.TypesPkg != nil {
+		t.Fatalf("could not recount the same edits without type checking: %v", err)
+	}
+
+	totals := [4]int{change.BeforeLines, change.AfterLines, change.Before, change.After}
 	if totals != [4]int{17, 12, 2, 1} {
 		t.Fatalf("production lines and decisions before and after = %v", totals)
 	}
@@ -140,14 +149,9 @@ func shared(v int) int {
 		p.Files[2].Decls[0] != old || p.Files[1].Decls[2] != method {
 		t.Fatal("check mutated the loaded package")
 	}
-
-	replay, err := p.Measure(edits)
-	if err != nil || replay.AfterLines != got.AfterLines || replay.TypesPkg != nil {
-		t.Fatalf("could not recount the same edits without type checking: %v", err)
-	}
 }
 
-func checkSharedHelper(t *testing.T, got *Result) {
+func checkSharedHelper(t *testing.T, got *Package) {
 	t.Helper()
 
 	shared := got.TypesPkg.Scope().Lookup("shared")

@@ -78,7 +78,6 @@ func (x *index) constructors() []Match {
 			continue
 		}
 
-		x.stats.Pairs += len(g) - 1
 		if m, ok := x.constructor(g); ok {
 			matches = append(matches, m)
 		}

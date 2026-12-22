@@ -19,7 +19,6 @@ import (
 type dispatch struct {
 	at       token.Pos
 	cases    []types.Type
-	checks   []*ssa.TypeAssert
 	isSwitch bool
 	other    ast.Node
 	cond     ast.Expr
@@ -30,14 +29,7 @@ type dispatch struct {
 type assertions map[token.Pos]*dispatch
 
 func (s *stateSlot) routes(d *index, p *observe.Refactoring, field deadcode.Field) {
-	outputs := stateOutputs{
-		declarations: d.declarations,
-		record:       field.Owner,
-		key:          s.key,
-		carrier:      make(map[types.Type]bool),
-	}
 	cuts := make(removals)
-	grouped := make(map[*function][]observe.StateRoute)
 
 	for _, owner := range d.functions {
 		checks := s.readers[owner]
@@ -65,10 +57,6 @@ func (s *stateSlot) routes(d *index, p *observe.Refactoring, field deadcode.Fiel
 				continue
 			}
 
-			route.Transitions = outputs.transitions(owner, group.checks)
-
-			grouped[owner] = append(grouped[owner], route)
-
 			p.Routes = append(p.Routes, route)
 			if group.removable(route) {
 				cuts.add(owner, group.other)
@@ -82,7 +70,6 @@ func (s *stateSlot) routes(d *index, p *observe.Refactoring, field deadcode.Fiel
 		return
 	}
 
-	p.Families = d.families(grouped)
 	slices.SortFunc(
 		p.Routes,
 		func(a, b observe.StateRoute) int { return observe.BySource(a.Consumer, b.Consumer) },
@@ -137,8 +124,8 @@ func (d *index) reportGuard(owner *function, group *dispatch, route observe.Stat
 		owner.fn.Name.Name,
 		what,
 	)
-	d.guards = append(
-		d.guards,
+	d.findings = append(
+		d.findings,
 		deadcode.Finding{Kind: arm.Kind, Pos: arm.Pos, FSet: owner.pkg.FSet, Message: msg},
 	)
 }
@@ -185,13 +172,9 @@ func (owner *function) assertions(checks []*ssa.TypeAssert) assertions {
 	})
 
 	for _, check := range checks {
-		group := sites[check.Pos()]
-		if group == nil {
-			group = &dispatch{at: check.Pos(), cases: []types.Type{check.AssertedType}}
-			sites[check.Pos()] = group
+		if sites[check.Pos()] == nil {
+			sites[check.Pos()] = &dispatch{at: check.Pos(), cases: []types.Type{check.AssertedType}}
 		}
-
-		group.checks = append(group.checks, check)
 	}
 
 	return sites

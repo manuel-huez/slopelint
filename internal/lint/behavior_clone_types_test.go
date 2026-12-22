@@ -180,7 +180,7 @@ func ParamB(n int) int {
 		"ParamA/ParamB", "FormatA/FormatB", "MapA/MapB", "SortA/SortB",
 	} {
 		r := results[pair]
-		if r.Kind != smells.SiblingClone || r.Impact != nil || r.AddedLines == 0 ||
+		if r.Kind != smells.SiblingClone || r.Impact != nil || r.Implementation != nil ||
 			!strings.Contains(r.Evidence, "caller") {
 			t.Errorf("%s may distinguish its callers, got %+v", pair, r)
 		}

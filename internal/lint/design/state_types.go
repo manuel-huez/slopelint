@@ -70,7 +70,7 @@ func (s *stateSlot) genericWrite(d *index, fn *types.Func, t types.Type, at obse
 			continue
 		}
 
-		if v := s.write(d.declarations, typ, at); v != nil {
+		if v := s.write(d, typ, at); v != nil {
 			v.Inputs = append(v.Inputs, instance.at)
 		}
 	}

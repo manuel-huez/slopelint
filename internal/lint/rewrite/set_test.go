@@ -4,6 +4,8 @@ import (
 	"go/ast"
 	"go/types"
 	"testing"
+
+	"github.com/manuel-huez/slopelint/internal/lint/observe"
 )
 
 // Exercise the type checker even on small fixtures with no net reduction.
@@ -11,15 +13,17 @@ func checkEdits(
 	pkgs []Package,
 	edits map[*types.Package][]Edit,
 	imp types.Importer,
-) ([]*Result, error) {
+) ([]*Package, *observe.Implementation, error) {
 	p := Proposal{Packages: pkgs, Edits: edits}
 
-	syntax, _, err := p.measure()
+	syntax, change, err := p.measure()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	return checkSet(pkgs, syntax, imp)
+	packages, err := checkSet(pkgs, syntax, imp)
+
+	return packages, change, err
 }
 
 func TestJointRemovalPreservesDependencyInitialization(t *testing.T) {
@@ -114,8 +118,10 @@ func Check(v base.Value) base.Value { return owner.Absolute(owner.Use(v)) }
 	exports := imports{basePath: loadPackage(t, basePath, nil, files[:1]).TypesPkg}
 	exports["side"] = loadPackage(t, "side", exports, pass).TypesPkg
 
-	change := map[*types.Package][]Edit{owner.TypesPkg: {{body.Pos(), body.End(), "{ return v }"}}}
-	if _, err := checkEdits(pkgs, change, exports); err != nil {
+	ownerOnly := map[*types.Package][]Edit{
+		owner.TypesPkg: {{body.Pos(), body.End(), "{ return v }"}},
+	}
+	if _, _, err := checkEdits(pkgs, ownerOnly, exports); err != nil {
 		t.Fatal(err)
 	}
 
@@ -133,7 +139,7 @@ func Absolute(v Value) Value {
 		},
 	}
 
-	if _, err := checkEdits(pkgs, edits, nil); err == nil {
+	if _, _, err := checkEdits(pkgs, edits, nil); err == nil {
 		t.Fatal("accepted a stale caller in an external test package")
 	}
 
@@ -142,20 +148,25 @@ func Absolute(v Value) Value {
 		{test.Pos(), test.End(), "{ return base.Absolute(owner.Use(v)) }"},
 	}
 
-	results, err := checkEdits(pkgs, edits, nil)
+	results, change, err := checkEdits(pkgs, edits, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	checkMovedDeclaration(t, results)
 
+	totals := [4]int{change.BeforeLines, change.AfterLines, change.Before, change.After}
+	if totals != [4]int{11, 11, 1, 1} {
+		t.Fatalf("moving a function should save no production lines or decisions: %v", totals)
+	}
+
 	edits[owner.TypesPkg][1].Text = "{ return base.ForTest(v) }"
-	if _, err := checkEdits(pkgs, edits, nil); err == nil {
+	if _, _, err := checkEdits(pkgs, edits, nil); err == nil {
 		t.Fatal("production code gained access to an in-package test declaration")
 	}
 }
 
-func checkMovedDeclaration(t *testing.T, results []*Result) {
+func checkMovedDeclaration(t *testing.T, results []*Package) {
 	t.Helper()
 
 	if len(results) != 3 {
@@ -169,19 +180,6 @@ func checkMovedDeclaration(t *testing.T, results []*Result) {
 	}
 	if paths != [3]string{"base", "owner", "owner_test"} {
 		t.Fatalf("wrong edited targets or order: %v", paths)
-	}
-
-	var totals [4]int
-
-	for _, r := range results {
-		totals[0] += r.BeforeLines
-		totals[1] += r.AfterLines
-		totals[2] += r.BeforeDecisions
-		totals[3] += r.AfterDecisions
-	}
-
-	if totals != [4]int{11, 11, 1, 1} {
-		t.Fatalf("moving a function should save no production lines or decisions: %v", totals)
 	}
 
 	if results[0].TypesPkg.Scope().Lookup("Absolute") == nil ||
@@ -226,12 +224,12 @@ func Today(v clock.Time) clock.Time { return convert.Date(shift.Start(v)) }
 		provider.TypesPkg: {{fn.Body.Pos(), fn.Body.End(), "{ v.Hour++; return v }"}},
 	}
 
-	if _, err := checkEdits(pkgs, edits, first); err != nil {
+	if _, _, err := checkEdits(pkgs, edits, first); err != nil {
 		t.Fatal(err)
 	}
 
 	edits[provider.TypesPkg] = []Edit{{fn.Type.Results.Pos(), fn.End(), "int { return v.Hour }"}}
-	if _, err := checkEdits(pkgs, edits, first); err == nil {
+	if _, _, err := checkEdits(pkgs, edits, first); err == nil {
 		t.Fatal("accepted a changed return type incompatible with an unchanged caller")
 	}
 }

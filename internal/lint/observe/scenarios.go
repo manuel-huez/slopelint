@@ -36,8 +36,8 @@ type Gap struct {
 	Message string
 }
 
-// NamedTest identifies a Go test with one *testing.T parameter.
-func (d Routine) NamedTest() bool {
+// namedTest identifies a Go test with one *testing.T parameter.
+func (d Routine) namedTest() bool {
 	fn := d.Function
 	if !d.TestEntry || fn == nil || !astutil.TestName(fn.Name(), "Test") ||
 		len(fn.Params) != 1 || fn.Signature.Results().Len() != 0 ||
@@ -65,11 +65,10 @@ const (
 
 type paths struct {
 	*Routine
-	next         []transfer
-	inputs       []*sample
-	open         bool
-	choices      map[*ssa.If]outcome
-	observations map[*ssa.If]observation
+	next    []transfer
+	inputs  []*sample
+	open    bool
+	choices map[*ssa.If]outcome
 }
 
 type routine struct {
@@ -176,10 +175,6 @@ func TraceCalls(decls []Routine, lookup Lookup, report *Report) Scenarios {
 		r := &routine{Routine: d}
 
 		r.tests.Routine = &r.Routine
-		if report != nil && !d.TestOnly {
-			r.tests.observations = make(map[*ssa.If]observation)
-		}
-
 		r.production.Routine = &r.Routine
 
 		s[f] = r
@@ -224,24 +219,12 @@ func (s Scenarios) Branches(
 		}
 	}
 
-	counts := make(map[causes]*Obstacle)
-
 	for _, r := range s.ordered {
 		r.shareInputs(fixed)
 
-		if r.TestOnly {
-			continue
+		if !r.TestOnly {
+			out = append(out, r.gaps()...)
 		}
-
-		if s.report != nil && r.hasTestInputs() {
-			r.tests.summarize(s.report, counts)
-		}
-
-		out = append(out, r.gaps()...)
-	}
-
-	if s.report != nil {
-		s.report.Obstacles = rankObstacles(counts)
 	}
 
 	out = append(out, s.checkAssertions(edits, inactive, target)...)
@@ -612,18 +595,13 @@ func (p *paths) route(values bindings) []bool {
 			return either
 		}
 
-		v, known := values.get(branch.Cond).boolean()
-		choice := branchOutcome(v, known)
+		choice := branchOutcome(values.get(branch.Cond).boolean())
 
 		if p.choices == nil {
 			p.choices = make(map[*ssa.If]outcome)
 		}
 
 		p.choices[branch] |= choice
-
-		if p.observations != nil {
-			p.observe(branch, v, known, values)
-		}
 
 		return choice
 	})

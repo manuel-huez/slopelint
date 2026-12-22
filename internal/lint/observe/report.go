@@ -19,85 +19,38 @@ const (
 	allInputs     = "all inputs"
 )
 
-// Report describes the decisions in production functions reached from
-// test inputs. A known result applies only if execution reaches the check.
+// Report records the evidence for individual changes in the selected build.
 type Report struct {
-	Unavailable        string          `json:"unavailable,omitempty"`
-	Functions          int             `json:"functions"`
-	Decisions          int             `json:"decisions"`
-	Fixed              int             `json:"fixed"`
-	Both               int             `json:"both"`
-	Unknown            int             `json:"unknown"`
-	Obstacles          []Obstacle      `json:"obstacles,omitempty"`
-	Assertions         int             `json:"assertions"`
-	FailureSites       int             `json:"failureSites"`
-	Constrained        int             `json:"constrained"`
-	Traced             int             `json:"traced"`
-	Evaluated          int             `json:"evaluated"`
-	Requirements       []Requirement   `json:"requirements,omitempty"`
-	AssertionObstacles []Obstacle      `json:"assertionObstacles,omitempty"`
-	Tests              int             `json:"tests"`
-	Candidates         int             `json:"candidates"`
-	Modeled            int             `json:"modeled"`
-	Counterexamples    int             `json:"counterexamples"`
-	Different          int             `json:"different"`
-	Edits              int             `json:"edits"`
-	Equivalent         int             `json:"equivalent"`
-	Unasserted         int             `json:"unasserted"`
-	Rejected           int             `json:"rejected"`
-	Required           int             `json:"required"`
-	Removals           []Removal       `json:"removals,omitempty"`
-	Inputs             []InputImpact   `json:"inputs,omitempty"`
-	Consolidations     []Consolidation `json:"consolidations,omitempty"`
-	Combined           *Combined       `json:"combined,omitempty"`
-	Refactorings       []Refactoring   `json:"refactorings,omitempty"`
-	Comparisons        Comparisons     `json:"comparisons"`
-	Changes            []Change        `json:"changes,omitempty"`
-	TestOverlap        []TestOverlap   `json:"testOverlap,omitempty"`
+	Unavailable     string          `json:"unavailable,omitempty"`
+	Modeled         int             `json:"modeled"`
+	Counterexamples int             `json:"counterexamples"`
+	Different       int             `json:"different"`
+	Equivalent      int             `json:"equivalent"`
+	Unasserted      int             `json:"unasserted"`
+	Rejected        int             `json:"rejected"`
+	Removals        []Removal       `json:"removals,omitempty"`
+	Inputs          []InputImpact   `json:"inputs,omitempty"`
+	Consolidations  []Consolidation `json:"consolidations,omitempty"`
+	Combined        *Combined       `json:"combined,omitempty"`
+	Refactorings    []Refactoring   `json:"refactorings,omitempty"`
+	Changes         []Change        `json:"changes,omitempty"`
+	TestOverlap     []TestOverlap   `json:"testOverlap,omitempty"`
 }
 
 // Refactoring describes one alternative design in the unchanged program.
-// Evidence identifies related source, not a deletion range. Only the union
-// of Removed contributes to RemovedLines. Tests are never counted as savings.
+// RemovedLines counts overlapping ranges once and excludes tests.
 type Refactoring struct {
 	Kind         string         `json:"kind"`
 	Position     string         `json:"position"`
 	Target       Span           `json:"target"`
 	Action       string         `json:"action"`
-	Evidence     []Span         `json:"evidence,omitempty"`
-	Steps        []string       `json:"steps,omitempty"`
 	Limits       []string       `json:"limits,omitempty"`
 	Tests        []Span         `json:"tests,omitempty"`
-	Families     []StateFamily  `json:"families,omitempty"`
 	Routes       []StateRoute   `json:"routes,omitempty"`
 	Variants     []StateVariant `json:"variants,omitempty"`
 	Impact       *Removal       `json:"impact,omitempty"`
 	Removed      []Span         `json:"removed,omitempty"`
 	RemovedLines int            `json:"removedLines,omitempty"`
-}
-
-// DecisionCount compares control statements before and after a checked edit.
-type DecisionCount struct {
-	Before int `json:"decisionsBefore"`
-	After  int `json:"decisionsAfter"`
-}
-
-// LineEstimate expresses the net change after paying for replacement code.
-func LineEstimate(saved int) string {
-	switch saved {
-	case 0:
-		return ". No estimated line saving"
-	case 1:
-		return ". Estimated saving of 1 line"
-	case -1:
-		return ". Sharing may add 1 line"
-	}
-
-	if saved < 0 {
-		return fmt.Sprintf(". Sharing may add %d lines", -saved)
-	}
-
-	return fmt.Sprintf(". Estimated saving of %d lines", saved)
 }
 
 // StateVariant identifies concrete writes and the assertions that accept
@@ -109,33 +62,20 @@ type StateVariant struct {
 	Accepts []Span `json:"accepts,omitempty"`
 }
 
-// StateFamily measures the surface of an interface dispatch. Scope and
-// fallback lines include behavior which may be essential.
-type StateFamily struct {
-	Method          string `json:"method"`
-	Invocations     []Span `json:"invocations"`
-	Implementations []Span `json:"implementations"`
-	ScopeLines      int    `json:"scopeLines"`
-	Consumers       int    `json:"consumers"`
-	Switches        int    `json:"typeSwitches"`
-	FallbackLines   int    `json:"fallbackLines"`
-}
-
 // StateRoute distinguishes actual argument facts from the set of types
 // a consumer accepts. Rejected inputs are possible mismatches, even if a
 // different, earlier guard might stop the caller in an unmodeled function.
 type StateRoute struct {
-	Delivery      *Delivery         `json:"delivery,omitempty"`
-	Switch        bool              `json:"typeSwitch,omitempty"`
-	Transitions   []StateTransition `json:"transitions,omitempty"`
-	Consumer      Span              `json:"consumer"`
-	Accepts       []string          `json:"accepts"`
-	Production    []string          `json:"production,omitempty"`
-	Tests         []string          `json:"tests,omitempty"`
-	Rejected      []string          `json:"rejected,omitempty"`
-	RejectedTests []string          `json:"rejectedTests,omitempty"`
-	Unresolved    bool              `json:"unresolved"`
-	Fallback      *Span             `json:"fallback,omitempty"`
+	Delivery      *Delivery `json:"delivery,omitempty"`
+	Switch        bool      `json:"typeSwitch,omitempty"`
+	Consumer      Span      `json:"consumer"`
+	Accepts       []string  `json:"accepts"`
+	Production    []string  `json:"production,omitempty"`
+	Tests         []string  `json:"tests,omitempty"`
+	Rejected      []string  `json:"rejected,omitempty"`
+	RejectedTests []string  `json:"rejectedTests,omitempty"`
+	Unresolved    bool      `json:"unresolved"`
+	Fallback      *Span     `json:"fallback,omitempty"`
 }
 
 // Delivery records the upper bound at one assertion. A writer can be
@@ -153,15 +93,6 @@ type StateOrigin struct {
 	Test   bool   `json:"test,omitempty"`
 }
 
-// StateTransition is a field write on the data flow into a result from
-// one type-switch arm. Its caller may or may not feed that result back.
-type StateTransition struct {
-	From  string `json:"from"`
-	To    string `json:"to"`
-	Write Span   `json:"write"`
-	Via   []Span `json:"via,omitempty"`
-}
-
 // InputImpact estimates the production changes under a single field
 // assumption. Tests can require the excluded values.
 type InputImpact struct {
@@ -175,26 +106,12 @@ type InputImpact struct {
 	Impact          *Removal `json:"impact,omitempty"`
 }
 
-// Comparisons describes the search space, independently of any findings.
-type Comparisons struct {
-	Functions int `json:"functions"`
-	Indexed   int `json:"indexed"`
-	Pairs     int `json:"pairs"`
-	Limited   int `json:"limited"`
-	Sections  int `json:"sections"`
-}
-
-// Consolidation covers one proposed change. Impact includes the original
-// deletion, so its span must not be added to the estimated saving.
+// Consolidation identifies duplicate code. Only a checked edit has a line count.
 type Consolidation struct {
-	Kind         string          `json:"kind"`
-	Groups       []FunctionGroup `json:"groups"`
-	Evidence     string          `json:"evidence"`
-	MatchedLines int             `json:"matchedLines"`
-	AddedLines   int             `json:"addedLines"`
-	// NetLines is measured when Implementation is present and estimated
-	// otherwise. Do not add a separate graph impact to the measured change.
-	NetLines       int             `json:"netLines"`
+	Kind           string          `json:"kind"`
+	Groups         []FunctionGroup `json:"groups"`
+	Evidence       string          `json:"evidence"`
+	NetLines       int             `json:"netLines,omitempty"`
 	Impact         *Removal        `json:"impact,omitempty"`
 	Implementation *Implementation `json:"implementation,omitempty"`
 }
@@ -225,10 +142,11 @@ type Combined struct {
 }
 
 type Measured struct {
-	BeforeLines int `json:"linesBefore"`
-	AfterLines  int `json:"linesAfter"`
-	DecisionCount
-	Delta Cost `json:"delta"`
+	BeforeLines int  `json:"linesBefore"`
+	AfterLines  int  `json:"linesAfter"`
+	Before      int  `json:"decisionsBefore"`
+	After       int  `json:"decisionsAfter"`
+	Delta       Cost `json:"delta"`
 }
 
 // Cost counts additions minus removals across the edited production files.
@@ -246,7 +164,7 @@ type Cost struct {
 	Retired    []string `json:"retiredExports,omitempty"`
 }
 
-// Compare ranks measured reductions ahead of estimates. Use interface
+// Compare ranks checked edits first. Use interface
 // costs to break ties between edits that remove the same amount of code.
 func (c Consolidation) Compare(other Consolidation) int {
 	a, b := c.Implementation, other.Implementation
@@ -259,7 +177,7 @@ func (c Consolidation) Compare(other Consolidation) int {
 		return cmp.Or(a.Delta.Compare(b.Delta), cmp.Compare(other.NetLines, c.NetLines))
 	}
 
-	return cmp.Compare(other.NetLines, c.NetLines)
+	return 0
 }
 
 func (c Cost) Compare(other Cost) int {
@@ -465,7 +383,7 @@ type Change struct {
 	Proof          string         `json:"proof"`
 	EquivalentFor  string         `json:"equivalentFor,omitempty"`
 	Counterexample *model.Example `json:"counterexample,omitempty"`
-	Checks         []Rejection    `json:"checks,omitempty"`
+	Checks         []TestCheck    `json:"checks,omitempty"`
 }
 
 func (r *Report) comparison(change *Change, result model.Result) {
@@ -499,30 +417,12 @@ func (r *Report) comparison(change *Change, result model.Result) {
 	}
 }
 
-// TestCheck locates one invocation of a failure check.
+// TestCheck identifies a check that passes before the change and fails after it, if reached.
 type TestCheck struct {
 	Test  string     `json:"test"`
 	Check string     `json:"check"`
 	Via   []TestCall `json:"via,omitempty"`
 	Row   int        `json:"row,omitempty"`
-}
-
-// Requirement describes the original program. If the check passes, a
-// normal return supplying its value cannot have used an excluded edge.
-// Redirecting that edge can invalidate the premise. Recheck each edit.
-type Requirement struct {
-	TestCheck
-	Predicate string     `json:"predicate"`
-	Want      string     `json:"want"`
-	Baseline  string     `json:"baseline"`
-	Excludes  []Redirect `json:"excludes,omitempty"`
-}
-
-// Rejection identifies a failing check if reached after the edit.
-// Baseline states whether the original predicate was known to pass.
-type Rejection struct {
-	TestCheck
-	Baseline string `json:"baseline"`
 }
 
 // TestCall records a call to a test helper and, for literal tables,
@@ -532,246 +432,11 @@ type TestCall struct {
 	Row  int    `json:"row,omitempty"`
 }
 
-func compareChecks(a, b Rejection) int {
-	return cmp.Or(
-		compareInvocations(a.TestCheck, b.TestCheck),
-		strings.Compare(a.Baseline, b.Baseline),
-	)
-}
-
 func compareInvocations(a, b TestCheck) int {
 	return cmp.Or(strings.Compare(a.Test, b.Test), strings.Compare(a.Check, b.Check),
 		cmp.Compare(a.Row, b.Row), slices.CompareFunc(a.Via, b.Via, func(x, y TestCall) int {
 			return cmp.Or(strings.Compare(x.Call, y.Call), cmp.Compare(x.Row, y.Row))
 		}))
-}
-
-// Obstacle counts a decision once per cause, even across many test inputs.
-// Alone is the number for which no other cause was observed.
-type Obstacle struct {
-	Reason    string `json:"reason"`
-	Decisions int    `json:"decisions"`
-	Alone     int    `json:"alone"`
-	Example   string `json:"example"`
-}
-
-type causes uint16
-
-const maxOperands = 128
-
-const (
-	unknownInput causes = 1 << iota
-	memoryRead
-	fieldRead
-	elementRead
-	joined
-	unavailableCall
-	dynamicCall
-	varyingReturn
-	limited
-	operation
-
-	// Control flow can hide a check even if every input is known.
-	unreachedCheck
-	sharedFailure
-)
-
-var reasons = map[causes]string{
-	unknownInput:    "unknown argument",
-	memoryRead:      "memory read",
-	fieldRead:       "unknown field",
-	elementRead:     "collection access",
-	joined:          "merged values",
-	unavailableCall: "call without a usable body",
-	dynamicCall:     "indirect call",
-	varyingReturn:   "unresolved return value",
-	limited:         "input limit",
-	operation:       "unsupported operation or value",
-	unreachedCheck:  "check ruled out by earlier control flow",
-	sharedFailure:   "another path to the same failure",
-}
-
-type observation struct {
-	certain outcome
-	missing causes
-}
-
-// Diagnostics must never add facts to the proof or spend its analysis
-// budget. Read only the values already evaluated for this input.
-func (p *paths) observe(b *ssa.If, value, known bool, values bindings) {
-	evidence := p.observations[b]
-
-	switch {
-	case known && value:
-		evidence.certain |= takesTrue
-	case known:
-		evidence.certain |= takesFalse
-	default:
-		remaining := maxOperands
-
-		missing := values.obstacles(b.Cond, &remaining)
-		if p.open && missing&unknownInput != 0 {
-			missing = missing&^unknownInput | limited
-		}
-
-		evidence.missing |= missing
-	}
-
-	p.observations[b] = evidence
-}
-
-func (p bindings) obstacles(v ssa.Value, remaining *int) causes {
-	if *remaining <= 0 {
-		return operation
-	}
-
-	*remaining--
-
-	switch x := v.(type) {
-	case *ssa.Parameter:
-		return unknownInput
-	case *ssa.Phi:
-		return joined
-	case *ssa.Extract:
-		return p.obstacles(x.Tuple, remaining)
-	case *ssa.Call:
-		return p.callObstacle(x, remaining)
-	case *ssa.Field, *ssa.FieldAddr:
-		return fieldRead
-	case *ssa.Lookup, *ssa.Index, *ssa.IndexAddr, *ssa.Range, *ssa.Next:
-		return elementRead
-	case *ssa.ChangeType:
-		return p.obstacles(x.X, remaining)
-	case *ssa.Convert:
-		return p.operandObstacles([]ssa.Value{x.X}, remaining)
-	case *ssa.UnOp:
-		return p.readObstacle(x, remaining)
-	case *ssa.BinOp:
-		return p.operandObstacles([]ssa.Value{x.X, x.Y}, remaining)
-	}
-
-	return operation
-}
-
-func (p bindings) operandObstacles(args []ssa.Value, remaining *int) causes {
-	var missing causes
-
-	for _, arg := range args {
-		if !p.values[arg].known() {
-			missing |= p.obstacles(arg, remaining)
-		}
-	}
-
-	if missing == 0 {
-		return operation
-	}
-
-	return missing
-}
-
-func (p bindings) readObstacle(x *ssa.UnOp, remaining *int) causes {
-	if x.Op == token.NOT || x.Op == token.SUB {
-		return p.operandObstacles([]ssa.Value{x.X}, remaining)
-	}
-
-	if x.Op != token.MUL {
-		return operation
-	}
-
-	switch x.X.(type) {
-	case *ssa.FieldAddr:
-		return fieldRead
-	case *ssa.IndexAddr:
-		return elementRead
-	}
-
-	return memoryRead
-}
-
-func (p bindings) callObstacle(call *ssa.Call, remaining *int) causes {
-	if arg := lengthOperand(call); arg != nil {
-		return p.obstacles(arg, remaining)
-	}
-
-	if op, _ := stringFunction(staticFunc(call)); op != nil {
-		return p.operandObstacles(call.Call.Args, remaining)
-	}
-
-	switch {
-	case call.Call.StaticCallee() == nil:
-		if _, ok := call.Call.Value.(*ssa.Builtin); ok {
-			return operation
-		}
-
-		return dynamicCall
-	case p.returns.resolve(call) == nil:
-		return unavailableCall
-	default:
-		return varyingReturn
-	}
-}
-
-func (p *paths) summarize(r *Report, counts map[causes]*Obstacle) {
-	r.Functions++
-	for branch, observation := range p.observations {
-		r.Decisions++
-
-		switch {
-		case observation.certain == either:
-			r.Both++
-		case observation.missing == 0:
-			r.Fixed++
-		default:
-			r.Unknown++
-
-			pos := branch.Cond.Pos()
-			if !pos.IsValid() {
-				pos = p.Function.Pos()
-			}
-
-			observation.count(counts, p.Function.String()+" at "+sourcePoint(p.Files, pos))
-		}
-	}
-}
-
-func rankObstacles(counts map[causes]*Obstacle) []Obstacle {
-	ranked := make([]Obstacle, 0, len(counts))
-	for _, item := range counts {
-		ranked = append(ranked, *item)
-	}
-
-	slices.SortFunc(ranked, func(a, b Obstacle) int {
-		return cmp.Or(
-			cmp.Compare(b.Alone, a.Alone),
-			cmp.Compare(b.Decisions, a.Decisions),
-			strings.Compare(a.Reason, b.Reason),
-		)
-	})
-
-	return ranked
-}
-
-func (o observation) count(counts map[causes]*Obstacle, example string) {
-	for bit, reason := range reasons {
-		if o.missing&bit == 0 {
-			continue
-		}
-
-		if counts[bit] == nil {
-			counts[bit] = &Obstacle{Reason: reason, Example: example}
-		}
-
-		item := counts[bit]
-
-		item.Decisions++
-		if o.missing == bit {
-			item.Alone++
-		}
-
-		if example < item.Example {
-			item.Example = example
-		}
-	}
 }
 
 // A change can acquire an assertion witness after its local comparison.
@@ -805,7 +470,6 @@ const (
 	equivalentProof = "equivalent"
 	unassertedProof = "test outcomes unchanged"
 	rejectedProof   = "check rejects change"
-	requiredProof   = "forces failure if checked"
 	differentProof  = "different return"
 	unknownProof    = "unresolved"
 )
@@ -817,14 +481,7 @@ func (c *choices) equivalent(keep int, scope string) {
 	}
 }
 
-func (c *choices) record(keep int, proof string) {
-	if c != nil {
-		c[keep].Proof = proof
-	}
-}
-
 func (edits changes) summarize(r *Report) {
-	r.Candidates = len(edits) * len(choices{})
 	for _, pair := range edits {
 		for _, change := range pair {
 			if change.Proof == "" {
@@ -835,15 +492,14 @@ func (edits changes) summarize(r *Report) {
 				change.Proof = differentProof
 			}
 
-			r.Edits++
 			if !r.recordProof(change) {
 				continue
 			}
 
-			slices.SortFunc(change.Checks, compareChecks)
+			slices.SortFunc(change.Checks, compareInvocations)
 			change.Checks = slices.CompactFunc(
 				change.Checks,
-				func(a, b Rejection) bool { return compareChecks(a, b) == 0 },
+				func(a, b TestCheck) bool { return compareInvocations(a, b) == 0 },
 			)
 			r.Changes = append(r.Changes, change)
 		}
@@ -876,8 +532,6 @@ func (r *Report) recordProof(change Change) bool {
 		r.Unasserted++
 	case rejectedProof:
 		r.Rejected++
-	case requiredProof:
-		r.Required++
 	case differentProof:
 		r.Different++
 	default:
@@ -895,7 +549,7 @@ func (r *Report) collectOverlap() {
 	for id, edit := range r.Changes {
 		for _, check := range edit.Checks {
 			ids := byTest[check.Test]
-			if check.Baseline == originalPass && (len(ids) == 0 || ids[len(ids)-1] != id) {
+			if len(ids) == 0 || ids[len(ids)-1] != id {
 				byTest[check.Test] = append(ids, id)
 			}
 		}

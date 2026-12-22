@@ -388,13 +388,6 @@ func (p storage) loadOrigin(read *ssa.UnOp, selected []int) (ssa.Value, []int) {
 	return src.store.Val, src.path
 }
 
-// ValueOrigin follows a value or its selected fields back through local
-// copies to the supplying value and remaining path. Aliased storage loses
-// its origin. Pass the caller selection when crossing a helper return.
-func ValueOrigin(v ssa.Value, selected ...int) (ssa.Value, []int) {
-	return newBindings(nil).memory().supplier(v, selected, instructionBudget)
-}
-
 // CapturedValue follows a read-only closure binding to its single
 // initializer. The closure must capture the same cell for its lifetime.
 func CapturedValue(v ssa.Value) (ssa.Value, *ssa.MakeClosure) {

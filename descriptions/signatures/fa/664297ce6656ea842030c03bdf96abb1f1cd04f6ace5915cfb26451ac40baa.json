@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return a verified match describing shared operations when a proposal passes verification.","flow_signature":"Verify edits, add an assumption, then build a match from member sites.","boundary_signature":"A failed verification returns an empty match and false."}

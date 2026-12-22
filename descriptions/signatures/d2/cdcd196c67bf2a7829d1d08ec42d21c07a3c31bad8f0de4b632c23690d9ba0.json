@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Build and return exported call summaries for package functions.","flow_signature":"Prepare package facts, infer summaries, optionally run body checks, then export each summary.","boundary_signature":"Deferred checks store prepared values instead of starting body checks."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Inspect declarations for assertion gaps and summarize edits when reporting.","flow_signature":"Configure query roots and edits, inspect eligible declarations, then return findings.","boundary_signature":"Without reporting, non-test declarations are skipped when query edits are nil."}

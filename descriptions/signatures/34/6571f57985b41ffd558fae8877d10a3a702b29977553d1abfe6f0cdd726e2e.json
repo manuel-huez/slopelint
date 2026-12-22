@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects distinct reuse, constructor, and extraction matches for packages.","flow_signature":"Packages and blocks are indexed, templates and windows are collected, then occupied sites guide extraction.","boundary_signature":""}

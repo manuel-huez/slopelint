@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check and cache production packages while detecting import cycles.","flow_signature":"Use cached results, reject cycles or empty production files, then check and cache the package.","boundary_signature":"A cached nil result signals an import cycle."}

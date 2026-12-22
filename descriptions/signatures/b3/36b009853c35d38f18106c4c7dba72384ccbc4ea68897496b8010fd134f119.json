@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a warning about the earliest passing check and reports whether a warning was added.","flow_signature":"Finds the minimum check by invocation order, appends its test and check basename to the gap message.","boundary_signature":"No checks returns an empty gap and false."}

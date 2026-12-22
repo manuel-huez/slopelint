@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether replay reaches an instruction's block under path limits.","flow_signature":"Stops before the instruction return false; otherwise a block walk tests reachability and remaining budget.","boundary_signature":"The entry block succeeds directly when no block must be avoided."}

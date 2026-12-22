@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return the named struct field keys used by a composite literal.","flow_signature":"Resolve the literal type, collect nonempty field names with valid keys, then return the set.","boundary_signature":"Unknown or non-struct types return nil."}

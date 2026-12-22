@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Visits callers for each assertion row and returns whether traversal continues.","flow_signature":"Uses the frame caller, assigns each row and one-based number, then visits callers until stopped.","boundary_signature":"With no rows, it visits callers once using the appended frame."}

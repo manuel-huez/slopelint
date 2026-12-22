@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Rewrites replacement uses as calls and records their members.","flow_signature":"Each use resolves an import reference, builds call text, appends an edit, and records its site.","boundary_signature":"Import setup failure stops processing and returns false."}

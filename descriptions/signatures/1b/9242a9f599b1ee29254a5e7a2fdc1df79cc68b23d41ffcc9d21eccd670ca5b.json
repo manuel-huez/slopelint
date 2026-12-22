@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds reached test paths and traced scenarios while restricting inactive callbacks.","flow_signature":"Usage data builds edges and routines; repeated tracing removes excluded callbacks until stable or limited.","boundary_signature":"The required test set is updated on every return."}

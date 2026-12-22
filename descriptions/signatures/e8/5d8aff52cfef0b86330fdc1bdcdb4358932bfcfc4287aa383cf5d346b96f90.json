@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Indexes blocks by package and adds top-level blocks to the function list.","flow_signature":"Appends each block under its package, then adds it to functions when it is top-level.","boundary_signature":""}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collect dispatch sites from a function body and ensure every check has a site.","flow_signature":"Inspect statements outside nested functions, record switch and guard sites, then add missing checks.","boundary_signature":"Nested function literals stop traversal into their bodies."}

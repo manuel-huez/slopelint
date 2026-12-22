@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds matching consolidation details to issues and an optional report.","flow_signature":"Issue records match plans by position, kind, and message; implementation details update the issue and proposal.","boundary_signature":"Unmatched plans are skipped; a nil report prevents report append."}

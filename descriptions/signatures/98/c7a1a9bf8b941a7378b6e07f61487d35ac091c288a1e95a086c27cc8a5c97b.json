@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Narrow state analysis using readers, writers, and dispatch scenarios.","flow_signature":"Finds state readers, derives dispatch for eligible methods, then checks sorted state slots.","boundary_signature":"Writer analysis runs only when a slot has more than one reader."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Skip replay when callers cannot reach any relevant edit within the limit.","flow_signature":"Check caller frames and root for reachable edits using an instruction budget.","boundary_signature":"A nil relevance map disables skipping and returns false."}

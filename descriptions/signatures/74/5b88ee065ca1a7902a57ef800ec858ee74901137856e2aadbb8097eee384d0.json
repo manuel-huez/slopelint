@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks edited packages and returns checked targets or an error.","flow_signature":"Package metadata identifies roots and dependents, which are prepared and checked in dependency order.","boundary_signature":"Missing types, duplicate paths, invalid roots, or no roots return errors."}

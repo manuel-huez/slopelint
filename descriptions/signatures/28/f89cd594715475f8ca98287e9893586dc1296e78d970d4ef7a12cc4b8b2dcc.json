@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return the underlying struct type, unwrapping one pointer layer first.","flow_signature":"Unwraps a pointer underlying type once, then returns its underlying struct or nil.","boundary_signature":"Non-struct underlying types produce nil."}

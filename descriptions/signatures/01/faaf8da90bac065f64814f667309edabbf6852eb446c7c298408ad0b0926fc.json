@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds state reader slots while scanning function instructions.","flow_signature":"Stores, call instructions, and type assertions update state data; the resulting slot map is returned.","boundary_signature":"The store index is reset before scanning."}

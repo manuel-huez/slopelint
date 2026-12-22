@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns field metadata and relevant write sites when available.","flow_signature":"Field key resolves a declaration, filters write sites, and returns metadata with whether any sites remain.","boundary_signature":"Invalid fields or owners return an empty field and false."}

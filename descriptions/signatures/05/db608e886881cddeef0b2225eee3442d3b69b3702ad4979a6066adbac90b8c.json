@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Check whether each nested return path reaches its use and possible next edge.","flow_signature":"Restores exit values, routes through each caller, and rejects paths missing the use or possible edge.","boundary_signature":"A missing use path or impossible next edge makes the result false."}

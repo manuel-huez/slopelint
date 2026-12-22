@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Yield reachable return values for a call's selected result slot.","flow_signature":"Enters the call, checks same-parent use, then yields admitted values from reachable return blocks.","boundary_signature":"Returns nothing when entry fails, parents differ, or no return satisfies the checks."}

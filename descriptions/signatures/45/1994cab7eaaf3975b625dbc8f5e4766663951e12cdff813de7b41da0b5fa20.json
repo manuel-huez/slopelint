@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collect test sites, writes, and supplied sources for a state field.","flow_signature":"Marks the field seen, follows copied sources and stored values, and records writes or test sites.","boundary_signature":"Indirect fields, missing origins, and nil site values mark the slot open."}

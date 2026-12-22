@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns production return paths reaching a call, or an open path when its function is unknown.","flow_signature":"Finds the call's parent routine, binds each production input, then yields paths that reach the call.","boundary_signature":"An absent routine yields one open return path."}

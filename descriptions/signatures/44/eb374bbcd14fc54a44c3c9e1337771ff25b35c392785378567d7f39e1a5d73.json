@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a write span for a supported state type and returns its variant.","flow_signature":"Supported types are canonicalized, their variant is reused or created, and the write span is appended.","boundary_signature":"Unsupported shapes mark the slot open and return nil."}

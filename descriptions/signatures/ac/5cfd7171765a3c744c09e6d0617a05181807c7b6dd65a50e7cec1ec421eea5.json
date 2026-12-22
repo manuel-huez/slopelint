@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a predicate outcome is known and reachable.","flow_signature":"Bindings supply a condition value or demand evaluation, then row and branch reachability validate the outcome.","boundary_signature":"Unknown outcomes or negative remaining budget return false and false."}

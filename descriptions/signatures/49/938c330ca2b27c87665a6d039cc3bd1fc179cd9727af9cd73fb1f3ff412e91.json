@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record a replacement for a window when its operations and bindings match a template.","flow_signature":"Build template and use sections, compare outputs, shape, and atoms, then bind and append.","boundary_signature":"Same-declaration windows and templates with too many uses are rejected."}

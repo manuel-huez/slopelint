@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a finding when a fallback branch is confirmed unreachable.","flow_signature":"A group selects a default or condition arm; successful fallback recording appends a finding.","boundary_signature":"Seen conditions and failed recording return without adding a finding."}

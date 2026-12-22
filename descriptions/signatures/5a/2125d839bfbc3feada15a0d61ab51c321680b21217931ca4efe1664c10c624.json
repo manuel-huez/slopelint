@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record concrete generic write variants and their instance input locations.","flow_signature":"Mark analysis open, skip nil types, resolve instances, then record concrete writes and inputs.","boundary_signature":"Nil and untyped nil types stop processing after marking analysis open."}

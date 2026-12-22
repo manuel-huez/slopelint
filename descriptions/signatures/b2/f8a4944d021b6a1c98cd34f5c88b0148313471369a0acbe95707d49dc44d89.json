@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Traces callback results from production inputs to concrete suppliers.","flow_signature":"A call value resolves to a parameter; bound callbacks and production return paths feed result traversal.","boundary_signature":"Non-parameter call values and unresolved callbacks are skipped."}

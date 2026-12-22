@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds repeated constructor-like projections across indexed functions.","flow_signature":"Function literals are projected and grouped by source, result, and reads; qualifying families become matches.","boundary_signature":"Families below the minimum copy count are skipped."}

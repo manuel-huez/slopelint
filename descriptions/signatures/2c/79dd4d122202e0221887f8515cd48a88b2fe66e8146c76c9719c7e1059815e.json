@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Tracks concrete types supplied through nested call results.","flow_signature":"Return paths yield values; nested result calls recurse, while non-interface dynamic types are recorded.","boundary_signature":"Stops when no traversal budget remains."}

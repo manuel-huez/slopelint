@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a behavior report and consolidation proposal from matched sites.","flow_signature":"A match supplies two members and proof; their spans, names, and action form the report.","boundary_signature":""}

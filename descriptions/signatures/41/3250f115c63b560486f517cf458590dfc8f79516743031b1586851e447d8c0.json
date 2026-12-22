@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collect state routes, removable fallbacks, and recheck results for observed readers.","flow_signature":"Sort readers, group assertion sites, add routes and removable fallbacks, then recheck.","boundary_signature":"A nil proposal skips route output and rechecking after processing readers."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds an index of program functions and returns findings after narrowing states.","flow_signature":"Collects package and function data, sorts functions by package path and position, then narrows states.","boundary_signature":"Nil packages and packages without type data are skipped."}

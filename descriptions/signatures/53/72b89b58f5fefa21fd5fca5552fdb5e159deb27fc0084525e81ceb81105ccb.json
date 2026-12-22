@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return possible branch outcomes while recording choices for conditional instructions.","flow_signature":"Walk function blocks, derive each conditional choice from its bound condition, then store and return it.","boundary_signature":"Non-conditional final instructions produce either outcome."}

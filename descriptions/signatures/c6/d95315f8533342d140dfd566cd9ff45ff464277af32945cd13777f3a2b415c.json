@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Trace concrete states returned from a call or supplied through callbacks.","flow_signature":"Find the result call slot and owner, trace production returns or callbacks, then append results.","boundary_signature":"Nil calls, invoke calls, and calls without an owner produce no trace."}

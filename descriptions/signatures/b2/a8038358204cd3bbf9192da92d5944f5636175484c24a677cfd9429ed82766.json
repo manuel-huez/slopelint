@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Walks local address uses and yields checks for relevant operations.","flow_signature":"Field addresses descend into record checks; eligible unary operations walk checks and stop on failure.","boundary_signature":"Returns false immediately when recursive checks or yielding fail."}

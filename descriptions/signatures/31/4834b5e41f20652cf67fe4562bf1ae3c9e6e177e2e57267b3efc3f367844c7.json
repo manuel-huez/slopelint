@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records exported name changes and source edit locations and text in the measurement.","flow_signature":"Sorts exported names, records introduced or retired names, then appends positioned source edits.","boundary_signature":"Export counts other than one or negative one produce no name entry."}

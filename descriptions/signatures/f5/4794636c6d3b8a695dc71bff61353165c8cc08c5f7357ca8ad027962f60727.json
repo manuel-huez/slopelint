@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Compare predicate behavior and record edits that cause rejection during replay.","flow_signature":"Evaluate the check, then replay ordered edited branches within the shared state budget.","boundary_signature":"Unknown or already rejected checks return without evaluating candidate edits."}

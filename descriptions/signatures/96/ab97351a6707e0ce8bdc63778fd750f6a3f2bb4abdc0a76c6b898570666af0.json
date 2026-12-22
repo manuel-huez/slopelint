@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Count readers that accept at least one known state variant type.","flow_signature":"Match asserted types to variants, record source spans, then count each reader with a match.","boundary_signature":"Readers with no matching checks do not increase the count."}

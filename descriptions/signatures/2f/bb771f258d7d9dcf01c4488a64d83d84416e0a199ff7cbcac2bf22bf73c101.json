@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Register valid state field readers for a type assertion.","flow_signature":"Check position and asserted type, find source fields, then create slots and append readers.","boundary_signature":"Invalid positions, interface types, or unsupported state shapes are ignored."}

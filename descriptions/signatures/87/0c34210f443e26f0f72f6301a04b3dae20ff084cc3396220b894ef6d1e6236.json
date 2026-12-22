@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects eligible production call arguments for a function parameter.","flow_signature":"The parameter index selects arguments from qualifying calls whose argument count matches the function parameters.","boundary_signature":"Unknown functions or invalid parameter indexes add no origins."}

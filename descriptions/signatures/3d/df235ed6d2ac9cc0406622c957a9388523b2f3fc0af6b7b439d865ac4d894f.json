@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report whether a supported constant value equals its zero value.","flow_signature":"Check the constant kind, compare booleans and strings directly, and test numeric signs for zero.","boundary_signature":"Unsupported constant kinds return false."}

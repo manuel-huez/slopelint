@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the branch successor that represents another failure path.","flow_signature":"A value differing from the rejected value selects a successor; its block is returned only with multiple predecessors.","boundary_signature":"Matching the rejected value or a single predecessor returns nil."}

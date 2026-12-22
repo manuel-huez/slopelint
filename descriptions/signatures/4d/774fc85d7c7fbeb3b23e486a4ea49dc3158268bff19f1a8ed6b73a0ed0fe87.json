@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Find and rank repeated code windows that meet the copy count limits.","flow_signature":"Match owned templates, group windows by fingerprint, filter member counts, then sort by size.","boundary_signature":"Groups with fewer than minCopies or more than maxMembers are removed."}

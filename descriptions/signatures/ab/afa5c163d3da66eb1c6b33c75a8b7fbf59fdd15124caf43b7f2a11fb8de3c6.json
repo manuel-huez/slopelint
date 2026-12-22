@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Write consolidation counts and combined proposal details to a text builder.","flow_signature":"Counts proposals with implementations, writes totals, then adds combined counts and reduction when available.","boundary_signature":"Writes nothing when the report has no consolidation proposals."}

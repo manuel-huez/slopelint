@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds behavior reports for related functions and shared bodies.","flow_signature":"Package and analysis data produce declaration lookup, algorithm comparisons, visibility filtering, and optional shared body reports.","boundary_signature":"Unproven matches are skipped when plans are nil."}

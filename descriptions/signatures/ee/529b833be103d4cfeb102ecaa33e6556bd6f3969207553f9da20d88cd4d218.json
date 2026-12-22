@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records source locations that supply a stored state value.","flow_signature":"Store and supplied inputs create writes, then valid exits and call sites add input locations.","boundary_signature":"Inputs with no resulting value add no locations."}

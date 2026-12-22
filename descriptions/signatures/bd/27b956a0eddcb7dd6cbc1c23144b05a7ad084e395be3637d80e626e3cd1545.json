@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collect branch, ordered scenario, assertion, and test warning gaps.","flow_signature":"Compare eligible declarations, share inputs, gather gaps, then add assertion and warning results.","boundary_signature":"Only non-test declarations with a function and no target dependency are compared."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether earlier table rows can reach the table header.","flow_signature":"For each earlier row, bindings drive a path walk from the first successor and test header reachability.","boundary_signature":"Missing headers and rows at or before one return true."}

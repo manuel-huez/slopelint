@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds state fields that contribute to a value at a use block.","flow_signature":"A stack follows state origins, records recognized fields, and skips origins already seen.","boundary_signature":"Repeated origins are processed only once."}

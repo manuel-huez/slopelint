@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Yields return paths that reach a call through direct or closure use.","flow_signature":"Without a closure binding, the current path is tested; otherwise reaching closure uses produce candidate paths.","boundary_signature":"Stops when the yield function returns false."}

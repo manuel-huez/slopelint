@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Add fallback impact results to a refactoring and record removed lines and impact.","flow_signature":"Run fallback analysis for removals, append tests and removals, count lines, then keep nonempty impact.","boundary_signature":"No cuts leave the refactoring unchanged."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record named struct construction and field use sites from a composite literal.","flow_signature":"Resolve the literal type, record non-test construction with elements, then classify and record fields.","boundary_signature":"Unknown or non-struct types produce no records."}

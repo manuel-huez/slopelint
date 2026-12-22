@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Count known proof outcomes and accept equivalent-for changes by default.","flow_signature":"Increment the matching proof counter, then return true; unknown proofs use the equivalent-for field.","boundary_signature":"Unknown proof kinds return false when equivalent-for is empty."}

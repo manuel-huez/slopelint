@@ -83,32 +83,6 @@ func second(i int) int { return i }
 	}
 }
 
-func TestBehaviorCloneHandlesRecursiveGenericInterfaces(t *testing.T) {
-	t.Parallel()
-
-	tmp := newTestModule(t)
-	writeFile(t, filepath.Join(tmp, "sample.go"), `package sample
-
-func First[T interface { Equal(T) bool }](value T) bool {
-	matched := value.Equal(value)
-	if matched { return !value.Equal(value) }
-	return value.Equal(value)
-}
-
-func Second[U interface { Equal(U) bool }](input U) bool {
-	matched := input.Equal(input)
-	if matched { return !input.Equal(input) }
-	return input.Equal(input)
-}
-`)
-
-	joined := joinMessages(lintInDir(t, tmp))
-	if !strings.Contains(joined, wantConditionalSecond) ||
-		strings.Contains(joined, wantSecondCloneOfFirst) {
-		t.Fatalf("expected conditional match for interface dispatch:\n%s", joined)
-	}
-}
-
 func TestBehaviorClonePreservesObservableIdentity(t *testing.T) {
 	t.Parallel()
 

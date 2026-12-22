@@ -38,19 +38,17 @@ func TestAnalyzerCrossPackageFacts(t *testing.T) {
 
 type Req struct { Name string }
 
-type failure struct{}
-
-func (failure) Error() string { return "bad" }
-
 func Valid(req *Req) bool {
 	if req == nil { return false }
 	if req.Name == "" { return false }
 	return true
 }
 
-func Check(req *Req) error {
-	if req == nil { return failure{} }
-	if req.Name == "" { return failure{} }
+type failure struct{}
+
+func Check(req *Req) *failure {
+	if req == nil { return &failure{} }
+	if req.Name == "" { return &failure{} }
 	return nil
 }
 `)
@@ -70,11 +68,11 @@ func fits(start, limit int) bool {
 	return start <= limit
 }
 
-func g(req *guard.Req) {
-	err := guard.Check(req)
+func g(checked *guard.Req) {
+	err := guard.Check(checked)
 	if err != nil { return }
-	if req == nil { println("bad") }
-	if req.Name == "" { println("bad") }
+	if checked == nil { println("bad") }
+	if checked.Name == "" { println("bad") }
 }
 `)
 
@@ -90,6 +88,8 @@ func g(req *guard.Req) {
 	for _, want := range []string{
 		`condition "req == nil" is always false here`,
 		`condition "req.Name == \"\"" is always false here`,
+		`condition "checked == nil" is always false here`,
+		`condition "checked.Name == \"\"" is always false here`,
 		"[redundant_condition] Fix: Delete the redundant code",
 		`when "start < limit" holds`,
 		"[redundant_guard] Fix: Keep the later return",

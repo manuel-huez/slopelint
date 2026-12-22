@@ -2,32 +2,52 @@ package lint
 
 import (
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
-const mainCallsLive = `	_ = lib.Live()`
+const (
+	mainCallsLive = `_ = lib.Live()`
+	deadStringer  = `exported method "String" is unreachable from repo entrypoints`
+	stringerLib   = `package lib
 
-func hasDeadStringer(issues []Issue) bool {
-	for _, issue := range issues {
-		if issue.Kind == "dead_code" && strings.Contains(issue.Message, `method "String"`) {
-			return true
-		}
+import "fmt"
+
+`
+	digestType = `type Digest string
+
+func (Digest) String() string { return "digest" }
+
+`
+	digestLib  = stringerLib + digestType
+	digestPair = stringerLib + `type liveDigest string
+func (liveDigest) String() string { return "live" }
+
+type deadDigest string
+func (deadDigest) String() string { return "dead" }
+
+`
+)
+
+func requireOnlyDeadStringer(t *testing.T, entry, lib, receiver string) {
+	t.Helper()
+
+	dir := newTestModule(t)
+	writeTestMain(t, dir, entry)
+	writeFile(t, filepath.Join(dir, "lib", "lib.go"), lib)
+	issues := lintInDir(t, dir)
+
+	line := issueLineForMessage(t, issues, filepath.Join("lib", "lib.go"), deadStringer)
+	if line != sourceLine(t, lib, "func ("+receiver+") String()") {
+		t.Fatalf("only %s.String should be dead:\n%s", receiver, joinMessages(issues))
 	}
-
-	return false
 }
 
 func TestRepoDeadCodeKeepsFmtStringerMethods(t *testing.T) {
 	t.Parallel()
 
 	tmp := newTestModule(t)
-	writeTestMain(t, tmp, `	lib.Live()`)
-	writeFile(t, filepath.Join(tmp, "lib", "lib.go"), `package lib
-
-import "fmt"
-
-type phase uint8
+	writeTestMain(t, tmp, mainCallsLive)
+	writeFile(t, filepath.Join(tmp, "lib", "lib.go"), stringerLib+`type phase uint8
 
 const phaseFetch phase = 1
 
@@ -42,64 +62,16 @@ func Live() string {
 }
 `)
 
-	issues := lintInDir(t, tmp)
-	joined := joinMessages(issues)
-
-	if hasDeadStringer(issues) {
-		t.Fatalf("fmt Stringer method reported dead, got:\n%s", joined)
-	}
-
-	if !strings.Contains(
-		joined,
+	requireDeadCode(t, tmp, []string{deadStringer}, []string{
 		`private method "unusedPrivate" is never used by production code`,
-	) {
-		t.Fatalf("expected unused private method finding, got:\n%s", joined)
-	}
-}
-
-type repoDeadCodeDoesNotKeepUnusedFmtStringersCase struct {
-	name, mainBody, source, want, failure string
-}
-
-func runRepoDeadCodeDoesNotKeepUnusedFmtStringers(
-	t *testing.T,
-	cases []repoDeadCodeDoesNotKeepUnusedFmtStringersCase,
-) {
-	t.Helper()
-
-	for _, test := range cases {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-
-			tmp := newTestModule(t)
-			writeTestMain(t, tmp, test.mainBody)
-			writeFile(t, filepath.Join(tmp, "lib", "lib.go"), test.source)
-
-			issues := lintInDir(t, tmp)
-			joined := joinMessages(issues)
-
-			if !strings.Contains(
-				joined,
-				test.want,
-			) {
-				t.Fatalf(test.failure, joined)
-			}
-		})
-	}
+	})
 }
 
 func TestRepoDeadCodeDoesNotKeepUnusedFmtStringers(t *testing.T) {
 	t.Parallel()
 
-	runRepoDeadCodeDoesNotKeepUnusedFmtStringers(t, []repoDeadCodeDoesNotKeepUnusedFmtStringersCase{
-		{
-			name:     "RepoDeadCodeDoesNotRootAllStringersThroughAnyFmtArg",
-			mainBody: `	_ = lib.Live("x")`,
-			source: `package lib
-
-import "fmt"
-
-type digest uint8
+	for _, tc := range []struct{ name, entry, lib, receiver string }{
+		{"NonStringVerbs", `_ = lib.Live("x")`, stringerLib + `type digest uint8
 type report struct{ Value digest }
 type failure struct{ Value digest }
 type message struct{ Value digest }
@@ -117,24 +89,8 @@ func Live(value any) string {
 	return fmt.Sprintf("%v %v %v %v %v %x", label, fmt.Sprint([]any{nested}...),
 		failure{2}, message{3}, struct{ hidden digest }{4}, []digest{5})
 }
-`,
-			want:    `exported method "String" is unreachable from repo entrypoints`,
-			failure: "expected unused String method finding, got:\n%s",
-		},
-		{
-			name:     "RepoDeadCodeDoesNotKeepFmtStringerFromDefaultSwitchOverwrite",
-			mainBody: `	_ = lib.Live()`,
-			source: `package lib
-
-import "fmt"
-
-type Digest string
-
-func (Digest) String() string {
-	return "digest"
-}
-
-func Live() string {
+`, "digest"},
+		{"DefaultOverwrite", mainCallsLive, digestLib + `func Live() string {
 	var value any = Digest("x")
 	switch {
 	default:
@@ -143,30 +99,8 @@ func Live() string {
 
 	return fmt.Sprint(value)
 }
-`,
-			want:    `method "String" is unreachable from repo entrypoints`,
-			failure: "expected default switch overwrite to leave Stringer dead, got:\n%s",
-		},
-		{
-			name:     "RepoDeadCodeDoesNotKeepTupleSiblingFmtStringer",
-			mainBody: `	_ = lib.Live()`,
-			source: `package lib
-
-import "fmt"
-
-type liveDigest string
-
-func (liveDigest) String() string {
-	return "live"
-}
-
-type deadDigest string
-
-func (deadDigest) String() string {
-	return "dead"
-}
-
-func pair() (liveDigest, deadDigest) {
+`, "Digest"},
+		{"TupleSibling", mainCallsLive, digestPair + `func pair() (liveDigest, deadDigest) {
 	return "live", "dead"
 }
 
@@ -178,459 +112,99 @@ func Live() string {
 
 	return fmt.Sprint(live)
 }
-`,
-			want:    `method "String" is unreachable from repo entrypoints`,
-			failure: "expected tuple sibling String method to stay dead, got:\n%s",
-		},
-	})
-}
-
-type repoDeadCodeKeepsFmtStringerThroughAnyParamsCase struct {
-	name, mainBody, source, failure string
-}
-
-func runRepoDeadCodeKeepsFmtStringerThroughAnyParams(
-	t *testing.T,
-	cases []repoDeadCodeKeepsFmtStringerThroughAnyParamsCase,
-) {
-	t.Helper()
-
-	for _, test := range cases {
-		t.Run(test.name, func(t *testing.T) {
+`, "deadDigest"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-
-			tmp := newTestModule(t)
-			writeTestMain(t, tmp, test.mainBody)
-			writeFile(t, filepath.Join(tmp, "lib", "lib.go"), test.source)
-
-			issues := lintInDir(t, tmp)
-			joined := joinMessages(issues)
-
-			if hasDeadStringer(issues) {
-				t.Fatalf(test.failure, joined)
-			}
+			requireOnlyDeadStringer(t, tc.entry, tc.lib, tc.receiver)
 		})
 	}
 }
 
-func TestRepoDeadCodeKeepsFmtStringerThroughAnyParams(t *testing.T) {
+func TestRepoDeadCodeKeepsFmtStringerThroughAny(t *testing.T) {
 	t.Parallel()
 
-	runRepoDeadCodeKeepsFmtStringerThroughAnyParams(
-		t,
-		[]repoDeadCodeKeepsFmtStringerThroughAnyParamsCase{
-			{
-				name:     "RepoDeadCodeKeepsFmtStringerPassedThroughAnyParam",
-				mainBody: `	_ = lib.Live(lib.Digest("x"))`,
-				source: `package lib
-
-import "fmt"
-
-type Digest string
-
-func (Digest) String() string {
-	return "digest"
-}
-
-func Live(value any) string {
-	return fmt.Sprintf("%v", value)
-}
-`,
-				failure: "fmt Stringer method passed through any reported dead, got:\n%s",
-			},
-			{
-				name:     "RepoDeadCodeKeepsFmtStringerPassedThroughNestedAnyParam",
-				mainBody: `	_ = lib.Wrap(lib.Digest("x"))`,
-				source: `package lib
-
-import "fmt"
-
-type Digest string
-
-func (Digest) String() string {
-	return "digest"
-}
-
-func Log(value any) string {
-	return fmt.Sprint(value)
-}
-
-func Wrap(value any) string {
-	return Log(value)
-}
-`,
-				failure: "fmt nested any Stringer method reported dead, got:\n%s",
-			},
-			{
-				name:     "RepoDeadCodeKeepsFmtStringerPassedThroughVariadicAnyParam",
-				mainBody: `	_ = lib.Log(lib.Digest("x"))`,
-				source: `package lib
-
-import "fmt"
-
-type Digest string
-
-func (Digest) String() string {
-	return "digest"
-}
-
-func Log(values ...any) string {
-	return fmt.Sprint(values...)
-}
-`,
-				failure: "fmt variadic any Stringer method reported dead, got:\n%s",
-			},
-			{
-				name:     "RepoDeadCodeKeepsFmtStringerThroughAnyConversion",
-				mainBody: mainCallsLive,
-				source: `package lib
-
-import "fmt"
-
-type Digest string
-
-func (Digest) String() string {
-	return "digest"
-}
-
-func Live() string {
-	return fmt.Sprint(any(Digest("x")))
-}
-`,
-				failure: "fmt any conversion Stringer method reported dead, got:\n%s",
-			},
-		},
+	const (
+		passDigest = `_ = lib.Live(lib.Digest("x"))`
+		logValue   = digestLib + `func Log(value any) string { return fmt.Sprint(value) }
+`
+		logSlice = digestLib + `func Log(values ...any) string { return fmt.Sprint(values...) }
+`
 	)
-}
 
-func TestRepoDeadCodeKeepsFmtStringerThroughAnyLocals(t *testing.T) {
-	t.Parallel()
-
-	runRepoDeadCodeKeepsFmtStringerThroughAnyParams(
-		t,
-		[]repoDeadCodeKeepsFmtStringerThroughAnyParamsCase{
-			{
-				name:     "RepoDeadCodeKeepsFmtStringerThroughAnyLocal",
-				mainBody: mainCallsLive,
-				source: `package lib
-
-import "fmt"
-
-type Digest struct{ value string }
-
-func (d Digest) String() string {
-	return d.value
-}
-
+	for _, tc := range []struct{ name, entry, lib string }{
+		{"Argument", passDigest, digestLib + `func Live(value any) string { return fmt.Sprintf("%v", value) }`},
+		{"ForwardedArgument", passDigest, logValue + `func Live(value any) string { return Log(value) }`},
+		{"Variadic", `_ = lib.Log(lib.Digest("x"))`, logSlice},
+		{"Conversion", mainCallsLive, digestLib + `func Live() string { return fmt.Sprint(any(Digest("x"))) }`},
+		{"AssignedStruct", mainCallsLive, stringerLib + `type Digest struct{ value string }
+func (d Digest) String() string { return d.value }
 func Live() string {
 	raw := struct{ value string }{"x"}
 	var digest Digest = raw
 	var value any = digest
-
 	return fmt.Sprint(value)
-}
-`,
-				failure: "fmt any local Stringer method reported dead, got:\n%s",
-			},
-			{
-				name: "RepoDeadCodeKeepsFmtStringerForwardedThroughAnySlice",
-				mainBody: `	_ = lib.LogLiteral(lib.Digest("x"))
-	_ = lib.LogAppend(lib.Digest("x"))`,
-				source: `package lib
-
-import "fmt"
-
-type Digest string
-
-func (Digest) String() string {
-	return "digest"
-}
-
-func LogLiteral(value any) string {
+}`},
+		{"SliceArgument", passDigest, digestLib + `func Live(value any) string {
 	values := []any{value}
-
 	return fmt.Sprint(values...)
-}
-
-func LogAppend(value any) string {
+}`},
+		{"AppendedArgument", passDigest, digestLib + `func Live(value any) string {
 	values := []any{}
 	values = append(values, value)
-
 	return fmt.Sprint(values...)
-}
-`,
-				failure: "fmt any slice forwarded Stringer method reported dead, got:\n%s",
-			},
-		},
-	)
-}
-
-type repoDeadCodeKeepsFmtStringerThroughLocalsAndWrappersCase struct {
-	name, mainBody, source, failure string
-}
-
-func runRepoDeadCodeKeepsFmtStringerThroughLocalsAndWrappers(
-	t *testing.T,
-	cases []repoDeadCodeKeepsFmtStringerThroughLocalsAndWrappersCase,
-) {
-	t.Helper()
-
-	for _, test := range cases {
-		t.Run(test.name, func(t *testing.T) {
+}`},
+		{"Slice", mainCallsLive, digestLib + `func Live() string {
+	values := []any{Digest("x")}
+	return fmt.Sprint(values...)
+}`},
+		{"KeyedSlice", mainCallsLive, digestLib + `func Live() string {
+	values := []any{0: Digest("x")}
+	return fmt.Sprint(values...)
+}`},
+		{"Conditional", `_ = lib.Log(lib.Digest("x"), false)`, digestLib + `func Log(value any, drop bool) string {
+	forwarded := value
+	if drop { forwarded = nil }
+	return fmt.Sprint(forwarded)
+}`},
+		{"LocalToWrapper", mainCallsLive, logValue + `func Live() string {
+	var value any = Digest("x")
+	return Log(value)
+}`},
+		{"SliceToWrapper", mainCallsLive, logSlice + `func Live() string {
+	values := []any{Digest("x")}
+	return Log(values...)
+}`},
+		{"KeyedSliceToWrapper", mainCallsLive, logSlice + `func Live() string {
+	values := []any{0: Digest("x")}
+	return Log(values...)
+}`},
+		{"NonVariadicWrapper", mainCallsLive, digestLib + `func Log(values []any) string { return fmt.Sprint(values...) }
+func Live() string { return Log([]any{Digest("x")}) }`},
+		{"Switch", `_ = lib.Live(1)`, digestLib + `func Live(mode int) string {
+	var value any
+	switch mode {
+	case 1: value = Digest("x")
+	default: value = nil
+	}
+	return fmt.Sprint(value)
+}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
 			tmp := newTestModule(t)
-			writeTestMain(t, tmp, test.mainBody)
-			writeFile(t, filepath.Join(tmp, "lib", "lib.go"), test.source)
-
-			issues := lintInDir(t, tmp)
-			joined := joinMessages(issues)
-
-			if hasDeadStringer(issues) {
-				t.Fatalf(test.failure, joined)
-			}
+			writeTestMain(t, tmp, tc.entry)
+			writeFile(t, filepath.Join(tmp, "lib", "lib.go"), tc.lib)
+			requireDeadCode(t, tmp, []string{deadStringer}, nil)
 		})
 	}
-}
-
-func TestRepoDeadCodeKeepsFmtStringerThroughSliceLocals(t *testing.T) {
-	t.Parallel()
-
-	runRepoDeadCodeKeepsFmtStringerThroughLocalsAndWrappers(
-		t,
-		[]repoDeadCodeKeepsFmtStringerThroughLocalsAndWrappersCase{
-			{
-				name:     "RepoDeadCodeKeepsFmtStringerThroughAnySliceLocal",
-				mainBody: mainCallsLive,
-				source: `package lib
-
-import "fmt"
-
-type Digest string
-
-func (Digest) String() string {
-	return "digest"
-}
-
-func Live() string {
-	values := []any{Digest("x")}
-
-	return fmt.Sprint(values...)
-}
-`,
-				failure: "fmt any slice local Stringer method reported dead, got:\n%s",
-			},
-			{
-				name:     "RepoDeadCodeKeepsFmtStringerThroughKeyedAnySliceLocal",
-				mainBody: mainCallsLive,
-				source: `package lib
-
-import "fmt"
-
-type Digest string
-
-func (Digest) String() string {
-	return "digest"
-}
-
-func Live() string {
-	values := []any{0: Digest("x")}
-
-	return fmt.Sprint(values...)
-}
-`,
-				failure: "fmt keyed any slice local Stringer method reported dead, got:\n%s",
-			},
-			{
-				name:     "RepoDeadCodeKeepsFmtStringerForwardedAcrossBranch",
-				mainBody: `	_ = lib.Log(lib.Digest("x"), false)`,
-				source: `package lib
-
-import "fmt"
-
-type Digest string
-
-func (Digest) String() string {
-	return "digest"
-}
-
-func Log(value any, drop bool) string {
-	forwarded := value
-	if drop {
-		forwarded = nil
-	}
-
-	return fmt.Sprint(forwarded)
-}
-`,
-				failure: "fmt branch forwarded Stringer method reported dead, got:\n%s",
-			},
-		},
-	)
-}
-
-func TestRepoDeadCodeKeepsFmtStringerPassedToWrappers(t *testing.T) {
-	t.Parallel()
-
-	runRepoDeadCodeKeepsFmtStringerThroughLocalsAndWrappers(
-		t,
-		[]repoDeadCodeKeepsFmtStringerThroughLocalsAndWrappersCase{
-			{
-				name:     "RepoDeadCodeKeepsFmtStringerLocalAnyPassedToWrapper",
-				mainBody: mainCallsLive,
-				source: `package lib
-
-import "fmt"
-
-type Digest string
-
-func (Digest) String() string {
-	return "digest"
-}
-
-func Log(value any) string {
-	return fmt.Sprint(value)
-}
-
-func Live() string {
-	var value any = Digest("x")
-
-	return Log(value)
-}
-`,
-				failure: "fmt wrapper local any Stringer method reported dead, got:\n%s",
-			},
-			{
-				name:     "RepoDeadCodeKeepsFmtStringerAnySlicePassedToWrapper",
-				mainBody: mainCallsLive,
-				source: `package lib
-
-import "fmt"
-
-type Digest string
-
-func (Digest) String() string {
-	return "digest"
-}
-
-func Log(values ...any) string {
-	return fmt.Sprint(values...)
-}
-
-func Live() string {
-	values := []any{Digest("x")}
-
-	return Log(values...)
-}
-`,
-				failure: "fmt wrapper any slice Stringer method reported dead, got:\n%s",
-			},
-			{
-				name:     "RepoDeadCodeKeepsFmtStringerKeyedAnySlicePassedToWrapper",
-				mainBody: mainCallsLive,
-				source: `package lib
-
-import "fmt"
-
-type Digest string
-
-func (Digest) String() string {
-	return "digest"
-}
-
-func Log(values ...any) string {
-	return fmt.Sprint(values...)
-}
-
-func Live() string {
-	values := []any{0: Digest("x")}
-
-	return Log(values...)
-}
-`,
-				failure: "fmt keyed wrapper any slice Stringer method reported dead, got:\n%s",
-			},
-		},
-	)
-}
-
-func TestRepoDeadCodeKeepsFmtStringerThroughWrapperSlicesAndSwitch(t *testing.T) {
-	t.Parallel()
-
-	runRepoDeadCodeKeepsFmtStringerThroughLocalsAndWrappers(
-		t,
-		[]repoDeadCodeKeepsFmtStringerThroughLocalsAndWrappersCase{
-			{
-				name:     "RepoDeadCodeKeepsFmtStringerNonVariadicAnySlicePassedToWrapper",
-				mainBody: mainCallsLive,
-				source: `package lib
-
-import "fmt"
-
-type Digest string
-
-func (Digest) String() string {
-	return "digest"
-}
-
-func Log(values []any) string {
-	return fmt.Sprint(values...)
-}
-
-func Live() string {
-	return Log([]any{Digest("x")})
-}
-`,
-				failure: "fmt non-variadic any slice wrapper Stringer method reported dead, got:\n%s",
-			},
-			{
-				name:     "RepoDeadCodeKeepsFmtStringerThroughSwitch",
-				mainBody: `	_ = lib.Live(1)`,
-				source: `package lib
-
-import "fmt"
-
-type Digest string
-
-func (Digest) String() string {
-	return "digest"
-}
-
-func Live(mode int) string {
-	var value any
-	switch mode {
-	case 1:
-		value = Digest("x")
-	default:
-		value = nil
-	}
-
-	return fmt.Sprint(value)
-}
-`,
-				failure: "fmt switch Stringer method reported dead, got:\n%s",
-			},
-		},
-	)
 }
 
 func TestRepoDeadCodeKeepsFmtStringerThroughTupleForwarder(t *testing.T) {
 	t.Parallel()
 
-	tmp := newTestModule(t)
-	writeTestMain(t, tmp, `	println(lib.Live(lib.Digest("x")))`)
-
-	lib := `package lib
-
-import "fmt"
-
-type Digest string
-
-func (Digest) String() string {
-	return "digest"
-}
-
-type Unprinted int
+	lib := digestLib + `type Unprinted int
 func (Unprinted) String() string { return "unused" }
 type Status int
 func (Status) String() string { return "ok" }
@@ -654,36 +228,15 @@ func Live[T any](value T) string {
 	return fmt.Sprint(result, label(Unprinted(status), Status(status)), []fmt.Stringer{Source("id")})
 }
 `
-	writeFile(t, filepath.Join(tmp, "lib", "lib.go"), lib)
-	issues := lintInDir(t, tmp)
-
-	line := issueLineForMessage(
-		t,
-		issues,
-		filepath.Join("lib", "lib.go"),
-		`exported method "String"`,
-	)
-	if line != sourceLine(t, lib, "func (Unprinted) String() string") {
-		t.Fatalf("only Unprinted.String should be dead:\n%s", joinMessages(issues))
-	}
+	requireOnlyDeadStringer(t, `println(lib.Live(lib.Digest("x")))`, lib, "Unprinted")
 }
 
 func TestRepoDeadCodeKeepsFmtStringerThroughRange(t *testing.T) {
 	t.Parallel()
 
 	tmp := newTestModule(t)
-	writeTestMain(t, tmp, `	_ = lib.Live()`)
-	writeFile(t, filepath.Join(tmp, "lib", "lib.go"), `package lib
-
-import "fmt"
-
-type Digest string
-
-func (Digest) String() string {
-	return "digest"
-}
-
-type Label struct{}
+	writeTestMain(t, tmp, mainCallsLive)
+	writeFile(t, filepath.Join(tmp, "lib", "lib.go"), digestLib+`type Label struct{}
 func (Label) String() string { return "label" }
 
 type Status int
@@ -723,11 +276,5 @@ func Live() string {
 }
 `)
 
-	issues := lintInDir(t, tmp)
-	joined := joinMessages(issues)
-
-	if hasDeadStringer(issues) ||
-		strings.Contains(joined, `field "Report.Children" is unreachable`) {
-		t.Fatalf("formatting lost a method or field, got:\n%s", joined)
-	}
+	requireDeadCode(t, tmp, []string{deadStringer, `field "Report.Children" is unreachable`}, nil)
 }

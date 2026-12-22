@@ -149,6 +149,32 @@ func parseExtra(s string)(Extra,error){return Extra(len(s)+1),nil}
 	}
 }
 
+func requireVerifiedProposals(t *testing.T, dir string, want int) []observe.Consolidation {
+	t.Helper()
+
+	var report observe.Report
+	lintInDirWithOptions(t, dir, Options{ClosedWorld: true, BranchReport: &report})
+
+	var verified []observe.Consolidation
+
+	for _, plan := range report.Consolidations {
+		if plan.Implementation != nil {
+			verified = append(verified, plan)
+		}
+	}
+
+	if len(verified) != want {
+		t.Fatalf(
+			"got %d verified proposals, want %d: %+v",
+			len(verified),
+			want,
+			report.Consolidations,
+		)
+	}
+
+	return verified
+}
+
 func proposedCode(impl *observe.Implementation) string {
 	var code strings.Builder
 	for _, e := range impl.Edits {
@@ -177,15 +203,7 @@ func cachedProposals(t *testing.T, dir, cache string, wantHit bool) observe.Repo
 			}
 		},
 	}
-	if _, err := LintRepository(
-		t.Context(),
-		[]string{allPackagesPattern},
-		dir,
-		opts,
-		nil,
-	); err != nil {
-		t.Fatal(err)
-	}
+	lintInDirWithOptions(t, dir, opts)
 
 	if hit != wantHit {
 		t.Fatalf("proof cache hit %v, want %v", hit, wantHit)
@@ -253,17 +271,7 @@ func Fraction%[2]d(x int) float64 {
 		writeFile(t, filepath.Join(dir, fmt.Sprintf("a%d.go", i)), src)
 	}
 
-	var report observe.Report
-	lintInDirWithOptions(t, dir, Options{BranchReport: &report})
-
-	for _, p := range report.Consolidations {
-		if p.Implementation != nil {
-			t.Errorf(
-				"unsafe sharing across receiver conversions, constant arithmetic, directives or file versions: %+v",
-				p.Implementation,
-			)
-		}
-	}
+	requireVerifiedProposals(t, dir, 0)
 }
 
 func TestSharedHelperEnrichesParametricFinding(t *testing.T) {
@@ -289,18 +297,13 @@ func TestSharedHelperEnrichesParametricFinding(t *testing.T) {
 
 	writeFile(t, filepath.Join(dir, "transform.go"), src.String())
 
-	var report observe.Report
-	lintInDirWithOptions(t, dir, Options{BranchReport: &report})
+	plan := requireVerifiedProposals(t, dir, 1)[0]
 
-	for _, c := range report.Consolidations {
-		if impl := c.Implementation; c.Kind == "parametric_clone" && impl != nil &&
-			len(impl.Edits) == 4 && c.NetLines == impl.BeforeLines-impl.AfterLines &&
-			strings.Contains(c.Evidence, impl.Proof) {
-			return
-		}
+	impl := plan.Implementation
+	if plan.Kind != "parametric_clone" || len(impl.Edits) != 4 ||
+		!strings.Contains(plan.Evidence, impl.Proof) {
+		t.Fatalf("expected a whole-function edit for the parametric clone: %+v", plan)
 	}
-
-	t.Fatalf("no verified whole-function edit for blocking case: %+v", report.Consolidations)
 }
 
 func TestSharedHelperInfersImportedParserAndMethod(t *testing.T) {
@@ -346,33 +349,14 @@ func ScoreOf(s string)(Score,error) { return Score(len(s)),nil }
 	two, _, _ := strings.Cut(src.String(), "func ReadLabel")
 	writeFile(t, path, two)
 
-	var pair observe.Report
-	lintInDirWithOptions(t, dir, Options{BranchReport: &pair})
-
-	for _, plan := range pair.Consolidations {
-		if plan.Implementation != nil {
-			t.Fatalf("costly helper: %+v", plan.Implementation)
-		}
-	}
+	requireVerifiedProposals(t, dir, 0)
 
 	writeFile(t, path, src.String())
 
-	var report observe.Report
-	lintInDirWithOptions(t, dir, Options{BranchReport: &report})
-
-	for _, plan := range report.Consolidations {
-		if impl := plan.Implementation; impl != nil {
-			helper := proposedCode(impl)
-			if strings.Contains(helper, "func sharedRead[") &&
-				strings.Contains(helper, "Empty() bool") &&
-				strings.Contains(helper, "// Missing values are valid.") &&
-				strings.Contains(helper, "values.UserOf") {
-				return
-			}
-
-			t.Fatalf("missing method or comment in shared helper: %s", helper)
+	helper := proposedCode(requireVerifiedProposals(t, dir, 1)[0].Implementation)
+	for _, want := range []string{"func sharedRead[", "Empty() bool", "// Missing values are valid.", "values.UserOf"} {
+		if !strings.Contains(helper, want) {
+			t.Errorf("missing %q in shared helper: %s", want, helper)
 		}
 	}
-
-	t.Fatalf("no shared function with imported parsers: %+v", report.Consolidations)
 }

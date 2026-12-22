@@ -185,10 +185,7 @@ func main(){ var o options; if o.debug { slow(); mode(true) }; keep() }
 	report := new(observe.Report)
 	opts := Options{ClosedWorld: true, BranchReport: report}
 
-	_, err := LintRepository(t.Context(), nil, dir, opts, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	lintInDirWithOptions(t, dir, opts)
 
 	if len(report.Inputs) != 1 || report.Inputs[0].Impact == nil {
 		t.Fatalf("missing root evidence %+v", report.Inputs)

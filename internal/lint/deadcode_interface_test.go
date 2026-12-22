@@ -180,10 +180,7 @@ func TestCost(t *testing.T){
 		BranchReport: report,
 	}
 
-	issues, err := LintRepository(t.Context(), nil, dir, opts, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	issues := lintInDirWithOptions(t, dir, opts)
 
 	if len(report.Removals) == 0 {
 		t.Fatalf("no removal. issues %+v", issues)
@@ -201,13 +198,10 @@ func TestCost(t *testing.T){
 	}) {
 		t.Fatalf("missing cascade in issues: %+v", issues)
 	}
-	// Check the prediction against a fresh analysis after the same edit.
+
 	writeFile(t, path, fmt.Sprintf(source, ""))
 
-	after, err := LintRepository(t.Context(), nil, dir, opts, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	after := lintInDirWithOptions(t, dir, opts)
 
 	if len(report.Removals) != 0 || !slices.ContainsFunc(after, func(i Issue) bool {
 		return strings.Contains(i.Message, `"hidden"`) && strings.Contains(i.Message, "3 functions")
@@ -304,10 +298,7 @@ func removalChain(t *testing.T, dir string, limit int) observe.Removal {
 	report := new(observe.Report)
 	opts := Options{ClosedWorld: true, BranchReport: report, MaxStates: limit}
 
-	issues, err := LintRepository(t.Context(), nil, dir, opts, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	issues := lintInDirWithOptions(t, dir, opts)
 
 	if len(report.Removals) != 3 || len(report.Removals[1].Cascade) != 0 ||
 		len(report.Removals[2].Cascade) != 0 {
@@ -446,16 +437,7 @@ func checkCallerRemoval(t *testing.T, dir string, want ...string) observe.Remova
 
 	report := new(observe.Report)
 
-	_, err := LintRepository(
-		t.Context(),
-		nil,
-		dir,
-		Options{ClosedWorld: true, BranchReport: report},
-		nil,
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	lintInDirWithOptions(t, dir, Options{ClosedWorld: true, BranchReport: report})
 
 	if len(report.Removals) != 1 {
 		t.Fatalf("expected one initial edit, got %+v", report.Removals)

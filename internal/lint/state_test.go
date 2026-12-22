@@ -2,6 +2,7 @@ package lint
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -67,8 +68,7 @@ import "testing"
 func TestUntypedNil(t *testing.T){ mixed(nil) }
 `)
 
-	report := new(observe.Report)
-	issues := lintInDirWithOptions(t, dir, Options{BranchReport: report})
+	issues := lintInDir(t, dir)
 
 	var guards []int
 
@@ -92,11 +92,34 @@ func TestUntypedNil(t *testing.T){ mixed(nil) }
 	}
 }
 
+func statePlan(t *testing.T, report *observe.Report, field string) observe.Refactoring {
+	t.Helper()
+
+	plans := report.Refactorings
+	if len(plans) != 1 || plans[0].Kind != design.NarrowState || plans[0].Target.Name != field {
+		t.Fatalf("expected one state proposal for %s, got %+v", field, plans)
+	}
+
+	return plans[0]
+}
+
+func handlerRoute(t *testing.T, plan observe.Refactoring, suffix string) observe.StateRoute {
+	t.Helper()
+
+	for _, route := range plan.Routes {
+		if strings.HasSuffix(route.Consumer.Name, suffix) {
+			return route
+		}
+	}
+
+	t.Fatalf("missing handler %s in %+v", suffix, plan.Routes)
+
+	return observe.StateRoute{}
+}
+
 func TestStateTypesSeparateProducerAndConsumerEvidence(t *testing.T) {
 	t.Parallel()
-	dir := newTestModule(t)
-	writeTestMain(t, dir, "lib.Send(); lib.Receive()")
-	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
+	_, report := (branchFixture{entry: "lib.Send(); lib.Receive()", lib: `package lib
 type packet struct { Data any }
 type other struct { Data any }
 type start struct{ number int }
@@ -113,10 +136,13 @@ func makePacket(v any) packet { return wrap(v) }
 func wrap(v any) packet { return packet{Data:v} }
 func replaced(v any){ v=nil;println(packet{Data:v}.Data) }
 func Receive(){
- b:=other{Data:stop{"unrelated"}}
- _, ok:=b.Data.(stop)
- println(ok)
+ type item struct{}
+ sameField(other{Data:stop{"unrelated"}})
+ localType(other{Data:[]item{}})
 }
+func sameField(p other){_,ok:=p.Data.(stop);println(ok)}
+// These two local item types have the same spelling but distinct identities.
+func localType(p other){type item struct{};_,ok:=p.Data.([]item);println(ok)}
 func inspect(a packet) {
  switch x:=a.Data.(type) {
  case alias: println(x)
@@ -128,33 +154,12 @@ func consume(x any) {
  if v,ok:=x.(stop); ok { println(v.message) }
 }
 func inactive() { relay(packet{Data:42}.Data) }
-`)
-	writeFile(t, filepath.Join(dir, "lib", "lib_test.go"), `package lib
+`, tests: `package lib
 import "testing"
 func TestOther(t *testing.T){ p:=makePacket(false);relay(p.Data);inspect(packet{Data:false}) }
-`)
+`}).analyze(t)
 
-	report := new(observe.Report)
-	issues := lintInDirWithOptions(t, dir, Options{BranchReport: report})
-
-	var plans []observe.Refactoring
-
-	for _, p := range report.Refactorings {
-		if p.Kind == design.NarrowState {
-			plans = append(plans, p)
-		}
-	}
-
-	if len(plans) != 1 || plans[0].Target.Name != "packet.Data" {
-		t.Fatalf("state plans = %+v, diagnostics = %s", plans, joinMessages(issues))
-	}
-
-	checkStateTypes(t, plans[0])
-}
-
-func checkStateTypes(t *testing.T, p observe.Refactoring) {
-	t.Helper()
-
+	p := statePlan(t, report, "packet.Data")
 	if len(p.Variants) != 2 || len(p.Tests) == 0 || len(p.Limits) == 0 {
 		t.Fatalf("missing typed assignments, test or open path: %+v", p)
 	}
@@ -303,46 +308,37 @@ func unused(){first(core.Put(false,42))}
 import ("testing";"example.com/sample/core")
 func TestOther(t *testing.T){first(core.Put(1,"test"));second(core.Publish(func()(any,bool){return 1,true}))}
 `}).analyze(t)
-	for _, plan := range report.Refactorings {
-		if plan.Kind != design.NarrowState {
-			continue
-		}
 
-		const run = "Run"
+	plan := statePlan(t, report, "Job.State")
 
-		want := []struct{ suffix, write, input string }{
-			{".Fixed", "Constant", run},
-			{".raw", "direct", ""},
-			{"chan int", "Channel", run},
-			{".captured", "assign", run},
-			{".echoed", run, ""},
-			{".initial", "main", ""},
-			{".payload", "assign", "send"},
-			{".tag", "Put", run},
-		}
-		if len(plan.Variants) != len(want) {
-			t.Fatalf("unrelated inputs or missing variants: %+v", plan.Variants)
-		}
+	const run = "Run"
 
-		for i, v := range plan.Variants {
-			w := want[i]
-			if !strings.HasSuffix(v.Type, w.suffix) || !hasSpan(v.Writes, w.write) ||
-				w.input != "" && !hasSpan(v.Inputs, w.input) {
-				t.Fatalf("want %v, got %+v", w, v)
-			}
-		}
-
-		return
+	want := []struct{ suffix, write, input string }{
+		{".Fixed", "Constant", run},
+		{".raw", "direct", ""},
+		{"chan int", "Channel", run},
+		{".captured", "assign", run},
+		{".echoed", run, ""},
+		{".initial", "main", ""},
+		{".payload", "assign", "send"},
+		{".tag", "Put", run},
+	}
+	if len(plan.Variants) != len(want) {
+		t.Fatalf("unrelated inputs or missing variants: %+v", plan.Variants)
 	}
 
-	t.Fatal("no state observations for generic and callback writers")
+	for i, v := range plan.Variants {
+		w := want[i]
+		if !strings.HasSuffix(v.Type, w.suffix) || !hasSpan(v.Writes, w.write) ||
+			w.input != "" && !hasSpan(v.Inputs, w.input) {
+			t.Fatalf("want %v, got %+v", w, v)
+		}
+	}
 }
 
 func TestTypeDispatchUsesCurrentCallers(t *testing.T) {
 	t.Parallel()
-	dir := newTestModule(t)
-	writeTestMain(t, dir, "lib.Serve()")
-	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
+	_, report := (branchFixture{entry: "lib.Serve()", lib: `package lib
 type task struct { Body any }
 type start struct{}
 type end struct{}
@@ -369,51 +365,23 @@ func negative(){println("not start")}
 func permissive(t task){
  if _,ok:=t.Body.(end);!ok{ println("also handles start") }
 }
-`)
-	writeFile(t, filepath.Join(dir, "lib", "lib_test.go"), `package lib
+`, tests: `package lib
 import "testing"
 func TestOther(t *testing.T){ checked(task{Body:false}) }
-`)
+`}).analyze(t)
 
-	report := new(observe.Report)
+	p := statePlan(t, report, "task.Body")
+	run := handlerRoute(t, p, "run")
+	checked := handlerRoute(t, p, "checked")
+	permissive := handlerRoute(t, p, "permissive")
 
-	issues := lintInDirWithOptions(t, dir, Options{BranchReport: report})
-	for _, plan := range report.Refactorings {
-		if plan.Kind == design.NarrowState {
-			verifyDispatch(t, plan)
-			return
-		}
-	}
-
-	t.Fatalf("no state proposal: %s", joinMessages(issues))
-}
-
-func verifyDispatch(t *testing.T, p observe.Refactoring) {
-	t.Helper()
-
-	r := map[string]observe.StateRoute{}
-	for _, route := range p.Routes {
-		r[route.Consumer.Name] = route
-	}
-
-	run := r["run"]
 	if len(run.Production) != 2 || run.Unresolved || len(run.Rejected) > 0 ||
-		!hasSpan(p.Removed, "impossible") {
-		t.Fatalf(
-			"lost closed switch or its dependencies: routes=%+v removed=%+v",
-			p.Routes,
-			p.Removed,
-		)
+		!slices.Equal(checked.RejectedTests, []string{"bool"}) || len(permissive.Rejected) != 1 {
+		t.Fatalf("wrong production or test inputs: %+v", p.Routes)
 	}
 
-	checked := r["checked"]
-	if len(checked.RejectedTests) != 1 || checked.RejectedTests[0] != "bool" ||
-		hasSpan(p.Removed, "negative") {
-		t.Fatalf("missing test-only rejection: %+v removed=%+v", checked, p.Removed)
-	}
-
-	if len(r["permissive"].Rejected) != 1 || hasSpan(p.Removed, "permissive fallback") {
-		t.Fatalf("lost a production rejection: %+v", p.Routes)
+	if !slices.Equal(spanNames(p.Removed), []string{"run fallback", "impossible"}) {
+		t.Fatalf("only the closed switch and its helper can be removed: %+v", p.Removed)
 	}
 }
 
@@ -467,68 +435,19 @@ func TestInvalid(t *testing.T) {
  A{}.Handle(core.Job{State:false})
 }
 `}).analyze(t)
-	for _, p := range report.Refactorings {
-		if p.Target.Name == "Job.State" {
-			checkRecipients(t, p.Routes)
-			return
-		}
+
+	p := statePlan(t, report, "Job.State")
+	a := handlerRoute(t, p, ".A).Handle")
+	b := handlerRoute(t, p, ".B).Handle")
+
+	if !slices.Equal(a.Production, []string{"int"}) ||
+		!slices.Equal(b.Production, []string{"bool"}) ||
+		!slices.Equal(a.RejectedTests, b.Production) ||
+		len(b.RejectedTests) != 0 {
+		t.Fatalf("receiver inputs were mixed: %+v", p.Routes)
 	}
 
-	t.Fatal("no state routes for core.Job.State")
-}
-
-func checkRecipients(t *testing.T, routes []observe.StateRoute) {
-	t.Helper()
-
-	matched := 0
-
-	for _, r := range routes {
-		switch {
-		case strings.HasSuffix(r.Consumer.Name, ".A).Handle"):
-			checkRecipient(t, r, "int")
-
-			if len(r.RejectedTests) != 1 || r.RejectedTests[0] != "bool" {
-				t.Fatalf("missed direct call to exported method: %+v", r)
-			}
-		case strings.HasSuffix(r.Consumer.Name, ".B).Handle"):
-			checkRecipient(t, r, "bool")
-		default:
-			continue
-		}
-
-		matched++
-	}
-
-	if matched != 2 {
-		t.Fatalf("missing typed consumers: %+v", routes)
-	}
-}
-
-func checkRecipient(t *testing.T, r observe.StateRoute, input string) {
-	t.Helper()
-
-	if !r.Unresolved || len(r.Production) != 1 || r.Production[0] != input {
-		t.Fatalf("incorrect cross-package receiver: %+v", r)
-	}
-}
-
-func TestStateTypesSeparateLocalIdentities(t *testing.T) {
-	t.Parallel()
-
-	_, report := (branchFixture{entry: runOptions, lib: `package lib
-type packet struct{ State any }
-func Run(){
- type item struct{}
- p:=packet{State:[]item{}}
- first(p)
- second(p)
-}
-func first(p packet){type item struct{};_,ok:=p.State.([]item);println(ok)}
-func second(p packet){type item struct{};_,ok:=p.State.([]item);println(ok)}
-`}).analyze(t)
-	for _, p := range report.Refactorings {
-		if p.Kind == design.NarrowState {
-			t.Fatalf("distinct local types were matched: %+v", p)
-		}
+	if !a.Unresolved || !b.Unresolved || len(p.Removed) != 0 {
+		t.Fatalf("an open dispatch cannot justify removing a fallback: %+v", p)
 	}
 }

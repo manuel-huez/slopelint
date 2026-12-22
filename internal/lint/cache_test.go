@@ -1,13 +1,13 @@
 package lint
 
 import (
-	"encoding/json"
 	"go/ast"
 	"go/token"
 	"go/types"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -47,72 +47,18 @@ func TestAnalysisCacheRootIncludesSchema(t *testing.T) {
 	}
 }
 
-func TestRunAnalysisCachesUnchangedPackage(t *testing.T) {
-	t.Parallel()
-
-	tmp := newTestModule(t)
-	cacheDir := t.TempDir()
-	writeAnalysisCacheDiagnosticFile(t, filepath.Join(tmp, "sample.go"))
-
-	pkgs := loadPackagesForTest(t, tmp)
-	pkg := mustPackage(t, pkgs, sampleImportPath)
-
-	pass1, state1 := newAnalysisTestPass(pkg, nil)
-
-	issues1, err := RunAnalysis(pass1, Options{
-		MaxStates:    32,
-		CacheEnabled: true,
-		cacheDir:     cacheDir,
-	})
-	if err != nil {
-		t.Fatalf("first run: %v", err)
-	}
-
-	var hits []string
-
-	pass2, state2 := newAnalysisTestPass(pkg, nil)
-
-	issues2, err := RunAnalysis(pass2, Options{
-		MaxStates:    32,
-		CacheEnabled: true,
-		cacheDir:     cacheDir,
-		CacheHitHook: func(importPath string) {
-			hits = append(hits, importPath)
-		},
-	})
-	if err != nil {
-		t.Fatalf("second run: %v", err)
-	}
-
-	if len(hits) != 1 || hits[0] != pkg.ImportPath {
-		t.Fatalf("expected cache hit for %s, got %v", pkg.ImportPath, hits)
-	}
-
-	if got, want := issuesDigest(pkg.FSet, issues2), issuesDigest(pkg.FSet, issues1); got != want {
-		t.Fatalf("cached issues changed:\nwant:\n%s\n\ngot:\n%s", want, got)
-	}
-
-	if got, want := factsDigest(state2.exported), factsDigest(state1.exported); got != want {
-		t.Fatalf("cached exported facts changed:\nwant:\n%s\n\ngot:\n%s", want, got)
-	}
-
-	if entries := countCacheEntries(t, cacheDir); entries == 0 {
-		t.Fatalf("expected cache files in %s", cacheDir)
-	}
-}
-
 func TestRunAnalysisCacheInvalidatesAcrossBuilds(t *testing.T) {
 	t.Parallel()
 
 	tmp := newTestModule(t)
-	cacheDir := t.TempDir()
 	writeAnalysisCacheDiagnosticFile(t, filepath.Join(tmp, "sample.go"))
-	pkg := mustPackage(t, loadPackagesForTest(t, tmp), sampleImportPath)
+	pkg := loadOnePackageForTest(t, tmp)
+	cacheDir := t.TempDir()
 
-	run := func(buildID string) (string, []string) {
+	run := func(buildID string, wantHits ...string) (string, map[string]*callSummaryFact) {
 		t.Helper()
 
-		pass, _ := newAnalysisTestPass(pkg, nil)
+		pass, state := newAnalysisTestPass(pkg, nil)
 
 		var hits []string
 
@@ -123,72 +69,28 @@ func TestRunAnalysisCacheInvalidatesAcrossBuilds(t *testing.T) {
 			CacheHitHook: func(name string) { hits = append(hits, name) },
 		})
 		if err != nil {
-			t.Fatalf("analyze with build %s: %v", buildID, err)
+			t.Fatal(err)
 		}
 
-		return issuesDigest(pkg.FSet, issues), hits
+		if !slices.Equal(hits, wantHits) {
+			t.Fatalf("build %q hit %v, want %v", buildID, hits, wantHits)
+		}
+
+		return issuesDigest(pkg.FSet, issues), state.exported
 	}
 
-	first, hits := run("build-a")
-	if len(hits) != 0 || first == "" {
-		t.Fatalf("first build: hits %v, issues %q", hits, first)
+	first, facts := run("")
+	if first == "" || len(facts) == 0 {
+		t.Fatalf("expected diagnostics and exported facts, got %q and %v", first, facts)
 	}
 
-	if _, hits = run("build-a"); !slices.Equal(hits, []string{pkg.ImportPath}) {
-		t.Fatalf("same build: want package cache hit, got %v", hits)
+	cached, replayed := run("", pkg.ImportPath)
+	if cached != first || !reflect.DeepEqual(replayed, facts) {
+		t.Fatalf("cache replay changed issues or exported facts: %q, %+v", cached, replayed)
 	}
 
-	second, hits := run("build-b")
-	if len(hits) != 0 || second != first {
-		t.Fatalf("new build: hits %v, issues %q; want fresh issues %q", hits, second, first)
-	}
-}
-
-func TestLintRepositoryCachesStandaloneResult(t *testing.T) {
-	t.Parallel()
-
-	tmp := newTestModule(t)
-	cacheDir := t.TempDir()
-	writeAnalysisCacheDiagnosticFile(t, filepath.Join(tmp, "sample.go"))
-
-	issues1, err := LintRepository(t.Context(), []string{allPackagesPattern}, tmp, Options{
-		MaxStates:    32,
-		CacheEnabled: true,
-		cacheDir:     cacheDir,
-	}, nil)
-	if err != nil {
-		t.Fatalf("first repo lint: %v", err)
-	}
-
-	digest1 := joinMessages(issues1)
-	if !strings.Contains(digest1, `condition "s == \"\"" is always false here`) {
-		t.Fatalf("expected first run diagnostic, got:\n%s", digest1)
-	}
-
-	var hits []string
-
-	issues2, err := LintRepository(t.Context(), []string{allPackagesPattern}, tmp, Options{
-		MaxStates:    32,
-		CacheEnabled: true,
-		cacheDir:     cacheDir,
-		CacheHitHook: func(importPath string) {
-			hits = append(hits, importPath)
-		},
-	}, nil)
-	if err != nil {
-		t.Fatalf("cached repo lint: %v", err)
-	}
-
-	if len(hits) != 1 || hits[0] != repoAnalysisCacheHitName {
-		t.Fatalf("expected standalone repo cache hit, got %v", hits)
-	}
-
-	if got := joinMessages(issues2); got != digest1 {
-		t.Fatalf("cached issues changed:\nwant:\n%s\n\ngot:\n%s", digest1, got)
-	}
-
-	if len(issues2) == 0 || !strings.Contains(FormatIssuePosition(issues2[0]), "sample.go:") {
-		t.Fatalf("cached issue lost source position: %#v", issues2)
+	if fresh, _ := run("next-build"); fresh != first {
+		t.Fatalf("recalculation changed diagnostics: %q, want %q", fresh, first)
 	}
 }
 
@@ -196,81 +98,56 @@ func TestLintRepositoryCacheInvalidatesAcrossBuilds(t *testing.T) {
 	t.Parallel()
 
 	tmp := newTestModule(t)
-	cacheDir := t.TempDir()
 	writeAnalysisCacheDiagnosticFile(t, filepath.Join(tmp, "sample.go"))
+	cacheDir := t.TempDir()
 
-	run := func(buildID string) (string, []string) {
+	run := func(buildID string, wantHits ...string) string {
 		t.Helper()
 
 		var hits []string
 
-		issues, err := LintRepository(t.Context(), []string{allPackagesPattern}, tmp, Options{
+		issues := lintInDirWithOptions(t, tmp, Options{
 			CacheEnabled: true,
 			cacheDir:     cacheDir,
 			cacheBuildID: buildID,
 			CacheHitHook: func(name string) { hits = append(hits, name) },
-		}, nil)
-		if err != nil {
-			t.Fatalf("lint with build %s: %v", buildID, err)
+		})
+		if !slices.Equal(hits, wantHits) {
+			t.Fatalf("build %q hit %v, want %v", buildID, hits, wantHits)
 		}
 
-		return joinMessages(issues), hits
+		if len(issues) == 0 ||
+			!strings.HasPrefix(
+				FormatIssuePosition(issues[0]),
+				filepath.Join(tmp, "sample.go")+":",
+			) {
+			t.Fatalf("missing source position for build %q: %v", buildID, issues)
+		}
+
+		return joinMessages(issues)
 	}
 
-	first, hits := run("build-a")
-	if len(hits) != 0 || first == "" {
-		t.Fatalf("first build: hits %v, issues %q", hits, first)
+	first := run("")
+	if !strings.Contains(first, `condition "s == \"\"" is always false here`) {
+		t.Fatalf("missing diagnostic: %s", first)
 	}
 
-	if _, hits = run("build-a"); !slices.Equal(hits, []string{repoAnalysisCacheHitName}) {
-		t.Fatalf("same build: want repository cache hit, got %v", hits)
-	}
-
-	second, hits := run("build-b")
-	if len(hits) != 0 || second != first {
-		t.Fatalf("new build: hits %v, issues %q; want fresh issues %q", hits, second, first)
-	}
-
-	if _, hits = run("build-b"); !slices.Equal(hits, []string{repoAnalysisCacheHitName}) {
-		t.Fatalf("warm new build: want repository cache hit, got %v", hits)
-	}
-}
-
-func TestLintRepositoryCacheHitSkipsMaintenanceSweep(t *testing.T) {
-	t.Parallel()
-
-	tmp := newTestModule(t)
-	cacheDir := t.TempDir()
-	writeAnalysisCacheDiagnosticFile(t, filepath.Join(tmp, "sample.go"))
-
-	opts := Options{MaxStates: 32, CacheEnabled: true, cacheDir: cacheDir}
-	if _, err := LintRepository(
-		t.Context(),
-		[]string{allPackagesPattern},
-		tmp,
-		opts,
-		nil,
-	); err != nil {
-		t.Fatalf("first repo lint: %v", err)
-	}
-
+	// A full cache hit must skip the maintenance sweep.
 	marker := filepath.Join(cacheDir, cachePruneMarkerName)
 	if err := os.Remove(marker); err != nil {
-		t.Fatalf("remove maintenance marker: %v", err)
+		t.Fatal(err)
 	}
 
-	if _, err := LintRepository(
-		t.Context(),
-		[]string{allPackagesPattern},
-		tmp,
-		opts,
-		nil,
-	); err != nil {
-		t.Fatalf("cached repo lint: %v", err)
+	if replay := run("", repoAnalysisCacheHitName); replay != first {
+		t.Fatalf("cached diagnostics changed: %s", replay)
 	}
 
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
 		t.Fatalf("hot cache hit ran maintenance: %v", err)
+	}
+
+	if run("next-build") != first || run("next-build", repoAnalysisCacheHitName) != first {
+		t.Fatal("new build changed diagnostics")
 	}
 }
 
@@ -282,37 +159,15 @@ func TestLintRepositoryCacheSharesLinkedWorktree(t *testing.T) {
 	writeAnalysisCacheDiagnosticFile(t, filepath.Join(primary, "sample.go"))
 	initTestGitRepository(t, primary)
 
-	first, err := LintRepository(
-		t.Context(),
-		[]string{allPackagesPattern},
-		primary,
-		Options{MaxStates: 32, CacheEnabled: true, cacheDir: cacheDir},
-		nil,
-	)
-	if err != nil {
-		t.Fatalf("primary lint: %v", err)
-	}
-
+	opts := Options{MaxStates: 32, CacheEnabled: true, cacheDir: cacheDir}
+	first := lintInDirWithOptions(t, primary, opts)
 	linked := addTestGitWorktree(t, primary)
 
 	var hits []string
 
-	second, err := LintRepository(
-		t.Context(),
-		[]string{allPackagesPattern},
-		linked,
-		Options{
-			MaxStates:    32,
-			CacheEnabled: true,
-			cacheDir:     cacheDir,
-			CacheHitHook: func(name string) { hits = append(hits, name) },
-		},
-		nil,
-	)
-	if err != nil {
-		t.Fatalf("linked lint: %v", err)
-	}
+	opts.CacheHitHook = func(name string) { hits = append(hits, name) }
 
+	second := lintInDirWithOptions(t, linked, opts)
 	if !slices.Equal(hits, []string{repoAnalysisCacheHitName}) {
 		t.Fatalf("linked worktree cache hits = %v, want repo", hits)
 	}
@@ -339,7 +194,7 @@ func TestStandalonePackageCacheSurvivesSourceRename(t *testing.T) {
 
 	opts := Options{MaxStates: 32, CacheEnabled: true, cacheDir: cacheDir}
 
-	first := lintLoadedPackages(loadPackagesForTest(t, tmp), opts)
+	first := lintInDirWithOptions(t, tmp, opts)
 	if err := os.Rename(original, renamed); err != nil {
 		t.Fatalf("rename source: %v", err)
 	}
@@ -347,7 +202,7 @@ func TestStandalonePackageCacheSurvivesSourceRename(t *testing.T) {
 	var hits []string
 
 	opts.CacheHitHook = func(importPath string) { hits = append(hits, importPath) }
-	second := lintLoadedPackages(loadPackagesForTest(t, tmp), opts)
+	second := lintInDirWithOptions(t, tmp, opts)
 
 	if !slices.Equal(hits, []string{sampleImportPath}) {
 		t.Fatalf("renamed package cache hits = %v", hits)
@@ -468,10 +323,20 @@ type Value struct { Name string }
 func Present(value *Value) bool { return value != nil }
 `
 	writeFile(t, depPath, original)
-	// The external test package imports the "dep [dep.test]" variant, which adds
-	// TestName from an in-package test file, and calls dep.Present.
-	exportPath := filepath.Join(tmp, "dep", "export_test.go")
-	writeFile(t, exportPath, "package dep\n\nconst TestName = \"name\"\n")
+	// Exceed the small refresh limit so the cold scan must distinguish
+	// dep from the test variant that exports TestName.
+	writeFile(t, filepath.Join(tmp, "dep", "export_test.go"), `package dep
+
+import (
+	_ "bytes"
+	_ "fmt"
+	_ "io"
+	_ "sort"
+	_ "unicode"
+)
+
+const TestName = "name"
+`)
 	writeFile(t, filepath.Join(tmp, "dep", "dep_test.go"), `package dep_test
 
 import (
@@ -511,10 +376,7 @@ func Value() int { return 1 }
 
 	opts := Options{MaxStates: 32, CacheEnabled: true, cacheDir: cacheDir}
 
-	first, err := LintRepository(t.Context(), []string{allPackagesPattern}, tmp, opts, nil)
-	if err != nil {
-		t.Fatalf("first repo lint: %v", err)
-	}
+	first := lintInDirWithOptions(t, tmp, opts)
 
 	if !strings.Contains(joinMessages(first), `function "Labels" has same supported behavior`) {
 		t.Fatalf("first repo lint lacks cross-package behavior clone:\n%s", joinMessages(first))
@@ -546,10 +408,7 @@ func Present(value *Value) bool { return value != nil }
 		hits = append(hits, importPath)
 	}
 
-	second, err := LintRepository(t.Context(), []string{allPackagesPattern}, tmp, opts, nil)
-	if err != nil {
-		t.Fatalf("comment-edit repo lint: %v", err)
-	}
+	second := lintInDirWithOptions(t, tmp, opts)
 
 	sort.Strings(hits)
 
@@ -575,15 +434,7 @@ func Present(value *Value) bool { return value != nil && value.Name != "" }
 
 	hits = nil
 
-	if _, err := LintRepository(
-		t.Context(),
-		[]string{allPackagesPattern},
-		tmp,
-		opts,
-		nil,
-	); err != nil {
-		t.Fatalf("summary-edit repo lint: %v", err)
-	}
+	lintInDirWithOptions(t, tmp, opts)
 
 	// The production caller uses the summary. A test of Present must not.
 	sort.Strings(hits)
@@ -600,10 +451,7 @@ func Present(value *Value) bool { return value != nil && value.Name != "" }
 
 	hits = nil
 
-	reverted, err := LintRepository(t.Context(), []string{allPackagesPattern}, tmp, opts, nil)
-	if err != nil {
-		t.Fatalf("reverted repo lint: %v", err)
-	}
+	reverted := lintInDirWithOptions(t, tmp, opts)
 
 	sort.Strings(hits)
 
@@ -669,6 +517,7 @@ func choose(base, limited ranges.Span, current bool) ranges.Span {
 	var hits []string
 
 	opts := Options{
+		ClosedWorld:  true,
 		CacheEnabled: true,
 		cacheDir:     t.TempDir(),
 		CacheHitHook: func(name string) { hits = append(hits, name) },
@@ -699,6 +548,7 @@ func choose(base, limited ranges.Span, current bool) ranges.Span {
 	}
 
 	writeFile(t, source, original)
+	removeRepoAnalysisResultsForTest(t, opts.cacheDir)
 
 	hits = nil
 
@@ -931,55 +781,6 @@ func issuesDigest(fset *token.FileSet, issues []Issue) string {
 	}
 
 	return strings.Join(lines, "\n")
-}
-
-func factsDigest(facts map[string]*callSummaryFact) string {
-	if len(facts) == 0 {
-		return ""
-	}
-
-	keys := make([]string, 0, len(facts))
-	for key := range facts {
-		keys = append(keys, key)
-	}
-
-	sort.Strings(keys)
-
-	lines := make([]string, 0, len(keys))
-	for _, key := range keys {
-		data, err := json.Marshal(cloneCallSummaryFact(facts[key]))
-		if err != nil {
-			lines = append(lines, key+":marshal-error")
-			continue
-		}
-
-		lines = append(lines, key+":"+string(data))
-	}
-
-	return strings.Join(lines, "\n")
-}
-
-func countCacheEntries(t *testing.T, dir string) int {
-	t.Helper()
-
-	count := 0
-
-	err := filepath.WalkDir(dir, func(_ string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-
-		if !d.IsDir() && strings.HasSuffix(d.Name(), ".json") {
-			count++
-		}
-
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("walk cache dir %s: %v", dir, err)
-	}
-
-	return count
 }
 
 func removeRepoAnalysisResultsForTest(t *testing.T, cacheDir string) {

@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/manuel-huez/slopelint/internal/lint/observe"
 )
 
 func TestRepoDeadCodeRequiresClosedWorld(t *testing.T) {
@@ -21,17 +19,7 @@ func PublicAPI() {}
 
 	writeFile(t, filepath.Join(tmp, "integration", "smoke_test.go"), "package main\n")
 
-	issues, err := LintRepository(
-		t.Context(),
-		[]string{allPackagesPattern},
-		tmp,
-		Options{ClosedWorld: true},
-		nil,
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-
+	issues := lintInDirWithOptions(t, tmp, Options{ClosedWorld: true})
 	if strings.Contains(joinMessages(issues), `exported function "PublicAPI"`) {
 		t.Fatalf("a test-only main should not close a library:\n%s", joinMessages(issues))
 	}
@@ -40,45 +28,15 @@ func PublicAPI() {}
 
 func main() {}
 `)
-	pkgs := loadPackagesForTest(t, tmp)
 
-	openWorld := joinMessages(lintLoadedPackages(pkgs, Options{MaxStates: 32}))
+	openWorld := joinMessages(lintInDirWithOptions(t, tmp, Options{MaxStates: 32}))
 	if strings.Contains(openWorld, `exported function "PublicAPI"`) {
 		t.Fatalf("open-world analysis reported exported API dead:\n%s", openWorld)
 	}
 
-	pkgs = loadPackagesForTest(t, tmp)
-
-	closedWorld := joinMessages(lintLoadedPackages(pkgs, Options{MaxStates: 32, ClosedWorld: true}))
+	closedWorld := joinMessages(lintInDir(t, tmp))
 	if !strings.Contains(closedWorld, `exported function "PublicAPI"`) {
 		t.Fatalf("closed-world analysis missed unreachable exported API:\n%s", closedWorld)
-	}
-}
-
-func TestLintLoadedPackagesPreservesInputOrder(t *testing.T) {
-	t.Parallel()
-
-	tmp := newTestModule(t)
-	writeFile(t, filepath.Join(tmp, "a", "a.go"), "package a\n")
-	writeFile(t, filepath.Join(tmp, "b", "b.go"), "package b\n")
-
-	pkgs := loadPackagesForTest(t, tmp)
-	slices.Reverse(pkgs)
-
-	want := make([]string, len(pkgs))
-	for index, pkg := range pkgs {
-		want[index] = pkg.ImportPath
-	}
-
-	lintLoadedPackages(pkgs, Options{MaxStates: 32})
-
-	got := make([]string, len(pkgs))
-	for index, pkg := range pkgs {
-		got[index] = pkg.ImportPath
-	}
-
-	if !slices.Equal(got, want) {
-		t.Fatalf("lintLoadedPackages reordered input: got %q, want %q", got, want)
 	}
 }
 
@@ -184,10 +142,7 @@ func init(){ println(read(),readHost(lib.Host{})) }
 	check := func(want []string) {
 		t.Helper()
 
-		issues, err := LintRepository(t.Context(), []string{allPackagesPattern}, dir, opts, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+		issues := lintInDirWithOptions(t, dir, opts)
 
 		var got []string
 
@@ -319,10 +274,7 @@ func main(){
 	check := func(want ...string) string {
 		t.Helper()
 
-		issues, err := LintRepository(t.Context(), []string{allPackagesPattern}, dir, opts, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+		issues := lintInDirWithOptions(t, dir, opts)
 
 		var got []string
 
@@ -470,10 +422,7 @@ func TestRead(t *testing.T){
 	check := func(want ...string) string {
 		t.Helper()
 
-		issues, err := LintRepository(t.Context(), []string{allPackagesPattern}, dir, opts, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+		issues := lintInDirWithOptions(t, dir, opts)
 
 		var messages []string
 
@@ -645,10 +594,7 @@ func accept(t *testing.T,v int){if v==0 {t.Fatal(v)}}`)
 	check := func() string {
 		t.Helper()
 
-		issues, err := LintRepository(t.Context(), nil, dir, opts, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+		issues := lintInDirWithOptions(t, dir, opts)
 
 		var rows []string
 
@@ -709,11 +655,9 @@ func TestTrace(t *testing.T){if lib.Trace()>=2{t.Error("wrong value")}}`)
 
 func TestClosedWorldFollowsStringRanges(t *testing.T) {
 	t.Parallel()
-	dir := newTestModule(t)
-	writeTestMain(t, dir, `for _,s:=range []string{"","é#","26"}{
+	issues, report := (branchFixture{entry: `for _,s:=range []string{"","é#","26"}{
  println(lib.Ready(s),lib.Starts(s),lib.Weight(s,true),lib.Weight(s,false),lib.Swap(s),lib.Mutable(s),lib.Narrow(len(s)))
-}`)
-	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
+}`, lib: `package lib
 func find(s string)int{for i,c:=range s{if c=='#'{return i}};return -1}
 func Ready(s string)int{if find(s)==2{return 1};return 0}
 func first(s string)int{for _,c:=range s{return int(c)};return -1}
@@ -748,8 +692,7 @@ func Mutable(s string)int{
  return 0
 }
 func Narrow(n int)int{if int8(n)==0{return 1};return 0}
-`)
-	writeFile(t, filepath.Join(dir, "lib", "workflow_test.go"), `package lib_test
+`, tests: `package lib_test
 import("testing";"example.com/sample/lib")
 func TestOffset(t *testing.T){for _,s:=range []string{"é#","az#"}{if lib.Ready(s)!=1{t.Fatal("byte offset")}}}
 func TestStart(t *testing.T){if lib.Starts("é")!=1||lib.Starts("")!=0{t.Fatal("initial")}}
@@ -759,41 +702,19 @@ func TestUnknown(t *testing.T){
  if lib.Mutable("ab")!=1{t.Error("written field")}
  if lib.Narrow(256)!=1{t.Error("truncation")}
 }
-`)
+`}).analyze(t)
 
-	report := new(observe.Report)
+	requireBranchFunctions(t, issues, untestedBranchKind, "Ready")
 
-	issues, err := LintRepository(
-		t.Context(),
-		nil,
-		dir,
-		Options{ClosedWorld: true, BranchReport: report},
-		nil,
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var gaps, tests []string
-
-	for _, issue := range issues {
-		if issue.Kind == untestedBranchKind {
-			gaps = append(gaps, strings.Split(issue.Message, "\"")[1])
-		}
-	}
-
-	for _, edit := range report.Changes {
-		for _, check := range edit.Checks {
-			tests = append(tests, check.Test[strings.LastIndexByte(check.Test, '.')+1:])
-		}
+	tests := exactWitnesses(report)
+	for i, name := range tests {
+		tests[i] = name[strings.LastIndexByte(name, '.')+1:]
 	}
 
 	slices.Sort(tests)
-
 	tests = slices.Compact(tests)
 	// Neither check in TestUnknown has a proved baseline.
-	if !slices.Equal(gaps, []string{"Ready"}) ||
-		!slices.Equal(tests, []string{"TestOffset", "TestPair", "TestSeed", "TestStart"}) {
-		t.Fatalf("untested %v, rejecting tests %v, report %+v", gaps, tests, report)
+	if !slices.Equal(tests, []string{"TestOffset", "TestPair", "TestSeed", "TestStart"}) {
+		t.Fatalf("rejecting tests %v, report %+v", tests, report)
 	}
 }

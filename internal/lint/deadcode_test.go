@@ -953,7 +953,7 @@ func Dedup[K, D any, PD deduper[D, K]](seen PD, keys []K) int {
 }
 `)
 
-	joined := joinMessages(lintLoadedPackages(loadPackagesForTest(t, tmp), Options{MaxStates: 32}))
+	joined := joinMessages(lintInDirWithOptions(t, tmp, Options{MaxStates: 32}))
 	if strings.Contains(joined, `"contains"`) {
 		t.Fatalf("method an exported generic constraint needs reported dead:\n%s", joined)
 	}

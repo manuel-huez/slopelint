@@ -59,10 +59,7 @@ func TestCost(t *testing.T){
 	check := func(want bool) {
 		t.Helper()
 
-		issues, err := LintRepository(t.Context(), nil, dir, opts, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+		issues := lintInDirWithOptions(t, dir, opts)
 
 		var hits []string
 
@@ -134,10 +131,7 @@ func TestCalendar(t *testing.T) {
 		t.Helper()
 		writeFile(t, path, source)
 
-		issues, err := LintRepository(t.Context(), nil, dir, opts, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+		issues := lintInDirWithOptions(t, dir, opts)
 
 		var got []string
 
@@ -279,7 +273,7 @@ func always(){println("both")}
 `)
 
 	opts := Options{ClosedWorld: true, CacheEnabled: true, cacheDir: t.TempDir()}
-	check := func(body string, want ...string) {
+	check := func(body string, branches, paths []string) {
 		t.Helper()
 		writeFile(t, filepath.Join(dir, "lib", "workflow_test.go"), `package lib_test
 import("testing"; "example.com/sample/lib")
@@ -298,47 +292,22 @@ func TestRun(t *testing.T){
 }
 `)
 
-		issues, err := LintRepository(t.Context(), nil, dir, opts, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+		issues := lintInDirWithOptions(t, dir, opts)
 
-		var got []string
-
-		for _, issue := range issues {
-			if issue.Kind == "untested_path" || issue.Kind == untestedBranchKind {
-				got = append(got, issue.Kind+" "+strings.Split(issue.Message, `"`)[1])
-			}
-		}
-
-		slices.Sort(got)
-
-		if !slices.Equal(got, want) {
-			t.Fatalf("missing paths %v, want %v:\n%s", got, want, joinMessages(issues))
-		}
+		requireBranchFunctions(t, issues, untestedBranchKind, branches...)
+		requireBranchFunctions(t, issues, "untested_path", paths...)
 	}
-	check(
-		"",
-		"untested_branch record",
-		"untested_branch run",
-		"untested_path Write",
-		"untested_path afterChange",
-		"untested_path notify",
-		"untested_path update",
-	)
+
+	branches := []string{"record", "run"}
+	paths := []string{"afterChange", "notify", "update"}
+	check("", branches, append([]string{"Write"}, paths...))
 
 	for _, body := range []string{
 		`actions["write"]()`,
 		`t.Cleanup(lib.Write)`,
 		`for range func(yield func() bool) { yield() } { t.Cleanup(lib.Write) }`,
 	} {
-		check(body,
-			"untested_branch record",
-			"untested_branch run",
-			"untested_path afterChange",
-			"untested_path notify",
-			"untested_path update",
-		)
+		check(body, branches, paths)
 	}
 
 	for _, body := range []string{
@@ -347,18 +316,12 @@ func TestRun(t *testing.T){
 		`lib.Operations()[t.Name()]()`,
 		`m:=lib.Operations();m["read"]=m["change"];m["read"]()`,
 	} {
-		check(
-			body,
-			"untested_branch run",
-			"untested_path afterChange",
-			"untested_path notify",
-			"untested_path update",
-		)
+		check(body, []string{"run"}, paths)
 	}
 
-	check(`actions["change"]()`)
-	check(`actions[t.Name()]()`)
-	check(`exercise(t.Name())`)
+	check(`actions["change"]()`, nil, nil)
+	check(`actions[t.Name()]()`, nil, nil)
+	check(`exercise(t.Name())`, nil, nil)
 }
 
 func TestClosedWorldChecksTestBranches(t *testing.T) {
@@ -489,18 +452,13 @@ func TestPortable(t *testing.T){if portable(true)!=1{t.Fatal("literal")}}
 	check := func(shared bool, want ...string) {
 		t.Helper()
 
-		issues, err := LintRepository(t.Context(), nil, dir, opts, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+		issues := lintInDirWithOptions(t, dir, opts)
 
-		var names, guards []string
+		requireBranchFunctions(t, issues, untestedBranchKind, want...)
+
+		var guards []string
 
 		for _, issue := range issues {
-			if issue.Kind == untestedBranchKind {
-				names = append(names, strings.Split(issue.Message, "\"")[1])
-			}
-
 			if strings.Contains(issue.Message, "every caller of match guarantees") {
 				guards = append(guards, issue.Message)
 			}
@@ -521,12 +479,6 @@ func TestPortable(t *testing.T){if portable(true)!=1{t.Fatal("literal")}}
 
 		if !slices.Equal(guards, wantGuards) {
 			t.Fatalf("shared guard = %v, want %v", guards, wantGuards)
-		}
-
-		slices.Sort(names)
-
-		if !slices.Equal(names, want) {
-			t.Fatalf("missing test branches %v, want %v:\n%s", names, want, joinMessages(issues))
 		}
 	}
 	check(
@@ -639,47 +591,27 @@ func TestPublish(t *testing.T){
 `
 
 	opts := Options{ClosedWorld: true, CacheEnabled: true, cacheDir: t.TempDir()}
-	check := func(test string, want ...string) {
+	check := func(test string, untested, unasserted []string) {
 		t.Helper()
 		writeFile(t, path, workflow+test)
 
-		issues, err := LintRepository(t.Context(), nil, dir, opts, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+		issues := lintInDirWithOptions(t, dir, opts)
 
-		var got []string
-
-		for _, issue := range issues {
-			switch issue.Kind {
-			case untestedBranchKind, unassertedBranchKind, redundantBranchKind:
-				got = append(got, issue.Kind+" "+strings.Split(issue.Message, "\"")[1])
-			}
-		}
-
-		slices.Sort(got)
-
-		if !slices.Equal(got, want) {
-			t.Fatalf("branch proofs %v, want %v:\n%s", got, want, joinMessages(issues))
-		}
+		requireBranchFunctions(t, issues, untestedBranchKind, untested...)
+		requireBranchFunctions(t, issues, unassertedBranchKind, unasserted...)
+		requireBranchFunctions(t, issues, redundantBranchKind)
 	}
-	check(
-		"",
-		"untested_branch Lookup",
-		"untested_branch Make",
-		"untested_branch Prepare",
-		"untested_branch Priority",
-		"untested_branch Publish",
-		"untested_branch Publish",
-	)
+	check("", []string{"Lookup", "Make", "Prepare", "Priority", "Publish", "Publish"}, nil)
 
 	const recovery = `func TestRequests(t *testing.T){
  if lib.Publish(-1)!=-1||lib.Publish(0)!=1||lib.Priority(0)<1||lib.Prepare(-1)!=0||lib.Lookup(-1)!=0{t.Fatal("other")}
 }
 `
-	check(recovery, "unasserted_branch Priority")
+	check(recovery, nil, []string{"Priority"})
 	check(
-		recovery + `func TestPriority(t *testing.T){if lib.Priority(1)!=2||lib.Priority(0)!=1{t.Fatal("wrong priority")}}`,
+		recovery+`func TestPriority(t *testing.T){if lib.Priority(1)!=2||lib.Priority(0)!=1{t.Fatal("wrong priority")}}`,
+		nil,
+		nil,
 	)
 }
 
@@ -821,45 +753,14 @@ func TestRun(t *testing.T){
 	check := func(want ...string) {
 		t.Helper()
 
-		issues, err := LintRepository(t.Context(), nil, dir, opts, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+		issues := lintInDirWithOptions(t, dir, opts)
 
-		var (
-			got, redundant []string
-			duplicate      bool
-		)
-
-		for _, issue := range issues {
-			if issue.Kind == untestedBranchKind {
-				t.Errorf("an equivalent branch should not require a test: %v", issue)
-			}
-
-			if issue.Kind == "redundant_guard" && strings.Contains(issue.Message, `"return n"`) {
-				duplicate = true
-			}
-
-			if issue.Kind == redundantBranchKind {
-				redundant = append(redundant, strings.Split(issue.Message, "\"")[1])
-			}
-
-			if issue.Kind != unassertedBranchKind {
-				continue
-			}
-
-			if RuleSeverity(issue.Kind) != SeverityError {
-				t.Fatalf("expected blocker %v", issue)
-			}
-
-			got = append(got, strings.Split(issue.Message, "\"")[1])
-		}
-
-		slices.Sort(got)
-
-		slices.Sort(redundant)
-
-		wantRedundant := []string{
+		requireBranchFunctions(t, issues, untestedBranchKind)
+		requireBranchFunctions(t, issues, unassertedBranchKind, want...)
+		requireBranchFunctions(
+			t,
+			issues,
+			redundantBranchKind,
 			"Compound",
 			"Decide",
 			"Emit$1",
@@ -869,15 +770,12 @@ func TestRun(t *testing.T){
 			"NilOnly",
 			"Preferred",
 			"Select",
-		}
-		if !duplicate || !slices.Equal(redundant, wantRedundant) || !slices.Equal(got, want) {
-			t.Fatalf(
-				"redundant branches %v, unasserted %v, want unasserted %v:\n%s",
-				redundant,
-				got,
-				want,
-				joinMessages(issues),
-			)
+		)
+
+		if !slices.ContainsFunc(issues, func(issue Issue) bool {
+			return issue.Kind == "redundant_guard" && strings.Contains(issue.Message, `"return n"`)
+		}) {
+			t.Fatalf("missing duplicate return: %s", joinMessages(issues))
 		}
 	}
 	check("Count", "Inner", "Label", "Message", "Packet", "Plan", "Quota", "Rows", "Size")

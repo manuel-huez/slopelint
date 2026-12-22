@@ -1,6 +1,7 @@
 package lint
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -9,81 +10,34 @@ import (
 func TestRepoDeadCodeKeepsFmtStringerThroughPackageAny(t *testing.T) {
 	t.Parallel()
 
-	for _, test := range []struct {
-		name, source, source2, failure string
-	}{
-		{
-			name: "RepoDeadCodeKeepsFmtStringerThroughForwardedPackageAny",
-			source: `package model
-
-type Digest string
-
-func (Digest) String() string {
-	return "digest"
-}
-
-var Value any = Wrapped
-var Wrapped any = Digest("x")
-`,
-			source2: `package lib
-
-import (
-	"fmt"
-
-	"example.com/sample/model"
-)
-
-func Live() string {
-	return fmt.Sprint(model.Value)
-}
-`,
-			failure: "fmt package any Stringer method reported dead, got:\n%s",
-		},
-		{
-			name: "RepoDeadCodeKeepsFmtStringerThroughPackageAnyInit",
-			source: `package model
-
-type Digest string
-
-func (Digest) String() string {
-	return "digest"
-}
-
-var Value any
-
-func init() {
-	Value = Digest("x")
-}
-`,
-			source2: `package lib
-
-import (
-	"fmt"
-
-	"example.com/sample/model"
-)
-
-func Live() string {
-	return fmt.Sprint(model.Value)
-}
-`,
-			failure: "fmt package init any Stringer method reported dead, got:\n%s",
-		},
+	for _, tc := range []struct{ name, entry, model, setter string }{
+		{"Forwarded", mainCallsLive, `var Value any = Wrapped
+var Wrapped any = Digest("x")`, ""},
+		{"Init", mainCallsLive, `var Value any
+func init() { Value = Digest("x") }`, ""},
+		{"CrossPackageMutator", `lib.Set(); _ = lib.Live()`, "var Value any",
+			`func Set() { model.Value = model.Digest("x") }`},
 	} {
-		t.Run(test.name, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
 			tmp := newTestModule(t)
-			writeTestMain(t, tmp, `	_ = lib.Live()`)
-			writeFile(t, filepath.Join(tmp, "model", "model.go"), test.source)
-			writeFile(t, filepath.Join(tmp, "lib", "lib.go"), test.source2)
+			writeTestMain(t, tmp, tc.entry)
+			writeFile(
+				t,
+				filepath.Join(tmp, "model", "model.go"),
+				"package model\n\n"+digestType+tc.model,
+			)
+			writeFile(t, filepath.Join(tmp, "lib", "lib.go"), `package lib
 
-			issues := lintInDir(t, tmp)
-			joined := joinMessages(issues)
+import (
+	"fmt"
+	"example.com/sample/model"
+)
 
-			if strings.Contains(joined, `method "String"`) {
-				t.Fatalf(test.failure, joined)
-			}
+func Live() string { return fmt.Sprint(model.Value) }
+`+tc.setter)
+			requireDeadCode(t, tmp, []string{`method "String"`}, nil)
 		})
 	}
 }
@@ -91,23 +45,7 @@ func Live() string {
 func TestRepoDeadCodeKeepsFmtStringerFromLivePackageMutator(t *testing.T) {
 	t.Parallel()
 
-	tmp := newTestModule(t)
-	writeTestMain(t, tmp, `	println(lib.Live(false))
-	lib.Set()
-	println(lib.Live(false))
-	println(lib.Live(true))`)
-
-	lib := `package lib
-
-import "fmt"
-
-type Digest string
-
-func (Digest) String() string {
-	return "digest"
-}
-
-type Alternate string
+	lib := digestLib + `type Alternate string
 
 func (Alternate) String() string { return "alternate" }
 
@@ -136,42 +74,16 @@ func Live(reset bool) string {
 	return fmt.Sprint(value, list, assigned, stale)
 }
 `
-	writeFile(t, filepath.Join(tmp, "lib", "lib.go"), lib)
-	issues := lintInDir(t, tmp)
-
-	line := issueLineForMessage(
-		t,
-		issues,
-		filepath.Join("lib", "lib.go"),
-		`exported method "String"`,
-	)
-	if line != sourceLine(t, lib, "func (Erased) String() string") {
-		t.Fatalf("only Erased.String should be dead:\n%s", joinMessages(issues))
-	}
+	requireOnlyDeadStringer(t, `println(lib.Live(false))
+	lib.Set()
+	println(lib.Live(false))
+	println(lib.Live(true))`, lib, "Erased")
 }
 
 func TestRepoDeadCodeDoesNotKeepFmtStringerFromDeadPackageMutator(t *testing.T) {
 	t.Parallel()
 
-	tmp := newTestModule(t)
-	writeTestMain(t, tmp, `	_ = lib.Live()`)
-	writeFile(t, filepath.Join(tmp, "lib", "lib.go"), `package lib
-
-import "fmt"
-
-type liveDigest string
-
-func (liveDigest) String() string {
-	return "live"
-}
-
-type deadDigest string
-
-func (deadDigest) String() string {
-	return "dead"
-}
-
-var Value any = liveDigest("x")
+	lib := digestPair + `var Value any = liveDigest("x")
 
 func deadSet() {
 	Value = deadDigest("x")
@@ -181,41 +93,16 @@ func Live() string {
 	_ = deadDigest("")
 	return fmt.Sprint(Value)
 }
-`)
-
-	issues := lintInDir(t, tmp)
-	joined := joinMessages(issues)
-
-	if !strings.Contains(
-		joined,
-		`method "String" is unreachable from repo entrypoints`,
-	) {
-		t.Fatalf("expected dead package mutator String method to stay dead, got:\n%s", joined)
-	}
+`
+	requireOnlyDeadStringer(t, mainCallsLive, lib, "deadDigest")
 }
 
 func TestRepoDeadCodeDoesNotKeepFmtStringerFromDeadAnyCaller(t *testing.T) {
 	t.Parallel()
 
 	tmp := newTestModule(t)
-	writeTestMain(t, tmp, `	_ = lib.Live()`)
-	writeFile(t, filepath.Join(tmp, "lib", "lib.go"), `package lib
-
-import "fmt"
-
-type liveDigest string
-
-func (liveDigest) String() string {
-	return "live"
-}
-
-type deadDigest string
-
-func (deadDigest) String() string {
-	return "dead"
-}
-
-func Log(value any) string {
+	writeTestMain(t, tmp, mainCallsLive)
+	writeFile(t, filepath.Join(tmp, "lib", "lib.go"), digestPair+`func Log(value any) string {
 	return fmt.Sprint(value)
 }
 
@@ -228,46 +115,25 @@ func dead() string {
 }
 `)
 
-	issues := lintInDir(t, tmp)
-	joined := joinMessages(issues)
-
-	if !strings.Contains(
-		joined,
-		`private function "dead" is never used by production code`,
-	) {
-		t.Fatalf("expected dead fmt caller subgraph root finding, got:\n%s", joined)
-	}
+	requireDeadCode(t, tmp, []string{deadStringer}, []string{
+		`private function "dead" is never used by production code. This group contains 2 functions`,
+	})
 }
 
 func TestRepoDeadCodeKeepsFmtStringersWithSamePackageQualifiedName(t *testing.T) {
 	t.Parallel()
 
 	tmp := newTestModule(t)
-	writeTestMain(t, tmp, `	_ = lib.Live()`)
-	writeFile(t, filepath.Join(tmp, "a", "model", "model.go"), `package model
+	writeTestMain(t, tmp, mainCallsLive)
 
+	for _, name := range []string{"a", "b"} {
+		writeFile(t, filepath.Join(tmp, name, "model", "model.go"), fmt.Sprintf(`package model
 type Digest string
+func (Digest) String() string { return %[1]q }
+func New() Digest { return Digest(%[1]q) }
+`, name))
+	}
 
-func (Digest) String() string {
-	return "a"
-}
-
-func New() Digest {
-	return Digest("a")
-}
-`)
-	writeFile(t, filepath.Join(tmp, "b", "model", "model.go"), `package model
-
-type Digest string
-
-func (Digest) String() string {
-	return "b"
-}
-
-func New() Digest {
-	return Digest("b")
-}
-`)
 	writeFile(t, filepath.Join(tmp, "lib", "lib.go"), `package lib
 
 import (
@@ -284,25 +150,13 @@ func Live() string {
 }
 `)
 
-	issues := lintInDir(t, tmp)
-	joined := joinMessages(issues)
-
-	if strings.Contains(joined, `method "String"`) {
-		t.Fatalf(
-			"fmt Stringer methods with same package-qualified names reported dead, got:\n%s",
-			joined,
-		)
-	}
+	requireDeadCode(t, tmp, []string{`method "String"`}, nil)
 }
 
 func TestRepoDeadCodeTracksFmtStringerAssignments(t *testing.T) {
 	t.Parallel()
 
-	const receivers = `package lib
-
-import "fmt"
-
-type A string
+	const receivers = stringerLib + `type A string
 func (A) String() string { return "a" }
 
 type B string
@@ -344,64 +198,8 @@ func Live() string {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			tmp := newTestModule(t)
-			writeTestMain(t, tmp, `println(lib.Live())`)
-
-			lib := receivers + tc.source
-			writeFile(t, filepath.Join(tmp, "lib", "lib.go"), lib)
-			issues := lintInDir(t, tmp)
-
-			line := issueLineForMessage(
-				t,
-				issues,
-				filepath.Join("lib", "lib.go"),
-				`exported method "String"`,
-			)
-			if line != sourceLine(t, lib, "func (B) String() string") {
-				t.Fatalf("only B.String should be dead:\n%s", joinMessages(issues))
-			}
+			requireOnlyDeadStringer(t, mainCallsLive, receivers+tc.source, "B")
 		})
-	}
-}
-
-func TestRepoDeadCodeKeepsFmtStringerFromCrossPackageMutator(t *testing.T) {
-	t.Parallel()
-
-	tmp := newTestModule(t)
-	writeTestMain(t, tmp, `	lib.Set()
-	_ = lib.Live()`)
-	writeFile(t, filepath.Join(tmp, "model", "model.go"), `package model
-
-type Digest string
-
-func (Digest) String() string {
-	return "digest"
-}
-
-var Value any
-`)
-	writeFile(t, filepath.Join(tmp, "lib", "lib.go"), `package lib
-
-import (
-	"fmt"
-
-	"example.com/sample/model"
-)
-
-func Set() {
-	model.Value = model.Digest("x")
-}
-
-func Live() string {
-	return fmt.Sprint(model.Value)
-}
-`)
-
-	issues := lintInDir(t, tmp)
-	joined := joinMessages(issues)
-
-	if strings.Contains(joined, `method "String"`) {
-		t.Fatalf("cross-package package var mutator String method reported dead, got:\n%s", joined)
 	}
 }
 

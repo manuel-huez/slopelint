@@ -122,10 +122,7 @@ func other(){check(0)}
 
 		opts.ClosedWorld = closed
 
-		issues, err := LintRepository(t.Context(), []string{allPackagesPattern}, dir, opts, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+		issues := lintInDirWithOptions(t, dir, opts)
 
 		if hasIssueKind(issues, "test_only_guard") || hasIssueKind(issues, "unused_result") ||
 			hasIssueKind(issues, staleIgnoreKind) != stale {

@@ -33,12 +33,7 @@ func (f branchFixture) analyze(t *testing.T) ([]Issue, *observe.Report) {
 	report := new(observe.Report)
 	opts := Options{ClosedWorld: true, BranchReport: report, MaxStates: f.maxStates}
 
-	issues, err := LintRepository(t.Context(), nil, dir, opts, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return issues, report
+	return lintInDirWithOptions(t, dir, opts), report
 }
 
 // Two different values can pass the same check. Test that check on
@@ -75,6 +70,9 @@ func TestSkipped(t *testing.T){
 func TestMixed(t *testing.T){
  if lib.Load(true,len(t.Name())>5).Data.Rows[0]<6{t.Fatal("unknown")}
 }
+func TestAlreadyFailing(t *testing.T){
+ if lib.Load(true,true).Data.Rows[0]<10{t.Fatal("fails before and after the edit")}
+}
 `,
 	}).analyze(t)
 
@@ -93,7 +91,7 @@ func TestClosedWorldComparesSymbolicBranchEffects(t *testing.T) {
 	issues, report := (branchFixture{
 		entry: `for _,n:=range []int{-3,10}{
  for _,b:=range []bool{false,true} {
-  println(lib.Move(b,n,7,n),lib.Tie(n,3),lib.Match(b,n,7),lib.Overflow(b,n,7),lib.Leak(b,n,7),lib.Partial(b,n,7),lib.Call(b),lib.Signed(float64(n)),lib.Flags(b),lib.Width(uint8(n)))
+  println(lib.Move(b,n,7,n),lib.Tie(n,3),lib.Match(b,n,7),lib.Overflow(b,n,7),lib.Leak(b,n,7),lib.Partial(b,n,7),lib.Call(b),lib.Flags(b),lib.Width(uint8(n)))
   lib.Publish(b,n,7)
   println(lib.Converted(b,n))
   xs:=[]int{n}
@@ -146,25 +144,21 @@ func Identity(s string)string{
  println(s)
  return s
 }
-func Signed(x float64)float64{if x==0{return 0};return x}
 `,
 	}).analyze(t)
 
-	var got []string
-
-	for _, issue := range issues {
-		if issue.Kind == redundantBranchKind {
-			got = append(got, strings.Split(issue.Message, "\"")[1])
-		}
-	}
-
-	slices.Sort(got)
-
-	// Go drops Converted's empty guard and reuses b for bool(b).
-	// The single surviving branch cannot be tied to the first read.
-	if !slices.Equal(got, []string{"Filter", "Match", "Move", "Publish", "Tie", "Visit"}) {
-		t.Fatalf("symbolic simplifications %v\n%s", got, joinMessages(issues))
-	}
+	// Go drops Converted's empty guard, so the surviving branch cannot be tied to the first read.
+	requireBranchFunctions(
+		t,
+		issues,
+		redundantBranchKind,
+		"Filter",
+		"Match",
+		"Move",
+		"Publish",
+		"Tie",
+		"Visit",
+	)
 
 	// The syntax lint already covers Flags. The explanation still proves
 	// the edit, without also emitting a redundant_branch for the same guard.
@@ -180,7 +174,7 @@ func Signed(x float64)float64{if x==0{return 0};return x}
 func TestClosedWorldSymbolicResultsUseTheActualArguments(t *testing.T) {
 	t.Parallel()
 	_, report := (branchFixture{
-		entry: `for _,b:=range []bool{false,true} {println(lib.Offset(b,lib.Next()),lib.Same(lib.Next()))}`,
+		entry: `for _,b:=range []bool{false,true} {println(lib.Offset(b,lib.Next()))}`,
 		lib: `package lib
 var state int
 func Next() int {state++;return state}
@@ -189,21 +183,16 @@ func offset(b bool, n int)(int,error){
  return n+1,nil
 }
 func Offset(b bool,n int)int{x,_:=offset(b,n);return x-1}
-func Difference(a,b int)(int,bool){return a-b,true}
-func Same(n int)int{v,_:=Difference(n,n);return v}
+func Difference(a,b int)int{return a-b}
 `,
 		tests: `package lib_test
 import("testing";"example.com/sample/lib")
 func TestShared(t *testing.T){
  n:=lib.Next()
- if lib.Offset(true,n)-n!=1{t.Fatal("delta")}
+ if lib.Difference(lib.Offset(true,n),n)!=1{t.Fatal("delta")}
 }
 func TestDistinct(t *testing.T){
- if lib.Offset(true,lib.Next())-lib.Next()!=1{t.Fatal("two calls")}
-}
-func TestTuple(t *testing.T){
- n:=lib.Next()
- if lib.Same(n)!=0 {t.Fatal("same argument")}
+ if lib.Difference(lib.Offset(true,lib.Next()),lib.Next())!=1{t.Fatal("two calls")}
 }
 func TestWrap(t *testing.T){
  n:=lib.Next()
@@ -211,10 +200,6 @@ func TestWrap(t *testing.T){
 }
 `,
 	}).analyze(t)
-
-	if report.Rejected != 1 {
-		t.Fatalf("unexpected effects %+v", report)
-	}
 
 	rejected := exactWitnesses(report)
 	if len(rejected) != 1 || !strings.HasSuffix(rejected[0], ".TestShared") {

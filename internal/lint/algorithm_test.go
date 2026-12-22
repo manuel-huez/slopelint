@@ -17,15 +17,7 @@ func algorithmFindings(t *testing.T, dir string) map[string]observe.Consolidatio
 	t.Helper()
 
 	var report observe.Report
-	if _, err := LintRepository(
-		t.Context(),
-		[]string{allPackagesPattern},
-		dir,
-		Options{ClosedWorld: true, BranchReport: &report},
-		nil,
-	); err != nil {
-		t.Fatal(err)
-	}
+	lintInDirWithOptions(t, dir, Options{ClosedWorld: true, BranchReport: &report})
 
 	return byPair(report)
 }

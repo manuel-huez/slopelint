@@ -46,19 +46,7 @@ func TestAdjust(t *testing.T){
 `,
 	}).analyze(t)
 
-	var got []string
-
-	for _, issue := range issues {
-		if issue.Kind == redundantBranchKind {
-			got = append(got, strings.Split(issue.Message, "\"")[1])
-		}
-	}
-
-	slices.Sort(got)
-
-	if !slices.Equal(got, []string{"Adjust", "Floor", "Publish"}) {
-		t.Fatalf("unsafe or missing edit %v\n%s", got, joinMessages(issues))
-	}
+	requireBranchFunctions(t, issues, redundantBranchKind, "Adjust", "Floor", "Publish")
 
 	if report.Modeled == 0 || report.Counterexamples == 0 {
 		t.Fatalf("missing comparisons %+v", report.Changes)
@@ -296,10 +284,7 @@ func TestIndependent(t *testing.T){
 }
 `)
 
-		issues, err := LintRepository(t.Context(), nil, dir, Options{ClosedWorld: true}, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+		issues := lintInDirWithOptions(t, dir, Options{ClosedWorld: true})
 
 		rejected := slices.ContainsFunc(issues, func(issue Issue) bool {
 			return issue.Kind == testOnlyGuardKind && strings.Contains(issue.Message, "TestZero")
@@ -506,23 +491,10 @@ func Array(p *[3]int)int{if p==nil{return 0};return len(p)}
 		t.Error("lost the all-input proof for Count")
 	}
 
-	var got []string
-
-	for _, issue := range issues {
-		if issue.Kind == redundantBranchKind {
-			got = append(got, strings.Split(issue.Message, "\"")[1])
-		}
-	}
-
-	slices.Sort(got)
-
-	want := []string{
+	requireBranchFunctions(t, issues, redundantBranchKind,
 		"Bounded", "Cached", "Copied", "Count", "Delayed", "Empty", "Fork", "Hash", "Mask",
 		"Reuse", "SameCall", "Scale", "Text", "Tree", "Truncated",
-	}
-	if !slices.Equal(got, want) {
-		t.Fatalf("equivalent edits %v, want %v\n%s", got, want, joinMessages(issues))
-	}
+	)
 }
 
 func TestClosedWorldComparesChecksOnUnknownInputs(t *testing.T) {
@@ -561,26 +533,17 @@ func TestResult(t *testing.T) {
 `,
 	}).analyze(t)
 
-	var got []string
-
-	for _, issue := range issues {
-		if issue.Kind == unassertedBranchKind || issue.Kind == redundantBranchKind {
-			got = append(got, issue.Kind+" "+strings.Split(issue.Message, "\"")[1])
-		}
-	}
-
-	slices.Sort(got)
-
-	want := []string{
-		"unasserted_branch Early",
-		"unasserted_branch Early",
-		"unasserted_branch Joined",
-		"unasserted_branch Offset",
-		"unasserted_branch Prefix",
-	}
-	if !slices.Equal(got, want) {
-		t.Fatalf("observed edits %v, want %v\n%s", got, want, joinMessages(issues))
-	}
+	requireBranchFunctions(t, issues, redundantBranchKind)
+	requireBranchFunctions(
+		t,
+		issues,
+		unassertedBranchKind,
+		"Early",
+		"Early",
+		"Joined",
+		"Offset",
+		"Prefix",
+	)
 }
 
 func TestClosedWorldChecksTestOnlyBehavior(t *testing.T) {
@@ -605,17 +568,8 @@ func TestScore(t *testing.T){
 `,
 	}).analyze(t)
 
-	var changed []string
-
-	for _, issue := range issues {
-		if issue.Kind == redundantBranchKind || issue.Kind == unassertedBranchKind {
-			changed = append(changed, issue.Kind+" "+strings.Split(issue.Message, "\"")[1])
-		}
-	}
-
-	if !slices.Equal(changed, []string{"redundant_branch Score"}) {
-		t.Fatalf("test-only behavior %v, findings %s", changed, joinMessages(issues))
-	}
+	requireBranchFunctions(t, issues, redundantBranchKind, "Score")
+	requireBranchFunctions(t, issues, unassertedBranchKind)
 }
 
 func TestClosedWorldDescribesRetainedPaths(t *testing.T) {

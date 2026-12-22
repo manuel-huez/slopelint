@@ -137,7 +137,7 @@ func TestBatch(t *testing.T) {
 }
 `)
 
-	joined := joinMessages(lintInDirWithOptions(t, dir, Options{MaxStates: 1}))
+	joined := joinMessages(lintInDirWithOptions(t, dir, Options{ClosedWorld: true, MaxStates: 1}))
 	for _, want := range []string{
 		`condition "n <= 0" is always false here; every caller of Batch`,
 		`when reached in Size, "size < 1" is false for production calls and true for a call in TestBatch`,

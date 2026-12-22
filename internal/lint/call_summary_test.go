@@ -1,46 +1,18 @@
 package lint
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
-type infersFactsAcrossCallsCase struct {
-	name, source string
-}
-
-func runInfersFactsAcrossCalls(t *testing.T, cases []infersFactsAcrossCallsCase) {
-	t.Helper()
-
-	for _, test := range cases {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-
-			tmp := newTestModule(t)
-			writeFile(t, filepath.Join(tmp, "sample.go"), test.source)
-
-			issues := lintInDir(t, tmp)
-			joined := joinMessages(issues)
-
-			if !strings.Contains(joined, `condition "req == nil" is always false here`) {
-				t.Fatalf("missing inferred nil guard:\n%s", joined)
-			}
-
-			if !strings.Contains(joined, `condition "req.Name == \"\"" is always false here`) {
-				t.Fatalf("missing inferred field guard:\n%s", joined)
-			}
-		})
-	}
-}
-
 func TestInfersFactsAcrossCallBoundary(t *testing.T) {
 	t.Parallel()
 
-	runInfersFactsAcrossCalls(t, []infersFactsAcrossCallsCase{
-		{
-			name: "ContractCommentsEstablishFactsAfterCall",
-			source: `package sample
+	tmp := newTestModule(t)
+	writeFile(t, filepath.Join(tmp, "guard", "guard.go"), `package guard
+import "errors"
 
 type Req struct { Name string }
 
@@ -48,19 +20,11 @@ type Req struct { Name string }
 //slopelint:ensures req.Name != ""
 func requireReq(req *Req) {}
 
-func f(req *Req) {
-	requireReq(req)
-	if req == nil { println("bad") }
-	if req.Name == "" { println("bad") }
+func viaContract(contract *Req) {
+	requireReq(contract)
+	if contract == nil { println("bad") }
+	if contract.Name == "" { println("bad") }
 }
-
-`,
-		},
-		{
-			name: "InfersGuardHelperFactsAcrossCallBoundary",
-			source: `package sample
-
-type Req struct { Name string }
 
 func mustReq(req *Req) bool {
 	if req == nil { panic("bad") }
@@ -68,132 +32,89 @@ func mustReq(req *Req) bool {
 	return req.Name == "ready"
 }
 func ready(req *Req, enabled bool) bool { return mustReq(req) && enabled }
-func f(req *Req) {
-	ready(req,true)
-	if req == nil { println("bad") }
-	if req.Name == "" { println("bad") }
+func afterCall(required *Req) {
+	ready(required, true)
+	if required == nil { println("bad") }
+	if required.Name == "" { println("bad") }
 }
-`,
-		},
-		{
-			name: "InfersPredicateFactsAcrossCallBoundary",
-			source: `package sample
 
-type Req struct { Name string }
-
-func valid(req *Req) bool {
+func Valid(req *Req) bool {
 	if req == nil { return false }
 	if req.Name == "" { return false }
 	return true
 }
-
-func f(req *Req) {
-	if !valid(req) { return }
-	if req == nil { println("bad") }
-	if req.Name == "" { println("bad") }
+func viaPredicate(direct *Req) {
+	if !Valid(direct) { return }
+	if direct == nil { println("bad") }
+	if direct.Name == "" { println("bad") }
 }
-`,
-		},
-	})
+func valid2(req *Req) bool { return Valid(req) }
+func viaWrapper(forwarded *Req) {
+	if !valid2(forwarded) { return }
+	if forwarded == nil { println("bad") }
+	if forwarded.Name == "" { println("bad") }
 }
-
-func TestPropagatesPredicateFactsAcrossCalls(t *testing.T) {
-	t.Parallel()
-
-	runInfersFactsAcrossCalls(t, []infersFactsAcrossCallsCase{
-		{
-			name: "InfersPredicateFactsAcrossMultipleCalls",
-			source: `package sample
-
-type Req struct { Name string }
-
-func valid(req *Req) bool {
-	if req == nil { return false }
-	if req.Name == "" { return false }
-	return true
+func viaCopy(copied *Req) {
+	ok := Valid(copied)
+	yes := ok
+	if !yes { return }
+	if copied == nil { println("bad") }
+	if copied.Name == "" { println("bad") }
 }
-
-func valid2(req *Req) bool {
-	return valid(req)
-}
-
-func f(req *Req) {
-	if !valid2(req) { return }
-	if req == nil { println("bad") }
-	if req.Name == "" { println("bad") }
-}
-`,
-		},
-		{
-			name: "PropagatesOnlyTheSelectedBooleanResult",
-			source: `package sample
-
-type Req struct { Name string }
 
 func classify(req *Req) (bool, *Req, bool) {
 	return req == nil, req, req != nil && req.Name != ""
 }
-
-func f(req *Req) {
-	_, current, ok := classify(req)
+func viaTuple(selected *Req) {
+	_, current, ok := classify(selected)
 	if current == nil { return }
-	if req == nil { println("bad") }
+	if selected == nil { println("bad") }
 	if !ok { return }
-	if req.Name == "" { println("bad") }
-}
-`,
-		},
-		{
-			name: "PropagatesPredicateFactsViaCopiedBoolVariable",
-			source: `package sample
-
-type Req struct { Name string }
-
-func valid(req *Req) bool {
-	if req == nil { return false }
-	if req.Name == "" { return false }
-	return true
+	if selected.Name == "" { println("bad") }
 }
 
-func f(req *Req) {
-	ok := valid(req)
-	yes := ok
-	if !yes { return }
-	if req == nil { println("bad") }
-	if req.Name == "" { println("bad") }
-}
-`,
-		},
-	})
-}
-
-func TestPropagatesNilFactsViaErrorVariable(t *testing.T) {
-	t.Parallel()
-
-	runInfersFactsAcrossCalls(t, []infersFactsAcrossCallsCase{
-		{
-			name: "PropagatesNilFactsViaErrorVariable",
-			source: `package sample
-
-import "errors"
-
-type Req struct { Name string }
-
-func validate(req *Req) error {
+func Check(req *Req) error {
 	if req == nil { return errors.New("bad") }
 	if req.Name == "" { return errors.New("bad") }
 	return nil
 }
-
-func f(req *Req) {
-	err := validate(req)
+func viaError(checked *Req) {
+	err := Check(checked)
 	if err != nil { return }
-	if req == nil { println("bad") }
-	if req.Name == "" { println("bad") }
+	if checked == nil { println("bad") }
+	if checked.Name == "" { println("bad") }
 }
-`,
-		},
-	})
+`)
+	writeFile(t, filepath.Join(tmp, "use", "use.go"), `package use
+import "example.com/sample/guard"
+
+func viaPredicate(externalBool *guard.Req) {
+	ok := guard.Valid(externalBool)
+	if !ok { return }
+	if externalBool == nil { println("bad") }
+	if externalBool.Name == "" { println("bad") }
+}
+func viaError(externalErr *guard.Req) {
+	err := guard.Check(externalErr)
+	if err != nil { return }
+	if externalErr == nil { println("bad") }
+	if externalErr.Name == "" { println("bad") }
+}
+`)
+
+	// A diagnostic from one caller must never stand in for another's.
+	joined := joinMessages(lintInDir(t, tmp))
+
+	for _, name := range []string{
+		"contract", "required", "direct", "forwarded", "copied", "selected", "checked", "externalBool", "externalErr",
+	} {
+		for _, condition := range []string{name + " == nil", name + `.Name == ""`} {
+			want := fmt.Sprintf("condition %q is always false here", condition)
+			if !strings.Contains(joined, want) {
+				t.Errorf("missing %s:\n%s", want, joined)
+			}
+		}
+	}
 }
 
 func TestReportsMalformedContractComments(t *testing.T) {
@@ -210,59 +131,6 @@ func check(value *int) {}
 	joined := joinMessages(lintInDir(t, tmp))
 	if !strings.Contains(joined, `invalid slopelint:ensures contract`) {
 		t.Fatalf("expected malformed contract diagnostic, got:\n%s", joined)
-	}
-}
-
-func TestInfersFactsAcrossPackages(t *testing.T) {
-	t.Parallel()
-
-	tmp := newTestModule(t)
-	writeFile(t, filepath.Join(tmp, "guard", "guard.go"), `package guard
-
-import "errors"
-
-type Req struct { Name string }
-
-func Valid(req *Req) bool {
-	if req == nil { return false }
-	if req.Name == "" { return false }
-	return true
-}
-
-func Check(req *Req) error {
-	if req == nil { return errors.New("bad") }
-	if req.Name == "" { return errors.New("bad") }
-	return nil
-}
-`)
-	writeFile(t, filepath.Join(tmp, "use", "use.go"), `package use
-
-import "example.com/sample/guard"
-
-func f(req *guard.Req) {
-	ok := guard.Valid(req)
-	if !ok { return }
-	if req == nil { println("bad") }
-	if req.Name == "" { println("bad") }
-}
-
-func g(req *guard.Req) {
-	err := guard.Check(req)
-	if err != nil { return }
-	if req == nil { println("bad") }
-	if req.Name == "" { println("bad") }
-}
-`)
-
-	issues := lintInDir(t, tmp)
-	joined := joinMessages(issues)
-
-	if !strings.Contains(joined, `condition "req == nil" is always false here`) {
-		t.Fatalf("expected cross-package nil check, got:\n%s", joined)
-	}
-
-	if !strings.Contains(joined, `condition "req.Name == \"\"" is always false here`) {
-		t.Fatalf("expected cross-package field check, got:\n%s", joined)
 	}
 }
 

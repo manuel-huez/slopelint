@@ -29,7 +29,7 @@ func TestRepoCacheTracksCallerMovingToTest(t *testing.T) {
 	writeFile(t, prod, live)
 	writeFile(t, test, other)
 
-	opts := Options{CacheEnabled: true, cacheDir: t.TempDir()}
+	opts := Options{ClosedWorld: true, CacheEnabled: true, cacheDir: t.TempDir()}
 
 	first := joinMessages(lintInDirWithOptions(t, tmp, opts))
 	if !strings.Contains(first, "every caller of check") {
@@ -41,7 +41,7 @@ func TestRepoCacheTracksCallerMovingToTest(t *testing.T) {
 
 	cached := joinMessages(lintInDirWithOptions(t, tmp, opts))
 
-	fresh := joinMessages(lintInDirWithOptions(t, tmp, Options{}))
+	fresh := joinMessages(lintInDirWithOptions(t, tmp, Options{ClosedWorld: true}))
 	if strings.Contains(cached, "every caller of check") || cached != fresh {
 		t.Fatalf("stale caller proof:\n%s\nfresh:\n%s", cached, fresh)
 	}

@@ -26,15 +26,18 @@ const (
 func lintInDir(t *testing.T, dir string) []Issue {
 	t.Helper()
 
-	return lintInDirWithOptions(t, dir, Options{MaxStates: 32})
+	return lintInDirWithOptions(t, dir, Options{MaxStates: 32, ClosedWorld: true})
 }
 
 func lintInDirWithOptions(t *testing.T, dir string, opts Options) []Issue {
 	t.Helper()
 
-	opts.ClosedWorld = true
+	issues, err := LintRepository(t.Context(), nil, dir, opts, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	return lintLoadedPackages(loadPackagesForTest(t, dir), opts)
+	return issues
 }
 
 func newTestModule(t *testing.T) string {
@@ -186,6 +189,31 @@ func issueRelativePaths(t *testing.T, dir string, issues []Issue, kind string) [
 	return paths
 }
 
+func requireBranchFunctions(t *testing.T, issues []Issue, kind string, want ...string) {
+	t.Helper()
+
+	var got []string
+
+	for _, issue := range issues {
+		if issue.Kind != kind {
+			continue
+		}
+
+		parts := strings.SplitN(issue.Message, `"`, 3)
+		if len(parts) != 3 {
+			t.Fatalf("missing function in %s: %s", kind, issue.Message)
+		}
+
+		got = append(got, parts[1])
+	}
+
+	slices.Sort(got)
+
+	if !slices.Equal(got, want) {
+		t.Fatalf("%s functions %v, want %v:\n%s", kind, got, want, joinMessages(issues))
+	}
+}
+
 func hasIssueKind(issues []Issue, kind string) bool {
 	for _, issue := range issues {
 		if issue.Kind == kind {
@@ -231,44 +259,6 @@ func loadPackagesForTest(t *testing.T, dir string) []*LoadedPackage {
 	}
 
 	return pkgs
-}
-
-func lintLoadedPackages(pkgs []*LoadedPackage, opts Options) []Issue {
-	inputs := make([]repoPackageInput, 0, len(pkgs))
-	for _, pkg := range pkgs {
-		if pkg == nil {
-			continue
-		}
-
-		if pkg.Name == mainPkgName && !pkg.testOnly {
-			opts.repoDeadCode = opts.ClosedWorld
-		}
-
-		imports := make([]string, 0, len(pkg.TypesPkg.Imports()))
-		for _, imported := range pkg.TypesPkg.Imports() {
-			imports = append(imports, imported.Path())
-		}
-
-		files, err := analysisCacheSourceFiles(pkg.repoFiles, pkg.Dir)
-		inputs = append(inputs, repoPackageInput{
-			testOnly:   pkg.testOnly,
-			importPath: pkg.ImportPath,
-			dir:        pkg.Dir,
-			imports:    imports,
-			files:      files,
-			sourceErr:  err,
-			pkg:        pkg,
-		})
-	}
-
-	issues, _ := lintRepoPackageInputs(
-		inputs,
-		opts,
-		nil,
-		analysisCacheTypeDigests(pkgs),
-	)
-
-	return issues
 }
 
 func requireDeadCode(t *testing.T, dir string, kept, dead []string) {

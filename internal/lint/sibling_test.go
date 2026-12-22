@@ -12,9 +12,15 @@ import (
 func TestSiblingRequiresMoreThanSimilarCalls(t *testing.T) {
 	t.Parallel()
 	dir := newTestModule(t)
-	writeTestMain(t, dir, "lib.Group16(nil); lib.Group32(nil)")
+	writeTestMain(t, dir, "lib.Group16(nil); lib.Group32(nil); lib.Format16(0); lib.Format32(0)")
 
-	const code = `
+	// A long single call and two loops with different helper operations
+	// both look alike at the call sites.
+	code := `
+func Format16(x int16) string {
+ return fmt.Sprint(
+` + strings.Repeat("x,\n", 24) + `)
+}
 type Range16 struct { Min, Max int16 }
 func Group16(sets [][]int16) []Range16 {
  output := make([]Range16,0,len(sets))
@@ -55,39 +61,18 @@ func bounds16[T ~int16](batch []T) Range16 {
 	writeFile(
 		t,
 		filepath.Join(dir, "lib", "lib.go"),
-		"package lib\nimport \"log\"\n//line alt.go:500\n"+code+variant,
+		"package lib\nimport \"log\"\nimport \"fmt\"\n//line alt.go:500\n"+code+variant,
 	)
 
 	report := new(observe.Report)
-	issues := lintInDirWithOptions(t, dir, Options{BranchReport: report})
+	issues := lintInDirWithOptions(t, dir, Options{ClosedWorld: true, BranchReport: report})
 
-	for _, issue := range issues {
-		if issue.Kind == smells.SiblingClone {
-			t.Errorf("different helper operations: %s", issue.Message)
-		}
+	if hasIssueKind(issues, smells.SiblingClone) {
+		t.Errorf("incidental overlap: %s", joinMessages(issues))
 	}
 
 	if len(report.Consolidations) > 0 {
 		t.Errorf("unsupported edits: %+v", report.Consolidations)
-	}
-}
-
-func TestSiblingExcludesCallsAlreadyShared(t *testing.T) {
-	t.Parallel()
-
-	dir := newTestModule(t)
-	// A single long call is not a repeated implementation.
-	first := "func Format16(x int16) string {\nreturn fmt.Sprint(\n" + strings.Repeat(
-		"x,\n",
-		24,
-	) + ")\n}\n"
-	second := strings.ReplaceAll(first, "16", "32")
-	writeFile(t, filepath.Join(dir, "sample.go"), "package sample\nimport \"fmt\"\n"+first+second)
-
-	for _, issue := range lintInDir(t, dir) {
-		if issue.Kind == smells.SiblingClone {
-			t.Errorf("incidental overlap: %s", issue.Message)
-		}
 	}
 }
 
@@ -148,7 +133,7 @@ func check(x int)bool{
 `)
 
 	var report observe.Report
-	lintInDirWithOptions(t, dir, Options{BranchReport: &report})
+	lintInDirWithOptions(t, dir, Options{ClosedWorld: true, BranchReport: &report})
 
 	if len(report.Consolidations) != 2 || report.Consolidations[1].Implementation != nil ||
 		report.Consolidations[1].NetLines != 0 {
@@ -291,7 +276,7 @@ func unsafeKey(order data.Item)data.Key{
 `)
 
 	var report observe.Report
-	lintInDirWithOptions(t, dir, Options{BranchReport: &report})
+	lintInDirWithOptions(t, dir, Options{ClosedWorld: true, BranchReport: &report})
 
 	var edits strings.Builder
 
@@ -311,7 +296,6 @@ func unsafeKey(order data.Item)data.Key{
 		"keys := data.Collect(m)",
 		"data.NewKey(&order, \"\")",
 		"data.NewKey(&item, \"active\")",
-		"Collect(m)",
 		"Entry(\"base\", v)",
 		"data.Entry(kind, order)",
 		"data.Entry(\"\", item)",
@@ -377,26 +361,17 @@ func Named()(n int){
 }
 `)
 
-	var report observe.Report
-	lintInDirWithOptions(t, dir, Options{BranchReport: &report})
-
-	for _, plan := range report.Consolidations {
-		if impl := plan.Implementation; impl != nil {
-			g := plan.Groups[0]
-			if g.Reference.Name != "A" || len(g.Siblings) != 1 || g.Siblings[0].Name != "B" {
-				t.Fatalf("exposed writes moved: %+v", plan.Groups)
-			}
-
-			if len(impl.Edits) != 3 || !strings.HasPrefix(impl.Edits[0].Text, "n = ") ||
-				!strings.HasPrefix(impl.Edits[1].Text, "n = ") {
-				t.Fatalf("unverified copies: %+v", impl.Edits)
-			}
-
-			return
-		}
+	plan := requireVerifiedProposals(t, dir, 1)[0]
+	if len(plan.Groups) != 1 || plan.Groups[0].Reference.Name != "A" ||
+		len(plan.Groups[0].Siblings) != 1 || plan.Groups[0].Siblings[0].Name != "B" {
+		t.Fatalf("exposed writes moved: %+v", plan.Groups)
 	}
 
-	t.Fatal("no checked extraction for the two unaliased inputs")
+	edits := plan.Implementation.Edits
+	if len(edits) != 3 || !strings.HasPrefix(edits[0].Text, "n = ") ||
+		!strings.HasPrefix(edits[1].Text, "n = ") {
+		t.Fatalf("unverified copies: %+v", edits)
+	}
 }
 
 // Resolving a possible forwarder loads the body of image.Pt. The two
@@ -438,14 +413,5 @@ func copyB(x image.Rectangle)image.Rectangle{
 func main(){draw(1,2);println(shift(3,4),copyA(image.Rectangle{}).Max.X,copyB(image.Rectangle{}).Min.Y)}
 `)
 
-	opts := Options{ClosedWorld: true, BranchReport: new(observe.Report)}
-	if _, err := LintRepository(t.Context(), nil, dir, opts, nil); err != nil {
-		t.Fatal(err)
-	}
-
-	for _, p := range opts.BranchReport.Consolidations {
-		if p.Implementation != nil {
-			t.Errorf("unexpected proposal: %+v", p.Implementation)
-		}
-	}
+	requireVerifiedProposals(t, dir, 0)
 }

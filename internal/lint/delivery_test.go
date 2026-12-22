@@ -127,9 +127,11 @@ func TestQueueFeedbackRequiresAnInput(t *testing.T) {
 	).Replace(workers)
 	issues, report := (branchFixture{entry: runOptions, core: scheduler, lib: lib}).analyze(t)
 
+	const seedType = "int"
+
 	a, b := queueRoutes(t, report)
-	if countQueueGuards(issues) != 2 || !slices.Equal(b.Production, []string{"int"}) ||
-		!slices.Equal(a.Production, []string{"example.com/sample/lib.done", "int", "string"}) {
+	if countQueueGuards(issues) != 2 || !slices.Equal(b.Production, []string{seedType}) ||
+		!slices.Equal(a.Production, []string{"example.com/sample/lib.done", seedType, "string"}) {
 		t.Errorf(
 			"mixed or unseeded transitions %v / %v, %s",
 			a.Production,
@@ -333,28 +335,9 @@ func sortedNames(names []string) []string {
 func queueRoutes(t *testing.T, report *observe.Report) (observe.StateRoute, observe.StateRoute) {
 	t.Helper()
 
-	var alpha, beta observe.StateRoute
+	plan := statePlan(t, report, "Job.Tag")
 
-	for _, p := range report.Refactorings {
-		if p.Target.Name != "Job.Tag" {
-			continue
-		}
-
-		for _, r := range p.Routes {
-			switch {
-			case strings.HasSuffix(r.Consumer.Name, ".Alpha).Process"):
-				alpha = r
-			case strings.HasSuffix(r.Consumer.Name, ".Beta).Process"):
-				beta = r
-			}
-		}
-	}
-
-	if alpha.Consumer.Name == "" || beta.Consumer.Name == "" {
-		t.Fatalf("missing route %+v", report.Refactorings)
-	}
-
-	return alpha, beta
+	return handlerRoute(t, plan, ".Alpha).Process"), handlerRoute(t, plan, ".Beta).Process")
 }
 
 func TestQueueDeliveryRetainsPossibleRejections(t *testing.T) {
@@ -620,12 +603,12 @@ func two(j Job){if _,ok:=j.Tag.(int);!ok{panic("bad")}}
 `}
 
 	issues, report := f.analyze(t)
-	if countQueueGuards(issues) != 2 {
-		t.Fatalf("missing guard after replay %v", issues)
+	if countQueueGuards(issues) != 2 || len(report.Removals) != 2 {
+		t.Fatalf("expected a removal for each queue guard: %v, %+v", issues, report.Removals)
 	}
 
 	for _, cut := range report.Removals {
-		if cut.Delivery != nil && len(cut.Delivery.Through) < 2 {
+		if cut.Delivery == nil || len(cut.Delivery.Through) < 2 {
 			t.Errorf("missing transfer evidence %+v", cut)
 		}
 	}

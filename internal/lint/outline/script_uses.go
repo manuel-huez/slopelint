@@ -20,6 +20,7 @@ var (
 	scTyped     = setOf("type type_annotation")
 	scModule    = regexp.MustCompile(`[\w@./-]+`)
 	scImports   = setOf("import_statement import_from_statement future_import_statement")
+	scLoads     = regexp.MustCompile(`^(await\s+)?(import|require)\(`)
 	scExtension = regexp.MustCompile(`\.([cm]?[jt]sx?|py)$`)
 )
 
@@ -55,8 +56,15 @@ func (s *scriptWalker) recordCall(node *ts.Node) {
 	pos := s.pos(name)
 	known := s.known[pos.Offset]
 	call := Call{
-		Name: s.text(name), Pos: pos, Args: make(map[string]Argument, len(args)),
-		Open: s.spreads(node), Dropped: s.dropped(node), Test: s.file.Test,
+		Name: s.text(
+			name,
+		),
+		Form:    s.imported.form(s.scriptSyntax, name),
+		Pos:     pos,
+		Args:    make(map[string]Argument, len(args)),
+		Open:    s.spreads(node),
+		Dropped: s.dropped(node),
+		Test:    s.file.Test,
 	}
 
 	for slot, arg := range args {
@@ -67,6 +75,37 @@ func (s *scriptWalker) recordCall(node *ts.Node) {
 	}
 
 	s.file.Calls = append(s.file.Calls, call)
+}
+
+// importedNames are the names that an import, import() or require() binds.
+type importedNames map[string]bool
+
+func (n importedNames) form(s scriptSyntax, name *ts.Node) Form {
+	parent := name.Parent()
+	if kind := parent.Type(s.grammar); kind != tsMemberNode && kind != pyAttributeNode {
+		return Bare
+	}
+
+	if n[s.text(parent.NamedChild(0))] {
+		return Qualified
+	}
+
+	return OnValue
+}
+
+func (n importedNames) add(s scriptSyntax, node *ts.Node) {
+	bound := node
+
+	switch kind := node.Type(s.grammar); {
+	case kind == tsDeclaratorNode && scLoads.MatchString(s.text(s.field(node, valueField))):
+		bound = s.field(node, nameField)
+	case !scImports[kind]:
+		return
+	}
+
+	for _, name := range scModule.FindAllString(s.text(bound), -1) {
+		n[name] = true
+	}
 }
 
 // exportList reports a string of Python's __all__.

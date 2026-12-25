@@ -215,9 +215,16 @@ func (s rustSyntax) tails(node *ts.Node, visit func(*ts.Node)) {
 }
 
 func (r *rustWalker) call(node *ts.Node) {
-	name, _ := r.callee(node)
+	name, method := r.callee(node)
 	if name == nil {
 		return
+	}
+
+	form := Qualified
+	if method {
+		form = OnValue
+	} else if r.field(node, "function").Type(r.grammar) == identifierNode {
+		form = Bare
 	}
 
 	args := r.statements(r.field(node, "arguments"))
@@ -227,7 +234,7 @@ func (r *rustWalker) call(node *ts.Node) {
 		texts[index] = r.text(arg)
 	}
 
-	r.addCall(name, node, texts)
+	r.addCall(name, node, form, texts)
 }
 
 // macroCall records a call inside a macro, where the grammar sees tokens.
@@ -247,10 +254,10 @@ func (r *rustWalker) macroCall(name, tokens *ts.Node) {
 		args = append(args, last)
 	}
 
-	r.addCall(name, name, args)
+	r.addCall(name, name, Qualified, args)
 }
 
-func (r *rustWalker) addCall(name, call *ts.Node, args []string) {
+func (r *rustWalker) addCall(name, call *ts.Node, form Form, args []string) {
 	pos := r.pos(name)
 	r.called[pos.Offset] = true
 
@@ -264,6 +271,7 @@ func (r *rustWalker) addCall(name, call *ts.Node, args []string) {
 
 	r.walker.file.Calls = append(r.walker.file.Calls, Call{
 		Name:    r.text(name),
+		Form:    form,
 		Pos:     pos,
 		Args:    slots,
 		Count:   len(args),

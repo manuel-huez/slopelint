@@ -59,9 +59,22 @@ type Argument struct {
 	Known map[string]bool
 }
 
+// Form is how a call names what it calls.
+type Form uint8
+
+const (
+	// Qualified calls go through a module or type, as in module.f(), or do
+	// not show what they go through.
+	Qualified Form = iota
+	Bare
+	// OnValue calls go through a value, as in value.f() and self.f().
+	OnValue
+)
+
 // Call is one call by name.
 type Call struct {
 	Name string
+	Form Form
 	Pos  Pos
 	// Args are the arguments by slot: a position, a keyword, or a position
 	// and a field as in 0.name for an object argument whose fields all show.
@@ -73,6 +86,16 @@ type Call struct {
 	// Dropped marks a call whose caller ignores the result.
 	Dropped bool
 	Test    bool
+}
+
+// CanMean reports whether the form of call fits function. Another function of
+// that name, as in a library, can answer a call that does not fit.
+func (call Call) CanMean(function Function) bool {
+	if function.Method {
+		return call.Form != Bare
+	}
+
+	return call.Form != OnValue
 }
 
 // Argument returns what call passes for param. It reports false when the

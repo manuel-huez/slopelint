@@ -38,8 +38,6 @@ var (
 	)
 )
 
-// scriptWalker records the functions, calls and uses of a TypeScript or
-// Python file for the checks across files.
 type scriptWalker struct {
 	scriptSyntax
 
@@ -52,6 +50,7 @@ type scriptWalker struct {
 	// assigned ones get more than one value.
 	shared   map[string]bool
 	assigned map[string]bool
+	imported importedNames
 	// outside is set when the file reads data that the code did not write.
 	outside bool
 }
@@ -64,6 +63,7 @@ func (w *walker) finishScript(root *ts.Node) {
 		known:     make(map[int]map[string]map[string]bool),
 		shared:    make(map[string]bool),
 		assigned:  make(map[string]bool),
+		imported:  make(importedNames),
 		outside:   scOutside.Match(w.src),
 	}
 
@@ -80,6 +80,7 @@ func (w *walker) finishScript(root *ts.Node) {
 		}
 
 		s.assignments(node)
+		s.imported.add(s.scriptSyntax, node)
 		s.shape(node)
 
 		return false
@@ -144,7 +145,11 @@ func (s *scriptWalker) declare(node *ts.Node) *Function {
 
 	s.parameters(node, function)
 
-	if function.Name == name && !function.Fixed {
+	switch {
+	case function.Name != name:
+		// Callers name the class.
+		function.Method = false
+	case !function.Fixed:
 		s.result(node, function)
 	}
 

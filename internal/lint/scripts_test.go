@@ -331,12 +331,15 @@ func TestCopiedFunctions(t *testing.T) {
 		"c/set.rs": "fn add(a: &Set, b: u8) {\n    a.lock().unwrap().entry(b).add(b, 1);\n}\n" +
 			"fn remove(a: &Set, b: u8) {\n    a.lock().unwrap().entry(b).remove(b, 1);\n}\n",
 		"c/far.rs":     "fn far(b: u8) {\n" + strings.Repeat("    go(b, 2);\n", 9) + "}\n",
+		"f/one.ts":     "function send(to: string, text: string): void {\n  post(to, text, { retry: true, wait: 5 });\n}\n",
+		"g/two.ts":     "export function send(\n  to: string,\n  text: string,\n): void {\n  post(to, text, {\n    retry: true,\n    wait: 5,\n  });\n}\n",
 		"d/e/f/far.rs": "fn far(b: u8) {\n" + strings.Repeat("    go(b, 2);\n", 9) + "}\n",
 	}
 
 	assertScriptMessages(t, checkCopiedFunctions, sources, []string{
 		"date has the same code as day_of at a/two.rs:1",
 		"far has the same code as far at d/e/f/far.rs:1",
+		"send has the same code as send at g/two.ts:1",
 	})
 }
 
@@ -428,7 +431,7 @@ const (
 )
 
 // TestRustSignatures covers calls that syntax can misread: a name with two
-// meanings, a function passed as a value, test modules in their own file,
+// meanings, a function passed as a value, a library method of the same name, test modules in their own file,
 // equal constant names in two files, and a file the parser cannot read.
 func TestRustSignatures(t *testing.T) {
 	t.Parallel()
@@ -439,14 +442,14 @@ func TestRustSignatures(t *testing.T) {
 			"fn fixed(kind: Kind, text: &str) {}\nfn retry(limit: u32) {}\n" +
 			"fn draw(loud: bool, tall_only: bool) {}\nfn per_file(size: usize) {}\n" +
 			"fn passed(limit: u32) {}\nfn unread(limit: u32) {}\n" +
-			"fn count(&self) -> Result<u32, Error> { Ok(1) }\nfn stored() -> u32 { 1 }\n" +
+			"impl C { fn count(&self) -> Result<u32, Error> { Ok(1) } }\nfn flush() -> u32 { 1 }\nfn stored() -> u32 { 1 }\n" +
 			"fn alias() -> io::Result<()> { Ok(()) }\nfn built(&mut self) -> &mut Self { self }\n" +
 			"impl A { fn twice(&self, n: u32) {} }\nimpl B { fn twice(&self, n: u32) {} }\n" +
 			"impl Show for A { fn shown(&self, n: u32) {} }\n",
 		"main.rs": "fn main() {\n    fixed(Kind::A, name);\n    fixed(Kind::A, \"b\");\n    retry(3);\n" +
 			"    draw(true, true);\n    assert!(draw(false, false));\n    per_file(SIZE);\n" +
 			"    passed(1);\n    passed(1);\n    each(passed);\n    unread(1);\n    unread(1);\n" +
-			"    a.count()?;\n    let _ = A::count(&a).unwrap();\n    stored();\n    alias()?;\n    b.built();\n" +
+			"    a.count()?;\n    let _ = A::count(&a).unwrap();\n    stored();\n    alias()?;\n    b.built();\n    out.flush();\n" +
 			"    a.twice(1);\n    b.twice(1);\n    a.shown(1);\n    a.shown(1);\n}\n",
 		"other.rs":   "fn main() { per_file(SIZE) }\n",
 		"helpers.rs": "fn check() { retry(9); assert_eq!(stored(), 1); }\nfn helper(n: u32) {}\nfn b() { helper(1); helper(1) }\n",
@@ -548,18 +551,19 @@ func TestPythonCallers(t *testing.T) {
 			"    late: int = 0\n    items: list[int] = field(default_factory=list)\n\n" +
 			"def run(o: Opts):\n    o.late = 3\n    inner(o, loud=True)\n    inner(o, loud=False)\n\n" +
 			"def inner(o, loud: bool):\n    log(o, loud)\n\n@route('/x')\ndef page(kind):\n    log(kind)\n\n" +
-			"def limit(n: int, kind=None):\n    if n > 5:\n        return 1\n    if kind is None:\n        return 2\n    return n\n",
-		"app/cli.py": "from app.core import Opts, limit, page, run\n\ndef unreached():\n    helper()\n\ndef helper():\n    log(1)\n\n" +
+			"def limit(n: int, kind=None):\n    if n > 5:\n        return 1\n    if kind is None:\n        return 2\n    return n\n\n" +
+			"def setup(a) -> bool:\n    log(a)\n    return bool(a)\n",
+		"app/cli.py": "from app.core import Opts, limit, page, run\n\nclass Screen(Base):\n    def draw(self):\n        self.setup()\n\ndef unreached():\n    helper()\n\ndef helper():\n    log(1)\n\n" +
 			"run(Opts(a))\nrun(Opts(b))\npage('a')\npage('a')\nlog(limit(1), limit(2))\n" +
 			"if __name__ == '__main__':\n    unreached()\n",
-		"tests/test_core.py": "from app.core import Opts, limit, run\n\ndef test_run():\n    run(Opts(1, hook='x'))\n    assert limit(9) == 1\n",
+		"tests/test_core.py": "from app.core import Opts, limit, run\n\ndef test_run():\n    run(Opts(1, hook='x'))\n    assert limit(9) == 1\n    screen.setup()\n",
 	}, []string{
 		`production function "unreached" has no path from a test. This group contains 2 functions. ` +
 			`Add a test that requires the behavior or remove the unsupported path`,
 		`field "Opts.hook" always has its default None in production. Only tests give it another value`,
 		`field "Opts.never" always has its default 0 in production. Remove the field and the code that reads it`,
 		`parameter "kind" of "limit" always receives None across production and test calls. ` +
-			`Simplify the signature and its callers including app/cli.py:13`,
+			`Simplify the signature and its callers including app/cli.py:17`,
 		`condition "n > 5" in "limit" is false for production calls and true for a test at tests/test_core.py:5`,
 	})
 }

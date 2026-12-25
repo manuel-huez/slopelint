@@ -102,7 +102,7 @@ func groupEqualFunctions(
 				continue
 			}
 
-			key := source{outline.LanguageFor(file), content}
+			key := source{outline.LanguageFor(file), withoutWrapping(content)}
 
 			group, ok := groupOf[key]
 			if !ok {
@@ -123,6 +123,16 @@ func groupEqualFunctions(
 	}
 
 	return groups, nil
+}
+
+var (
+	afterOpening  = regexp.MustCompile(`([(\[{,])\s+`)
+	beforeClosing = regexp.MustCompile(`,?\s*([)\]}])`)
+)
+
+// withoutWrapping undoes how a formatter breaks a list over lines.
+func withoutWrapping(content string) string {
+	return beforeClosing.ReplaceAllString(afterOpening.ReplaceAllString(content, "$1"), "$1")
 }
 
 // withoutDeclaredName keeps later uses of the name: add may call set.add

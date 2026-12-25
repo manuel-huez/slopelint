@@ -185,8 +185,7 @@ func (r repository) signatureFindings() ([]Finding, error) {
 }
 
 // signatures returns the production functions whose callers are all known.
-// Names stand for types: a call that means something else can only hide a
-// finding. A function that code passes on as a value has unknown callers.
+// A function that code passes on as a value has unknown callers.
 func (r repository) signatures() []signature {
 	declared, passedOn := make(map[string]int), make(map[string]bool)
 	calls := make(map[string][]invocation)
@@ -215,13 +214,19 @@ func (r repository) signatures() []signature {
 
 		for _, function := range r.outlines[file].Functions {
 			name := function.Name
-			if !function.Fixed && declared[name] == 1 && !passedOn[name] && len(calls[name]) > 0 {
+			if declared[name] == 1 && !passedOn[name] && allMean(calls[name], function) {
 				signatures = append(signatures, signature{function, r, file, calls[name], changed})
 			}
 		}
 	}
 
 	return signatures
+}
+
+// allMean reports whether calls, and at least one, can all mean function.
+func allMean(calls []invocation, function outline.Function) bool {
+	return !function.Fixed && len(calls) > 0 &&
+		!slices.ContainsFunc(calls, func(call invocation) bool { return !call.CanMean(function) })
 }
 
 // testFiles returns the test files, with those that #[cfg(test)] mod x;

@@ -116,6 +116,16 @@ func TestSharedCacheThroughGitRefs(t *testing.T) {
 
 	requireSameRefForTest(t, first, remote, analysisRef)
 
+	// A replayed run pushes the model results an offline run kept.
+	runGitForTest(t, first, "remote", "set-url", "origin", filepath.Join(base, "offline.git"))
+
+	offline := openSharedCacheForTest(t, first)
+	storeSharedFileForTest(t, offline, offline.similarityRoot, "reviews/ee/offline.json", "e")
+	offline.flush(t.Context(), false, true)
+	runGitForTest(t, first, "remote", "set-url", "origin", remote)
+	pushUnsharedCache(t.Context(), first, Options{cacheDir: filepath.Join(first, ".cache")})
+	requireSameRefForTest(t, first, remote, "refs/slopelint/"+filepath.Base(a.similarityRoot))
+
 	// Clones in different folders share one similarity snapshot.
 	left, right := a.similarityScanRef(first, true), b.similarityScanRef(second, true)
 	if left.store == nil || left.path != right.path {

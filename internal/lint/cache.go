@@ -776,6 +776,26 @@ func openSharedCache(ctx context.Context, dir string, opts Options) *sharedCache
 	return cache
 }
 
+// pushUnsharedCache pushes model results that an earlier run could not, as when
+// it ran offline. A replayed run has nothing else to share. Analysis results
+// stay: the remote may hold those of a newer run.
+func pushUnsharedCache(ctx context.Context, dir string, opts Options) {
+	cache, err := localCache(opts.cacheDir)
+	if err != nil {
+		return
+	}
+
+	location, err := repositoryCacheLocationForDir(dir)
+	if err != nil || !location.git {
+		return
+	}
+
+	folder := filepath.Base(cache.similarityRoot)
+	if err := gitref.PushUnshared(ctx, location.sourceRoot, folder); err != nil {
+		warnCache("could not share cache ref %s: %v", folder, err)
+	}
+}
+
 func (cache *sharedCache) sharedPath(path string) (*gitref.Store, string) {
 	if cache == nil {
 		return nil, ""

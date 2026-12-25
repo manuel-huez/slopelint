@@ -1,6 +1,6 @@
 # slopelint
 
-Opinionated linter for Go, TypeScript, and Python. It reports redundant checks,
+Opinionated linter for Go, TypeScript, Python, and Rust. It reports redundant checks,
 repeated code, dead code, overbuilt APIs, oversized code, and weak tests. Model
 checks find duplicate behavior and review comments, suppressions, swallowed
 errors, and tests. Early-stage: expect breaking changes.
@@ -39,6 +39,9 @@ keeps `path:line:col:` so an editor can open the location.
   exits with `0`.
 
 Exit code `1` means the tool failed. Exit code `2` means invalid arguments.
+
+Name a folder of another repository, as in `slopelint /path/to/repo/...`, to scan
+it with its own [shared cache](#shared-cache) from anywhere.
 
 `go vet -vettool="$(command -v slopelint)" ./...` also works, per package and
 without model checks or repo-wide dead code. go vet prints each finding alone,
@@ -85,7 +88,7 @@ all worktrees see, so other machines skip model calls and repeat analysis:
 When the local cache cannot answer a run, slopelint fetches the refs from the
 branch's remote (else `origin`); after the run it pushes them. CI only reads
 them. Branches and diffs do not show the refs. A failed fetch or push only
-warns; slopelint never asks for a password. Files already in
+warns, and a later run pushes the model results; slopelint never asks for a password. Files already in
 `os.UserCacheDir()/slopelint` join the refs when a run uses them. Analysis
 results are shared only between installs of the same tagged version.
 
@@ -111,50 +114,51 @@ llama-server --model /path/to/jina-embeddings-v2-base-code.gguf \
 
 ## Rules
 
-slopelint scans Go packages and the tracked `.ts`, `.tsx`, and `.py` files under
+slopelint scans Go packages and the tracked `.ts`, `.tsx`, `.py`, and `.rs` files under
 the scanned directories. It skips hidden, `node_modules`, `vendor`, and
 `testdata` directories, `.d.ts`, `.gen.ts`, and `.min.` files, and generated
-files. TypeScript and Python rules use one file's syntax, so they catch less
-than the typed Go rules.
+files. TypeScript, Python and Rust rules use one file's syntax, so they catch less
+than the typed Go rules. Rust leaves branches and dead code to Clippy and
+rustc, and code inside Rust macro calls is not checked.
 
 ### Structure
 
-| Rules | Finds | Go | TS | Py |
-| --- | --- | :-: | :-: | :-: |
-| `control_flow_merge`, `boolean_ceremony`, `control_flow_pyramid`, `temp_alias` | Branches to merge, ifs that return `true`/`false`, nested final ifs, single-use aliases | ✅ | ✅ | ✅ |
-| `trivial_wrapper`, `generic_naming` | Private helpers that only forward, generic helper names | ✅ | ✅ | – |
-| `abstraction_overkill` | Private interfaces with one implementation | ✅ | – | – |
-| `redundant_condition`, `redundant_subexpression`, `unreachable_case`, `redundant_default` | Conditions decided by earlier checks, callers, callbacks or queue inputs, and boolean operands that cannot affect the result | ✅ | – | – |
-| `unreachable_range` | Loops over slices that are always empty, including variadic arguments every caller omits | ✅ | – | – |
-| `redundant_guard` | Early returns that agree with the following return, and guarded assignments to local copies that can run unconditionally or be removed | ✅ | – | – |
-| `complexity_simplification`, `guard_complexity` | Complex conditions with a simpler equivalent | ✅ | – | – |
-| `append_ceremony`, `range_ceremony`, `normalization_ceremony`, `serialization_ceremony` | Needless guards around append, range, normalization, and encoding | ✅ | – | – |
-| `loop_membership_scan`, `loop_sort`, `loop_invariant_work`, `loop_external_call`, `nested_lookup_loop`, `pairwise_comparison_loop` | Slow work inside loops | ✅ | – | – |
-| `api_overkill`, `result_wrapper`, `predicate_signature`, `unused_private_param`, `bool_mode_param`, `optional_result_triple` | Overbuilt signatures and APIs | ✅ | – | – |
-| `prod_must_panic`, `sentinel_error_break` | Panics in production code, sentinel errors used for control flow | ✅ | – | – |
-| `detached_context` | `context.Background()` or `context.TODO()` where the function or its caller already has a context | ✅ | – | – |
-| `behavior_clone` | Functions or blocks with the same behavior, even with other names or independent statements in another order | ✅ | – | – |
-| `parametric_clone` | Functions or blocks that differ only in one or two constants, fields, callees, or types | ✅ | – | – |
-| `sibling_clone` | Go implementations with a checked sharing proposal or evidence of equivalent behavior under stated assumptions. Standalone warning. | ✅ | – | – |
-| `narrow_state` | Interface values that consumers repeatedly unpack into concrete types | ✅ | – | – |
-| `dead_code`, `local_field` | Unreachable declarations, fields never set or never read in production, fields one function could keep as a local | ✅ | – | – |
-| `untested_path` | A production path with no in-process route from Go tests | ✅ | – | – |
-| `ineffective_assertion` | A Go test condition that cannot trigger its failure call | ✅ | – | – |
-| `masked_test_case` | A Go test accepts any error and its inputs prevent a later check | ✅ | – | – |
-| `untested_branch` | A production branch that the inputs from Go tests rule out | ✅ | – | – |
-| `unasserted_branch` | A branch where picking one result instead of the other cannot change an analyzed Go test outcome | ✅ | – | – |
-| `redundant_branch` | Both paths give the same result or one choice preserves what production and test callers observe | ✅ | – | – |
-| `unused_result` | A Go return value discarded by all callers, including tests and callers that forward results | ✅ | – | – |
-| `constant_result` | A Go result that always has the same value on normal return | ✅ | – | – |
-| `unasserted_result` | A result discarded by production whose test uses end in diagnostics or discarded calculations | ✅ | – | – |
-| `test_only_result` | A return value read in test code and discarded by production callers | ✅ | – | – |
-| `test_only_guard` | A test selects a different path or rejects a simplification that preserves production behavior | ✅ | – | – |
-| `test_only_parameter` | A parameter that receives one value in production and a different value in a test | ✅ | – | – |
-| `test_only_input` | A field read in production that ONLY tests appear to set directly to a nonzero value | ✅ | – | – |
-| `unassigned_input` | An untagged field read in production with no direct nonzero production assignment or direct test use | ✅ | – | – |
-| `field_leak`, `type_tangle` | Two or more outside functions changing, or reading into a changing, field of a guarded struct, over 7 mutually dependent types in a package | ✅ | – | – |
-| `module_cycle` | Circular imports between modules | – | ✅ | ✅ |
-| `const_grouping`, `var_grouping`, `type_grouping`, `mixed_const_prefixes` | Declarations to group | ✅ | – | – |
+| Rules | Finds | Go | TS | Py | Rs |
+| --- | --- | :-: | :-: | :-: | :-: |
+| `control_flow_merge`, `boolean_ceremony`, `control_flow_pyramid`, `temp_alias` | Branches to merge, ifs that return `true`/`false`, nested final ifs, single-use aliases | ✅ | ✅ | ✅ | – |
+| `trivial_wrapper`, `generic_naming` | Private helpers that only forward, generic helper names | ✅ | ✅ | – | – |
+| `abstraction_overkill` | Private interfaces with one implementation | ✅ | – | – | – |
+| `redundant_condition`, `redundant_subexpression`, `unreachable_case`, `redundant_default` | Conditions decided by earlier checks, callers, callbacks or queue inputs, and boolean operands that cannot affect the result | ✅ | – | – | – |
+| `unreachable_range` | Loops over slices that are always empty, including variadic arguments every caller omits | ✅ | – | – | – |
+| `redundant_guard` | Early returns that agree with the following return, and guarded assignments to local copies that can run unconditionally or be removed | ✅ | – | – | – |
+| `complexity_simplification`, `guard_complexity` | Complex conditions with a simpler equivalent | ✅ | – | – | – |
+| `append_ceremony`, `range_ceremony`, `normalization_ceremony`, `serialization_ceremony` | Needless guards around append, range, normalization, and encoding | ✅ | – | – | – |
+| `loop_membership_scan`, `loop_sort`, `loop_invariant_work`, `loop_external_call`, `nested_lookup_loop`, `pairwise_comparison_loop` | Slow work inside loops | ✅ | – | – | – |
+| `api_overkill`, `result_wrapper`, `predicate_signature`, `unused_private_param`, `bool_mode_param`, `optional_result_triple` | Overbuilt signatures and APIs | ✅ | – | – | – |
+| `prod_must_panic`, `sentinel_error_break` | Panics in production code, sentinel errors used for control flow | ✅ | – | – | – |
+| `detached_context` | `context.Background()` or `context.TODO()` where the function or its caller already has a context | ✅ | – | – | – |
+| `behavior_clone` | Functions or blocks with the same behavior, even with other names or independent statements in another order | ✅ | – | – | – |
+| `parametric_clone` | Functions or blocks that differ only in one or two constants, fields, callees, or types | ✅ | – | – | – |
+| `sibling_clone` | Go implementations with a checked sharing proposal or evidence of equivalent behavior under stated assumptions. Standalone warning. | ✅ | – | – | – |
+| `narrow_state` | Interface values that consumers repeatedly unpack into concrete types | ✅ | – | – | – |
+| `dead_code`, `local_field` | Unreachable declarations, fields never set or never read in production, fields one function could keep as a local | ✅ | – | – | – |
+| `untested_path` | A production path with no in-process route from Go tests | ✅ | – | – | – |
+| `ineffective_assertion` | A Go test condition that cannot trigger its failure call | ✅ | – | – | – |
+| `masked_test_case` | A Go test accepts any error and its inputs prevent a later check | ✅ | – | – | – |
+| `untested_branch` | A production branch that the inputs from Go tests rule out | ✅ | – | – | – |
+| `unasserted_branch` | A branch where picking one result instead of the other cannot change an analyzed Go test outcome | ✅ | – | – | – |
+| `redundant_branch` | Both paths give the same result or one choice preserves what production and test callers observe | ✅ | – | – | – |
+| `unused_result` | A Go return value discarded by all callers, including tests and callers that forward results | ✅ | – | – | – |
+| `constant_result` | A Go result that always has the same value on normal return | ✅ | – | – | – |
+| `unasserted_result` | A result discarded by production whose test uses end in diagnostics or discarded calculations | ✅ | – | – | – |
+| `test_only_result` | A return value read in test code and discarded by production callers | ✅ | – | – | – |
+| `test_only_guard` | A test selects a different path or rejects a simplification that preserves production behavior | ✅ | – | – | – |
+| `test_only_parameter` | A parameter that receives one value in production and a different value in a test | ✅ | – | – | – |
+| `test_only_input` | A field read in production that ONLY tests appear to set directly to a nonzero value | ✅ | – | – | – |
+| `unassigned_input` | An untagged field read in production with no direct nonzero production assignment or direct test use | ✅ | – | – | – |
+| `field_leak`, `type_tangle` | Two or more outside functions changing, or reading into a changing, field of a guarded struct, over 7 mutually dependent types in a package | ✅ | – | – | – |
+| `module_cycle` | Circular imports between modules | – | ✅ | ✅ | – |
+| `const_grouping`, `var_grouping`, `type_grouping`, `mixed_const_prefixes` | Declarations to group | ✅ | – | – | – |
 
 Block clones are reported only when one shared function saves at least 1
 statement, after the function and its return, and the call and early-return
@@ -162,26 +166,26 @@ check at each copy. An error check right after the block also checks the call.
 
 ### Size
 
-| Rules | Finds | Go | TS | Py |
-| --- | --- | :-: | :-: | :-: |
-| `oversized_owner_file`, `long_function`, `long_param_list`, `god_receiver` | Files over 1,000 lines, functions over 40 statements (closures inside count, but a Go closure or Python def called from two places, or a Python def passed as a callback, counts as its own function; a switch counts one per case plus its longest case; a Go error check that only returns counts as one), over 6 params (Python skips those with defaults; TS and Python skip a function their file only passes as a callback), types or classes over 40 methods (Go also counts functions that take `*T` first, after any context; all count methods of types they embed or extend that no outside type shares) | ✅ | ✅ | ✅ |
-| `wide_directory` | Directories with over 25 production files | ✅ | ✅ | ✅ |
-| `long_result_list` | Over 3 results, not counting a trailing `error` | ✅ | – | – |
+| Rules | Finds | Go | TS | Py | Rs |
+| --- | --- | :-: | :-: | :-: | :-: |
+| `oversized_owner_file`, `long_function`, `long_param_list`, `god_receiver` | Files over 1,000 lines, functions over 40 statements (closures inside count, but a Go closure or Python def called from two places, or a Python def passed as a callback, counts as its own function; a switch counts one per case plus its longest case; a Go error check that only returns counts as one), over 6 params (Python skips those with defaults; TS, Python and Rust skip a function their file only passes as a callback, and Rust skips the methods of a trait impl), types or classes over 40 methods (Go also counts functions that take `*T` first, after any context; all count methods of types they embed or extend that no outside type shares; Rust counts only inherent methods) | ✅ | ✅ | ✅ | ✅ |
+| `wide_directory` | Directories with over 25 production files | ✅ | ✅ | ✅ | ✅ |
+| `long_result_list` | Over 3 results, not counting a trailing `error` | ✅ | – | – | – |
 
 ### Tests
 
-| Rules | Finds | Go | TS | Py |
-| --- | --- | :-: | :-: | :-: |
-| `test_sleep` | Real sleeps in tests | ✅ | ✅ | ✅ |
-| `test_focused` | `.only`, `fit`, `fdescribe` | – | ✅ | – |
-| `test_no_assertion`, `test_not_parallel`, `test_fatal_panic`, `test_global_func_stub` | Tests that cannot fail, run serially or call `t.Parallel()` twice (helpers in other packages count), panic, or stub package functions | ✅ | – | – |
-| `table_test_grouping`, `const_value_test`, `repeated_test_fixture`, `test_support_filename` | Unnamed table cases, tests of constants, copied fixtures, misnamed test helpers | ✅ | – | – |
+| Rules | Finds | Go | TS | Py | Rs |
+| --- | --- | :-: | :-: | :-: | :-: |
+| `test_sleep` | Real sleeps in tests | ✅ | ✅ | ✅ | ✅ |
+| `test_focused` | `.only`, `fit`, `fdescribe` | – | ✅ | – | – |
+| `test_no_assertion`, `test_not_parallel`, `test_fatal_panic`, `test_global_func_stub` | Tests that cannot fail, run serially or call `t.Parallel()` twice (helpers in other packages count), panic, or stub package functions | ✅ | – | – | – |
+| `table_test_grouping`, `const_value_test`, `repeated_test_fixture`, `test_support_filename` | Unnamed table cases, tests of constants, copied fixtures, misnamed test helpers | ✅ | – | – | – |
 
 ### Model: duplicates
 
-| Rules | Finds | Go | TS | Py |
-| --- | --- | :-: | :-: | :-: |
-| `semantic_duplicate` | Functions of 50+ tokens with similar source or behavior | ✅ | ✅ | ✅ |
+| Rules | Finds | Go | TS | Py | Rs |
+| --- | --- | :-: | :-: | :-: | :-: |
+| `semantic_duplicate` | Functions of 50+ tokens with similar source or behavior | ✅ | ✅ | ✅ | ✅ |
 
 The embedding server turns each function into a vector, and functions with
 close vectors in the same or a nearby package are reported. For Go, Codex
@@ -191,14 +195,14 @@ the code, or ignore the finding with the user's approval (see Directives).
 
 ### Model: code review
 
-| Rules | Finds | Go | TS | Py |
-| --- | --- | :-: | :-: | :-: |
-| `comment_noise`, `comment_excuse`, `comment_crutch` | Comments and suppressions that restate code, excuse it, or explain unclear code | ✅ | ✅ | ✅ |
-| `swallowed_error` | Dropped or caught errors that hide failures | ✅ | ✅ | ✅ |
-| `test_trivial`, `test_mock_only`, `test_wasteful` | Tests that check nothing real, only mocks, or waste time | ✅ | ✅ | ✅ |
-| `test_repeated_steps` | Tests that should share a table or fixture | ✅ | ✅ | ✅ |
-| `test_serial_excuse` | Weak `//slopelint:serial` reasons | ✅ | – | – |
-| `helper_fragment` | Private functions with one caller that are a piece of it, not a job of their own | ✅ | ✅ | – |
+| Rules | Finds | Go | TS | Py | Rs |
+| --- | --- | :-: | :-: | :-: | :-: |
+| `comment_noise`, `comment_excuse`, `comment_crutch` | Comments and suppressions that restate code, excuse it, or explain unclear code | ✅ | ✅ | ✅ | ✅ |
+| `swallowed_error` | Dropped or caught errors that hide failures | ✅ | ✅ | ✅ | ✅ |
+| `test_trivial`, `test_mock_only`, `test_wasteful` | Tests that check nothing real, only mocks, or waste time | ✅ | ✅ | ✅ | ✅ |
+| `test_repeated_steps` | Tests that should share a table or fixture | ✅ | ✅ | ✅ | ✅ |
+| `test_serial_excuse` | Weak `//slopelint:serial` reasons | ✅ | – | – | – |
+| `helper_fragment` | Private functions with one caller that are a piece of it, not a job of their own | ✅ | ✅ | – | ✅ |
 
 Codex (`gpt-6.1-terra`) judges each declaration; each finding is its advice.
 It accepts an item when unsure, and a test group must be flagged by two
@@ -207,11 +211,11 @@ cached per declaration, so unchanged code causes no model calls.
 
 ### Other
 
-| Rules | Finds | Go | TS | Py |
-| --- | --- | :-: | :-: | :-: |
-| `invalid_ignore`, `stale_ignore` | Malformed `slopelint:ignore` directives, ignores no finding uses | ✅ | ✅ | ✅ |
-| `invalid_contract`, `stale_complexity_suppression` | Malformed `ensures` directives, complexity `//nolint` that no longer applies | ✅ | – | – |
-| `parse_error` | Files the parser cannot read | – | ✅ | ✅ |
+| Rules | Finds | Go | TS | Py | Rs |
+| --- | --- | :-: | :-: | :-: | :-: |
+| `invalid_ignore`, `stale_ignore` | Malformed `slopelint:ignore` directives, ignores no finding uses | ✅ | ✅ | ✅ | ✅ |
+| `invalid_contract`, `stale_complexity_suppression` | Malformed `ensures` directives, complexity `//nolint` that no longer applies | ✅ | – | – | – |
+| `parse_error` | Files the parser cannot read | – | ✅ | ✅ | ✅ |
 
 ### Go dead code
 

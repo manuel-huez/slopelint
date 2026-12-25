@@ -6,6 +6,7 @@ import (
 
 	ts "github.com/odvcencio/gotreesitter"
 	"github.com/odvcencio/gotreesitter/grammars/python"
+	"github.com/odvcencio/gotreesitter/grammars/rust"
 	"github.com/odvcencio/gotreesitter/grammars/tsx"
 	"github.com/odvcencio/gotreesitter/grammars/typescript"
 )
@@ -21,7 +22,7 @@ func (err *SyntaxError) Error() string {
 	return fmt.Sprintf("%d:%d: syntax error", err.Pos.Line, err.Pos.Column)
 }
 
-// Parse outlines one TypeScript or Python file. Generated files get only
+// Parse outlines one TypeScript, Python or Rust file. Generated files get only
 // their line count.
 func Parse(name string, src []byte) (File, error) {
 	language := LanguageFor(name)
@@ -36,17 +37,9 @@ func Parse(name string, src []byte) (File, error) {
 		return file, nil
 	}
 
-	var grammar *ts.Language
-
-	switch {
-	case language == Python:
-		grammar = python.Language()
-	case strings.HasSuffix(name, ".tsx"):
-		grammar = tsx.Language()
-	case language == TypeScript:
-		grammar = typescript.Language()
-	default:
-		return File{}, fmt.Errorf("%s is not a TypeScript or Python file", name)
+	grammar := grammarFor(name, language)
+	if grammar == nil {
+		return File{}, fmt.Errorf("%s is not a TypeScript, Python or Rust file", name)
 	}
 
 	tree, err := ts.NewParser(grammar).ParseStrict(src)
@@ -70,6 +63,12 @@ func Parse(name string, src []byte) (File, error) {
 		language: language,
 		file:     &file,
 	}
+	w.rust = &rustWalker{
+		rustSyntax: rustSyntax{w.syntax},
+		walker:     &w,
+		itemStarts: make(map[int]int),
+	}
+
 	if language == Python {
 		w.separateDefs = make(map[uint32]bool)
 		w.markSeparateDefs(root, nil)
@@ -82,11 +81,27 @@ func Parse(name string, src []byte) (File, error) {
 	w.finishBlocks()
 	w.finishSmells(root)
 
-	if !file.Test {
+	// Rust modules of one crate may use each other freely.
+	if !file.Test && language != Rust {
 		file.Imports = collectImports(w.syntax, language, root)
 	}
 
 	return file, nil
+}
+
+func grammarFor(name string, language Language) *ts.Language {
+	switch {
+	case language == Python:
+		return python.Language()
+	case language == Rust:
+		return rust.Language()
+	case strings.HasSuffix(name, ".tsx"):
+		return tsx.Language()
+	case language == TypeScript:
+		return typescript.Language()
+	default:
+		return nil
+	}
 }
 
 func (w *walker) markCallbacks(root *ts.Node) {
@@ -107,6 +122,8 @@ func (w *walker) markCallbacks(root *ts.Node) {
 				callee.Type(w.grammar) == identifierNode {
 				calls[w.text(callee)]++
 			}
+		case rsTokensNode:
+			w.rust.tokenCalls(node, func(name string) { calls[name]++ })
 		}
 
 		for index := range node.NamedChildCount() {
@@ -151,9 +168,11 @@ const (
 	forNode       = "for_statement"
 )
 
-// Other node types both grammars share.
+// Other node types the grammars share. Rust has two kinds of comment.
 const (
 	commentNode    = "comment"
+	rsLineComment  = "line_comment"
+	rsBlockComment = "block_comment"
 	identifierNode = "identifier"
 	stringNode     = "string"
 	trueNode       = "true"
@@ -263,6 +282,8 @@ type walker struct {
 	// separateDefs holds the start bytes of Python defs that count as their
 	// own functions, not toward the function around them.
 	separateDefs map[uint32]bool
+	rust         *rustWalker
+	testCode     lineRanges
 }
 
 // walk records functions, types, and comments. receiver is the class whose
@@ -276,15 +297,27 @@ func (w *walker) walk(node *ts.Node, receiver string) {
 
 	kind := node.Type(w.grammar)
 
-	if kind == commentNode {
+	if isComment(kind) {
 		w.comment(node)
 		return
 	}
 
-	if w.language == Python {
+	switch w.language {
+	case Python:
 		w.walkPython(node, kind, receiver)
-	} else {
+	case Rust:
+		w.rust.item(node, kind, receiver)
+	case Go, TypeScript:
 		w.walkTypeScript(node, kind, receiver)
+	}
+}
+
+func isComment(kind string) bool {
+	switch kind {
+	case commentNode, rsLineComment, rsBlockComment:
+		return true
+	default:
+		return false
 	}
 }
 
@@ -339,6 +372,8 @@ var bindingFields = map[string][2]string{
 const (
 	valueField = "value"
 	nameField  = "name"
+	// defaultName names a default export and Rust's default constructor.
+	defaultName = "default"
 )
 
 // boundName returns the name a function value is bound to and the node
@@ -357,7 +392,7 @@ func (w *walker) boundName(node *ts.Node) (string, *ts.Node, string) {
 
 	switch kind {
 	case tsExportNode:
-		return "default", node, ""
+		return defaultName, node, ""
 	case "arguments":
 		call := parent.Parent()
 		if parent.NamedChildCount() == 1 && call.Type(w.grammar) == tsCallNode &&
@@ -558,10 +593,11 @@ func (w *walker) pythonDefault(param *ts.Node) bool {
 
 // receiverOrSeparator reports a parameter-list entry that declares no
 // parameter: a separator, a TypeScript `this` annotation, or the self or cls
-// that opens a Python method.
+// that opens a Python or Rust method.
 func (w *walker) receiverOrSeparator(param *ts.Node, first bool) bool {
 	switch param.Type(w.grammar) {
-	case commentNode, "positional_separator", "keyword_separator":
+	case commentNode, "positional_separator", "keyword_separator",
+		rsLineComment, rsBlockComment, rsAttributeNode, "self_parameter":
 		return true
 	case "required_parameter", "optional_parameter":
 		pattern := w.field(param, "pattern")
@@ -615,8 +651,9 @@ func (w *walker) comment(node *ts.Node) {
 	judged, suppression := judgeComment(text, w.language)
 
 	w.comments = append(w.comments, rawComment{
-		start:       start,
-		end:         node.EndByte(),
+		start: start,
+		// A Rust doc comment holds its newline.
+		end:         start + uint32(len(strings.TrimRight(text, "\r\n"))),
 		pos:         w.pos(node),
 		endLine:     w.endLine(node),
 		ownLine:     strings.TrimSpace(string(w.src[lineStart:start])) == "",

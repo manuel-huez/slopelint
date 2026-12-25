@@ -111,28 +111,63 @@ func TestFunctionSizeCountsSwitchesReusedDefsAndFindsMovableClosures(t *testing.
 func TestParseRecordsSplitHelpers(t *testing.T) {
 	t.Parallel()
 
-	file, err := Parse("app.ts", []byte(`const tiny = (a) => a + 1;
+	const crate = `pub fn run(x: u8, y: u8) -> u8 {
+    let z = shared(x);
+    step(x, z) + shared(y) + Self::tidy(y)
+}
+fn step(a: u8, b: u8) -> u8 { a + b }
+fn shared(a: u8) -> u8 { a }
+pub fn open(a: u8) -> u8 { a }
+impl K {
+    fn tidy(a: u8) -> u8 { a }
+}
+impl Trait for K {
+    fn required(&self) {}
+}
+#[cfg(test)]
+mod tests {
+    fn fixture() -> u8 { 1 }
+    #[test]
+    fn works() { open(fixture()); }
+}
+`
+
+	for _, test := range []struct {
+		name string
+		src  string
+		want []string
+	}{
+		{
+			name: "steps.ts",
+			src: `const tiny = (a) => a + 1;
 function step(a, b) { return tiny(a) + b; }
 function shared(a) { return a; }
 export function run(x, y) {
   const z = shared(x)
   return step(x, z) + shared(y)
 }
-`))
-	if err != nil {
-		t.Fatal(err)
-	}
+`,
+			want: []string{"1 step passes 1", "2 run passes 2"},
+		},
+		{name: "lib.rs", src: crate, want: []string{"5 run passes 2", "9 run passes 1"}},
+		// A child module in another file can call them too.
+		{name: "parent.rs", src: "mod child;\n" + crate},
+	} {
+		file, err := Parse(test.name, []byte(test.src))
+		if err != nil {
+			t.Fatal(err)
+		}
 
-	var got []string
-	for _, helper := range file.SplitHelpers {
-		got = append(
-			got,
-			fmt.Sprintf("%d %s passes %d", helper.Pos.Line, helper.CallerName, helper.Passed),
-		)
-	}
+		var got []string
+		for _, helper := range file.SplitHelpers {
+			got = append(
+				got,
+				fmt.Sprintf("%d %s passes %d", helper.Pos.Line, helper.CallerName, helper.Passed),
+			)
+		}
 
-	want := []string{"1 step passes 1", "2 run passes 2"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("split helpers = %q, want %q", got, want)
+		if !reflect.DeepEqual(got, test.want) {
+			t.Errorf("%s: split helpers = %q, want %q", test.name, got, test.want)
+		}
 	}
 }

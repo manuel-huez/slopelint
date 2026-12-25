@@ -33,16 +33,16 @@ type Test struct {
 const hookLineLimit = 40
 
 const (
-	pythonTestPrefix = "test"
-	pythonTime       = "time"
-	pythonAsyncio    = "asyncio"
-	pythonSleep      = "sleep"
+	testName      = "test"
+	pythonTime    = "time"
+	pythonAsyncio = "asyncio"
+	pythonSleep   = "sleep"
 )
 
 // The callee names of bun:test, Vitest, Jest, and node:test tests, suites,
 // and hooks.
 var (
-	tsTestRoots  = map[string]bool{"test": true, "it": true, "fit": true}
+	tsTestRoots  = map[string]bool{testName: true, "it": true, "fit": true}
 	tsFocusRoots = map[string]bool{"fit": true, "fdescribe": true}
 	tsSuiteRoots = map[string]bool{"describe": true, "suite": true}
 	tsHookNames  = map[string]bool{
@@ -212,8 +212,8 @@ var pythonSetups = map[string]bool{
 // TestCase subclass, in a test*.py or *_test.py file.
 func (w *walker) pythonTestFunction(fn *ts.Node, name string) {
 	base := path.Base(strings.ReplaceAll(w.name, "\\", "/"))
-	if !strings.HasPrefix(base, pythonTestPrefix) && !strings.HasSuffix(base, "_test.py") ||
-		!strings.HasPrefix(name, pythonTestPrefix) {
+	if !strings.HasPrefix(base, testName) && !strings.HasSuffix(base, "_test.py") ||
+		!strings.HasPrefix(name, testName) {
 		return
 	}
 
@@ -249,7 +249,7 @@ func (w *walker) pythonTestFunction(fn *ts.Node, name string) {
 }
 
 var testNoiseRoots = map[string]bool{
-	"expect": true, "assert": true, "test": true, "it": true, "describe": true,
+	"expect": true, "assert": true, testName: true, "it": true, "describe": true,
 	"vi": true, "jest": true, "console": true, "JSON": true, "Object": true,
 	"Array": true, "Math": true, "Number": true, "String": true, "Promise": true,
 	"pytest": true, "len": true, "str": true, "int": true, "float": true,

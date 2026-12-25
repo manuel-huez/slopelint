@@ -30,7 +30,7 @@ type OutlineFinding struct {
 }
 
 // CheckSizes reports size limits for files that share method owners: one Go
-// package, or one TypeScript or Python file. Test files get only the file
+// package, or one TypeScript, Python or Rust file. Test files get only the file
 // limit; generated files get none but still declare types.
 func CheckSizes(files []outline.File) []OutlineFinding {
 	var findings []OutlineFinding
@@ -60,6 +60,10 @@ func CheckSizes(files []outline.File) []OutlineFinding {
 		}
 
 		for _, fn := range file.Funcs {
+			if fn.Test {
+				continue
+			}
+
 			for _, finding := range funcOutlineFindings(fn) {
 				finding.File = index
 				findings = append(findings, finding)

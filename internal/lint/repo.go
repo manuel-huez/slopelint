@@ -31,8 +31,17 @@ func LintRepository(
 		*opts.BranchReport = observe.Report{}
 	}
 
+	patterns, dir, err := patternsAtTheirRepository(patterns, dir)
+	if err != nil {
+		return nil, err
+	}
+
 	cache, _ := newRepoAnalysisCache(patterns, dir, opts, similarity)
 	if issues, ok := cache.replay(opts); ok {
+		if similarity.pushesCache() {
+			pushUnsharedCache(ctx, dir, opts)
+		}
+
 		return issues, nil
 	}
 
@@ -185,8 +194,8 @@ func (opts Options) checksRepoRule(rule string) bool {
 	return true
 }
 
-// repoScan is what the patterns match: Go packages, and the TypeScript and
-// Python files under them.
+// repoScan is what the patterns match: Go packages, and the TypeScript, Python
+// and Rust files under them.
 type repoScan struct {
 	targets      []*packageMeta
 	byImportPath map[string]*packageMeta

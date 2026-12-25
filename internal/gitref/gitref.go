@@ -271,6 +271,38 @@ func (store *Store) Push(ctx context.Context) error {
 	return err
 }
 
+// PushUnshared pushes the Append ref when it holds commits the remote is not
+// known to have. It reads no files, so a run without other work stays fast.
+func PushUnshared(ctx context.Context, dir, name string) error {
+	store := &Store{
+		dir:        dir,
+		ref:        refPrefix + name,
+		fetchedRef: fetchedRefPrefix + name,
+		mode:       Append,
+	}
+
+	var err error
+	if store.localCommit, err = store.resolve(ctx, store.ref); err != nil {
+		return err
+	}
+
+	if store.fetchedCommit, err = store.resolve(ctx, store.fetchedRef); err != nil {
+		return err
+	}
+
+	if store.localCommit == store.fetchedCommit {
+		return nil
+	}
+
+	store.remote = store.shareRemote(ctx)
+
+	if err := store.readLocal(ctx); err != nil {
+		return err
+	}
+
+	return store.Push(ctx)
+}
+
 func (store *Store) needsPush() bool {
 	return store.remote != "" && store.localCommit != "" && store.localCommit != store.fetchedCommit
 }

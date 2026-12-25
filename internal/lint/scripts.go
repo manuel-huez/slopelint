@@ -16,9 +16,9 @@ import (
 	smellcheck "github.com/manuel-huez/slopelint/internal/lint/smells"
 )
 
-var scriptPathspecs = []string{"*.ts", "*.tsx", "*.py"}
+var scriptPathspecs = []string{"*.ts", "*.tsx", "*.py", "*.rs"}
 
-// moduleScriptFiles returns the tracked TypeScript and Python files of the Go
+// moduleScriptFiles returns the tracked TypeScript, Python and Rust files of the Go
 // module at root that slopelint lints, as absolute paths. Untracked files and
 // modules outside Git have none.
 func moduleScriptFiles(root string) ([]string, error) {
@@ -29,7 +29,7 @@ func moduleScriptFiles(root string) ([]string, error) {
 
 	index, err := repoAnalysisGitIndex(root, scriptPathspecs)
 	if err != nil {
-		return nil, fmt.Errorf("list TypeScript and Python files: %w", err)
+		return nil, fmt.Errorf("list TypeScript, Python and Rust files: %w", err)
 	}
 
 	var files []string
@@ -269,7 +269,7 @@ func collectScriptCodeReviewDeclarations(
 
 	var declarations []codeReviewDeclaration
 
-	add := func(start int, source []string, items []codeReviewPositionedItem) error {
+	add := func(start int, test bool, source []string, items []codeReviewPositionedItem) error {
 		if len(items) == 0 {
 			return nil
 		}
@@ -278,7 +278,7 @@ func collectScriptCodeReviewDeclarations(
 			Location: fmt.Sprintf("%s:%d", filename, start),
 			Language: outline.LanguageFor(filename),
 			File:     filepath.Base(filename),
-			Test:     file.Test,
+			Test:     test,
 			Source:   numberedCodeReviewSource(source),
 		}, items, policy)
 		declarations = append(declarations, declaration)
@@ -288,7 +288,9 @@ func collectScriptCodeReviewDeclarations(
 
 	for _, decl := range file.Decls {
 		items := codeReviewCommentItems(groups, decl.StartLine, decl.EndLine)
-		if err := add(decl.StartLine, lines[decl.StartLine-1:decl.EndLine], items); err != nil {
+
+		source := lines[decl.StartLine-1 : decl.EndLine]
+		if err := add(decl.StartLine, file.Test || decl.Test, source, items); err != nil {
 			return nil, err
 		}
 	}
@@ -299,6 +301,7 @@ func collectScriptCodeReviewDeclarations(
 	for _, unit := range units {
 		if err := add(
 			unit.StartLine,
+			false,
 			lines[unit.StartLine-1:unit.EndLine],
 			handled[unit],
 		); err != nil {
@@ -306,10 +309,7 @@ func collectScriptCodeReviewDeclarations(
 		}
 	}
 
-	gap := "// ..."
-	if outline.LanguageFor(filename) == outline.Python {
-		gap = "# ..."
-	}
+	gap := codeReviewGap(outline.LanguageFor(filename))
 
 	if err := addScriptTests(file.Tests, lines, add, gap, filename); err != nil {
 		return nil, err
@@ -325,10 +325,19 @@ func collectScriptCodeReviewDeclarations(
 	return append(declarations, testGroups...), err
 }
 
+// codeReviewGap is the line that marks code left out of a request.
+func codeReviewGap(language outline.Language) string {
+	if language == outline.Python {
+		return "# ..."
+	}
+
+	return "// ..."
+}
+
 func addScriptTests(
 	tests []outline.Test,
 	lines []string,
-	add func(int, []string, []codeReviewPositionedItem) error,
+	add func(int, bool, []string, []codeReviewPositionedItem) error,
 	gap string,
 	filename string,
 ) error {
@@ -342,7 +351,7 @@ func addScriptTests(
 			position: scriptPosition(filename, test.Pos),
 		}
 
-		if err := add(test.StartLine, source, []codeReviewPositionedItem{item}); err != nil {
+		if err := add(test.StartLine, true, source, []codeReviewPositionedItem{item}); err != nil {
 			return err
 		}
 	}
@@ -355,7 +364,7 @@ func addScriptTests(
 func addSplitHelpers(
 	helpers []outline.SplitHelper,
 	lines []string,
-	add func(int, []string, []codeReviewPositionedItem) error,
+	add func(int, bool, []string, []codeReviewPositionedItem) error,
 	gap string,
 	filename string,
 ) error {
@@ -394,7 +403,7 @@ func addSplitHelpers(
 			})
 		}
 
-		if err := add(caller.StartLine, source, items); err != nil {
+		if err := add(caller.StartLine, false, source, items); err != nil {
 			return err
 		}
 	}

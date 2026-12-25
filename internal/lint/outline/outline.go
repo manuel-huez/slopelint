@@ -1,6 +1,6 @@
 // Package outline describes source files in a language-neutral shape: their
 // functions, types, comment groups, and top-level declarations. Go fills it
-// from go/ast; TypeScript and Python fill it from tree-sitter syntax trees,
+// from go/ast; TypeScript, Python and Rust fill it from tree-sitter syntax trees,
 // which also yield the structural smells their syntax alone proves.
 package outline
 
@@ -18,6 +18,7 @@ const (
 	Go         Language = "go"
 	TypeScript Language = "typescript"
 	Python     Language = "python"
+	Rust       Language = "rust"
 )
 
 // Pos is a source position. Line and Column are 1-based; Column counts bytes.
@@ -45,8 +46,8 @@ type File struct {
 	Blocks []Block
 	Smells []Smell
 	// SplitHelpers are file-local functions that one other top-level
-	// function calls once. TypeScript only: Python modules import and
-	// tests patch even underscore names.
+	// function calls once. TypeScript and Rust only: Python modules import
+	// and tests patch even underscore names.
 	SplitHelpers []SplitHelper
 	// Imports are module imports used to detect cross-file import cycles.
 	Imports []Import
@@ -83,9 +84,11 @@ type Func struct {
 	// included. Formatting does not change it, unlike a line count.
 	Statements int
 	// Callback marks a function its file only passes as a value and never
-	// calls, as when it is registered with a framework, which then fixes
-	// its parameters. TypeScript and Python only.
+	// calls, as when it is registered with a framework, or a method of a Rust
+	// trait impl. Its parameters are then fixed elsewhere. Unset for Go.
 	Callback bool
+	// Test marks test code inside a production Rust file.
+	Test bool
 	// Largest are the top-level statements that hold the most statements,
 	// so a long function's report names where its size is.
 	Largest []StatementBlock
@@ -150,6 +153,16 @@ type Comment struct {
 type Decl struct {
 	StartLine int
 	EndLine   int
+	// Test marks test code inside a production Rust file.
+	Test bool
+}
+
+type lineRanges []Decl
+
+func (ranges lineRanges) hold(line int) bool {
+	return slices.ContainsFunc(ranges, func(each Decl) bool {
+		return each.StartLine <= line && line <= each.EndLine
+	})
 }
 
 // Compare orders declarations by first line, for slices.SortFunc.
@@ -157,7 +170,7 @@ func (decl Decl) Compare(other Decl) int {
 	return decl.StartLine - other.StartLine
 }
 
-// LanguageFor returns the language of a TypeScript or Python file that
+// LanguageFor returns the language of a TypeScript, Python or Rust file that
 // slopelint lints, or "" for other files, including declaration files and
 // generated or minified bundles named by convention.
 func LanguageFor(name string) Language {
@@ -171,6 +184,8 @@ func LanguageFor(name string) Language {
 		return TypeScript
 	case strings.HasSuffix(base, ".py"):
 		return Python
+	case strings.HasSuffix(base, ".rs"):
+		return Rust
 	default:
 		return ""
 	}
@@ -198,6 +213,8 @@ func Generated(src []byte) bool {
 // TestFile reports a test or test-support file. It mirrors each
 // ecosystem's test discovery: Go _test.go files, Jest and Vitest names and
 // __tests__ directories, pytest names, tests directories, and conftest.py.
+// Cargo builds tests and benches directories apart from the crate; a tests.rs
+// or _test.rs module holds the unit tests of the file beside it.
 func TestFile(name string) bool {
 	name = strings.ReplaceAll(name, "\\", "/")
 	dirs := strings.Split(path.Dir(name), "/")
@@ -211,6 +228,8 @@ func TestFile(name string) bool {
 
 		return strings.HasSuffix(stem, ".test") || strings.HasSuffix(stem, ".spec") ||
 			slices.Contains(dirs, "__tests__")
+	case Rust:
+		return rsTestFile.MatchString(name)
 	case Python:
 	}
 

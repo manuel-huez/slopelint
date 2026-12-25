@@ -40,6 +40,15 @@ type checker struct {
 type branchRules struct{ *checker }
 
 func (w *walker) finishSmells(root *ts.Node) {
+	if w.language == Rust {
+		// Clippy reports the branches and aliases these rules look for.
+		if !w.file.Test {
+			w.rust.splitHelpers(root)
+		}
+
+		return
+	}
+
 	c := &checker{syntax: w.syntax, language: w.language, comments: w.comments}
 	c.walk(root)
 
@@ -83,7 +92,7 @@ func (s syntax) statements(list *ts.Node) []*ts.Node {
 
 	for index := range list.NamedChildCount() {
 		child := list.NamedChild(index)
-		if child.Type(s.grammar) != commentNode && child != value {
+		if !isComment(child.Type(s.grammar)) && child != value {
 			out = append(out, child)
 		}
 	}
@@ -366,7 +375,7 @@ func (c branchRules) caseHeader(clause *ts.Node) string {
 		return c.oneLine(value)
 	}
 
-	return "default"
+	return defaultName
 }
 
 func (s syntax) jump(stmt *ts.Node) bool {

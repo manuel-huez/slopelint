@@ -16,9 +16,11 @@ func (w *walker) statements(node *ts.Node) int {
 
 	for index := range node.NamedChildCount() {
 		child := node.NamedChild(index)
-		if kind := child.Type(w.grammar); kind != commentNode &&
+		if kind := child.Type(w.grammar); !isComment(child.Type(w.grammar)) &&
 			(inBlock || strings.HasSuffix(kind, "_statement")) {
 			count += w.statementSize(child)
+		} else if kind == rsMatchNode {
+			count += w.caseSize(child)
 		} else if !w.separateDef(child) {
 			count += w.statements(child)
 		}
@@ -35,26 +37,37 @@ func (w *walker) statementSize(node *ts.Node) int {
 		return 1
 	}
 
-	kind := node.Type(w.grammar)
-	if kind != tsSwitchNode && kind != "match_statement" {
-		return 1 + w.statements(node)
+	switch node.Type(w.grammar) {
+	case tsSwitchNode, "match_statement", rsMatchNode:
+		return 1 + w.caseSize(node)
+	case rsAttributeNode, "empty_statement":
+		return 0
+	case rsLetNode:
+		// `let ... else { return }` is one step, as a Go error check is.
+		if other := w.field(node, rsElseField); other != nil && w.statements(other) == 1 {
+			return w.statements(node)
+		}
 	}
 
+	return 1 + w.statements(node)
+}
+
+func (w *walker) caseSize(node *ts.Node) int {
 	body := w.field(node, "body")
 	if body == nil {
-		return 1 + w.statements(node)
+		return w.statements(node)
 	}
 
 	cases, longest := 0, 0
 
 	for index := range body.NamedChildCount() {
-		if clause := body.NamedChild(index); clause.Type(w.grammar) != commentNode {
+		if clause := body.NamedChild(index); !isComment(clause.Type(w.grammar)) {
 			cases++
 			longest = max(longest, w.caseStatements(clause))
 		}
 	}
 
-	return 1 + cases + longest
+	return cases + longest
 }
 
 func (w *walker) caseStatements(clause *ts.Node) int {
@@ -63,13 +76,21 @@ func (w *walker) caseStatements(clause *ts.Node) int {
 	}
 
 	value := w.field(clause, "value")
+	if clause.Type(w.grammar) == rsArmNode {
+		if value.Type(w.grammar) == pyBlockNode {
+			return w.statements(value)
+		}
+
+		return w.statementSize(value)
+	}
+
 	count := 0
 
 	for index := range clause.NamedChildCount() {
 		if child := clause.NamedChild(
 			index,
 		); child != value &&
-			child.Type(w.grammar) != commentNode {
+			!isComment(child.Type(w.grammar)) {
 			count += w.statementSize(child)
 		}
 	}
@@ -86,7 +107,7 @@ func (w *walker) largestStatements(node *ts.Node) []StatementBlock {
 	var blocks []StatementBlock
 
 	for index := range body.NamedChildCount() {
-		if child := body.NamedChild(index); child.Type(w.grammar) != commentNode {
+		if child := body.NamedChild(index); !isComment(child.Type(w.grammar)) {
 			blocks = append(blocks, StatementBlock{
 				Line:       int(child.StartPoint().Row) + 1,
 				Statements: w.statementSize(child),
@@ -263,5 +284,8 @@ func (w *walker) reusedIn(scope, def *ts.Node) bool {
 }
 
 func (w *walker) separateDef(node *ts.Node) bool {
-	return w.separateDefs[node.StartByte()] && node.Type(w.grammar) == pyFunctionNode
+	kind := node.Type(w.grammar)
+
+	// A nested Rust fn cannot use the names around it.
+	return kind == rsFunctionNode || w.separateDefs[node.StartByte()] && kind == pyFunctionNode
 }

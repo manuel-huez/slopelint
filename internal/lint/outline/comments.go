@@ -7,6 +7,8 @@ import (
 	ts "github.com/odvcencio/gotreesitter"
 )
 
+const ignoreMarker = "slopelint:ignore"
+
 var suppressionPrefixes = map[Language][]string{
 	TypeScript: {
 		"@ts-ignore",
@@ -15,7 +17,7 @@ var suppressionPrefixes = map[Language][]string{
 		"eslint-disable",
 		"oxlint-disable",
 		"biome-ignore",
-		"slopelint:ignore",
+		ignoreMarker,
 	},
 	Python: {
 		"noqa",
@@ -23,13 +25,15 @@ var suppressionPrefixes = map[Language][]string{
 		"pylint: disable",
 		"pyright: ignore",
 		"pragma: no cover",
-		"slopelint:ignore",
+		ignoreMarker,
 	},
+	Rust: {ignoreMarker},
 }
 
 // directivePrefixes are tool instructions that are not prose: TypeScript
 // triple-slash references, source maps, and lint re-enables; Python type
-// comments and formatter switches. Suppressions win over them.
+// comments and formatter switches; Rust docs of the file or module around
+// them. Suppressions win over them.
 var directivePrefixes = map[Language][]string{
 	TypeScript: {
 		"/ <reference",
@@ -40,6 +44,7 @@ var directivePrefixes = map[Language][]string{
 		"oxlint-enable",
 	},
 	Python: {"!", "-*-", "type:", "fmt:", "pylint: enable"},
+	Rust:   {"!"},
 }
 
 // judgeComment reports whether review judges a comment and whether it is a
@@ -163,15 +168,23 @@ func leadingComments(groups []commentGroup) map[int]int {
 // that ends on the line above it. Adjacent statements form one declaration,
 // as a Go import or var block does, so an import keeps the sys.path change
 // above it. A module docstring documents the file, as a Go package comment
-// does, so it starts none.
+// does, so it starts none. The members of a Rust impl, trait, or module are
+// declarations of their own, so an edit to one leaves the others alone.
 func (w *walker) declarations(root *ts.Node, docs map[int]int) {
 	for index := range root.NamedChildCount() {
 		node := root.NamedChild(index)
-		if node.Type(w.grammar) == commentNode || node == w.moduleDoc {
+		if isComment(node.Type(w.grammar)) || node == w.moduleDoc {
 			continue
 		}
 
 		decl := Decl{StartLine: int(node.StartPoint().Row) + 1, EndLine: w.endLine(node)}
+		decl.Test = w.testCode.hold(decl.StartLine)
+
+		items := w.rust.members(node)
+		if items != nil {
+			decl.EndLine = w.pos(items).Line
+		}
+
 		if start, ok := docs[decl.StartLine]; ok {
 			decl.StartLine = start
 		}
@@ -179,11 +192,15 @@ func (w *walker) declarations(root *ts.Node, docs map[int]int) {
 		if last := len(
 			w.file.Decls,
 		) - 1; last >= 0 &&
-			w.file.Decls[last].EndLine+1 >= decl.StartLine {
+			w.file.Decls[last].EndLine+1 >= decl.StartLine &&
+			w.file.Decls[last].Test == decl.Test {
 			w.file.Decls[last].EndLine = decl.EndLine
-			continue
+		} else {
+			w.file.Decls = append(w.file.Decls, decl)
 		}
 
-		w.file.Decls = append(w.file.Decls, decl)
+		if items != nil {
+			w.declarations(items, docs)
+		}
 	}
 }

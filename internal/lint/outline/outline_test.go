@@ -46,10 +46,21 @@ func summary(file File) []string {
 		out = append(out, fmt.Sprintf("decl %d-%d", decl.StartLine, decl.EndLine))
 	}
 
+	return append(out, eventSummary(file)...)
+}
+
+func eventSummary(file File) []string {
+	var out []string
+
 	for _, test := range file.Tests {
+		context := make([]string, len(test.Context))
+		for index, each := range test.Context {
+			context[index] = fmt.Sprintf("{%d %d}", each.StartLine, each.EndLine)
+		}
+
 		out = append(
 			out,
-			fmt.Sprintf("test %d-%d ctx %v", test.StartLine, test.EndLine, test.Context),
+			fmt.Sprintf("test %d-%d ctx %v", test.StartLine, test.EndLine, context),
 		)
 	}
 
@@ -109,6 +120,54 @@ const o = { p: () => 1, q() {} }
 				"comment 1-1", "comment 3-3", "comment 5-5", "comment 8-8!",
 				// Statements without a blank line between join one declaration.
 				"decl 3-15",
+			},
+		},
+		{
+			name: "src/lib.rs",
+			src: `//! Crate doc.
+
+/// Doc a.
+/// Doc b.
+#[allow(dead_code)]
+pub(crate) async fn load(&self, a: &str) -> Result<u8> {
+    let _ = drop_it(a);
+    let _ = keep(a)?;
+    let Some(b) = find(a) else { return Err(missing()) };
+    match read(a) {
+        Ok(v) => v,
+        Err(e) if e.is_gone() => return Ok(0),
+        Err(e) => return Err(e.into()),
+    }
+}
+
+impl fmt::Display for Store<'_> {
+    // why
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result { Ok(()) }
+
+    fn other() {}
+}
+
+impl<T> Store<T> {
+    fn size(&self) -> usize { self.text.parse::<usize>().unwrap_or(0) }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    #[tokio::test]
+    async fn waits() {
+        let _ = drop_it("a");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+`,
+			want: []string{
+				"func load:1@:6 s8", "func fmt:1@Display for Store:19 s1",
+				"func other:0@Display for Store:21 s0", "func size:0@Store:25 s1",
+				"func waits:0@:31 s2",
+				"comment 3-4", "comment 5-5!", "comment 18-18",
+				"decl 3-15", "decl 17-19", "decl 21-21", "decl 24-25", "decl 28-34",
+				"test 30-34 ctx []", "sleep 33",
+				"handler 7-7 in 3-15", "handler 12-12 in 3-15", "handler 25-25 in 25-25",
 			},
 		},
 		{
@@ -311,6 +370,10 @@ func TestFileClassification(t *testing.T) {
 		"tests/helpers.py":      {Python, true},
 		"pkg/conftest.py":       {Python, true},
 		"pkg/a.py":              {Python, false},
+		"src/lib.rs":            {Rust, false},
+		"src/cache/tests.rs":    {Rust, true},
+		"src/lib_test.rs":       {Rust, true},
+		"tests/api.rs":          {Rust, true},
 		"cmd/main.go":           {},
 		"cmd/main_test.go":      {test: true},
 		"web/tests/fixtures.ts": {TypeScript, false},
@@ -346,6 +409,10 @@ func TestParseBlocks(t *testing.T) {
 		"a.test.ts": {
 			src:  "describe('d', () => {\n  it('works', () => {\n    const h = () => 1\n  })\n})\n",
 			want: []string{"it 'works'@2 it('works', () => {\n  const h = () => 1\n})"},
+		},
+		"lib.rs": {
+			src:  "impl K {\n    /// Doc.\n    #[inline]\n    pub(crate) fn m(&self) { // x\n        1\n    }\n}\n",
+			want: []string{"K.m@4 fn m(&self) {\n    1\n}"},
 		},
 		"mod.py": {
 			src:  "class K:\n    def m(self):\n        \"\"\"Doc.\"\"\"\n        def inner():\n            pass  # why\n        return inner\n",

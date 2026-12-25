@@ -50,6 +50,7 @@ type codeReviewPolicy struct {
 	Go         int `json:"go,omitempty"`
 	TypeScript int `json:"typescript,omitempty"`
 	Python     int `json:"python,omitempty"`
+	Rust       int `json:"rust,omitempty"`
 	// GoTestGroups and ScriptTestGroups version the repeated-steps prompt.
 	GoTestGroups     int `json:"go_test_groups,omitempty"`
 	ScriptTestGroups int `json:"script_test_groups,omitempty"`
@@ -66,6 +67,7 @@ const (
 	// must name why no clean change exists. A finding needs two votes; see
 	// combineFindingVotes.
 	codeReviewLanguageVersion = 4
+	codeReviewRustVersion     = 1
 	// codeReviewTestGroupVersion 2 asks each group twice; see
 	// combineTestGroupVotes.
 	codeReviewTestGroupVersion = 2
@@ -79,6 +81,7 @@ var codeReviewCurrentPolicy = codeReviewPolicy{
 	Go:                 codeReviewLanguageVersion,
 	TypeScript:         codeReviewLanguageVersion,
 	Python:             codeReviewLanguageVersion,
+	Rust:               codeReviewRustVersion,
 	GoTestGroups:       codeReviewTestGroupVersion,
 	ScriptTestGroups:   codeReviewTestGroupVersion,
 	GoSplitHelpers:     codeReviewSplitHelperVersion,
@@ -173,7 +176,7 @@ type codeReviewItem struct {
 }
 
 // codeReviewRequest is one top-level declaration with numbered source lines.
-// ID is the cache key. File is the base name of a TypeScript or Python file,
+// ID is the cache key. File is the base name of a file in another language than Go,
 // which can decide a verdict, as for re-exports in __init__.py.
 type codeReviewRequest struct {
 	ID       string
@@ -832,6 +835,8 @@ func (policy codeReviewPolicy) forRequest(request codeReviewRequest) codeReviewP
 		family.Go = policy.Go
 	case request.Language == outline.TypeScript:
 		family.TypeScript = policy.TypeScript
+	case request.Language == outline.Rust:
+		family.Rust = policy.Rust
 	default:
 		family.Python = policy.Python
 	}

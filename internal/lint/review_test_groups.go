@@ -171,10 +171,7 @@ func newTestGroupDeclaration(
 		language = outline.Go
 	}
 
-	gap := "// ..."
-	if language == outline.Python {
-		gap = "# ..."
-	}
+	gap := codeReviewGap(language)
 
 	var (
 		source []string

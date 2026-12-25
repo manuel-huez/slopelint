@@ -16,9 +16,11 @@ type Block struct {
 	Symbol string
 	Pos    Pos
 	// Content runs from the start of the line that names the block to its
-	// end, without comments, docstrings, a leading export, and the first
+	// end, without comments, docstrings, a leading export or pub, and the first
 	// line's indentation, so a method and a function compare alike.
 	Content string
+	// Test marks test code inside a production Rust file.
+	Test bool
 }
 
 type pendingBlock struct {
@@ -80,11 +82,13 @@ func (w *walker) finishBlocks() {
 		// that is not compare alike.
 		content := blockContent(w.src[:pending.node.EndByte()], start, comment)
 		content = strings.TrimPrefix(strings.TrimPrefix(content, "export "), "default ")
+		content = rsVisibility.ReplaceAllString(content, "")
 
 		w.file.Blocks = append(w.file.Blocks, Block{
 			Symbol:  symbol,
 			Pos:     w.pos(pending.anchor),
 			Content: content,
+			Test:    w.testCode.hold(w.pos(pending.anchor).Line),
 		})
 	}
 }

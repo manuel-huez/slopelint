@@ -119,6 +119,80 @@ func resolvePackageMetadata(
 	return targets, byImportPath, nil
 }
 
+// patternsAtTheirRepository moves a scan of directories outside the source root
+// of dir to the root they share, so it runs, and uses that repository's shared
+// cache, as it would there.
+func patternsAtTheirRepository(patterns []string, dir string) ([]string, string, error) {
+	home, err := findSourceRoot(dir)
+	if err != nil {
+		return nil, "", err
+	}
+
+	root, moved := "", make([]string, len(patterns))
+
+	for index, pattern := range patterns {
+		folder, tree := strings.CutSuffix(pattern, "/...")
+		if !filepath.IsAbs(folder) {
+			if folder != ".." && !strings.HasPrefix(folder, "../") {
+				return patterns, dir, nil
+			}
+
+			folder = filepath.Join(dir, folder)
+		}
+
+		target, relative, err := folderInSourceRoot(folder)
+		if err != nil {
+			return nil, "", err
+		}
+
+		if isWithin(home, folder) {
+			return patterns, dir, nil
+		}
+
+		if root != "" && target != root {
+			return nil, "", errors.New("scan one repository at a time")
+		}
+
+		root, moved[index] = target, "./"+relative
+		if tree {
+			moved[index] = strings.TrimSuffix(moved[index], "/.") + "/..."
+		}
+	}
+
+	if root == "" {
+		return patterns, dir, nil
+	}
+
+	return moved, root, nil
+}
+
+func folderInSourceRoot(folder string) (string, string, error) {
+	folder, err := filepath.Abs(folder)
+	if err != nil {
+		return "", "", err
+	}
+
+	root, err := findSourceRoot(folder)
+	if err != nil {
+		return "", "", err
+	}
+
+	relative, err := filepath.Rel(root, folder)
+
+	return root, filepath.ToSlash(relative), err
+}
+
+func isWithin(root, path string) bool {
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return false
+	}
+
+	relative, err := filepath.Rel(root, absolute)
+
+	return err == nil && filepath.IsLocal(relative)
+}
+
 // patternHasGoFiles reports whether a directory pattern such as ./web/...
 // holds a Go file of the main module. Import-path patterns are kept.
 func patternHasGoFiles(pattern, dir string) bool {
@@ -127,7 +201,9 @@ func patternHasGoFiles(pattern, dir string) bool {
 		return true
 	}
 
-	root = filepath.Join(dir, root)
+	if !filepath.IsAbs(root) {
+		root = filepath.Join(dir, root)
+	}
 
 	// A go.mod below the module root starts another module, which go list
 	// leaves out.

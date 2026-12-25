@@ -472,8 +472,7 @@ func similarityLanguage(relativePath string) outline.Language {
 }
 
 // similarityDescribed reports a block file the description channel covers.
-// Its prompts describe Go, so TypeScript and Python blocks match by source
-// only.
+// Its prompts describe Go, so blocks of other languages match by source only.
 func similarityDescribed(relativePath string) bool {
 	return similarityLanguage(relativePath) == outline.Go
 }
@@ -815,8 +814,8 @@ func collectSimilaritySourceFileBlocks(
 	return collectSimilarityFileBlocks(&pkg, file, root)
 }
 
-// collectSimilarityScriptBlocks returns the blocks of a TypeScript or
-// Python file. Go's scanner tokenizes their comment-free content closely
+// collectSimilarityScriptBlocks returns the blocks of a TypeScript, Python
+// or Rust file. Go's scanner tokenizes their comment-free content closely
 // enough for the token minimum and the reported structure score.
 func collectSimilarityScriptBlocks(source similarityBlockSourceFile) ([]*similarityBlock, error) {
 	content, err := os.ReadFile(source.absolutePath)
@@ -837,7 +836,7 @@ func collectSimilarityScriptBlocks(source similarityBlockSourceFile) ([]*similar
 			block.Symbol,
 			block.Content,
 			scriptPosition(source.absolutePath, block.Pos),
-			file.Test,
+			file.Test || block.Test,
 		); each != nil {
 			blocks = append(blocks, each)
 		}

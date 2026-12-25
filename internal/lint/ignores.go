@@ -159,12 +159,15 @@ func goIgnoreComments(data []byte) ([]sourceComment, []int) {
 	}
 }
 
-// scriptIgnoreComments scans TypeScript and Python by line. Decorators and
-// comment lines do not count as code.
 func scriptIgnoreComments(file string, data []byte) ([]sourceComment, []int) {
-	marker := "//"
-	if filepath.Ext(file) == ".py" {
-		marker = "#"
+	// notCode starts comments, decorators, and Rust attributes.
+	marker, notCode := "//", []string{"//", "/*", "*", "@"}
+
+	switch filepath.Ext(file) {
+	case ".py":
+		marker, notCode = "#", []string{"#", "@"}
+	case ".rs":
+		notCode = []string{"//", "/*", "#"}
 	}
 
 	var (
@@ -186,8 +189,9 @@ func scriptIgnoreComments(file string, data []byte) ([]sourceComment, []int) {
 			}
 		}
 
-		if text != "" && !strings.HasPrefix(text, marker) && !strings.HasPrefix(text, "@") &&
-			(marker != "//" || !strings.HasPrefix(text, "/*") && !strings.HasPrefix(text, "*")) {
+		if text != "" && !slices.ContainsFunc(notCode, func(prefix string) bool {
+			return strings.HasPrefix(text, prefix)
+		}) {
 			codeLines = append(codeLines, index+1)
 		}
 	}

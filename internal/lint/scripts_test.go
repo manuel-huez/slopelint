@@ -170,6 +170,51 @@ func TestScriptOnlyRepositoryWithoutGoModule(t *testing.T) {
 	}
 }
 
+// TestScanFromOutsideTheRepository checks that naming a repository's folder
+// from elsewhere scans it as a run inside it does.
+func TestScanFromOutsideTheRepository(t *testing.T) {
+	t.Parallel()
+
+	first, second := t.TempDir(), t.TempDir()
+	for _, dir := range []string{first, second} {
+		writeFile(t, filepath.Join(dir, "go.mod"), "module example.com/m\n\ngo 1.26\n")
+		writeFile(t, filepath.Join(dir, "a.go"), "package m\n\nfunc F(a bool) bool {\n"+
+			"	if a {\n		return true\n	}\n\n	return false\n}\n")
+		writeFile(t, filepath.Join(dir, "src", "lib.rs"), "fn f(\n")
+		initTestGitRepository(t, dir)
+	}
+
+	for _, test := range []struct {
+		dir      string
+		patterns []string
+	}{
+		{first, []string{"./..."}},
+		{first, []string{first + "/..."}},
+		{second, []string{first + "/..."}},
+		{second, []string{first, first + "/src"}},
+	} {
+		issues, err := LintRepository(t.Context(), test.patterns, test.dir, Options{}, nil)
+		if err != nil {
+			t.Fatalf("%v: %v", test.patterns, err)
+		}
+
+		var kinds []string
+		for _, issue := range issues {
+			kinds = append(kinds, issue.Kind)
+		}
+
+		if want := []string{"boolean_ceremony", "parse_error"}; !slices.Equal(kinds, want) {
+			t.Errorf("%v in %s: findings = %v, want %v", test.patterns, test.dir, kinds, want)
+		}
+	}
+
+	if _, err := LintRepository(
+		t.Context(), []string{first, second}, t.TempDir(), Options{}, nil,
+	); err == nil {
+		t.Error("one scan of two repositories succeeded")
+	}
+}
+
 // TestCodeReviewKeysFollowOwnFamily checks that each prompt family's version
 // change selects new records only for that family's requests, so tuned
 // verdicts of other languages and item kinds stay cached.
@@ -197,6 +242,7 @@ func TestCodeReviewKeysFollowOwnFamily(t *testing.T) {
 		"TypeScript test group": request(outline.TypeScript, "", group),
 		"Python test":           request(outline.Python, codeReviewTestItem, nil),
 		"Python test group":     request(outline.Python, "", group),
+		"Rust comment":          request(outline.Rust, "", comment),
 	}
 
 	key := func(policy codeReviewPolicy, request codeReviewRequest) string {
@@ -217,6 +263,7 @@ func TestCodeReviewKeysFollowOwnFamily(t *testing.T) {
 		{func(policy *codeReviewPolicy) { policy.Go++ }, []string{"Go comment", "Go test"}},
 		{func(policy *codeReviewPolicy) { policy.TypeScript++ }, []string{"TypeScript comment", "TypeScript error"}},
 		{func(policy *codeReviewPolicy) { policy.Python++ }, []string{"Python test"}},
+		{func(policy *codeReviewPolicy) { policy.Rust++ }, []string{"Rust comment"}},
 		{func(policy *codeReviewPolicy) { policy.GoTestGroups++ }, []string{"Go test group"}},
 		{
 			func(policy *codeReviewPolicy) { policy.ScriptTestGroups++ },

@@ -9,7 +9,8 @@ import (
 
 // Handler is one place where production code catches an error and may drop
 // it: a TypeScript catch clause or promise .catch callback, or a Python
-// except clause or contextlib.suppress block. Handlers that raise again on every
+// except clause or contextlib.suppress block, or a Rust expression that drops
+// an Err or replaces it. Handlers that raise again on every
 // path are left out; review judges the rest.
 type Handler struct {
 	Pos       Pos
@@ -97,7 +98,7 @@ func (s syntax) outermostDecl(node *ts.Node) Decl {
 
 	for current := node; current != nil && current.Parent() != nil; current = current.Parent() {
 		kind := current.Type(s.grammar)
-		if tsFunctionKinds[kind] || kind == pyFunctionNode {
+		if tsFunctionKinds[kind] || kind == pyFunctionNode || kind == rsFunctionNode {
 			outer = current
 		}
 

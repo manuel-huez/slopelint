@@ -352,7 +352,9 @@ func validSimilarityCachedBlockLocation(block similarityCachedBlock) bool {
 	}
 
 	return block.Identity == block.RelativePath+"::"+block.Symbol &&
-		block.IsTest == outline.TestFile(block.RelativePath) &&
+		// Rust production files hold test blocks too.
+		(block.IsTest == outline.TestFile(block.RelativePath) ||
+			block.IsTest && outline.LanguageFor(block.RelativePath) == outline.Rust) &&
 		block.PackageDir == packageDir
 }
 

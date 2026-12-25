@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"List eligible script file paths from a repository or return an error.","flow_signature":"Finds Git index entries, filters by language and worktree presence, then sorts file paths.","boundary_signature":"Non-Git locations return the location error, or nil error when location lookup succeeds."}

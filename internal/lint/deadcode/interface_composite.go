@@ -34,19 +34,23 @@ func literalFields(
 	}
 }
 
+// compositeLitField returns the field a key names, which an embedded struct
+// may declare.
 func compositeLitField(structType *types.Struct, key ast.Expr) *types.Var {
 	ident, ok := key.(*ast.Ident)
 	if !ok || ident == nil {
 		return nil
 	}
 
-	for field := range structType.Fields() {
-		if field != nil && field.Name() == ident.Name {
-			return field
-		}
+	if structType.NumFields() == 0 {
+		return nil
 	}
 
-	return nil
+	pkg := structType.Field(0).Pkg()
+	obj, _, _ := types.LookupFieldOrMethod(structType, false, pkg, ident.Name)
+	field, _ := obj.(*types.Var)
+
+	return field
 }
 
 func compositeLitFieldName(key ast.Expr) string {

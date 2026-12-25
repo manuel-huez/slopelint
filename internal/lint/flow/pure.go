@@ -278,19 +278,12 @@ func (b *expressionBuilder) structValue(lit *ast.CompositeLit) *term {
 	out := b.intern(termKey{op: token.LBRACE})
 
 	for index, item := range lit.Elts {
-		field := fields.Field(index)
-
-		if kv, ok := item.(*ast.KeyValueExpr); ok {
-			id, _ := kv.Key.(*ast.Ident)
-			field, _ = b.q.info.Uses[id].(*types.Var)
-			item = kv.Value
-		}
-
-		if field == nil || !b.q.preservesValue(field.Type(), item) {
+		field, value := astutil.LiteralField(fields, index, item)
+		if field == nil || !b.q.preservesValue(field.Type(), value) {
 			return nil
 		}
 
-		val := b.build(item)
+		val := b.build(value)
 		if val == nil {
 			return nil
 		}

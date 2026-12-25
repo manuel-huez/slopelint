@@ -48,21 +48,12 @@ func (m *algorithmModel) record(lit *ast.CompositeLit) string {
 	fields := make([]string, 0, len(lit.Elts))
 
 	for i, expr := range lit.Elts {
-		field := record.Field(i)
-		if pair, keyed := expr.(*ast.KeyValueExpr); keyed {
-			field, ok = identObject(m.info, pair.Key).(*types.Var)
-			if !ok {
-				return ""
-			}
-
-			expr = pair.Value
-		}
-
-		if behaviorPointerLike(field.Type()) {
+		field, element := astutil.LiteralField(record, i, expr)
+		if field == nil || behaviorPointerLike(field.Type()) {
 			return ""
 		}
 
-		value := m.expr(expr)
+		value := m.expr(element)
 		canonical = canonical && (algorithmScalar(field.Type()) || m.facts.utc[value])
 		fields = append(fields, algorithmOp(field.Name(), value))
 	}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Updates file smell and helper results using language-specific analysis.","flow_signature":"Rust splits helpers only for non-test files; other languages run the checker and append its results.","boundary_signature":"Rust returns early; TypeScript local rules run only for non-test files."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extracts the final path component used as an attribute name.","flow_signature":"The first nested child is inspected; scoped paths use their name field, then source text is returned.","boundary_signature":"A nil path yields the source text of nil."}

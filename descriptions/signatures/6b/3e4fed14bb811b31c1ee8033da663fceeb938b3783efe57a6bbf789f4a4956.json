@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the body node for Rust item types that contain members.","flow_signature":"Implementation, trait, and module nodes return their body field; other node types return nil.","boundary_signature":""}

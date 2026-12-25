@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports identifier-based calls found in Rust token sequences to a callback.","flow_signature":"Adjacent children must be an identifier and parenthesized token sequence before their text is reported.","boundary_signature":"A preceding dot prefixes the reported name with a dot."}

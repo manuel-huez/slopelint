@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether an attribute marks code as test-related.","flow_signature":"Known non-configuration attributes use a lookup; configuration attributes require a test identifier and no not-test text.","boundary_signature":"Configuration text containing not(test) always returns false."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a handler span and enclosing unit when a node meets a drop condition.","flow_signature":"Node kind selects a drop check; qualifying nodes produce a handler with position and adjusted unit span.","boundary_signature":"Nodes that do not meet a drop condition append no handler."}

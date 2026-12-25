@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a function meets the code's private visibility conditions.","flow_signature":"Visibility and held test line checks precede owner inspection; qualifying owners return true.","boundary_signature":"Explicit visibility or a held test line returns false."}

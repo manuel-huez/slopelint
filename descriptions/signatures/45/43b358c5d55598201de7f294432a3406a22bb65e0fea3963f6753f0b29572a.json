@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a folder's repository root and slash-normalized relative path.","flow_signature":"The folder becomes absolute, its source root is found, and filepath.Rel computes the returned path.","boundary_signature":"Absolute-path or root lookup errors return empty strings and the error."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a path resolves within the supplied root directory.","flow_signature":"Path is made absolute, made relative to root, then checked for errors and locality.","boundary_signature":"Absolute-path or relative-path errors return false."}

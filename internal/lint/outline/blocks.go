@@ -14,7 +14,9 @@ type Block struct {
 	// Symbol is unique in its file: Name, Receiver.Name, or test "title",
 	// with #2, #3, ... on repeats.
 	Symbol string
-	Pos    Pos
+	// Name is the name of a function; methods and tests have none.
+	Name string
+	Pos  Pos
 	// Content runs from the start of the line that names the block to its
 	// end, without comments, docstrings, a leading export or pub, and the first
 	// line's indentation, so a method and a function compare alike.
@@ -25,6 +27,7 @@ type Block struct {
 
 type pendingBlock struct {
 	symbol string
+	name   string
 	anchor *ts.Node
 	node   *ts.Node
 }
@@ -32,7 +35,7 @@ type pendingBlock struct {
 // block queues node for finishBlocks unless it lies in another block: an
 // inner function is part of its outer block. The walk visits outer nodes
 // first.
-func (w *walker) block(symbol string, anchor, node *ts.Node) {
+func (w *walker) block(symbol, name string, anchor, node *ts.Node) {
 	for parent := node.Parent(); parent != nil; parent = parent.Parent() {
 		if w.blockSpans[[2]uint32{parent.StartByte(), parent.EndByte()}] {
 			return
@@ -44,7 +47,10 @@ func (w *walker) block(symbol string, anchor, node *ts.Node) {
 	}
 
 	w.blockSpans[[2]uint32{node.StartByte(), node.EndByte()}] = true
-	w.blocks = append(w.blocks, pendingBlock{symbol: symbol, anchor: anchor, node: node})
+	w.blocks = append(
+		w.blocks,
+		pendingBlock{symbol: symbol, name: name, anchor: anchor, node: node},
+	)
 }
 
 // NumberRepeat counts name in seen and, from its second use on, returns it
@@ -86,6 +92,7 @@ func (w *walker) finishBlocks() {
 
 		w.file.Blocks = append(w.file.Blocks, Block{
 			Symbol:  symbol,
+			Name:    pending.name,
 			Pos:     w.pos(pending.anchor),
 			Content: content,
 			Test:    w.testCode.hold(w.pos(pending.anchor).Line),

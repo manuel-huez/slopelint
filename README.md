@@ -158,6 +158,7 @@ rustc, and code inside Rust macro calls is not checked.
 | `unassigned_input` | An untagged field read in production with no direct nonzero production assignment or direct test use | ✅ | – | – | – |
 | `field_leak`, `type_tangle` | Two or more outside functions changing, or reading into a changing, field of a guarded struct, over 7 mutually dependent types in a package | ✅ | – | – | – |
 | `module_cycle` | Circular imports between modules | – | ✅ | ✅ | – |
+| `copied_function` | Functions with the same code, apart from their names, that `semantic_duplicate` skips because they are short or in distant folders; needs no model | – | ✅ | ✅ | ✅ |
 | `const_grouping`, `var_grouping`, `type_grouping`, `mixed_const_prefixes` | Declarations to group | ✅ | – | – | – |
 
 Block clones are reported only when one shared function saves at least 1

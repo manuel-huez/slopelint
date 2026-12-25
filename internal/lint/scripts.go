@@ -135,12 +135,41 @@ func lintScriptFiles(files []string, root string, opts Options) ([]Issue, error)
 		issues = append(issues, fileIssues...)
 	}
 
-	cycleIssues, err := checkScriptModuleCycles(files, root)
+	outlines, err := parseScripts(files)
 	if err != nil {
 		return nil, err
 	}
 
-	return append(issues, cycleIssues...), nil
+	cycleIssues, err := checkScriptModuleCycles(files, outlines, root)
+	if err != nil {
+		return nil, err
+	}
+
+	copyIssues, err := checkCopiedFunctions(files, outlines, root)
+
+	return slices.Concat(issues, cycleIssues, copyIssues), err
+}
+
+func parseScripts(files []string) (map[string]outline.File, error) {
+	parsed := make([]outline.File, len(files))
+
+	err := runPackageJobs(len(files), func(index int) error {
+		content, err := os.ReadFile(files[index])
+		if err != nil {
+			return err
+		}
+
+		parsed[index], err = parseReadableScript(files[index], content)
+
+		return err
+	})
+
+	outlines := make(map[string]outline.File, len(files))
+	for index, file := range files {
+		outlines[file] = parsed[index]
+	}
+
+	return outlines, err
 }
 
 func lintScriptFile(name, root string, opts Options) ([]Issue, error) {
@@ -526,12 +555,16 @@ const (
 	minCycleFilePair = 2
 )
 
-func checkScriptModuleCycles(files []string, root string) ([]Issue, error) {
+func checkScriptModuleCycles(
+	files []string,
+	outlines map[string]outline.File,
+	root string,
+) ([]Issue, error) {
 	var prod []string
 
 	for _, file := range files {
 		if !outline.TestFile(file) {
-			prod = append(prod, filepath.Clean(file))
+			prod = append(prod, file)
 		}
 	}
 
@@ -546,10 +579,7 @@ func checkScriptModuleCycles(files []string, root string) ([]Issue, error) {
 		indexByPath[path] = index
 	}
 
-	edges, edgePos, err := buildScriptImportGraph(prod, root, indexByPath)
-	if err != nil {
-		return nil, err
-	}
+	edges, edgePos := buildScriptImportGraph(prod, outlines, root, indexByPath)
 
 	components := smellcheck.StronglyConnectedComponents(edges)
 	if len(components) == 0 {
@@ -571,23 +601,15 @@ func checkScriptModuleCycles(files []string, root string) ([]Issue, error) {
 
 func buildScriptImportGraph(
 	prod []string,
+	outlines map[string]outline.File,
 	root string,
 	indexByPath map[string]int,
-) ([][]int, map[[2]int]outline.Pos, error) {
+) ([][]int, map[[2]int]outline.Pos) {
 	edges := make([][]int, len(prod))
 	edgePos := make(map[[2]int]outline.Pos)
 
 	for index, path := range prod {
-		content, err := os.ReadFile(path)
-		if err != nil {
-			return nil, nil, err
-		}
-
-		parsed, err := parseReadableScript(path, content)
-		if err != nil {
-			return nil, nil, err
-		}
-
+		parsed := outlines[path]
 		if parsed.Generated || len(parsed.Imports) == 0 {
 			continue
 		}
@@ -615,7 +637,7 @@ func buildScriptImportGraph(
 		slices.Sort(edges[index])
 	}
 
-	return edges, edgePos, nil
+	return edges, edgePos
 }
 
 func resolveScriptImportTargets(

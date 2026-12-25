@@ -399,6 +399,10 @@ var ruleGuides = map[string]ruleGuide{
 		"New root contexts where a caller's context is available",
 		"Derive from the context the function or its caller has, such as ctx, cmd.Context() or r.Context(); start root contexts only in main.",
 	},
+	"copied_function": {
+		"The same function written more than once",
+		"Keep one copy and call it from the other places. Constants or types of the same name can differ between the files: pass those in.",
+	},
 	"dead_code": {
 		"Declarations nothing reachable uses, fields no code sets, and fields production code never reads",
 		"Delete them, with the code and tests that only exist for them. A field never set is always its zero value: also delete the branches that test it. For a field never read, delete its assignments but keep any side effects of the values assigned.",

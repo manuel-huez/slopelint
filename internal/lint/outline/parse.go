@@ -538,12 +538,11 @@ func (w *walker) function(node *ts.Node, name string, anchor *ts.Node, receiver 
 	if anchor != nil {
 		fn.Pos = w.pos(anchor)
 
-		symbol := name
-		if receiver != "" {
-			symbol = receiver + "." + name
+		if receiver == "" {
+			w.block(name, name, anchor, node)
+		} else {
+			w.block(receiver+"."+name, "", anchor, node)
 		}
-
-		w.block(symbol, anchor, node)
 	}
 
 	w.file.Funcs = append(w.file.Funcs, fn)

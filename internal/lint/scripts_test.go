@@ -317,3 +317,52 @@ func TestScriptOnlyPatternSkipsGoPackages(t *testing.T) {
 		t.Fatalf("script-only scan missed long_function:\n%s", joinMessages(issues))
 	}
 }
+
+// TestCopiedFunctions covers what semantic_duplicate leaves out: short copies
+// anywhere and long copies in distant folders, under any name.
+func TestCopiedFunctions(t *testing.T) {
+	t.Parallel()
+
+	short := "(day: i64) -> Result<Date> {\n    Ok(Date::new(1970, 1, 1).add(day.days())?)\n}\n"
+	long := "(a: &mut i64) {\n" + strings.Repeat("    *a += step(*a, 1);\n", 8) + "}\n"
+	dir := t.TempDir()
+	sources := map[string]string{
+		"a/one.rs":    "fn date" + short + "fn tiny(a: i64) -> i64 {\n    a\n}\n",
+		"a/two.rs":    "pub fn day_of" + short + "fn small(a: i64) -> i64 {\n    a\n}\n",
+		"b/near.rs":   "fn near" + long + "impl A {\n    fn date" + short + "}\n",
+		"b/nearer.rs": "fn nearer" + long,
+		"c/set.rs": "fn add(a: &Set, b: u8) {\n    a.lock().unwrap().entry(b).add(b, 1);\n}\n" +
+			"fn remove(a: &Set, b: u8) {\n    a.lock().unwrap().entry(b).remove(b, 1);\n}\n",
+		"c/far.rs":     "fn far(b: u8) {\n" + strings.Repeat("    go(b, 2);\n", 9) + "}\n",
+		"d/e/f/far.rs": "fn far(b: u8) {\n" + strings.Repeat("    go(b, 2);\n", 9) + "}\n",
+	}
+
+	files := make([]string, 0, len(sources))
+	for _, name := range slices.Sorted(maps.Keys(sources)) {
+		files = append(files, filepath.Join(dir, name))
+		writeFile(t, filepath.Join(dir, name), sources[name])
+	}
+
+	outlines, err := parseScripts(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	issues, err := checkCopiedFunctions(files, outlines, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var got []string
+	for _, issue := range issues {
+		got = append(got, issue.Message)
+	}
+
+	want := []string{
+		"date has the same code as day_of at a/two.rs:1",
+		"far has the same code as far at d/e/f/far.rs:1",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}

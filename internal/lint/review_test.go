@@ -254,6 +254,9 @@ type reviewTestModel struct {
 	sync.Mutex
 	requests []codeReviewRequest
 	verdict  func(codeReviewItem, string) codeReviewVerdict
+	asked    int
+	rounds   int // Fails after this many calls; 0 never fails.
+	calls    int
 }
 
 func (model *reviewTestModel) review(
@@ -265,6 +268,14 @@ func (model *reviewTestModel) review(
 	// A second vote on a finding asks the same declaration again; tests count
 	// declarations, so each is recorded once.
 	model.Lock()
+
+	model.calls++
+	if model.rounds > 0 && model.calls > model.rounds {
+		model.Unlock()
+		return errors.New("stopped")
+	}
+
+	model.asked += len(requests)
 	for _, request := range requests {
 		if !slices.ContainsFunc(
 			model.requests,

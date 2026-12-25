@@ -228,13 +228,17 @@ func (review codeReview) run(
 
 	for _, key := range keys {
 		request := byKey[key][0].request
-		if record, ok := review.loadRecord(request); ok {
+		if record, ok := review.load(codeReviewFinalRecords, request); ok {
 			collector.records[key] = record
 			continue
 		}
 
 		missing = append(missing, request)
 		collector.requested[key] = request
+
+		if vote, ok := review.load(codeReviewFirstVotes, request); ok {
+			collector.firstVotes[key] = vote
+		}
 	}
 
 	if len(missing) > 0 {
@@ -275,13 +279,10 @@ func (review codeReview) generate(
 		)
 	}
 
-	// Test groups get a second, separate ask; see combineTestGroupVotes.
-	groups := slices.DeleteFunc(slices.Clone(missing), func(request codeReviewRequest) bool {
-		return request.Items[0].Kind != codeReviewTestGroupItem
-	})
+	unasked, groups := collector.votesNeeded(missing)
 
 	done := func(request codeReviewRequest) bool {
-		record, ok := review.loadRecord(request)
+		record, ok := review.load(codeReviewFinalRecords, request)
 		if ok {
 			collector.reuse(request, record)
 		}
@@ -289,9 +290,9 @@ func (review codeReview) generate(
 		return ok
 	}
 
-	collector.expect(len(missing) + len(groups))
+	collector.expect(len(unasked) + len(groups))
 
-	for _, asked := range [][]codeReviewRequest{missing, groups} {
+	for _, asked := range [][]codeReviewRequest{unasked, groups} {
 		if len(asked) == 0 {
 			continue
 		}
@@ -319,12 +320,14 @@ func (review codeReview) generate(
 	return collector.completeError()
 }
 
-func (review codeReview) loadRecord(request codeReviewRequest) (codeReviewRecord, bool) {
+func (review codeReview) load(folder string, request codeReviewRequest) (codeReviewRecord, bool) {
 	if review.records == nil {
 		return codeReviewRecord{}, false
 	}
 
-	data, ok := review.records.load(codeReviewRecordPath(review.records.similarityRoot, request.ID))
+	data, ok := review.records.load(
+		codeReviewRecordPath(review.records.similarityRoot, folder, request.ID),
+	)
 	if !ok {
 		return codeReviewRecord{}, false
 	}
@@ -341,8 +344,15 @@ func (review codeReview) loadRecord(request codeReviewRequest) (codeReviewRecord
 	return record, err == nil
 }
 
-func codeReviewRecordPath(root, key string) string {
-	return filepath.Join(root, "reviews", key[:2], key[2:]+".json")
+// First votes stay apart from final records until their second vote, so an
+// interrupted run does not ask for them again.
+const (
+	codeReviewFinalRecords = "reviews"
+	codeReviewFirstVotes   = "first-votes"
+)
+
+func codeReviewRecordPath(root, folder, key string) string {
+	return filepath.Join(root, folder, key[:2], key[2:]+".json")
 }
 
 // combineFindingVotes keeps a finding only when a second, separate answer
@@ -395,6 +405,30 @@ type codeReviewCollector struct {
 	total       int
 }
 
+// votesNeeded returns the requests without a first vote, then the test groups,
+// which always need a second one; see combineTestGroupVotes. Other requests
+// with a stored first vote have a finding and join secondVotes.
+func (collector *codeReviewCollector) votesNeeded(
+	missing []codeReviewRequest,
+) ([]codeReviewRequest, []codeReviewRequest) {
+	var unasked, groups []codeReviewRequest
+
+	for _, request := range missing {
+		_, voted := collector.firstVotes[request.ID]
+		if !voted {
+			unasked = append(unasked, request)
+		}
+
+		if request.Items[0].Kind == codeReviewTestGroupItem {
+			groups = append(groups, request)
+		} else if voted {
+			collector.secondVotes = append(collector.secondVotes, request)
+		}
+	}
+
+	return unasked, groups
+}
+
 func (collector *codeReviewCollector) expect(count int) {
 	collector.total += count
 }
@@ -432,44 +466,33 @@ func (collector *codeReviewCollector) accept(records []codeReviewRecord) error {
 		request := collector.requested[key]
 		collector.accepted++
 
-		first, voted := collector.firstVotes[key]
-
-		switch request.Items[0].Kind {
-		case codeReviewTestGroupItem:
-			if !voted {
-				collector.firstVotes[key] = record
-				continue
-			}
-
-			record = combineTestGroupVotes(first, record)
-		default:
-			if voted {
-				record = combineFindingVotes(request, first, record)
-			} else if recordHasFinding(record) {
-				collector.firstVotes[key] = record
-				collector.secondVotes = append(collector.secondVotes, request)
-
-				continue
-			}
-		}
-
 		record.ID = ""
 		record.Policy = collector.policy.forRequest(request)
-		collector.records[key] = record
 
-		if collector.cache == nil {
-			continue
+		first, voted := collector.firstVotes[key]
+		group := request.Items[0].Kind == codeReviewTestGroupItem
+		folder := codeReviewFinalRecords
+
+		switch {
+		case voted && group:
+			record = combineTestGroupVotes(first, record)
+		case voted:
+			record = combineFindingVotes(request, first, record)
+		case group:
+			folder = codeReviewFirstVotes
+		case recordHasFinding(record):
+			folder = codeReviewFirstVotes
+
+			collector.secondVotes = append(collector.secondVotes, request)
 		}
 
-		data, err := json.Marshal(record)
-		if err != nil {
-			return err
+		if folder == codeReviewFirstVotes {
+			collector.firstVotes[key] = record
+		} else {
+			collector.records[key] = record
 		}
 
-		if err := collector.cache.store(
-			codeReviewRecordPath(collector.cache.similarityRoot, key),
-			data,
-		); err != nil {
+		if err := collector.save(folder, request, record); err != nil {
 			return fmt.Errorf("cache review for %s: %w", request.Location, err)
 		}
 	}
@@ -477,6 +500,26 @@ func (collector *codeReviewCollector) accept(records []codeReviewRecord) error {
 	collector.progress.report(collector.accepted, collector.total)
 
 	return nil
+}
+
+func (collector *codeReviewCollector) save(
+	folder string,
+	request codeReviewRequest,
+	record codeReviewRecord,
+) error {
+	if collector.cache == nil {
+		return nil
+	}
+
+	data, err := json.Marshal(record)
+	if err != nil {
+		return err
+	}
+
+	return collector.cache.store(
+		codeReviewRecordPath(collector.cache.similarityRoot, folder, request.ID),
+		data,
+	)
 }
 
 func (record codeReviewRecord) validated(request codeReviewRequest) (codeReviewRecord, error) {

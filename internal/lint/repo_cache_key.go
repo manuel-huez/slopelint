@@ -319,12 +319,17 @@ func repoAnalysisSourceDigest(
 			return "", err
 		}
 
-		// Only Git lists the tracked script files that slopelint lints.
+		// Only Git lists the tracked script files that slopelint lints, and
+		// .gitattributes marks the third-party ones it skips.
 		return repoAnalysisGitDigest(
 			location.sourceRoot,
 			moduleRoot,
 			location.objectFormat,
-			append(slices.Clone(repoAnalysisSourcePathspecs), scriptPathspecs...),
+			slices.Concat(
+				repoAnalysisSourcePathspecs,
+				scriptPathspecs,
+				[]string{"*.gitattributes"},
+			),
 		)
 	}
 

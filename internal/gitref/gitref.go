@@ -180,6 +180,15 @@ func (store *Store) Add(path string, data []byte) {
 	}
 }
 
+// Close ends the process that reads files. Load then finds only added files.
+func (store *Store) Close() {
+	store.Lock()
+	defer store.Unlock()
+
+	store.reader.close()
+	store.reader = nil
+}
+
 // Commit writes the files to the local ref. It runs even after ctx is
 // canceled, so an interrupted run keeps its files.
 func (store *Store) Commit(ctx context.Context) error {
@@ -187,11 +196,6 @@ func (store *Store) Commit(ctx context.Context) error {
 
 	store.Lock()
 	defer store.Unlock()
-
-	if store.reader != nil {
-		store.reader.close()
-		store.reader = nil
-	}
 
 	ctx = context.WithoutCancel(ctx)
 

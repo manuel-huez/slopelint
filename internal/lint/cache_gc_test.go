@@ -57,7 +57,11 @@ func TestPruneCachesKeepsBlockDataAndExpiresRebuildableData(t *testing.T) {
 		strings.Repeat("f", sha256.Size*2),
 		similarityDescriptionSignatures,
 	)
-	expiredReview := codeReviewRecordPath(similarityRoot, strings.Repeat("d", sha256.Size*2))
+	expiredReview := codeReviewRecordPath(
+		similarityRoot,
+		codeReviewFinalRecords,
+		strings.Repeat("d", sha256.Size*2),
+	)
 
 	for path, modified := range map[string]time.Time{
 		obsoleteAnalysis:   mature,

@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/manuel-huez/slopelint/internal/gitref"
 	flowcheck "github.com/manuel-huez/slopelint/internal/lint/flow"
@@ -33,6 +34,8 @@ const analysisCacheTypeDigestRefreshLimit = 8
 const unsafeImportPath = "unsafe"
 
 const cacheDirPerm = 0o755
+
+const sharedCacheInterval = time.Minute
 
 const repoAnalysisCacheHitName = "repo"
 
@@ -875,6 +878,31 @@ func (cache *sharedCache) store(path string, data []byte) error {
 	return nil
 }
 
+// shareEvery commits and pushes the model results at each tick until ctx
+// ends, so a long run that dies has shared them. A failure ends it: flush
+// tries again and warns. Files stay on disk for runs in other worktrees.
+func (cache *sharedCache) shareEvery(ctx context.Context, ticks <-chan time.Time) {
+	if cache == nil {
+		return
+	}
+
+	ref := cache.refs[filepath.Base(cache.similarityRoot)]
+	if ref == nil {
+		return
+	}
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticks:
+			if ref.Commit(ctx) != nil || ref.Push(ctx) != nil {
+				return
+			}
+		}
+	}
+}
+
 // flush commits the refs and pushes them when push is set. The analysis ref
 // changes only when replaceAnalysis is set.
 // Committed similarity files leave this machine's cache; older ones stay for
@@ -885,6 +913,8 @@ func (cache *sharedCache) flush(ctx context.Context, replaceAnalysis bool, push 
 	}
 
 	for folder, ref := range cache.refs {
+		ref.Close()
+
 		if folder != filepath.Base(cache.similarityRoot) && !replaceAnalysis {
 			continue
 		}

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestSharedCacheThroughGitRefs covers two clones of one remote and a
@@ -130,6 +131,86 @@ func TestSharedCacheThroughGitRefs(t *testing.T) {
 	left, right := a.similarityScanRef(first, true), b.similarityScanRef(second, true)
 	if left.store == nil || left.path != right.path {
 		t.Fatalf("similarity snapshot refs differ: %+v, %+v", left, right)
+	}
+}
+
+// TestSharedCacheDuringRun shares model results before the run ends, and the
+// run can still read them.
+func TestSharedCacheDuringRun(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+	base := t.TempDir()
+	remote := filepath.Join(base, "remote.git")
+	runGitForTest(t, base, "init", "--quiet", "--bare", remote)
+
+	const path = "reviews/aa/first.json"
+
+	cache := openSharedCacheForTest(t, cloneForSharedCacheTest(t, base, remote, "clone"))
+	storeSharedFileForTest(t, cache, cache.similarityRoot, path, "a")
+
+	ticks := make(chan time.Time)
+	go cache.shareEvery(t.Context(), ticks)
+
+	// The second tick is taken only after the first one shared.
+	for range 2 {
+		ticks <- time.Time{}
+	}
+
+	ref := "refs/slopelint/" + filepath.Base(cache.similarityRoot)
+	if got := runGitForTest(
+		t,
+		remote,
+		"ls-tree",
+		"-r",
+		"--name-only",
+		ref,
+	); !strings.Contains(
+		got,
+		path,
+	) {
+		t.Fatalf("remote cache during the run = %q, want %s", got, path)
+	}
+
+	if err := os.Remove(filepath.Join(cache.similarityRoot, path)); err != nil {
+		t.Fatal(err)
+	}
+
+	requireSharedFileForTest(t, cache, cache.similarityRoot, path, "a")
+	cache.flush(t.Context(), true, true)
+}
+
+// TestCodeReviewKeepsFirstVotesOfStoppedRun stops a run before its second
+// votes; the next run asks only for those.
+func TestCodeReviewKeepsFirstVotesOfStoppedRun(t *testing.T) {
+	tmp, _ := newReviewTestModule(t)
+	cacheDir := t.TempDir()
+
+	complete := new(reviewTestModel)
+
+	want, err := lintWithReviewForTest(t, tmp, t.TempDir(), complete)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stopped := &reviewTestModel{rounds: 1}
+	if _, err := lintWithReviewForTest(t, tmp, cacheDir, stopped); err == nil {
+		t.Fatal("the stopped run succeeded")
+	}
+
+	resumed := new(reviewTestModel)
+
+	got, err := lintWithReviewForTest(t, tmp, cacheDir, resumed)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if stopped.asked+resumed.asked != complete.asked {
+		t.Fatalf("asked %d then %d, want %d in all", stopped.asked, resumed.asked, complete.asked)
+	}
+
+	if !slices.Equal(reviewIssueSummary(got), reviewIssueSummary(want)) {
+		t.Fatalf("findings = %v, want %v", reviewIssueSummary(got), reviewIssueSummary(want))
 	}
 }
 

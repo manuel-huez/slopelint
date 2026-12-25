@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	deadcodecheck "github.com/manuel-huez/slopelint/internal/lint/deadcode"
 	flowcheck "github.com/manuel-huez/slopelint/internal/lint/flow"
@@ -57,6 +58,13 @@ func LintRepository(
 
 	if issues, ok := cache.withShared(opts.shared).replay(opts); ok {
 		return issues, nil
+	}
+
+	if similarity.pushesCache() {
+		sharing, stop := context.WithCancel(ctx)
+		defer stop()
+
+		go opts.shared.shareEvery(sharing, time.Tick(sharedCacheInterval))
 	}
 
 	issues, err := analyzeRepository(ctx, patterns, dir, opts, similarity)

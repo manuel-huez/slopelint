@@ -19,6 +19,9 @@ import (
 
 var scriptPathspecs = []string{"*.ts", "*.tsx", "*.py", "*.rs"}
 
+// notVendoredPathspec drops files that .gitattributes marks as third-party.
+const notVendoredPathspec = ":(exclude,attr:linguist-vendored)"
+
 // moduleScriptFiles returns the tracked TypeScript, Python and Rust files of the Go
 // module at root that slopelint lints, as absolute paths. Untracked files and
 // modules outside Git have none.
@@ -28,7 +31,10 @@ func moduleScriptFiles(root string) ([]string, error) {
 		return nil, err
 	}
 
-	index, err := repoAnalysisGitIndex(root, scriptPathspecs)
+	index, err := repoAnalysisGitIndex(
+		root,
+		append(slices.Clone(scriptPathspecs), notVendoredPathspec),
+	)
 	if err != nil {
 		return nil, fmt.Errorf("list TypeScript, Python and Rust files: %w", err)
 	}

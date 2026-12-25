@@ -86,7 +86,8 @@ all worktrees see, so other machines skip model calls and repeat analysis:
   the module root. Each such run replaces it.
 
 When the local cache cannot answer a run, slopelint fetches the refs from the
-branch's remote (else `origin`); after the run it pushes them. CI only reads
+branch's remote (else `origin`). It pushes model results every minute and both
+refs after the run. A stopped run keeps every model answer it got. CI only reads
 them. Branches and diffs do not show the refs. A failed fetch or push only
 warns, and a later run pushes the model results; slopelint never asks for a password. Files already in
 `os.UserCacheDir()/slopelint` join the refs when a run uses them. Analysis
@@ -117,7 +118,10 @@ llama-server --model /path/to/jina-embeddings-v2-base-code.gguf \
 slopelint scans Go packages and the tracked `.ts`, `.tsx`, `.py`, and `.rs` files under
 the scanned directories. It skips hidden, `node_modules`, `vendor`, and
 `testdata` directories, `.d.ts`, `.gen.ts`, and `.min.` files, and generated
-files. TypeScript, Python and Rust rules use one file's syntax, so they catch less
+files. To skip other third-party TypeScript, Python or Rust code, mark it in
+`.gitattributes`: `path/to/copy/** linguist-vendored`.
+
+TypeScript, Python and Rust rules use one file's syntax, so they catch less
 than the typed Go rules. Rust leaves what Clippy and rustc report to them, and
 code inside Rust macro calls is not checked.
 

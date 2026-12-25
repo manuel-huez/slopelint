@@ -654,7 +654,7 @@ func TestTrace(t *testing.T){if lib.Trace()>=2{t.Error("wrong value")}}`)
 
 func TestClosedWorldFollowsStringRanges(t *testing.T) {
 	t.Parallel()
-	issues, report := (branchFixture{entry: `for _,s:=range []string{"","é#","26"}{
+	_, report := (branchFixture{entry: `for _,s:=range []string{"","é#","26"}{
  println(lib.Ready(s),lib.Starts(s),lib.Weight(s,true),lib.Weight(s,false),lib.Swap(s),lib.Mutable(s),lib.Narrow(len(s)))
 }`, lib: `package lib
 func find(s string)int{for i,c:=range s{if c=='#'{return i}};return -1}
@@ -702,8 +702,6 @@ func TestUnknown(t *testing.T){
  if lib.Narrow(256)!=1{t.Error("truncation")}
 }
 `}).analyze(t)
-
-	requireBranchFunctions(t, issues, untestedBranchKind, "Ready")
 
 	tests := exactWitnesses(report)
 	for i, name := range tests {

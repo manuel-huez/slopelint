@@ -247,19 +247,14 @@ func (s Scenarios) applyComparison(
 			s.productionEdits[edit] = a.guard.testCandidate(d, keep)
 		}
 
-		if gap.Kind == redundantBranch || !r.Tests {
-			continue
-		}
-
-		if r.Production {
-			if !r.All && !a.guard.operand && s.fixedDecision(a.branch) {
-				continue
+		switch {
+		case gap.Kind == redundantBranch || !r.Tests:
+		case !r.Production:
+			if s.testedBoth(a.branch) {
+				edit.Proof = unassertedProof
 			}
-
+		case r.All || a.guard.operand || !s.fixedDecision(a.branch):
 			gap = a.guard.provedChange(d, keep, r)
-		} else if !gap.Pos.IsValid() && s.testedBoth(a.branch) {
-			gap = a.guard.unasserted(d, keep)
-			edit.Proof = unassertedProof
 		}
 	}
 
@@ -350,20 +345,6 @@ func (g sourceGuard) testCandidate(d Routine, keep int) Gap {
 		Guard: d.Files.PositionFor(g.cond.Pos(), false),
 		Message: fmt.Sprintf("in %q, using %t for this %s preserves production results and effects",
 			d.Function.Name(), g.outcome(keep), g.label()),
-	}
-}
-
-func (g sourceGuard) unasserted(d Routine, keep int) Gap {
-	return Gap{
-		Files: d.Files,
-		Pos:   g.pos,
-		Kind:  "unasserted_branch",
-		Message: fmt.Sprintf(
-			"in %q, using %t for this %s preserves all results and effects on the analyzed test inputs. Add a test that distinguishes it or simplify the branch if unsupported",
-			d.Function.Name(),
-			g.outcome(keep),
-			g.label(),
-		),
 	}
 }
 
@@ -662,21 +643,23 @@ func (r *routine) bestChange(s suite, a alternative, edits *choices) Gap {
 			continue
 		}
 
-		evidence := proof.evidence
 		proof.tests = false
 
-		equivalent := proof.unchanged(&r.production, a, keep)
-		if equivalent {
-			edits.equivalent(keep, "observed results of production and test callers")
-		} else if edits != nil {
-			edits[keep].Proof = unassertedProof
+		if !proof.unchanged(&r.production, a, keep) {
+			if edits != nil {
+				edits[keep].Proof = unassertedProof
+			}
+
+			continue
 		}
 
-		if !best.Pos.IsValid() || equivalent && best.Kind != redundantBranch {
-			best = r.changeGap(a, keep, evidence, equivalent)
+		edits.equivalent(keep, "observed results of production and test callers")
+
+		if !best.Pos.IsValid() {
+			best = r.changeGap(a, keep)
 		}
 
-		if equivalent && edits == nil {
+		if edits == nil {
 			break
 		}
 	}
@@ -787,7 +770,7 @@ func (d results) identical() bool {
 	return d.original.identifiesValue() && d.original.same(d.modified)
 }
 
-func (r *routine) changeGap(a alternative, keep int, evidence string, equivalent bool) Gap {
+func (r *routine) changeGap(a alternative, keep int) Gap {
 	var action string
 
 	outcome := a.guard.outcome(keep)
@@ -817,24 +800,15 @@ func (r *routine) changeGap(a alternative, keep int, evidence string, equivalent
 		action += " (" + label + ")"
 	}
 
-	kind := "unasserted_branch"
-	detail := "cannot change the analyzed Go test outcomes. " + evidence + "Add a test that distinguishes the results or simplify the branch if unsupported."
-
-	if equivalent {
-		kind = redundantBranch
-		detail = "preserves the results observed by all analyzed production and test callers. Simplify the branch."
-	}
-
 	return Gap{
 		Pos:   a.guard.pos,
 		keep:  outcome,
 		Files: r.Files,
-		Kind:  kind,
+		Kind:  redundantBranch,
 		Message: fmt.Sprintf(
-			"in %q, %s %s Preserve the condition's effects",
+			"in %q, %s preserves the results observed by all analyzed production and test callers. Simplify the branch. Preserve the condition's effects",
 			r.Function.Name(),
 			action,
-			detail,
 		),
 	}
 }

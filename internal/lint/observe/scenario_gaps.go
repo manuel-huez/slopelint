@@ -1,7 +1,6 @@
 package observe
 
 import (
-	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
@@ -21,16 +20,6 @@ type outcomes struct {
 func (facts outcomes) known(e ast.Expr) (bool, bool) {
 	v := facts.conditions[conditionPos(e)]
 	return v == takesTrue, v == takesTrue || v == takesFalse
-}
-
-func (facts outcomes) permitsOther(e ast.Expr, tested bool) bool {
-	reached := false
-	v, ok := forced(e, func(x ast.Expr) (bool, bool) {
-		reached = reached || facts.conditions[conditionPos(x)] != 0
-		return facts.known(x)
-	})
-
-	return reached && (!ok || v != tested)
 }
 
 func (facts outcomes) record(value ssa.Value, choice outcome) {
@@ -163,39 +152,19 @@ func (p *paths) hasDecision() bool {
 	return false
 }
 
-// Compare production with tests before joining them. A missing caller
-// prevents a proof about all calls but need not hide a gap in the tests.
-func (r *routine) gaps() []Gap {
-	tests := r.tests.hasDecision()
-
-	complete := r.completeInputs() && !r.CompileOnlyUse && r.production.hasDecision()
-	if len(r.production.choices) == 0 || !tests && !complete {
-		return nil
+// shareDecisions records the conditions that every production and test call
+// decides alike. Different inputs can force the same decision, such as a
+// label staying nonempty after trimming. An unknown value admits both outcomes.
+func (r *routine) shareDecisions() {
+	if !r.completeInputs() || r.CompileOnlyUse || !r.production.hasDecision() ||
+		len(r.production.choices) == 0 {
+		return
 	}
 
-	var (
-		uses booleanUses
-		out  []Gap
-	)
+	var uses booleanUses
 
-	prod := r.production.outcomes(&uses)
-
-	tested := r.tests.outcomes(&uses)
-	if tests {
-		out = r.testGaps(tested, prod)
-	}
-
-	if complete {
-		r.shareDecisions(prod, tested)
-	}
-
-	return out
-}
-
-// Different inputs can force the same decision, such as a label staying
-// nonempty after trimming. An unknown value admits both outcomes.
-func (r *routine) shareDecisions(all, tested outcomes) {
-	for pos, choice := range tested.conditions {
+	all := r.production.outcomes(&uses)
+	for pos, choice := range r.tests.outcomes(&uses).conditions {
 		all.conditions[pos] |= choice
 	}
 
@@ -206,126 +175,6 @@ func (r *routine) shareDecisions(all, tested outcomes) {
 			}
 		},
 	)
-}
-
-func (r *routine) testGaps(tested, prod outcomes) []Gap {
-	body := r.Function.Syntax()
-
-	var out []Gap
-
-	exclusions(
-		body,
-		r.Files,
-		decisions(tested.known),
-		func(pos token.Pos, cond ast.Expr, v bool, skip Exclusion) {
-			if skip.Lines == 0 {
-				return
-			}
-
-			if !prod.permitsOther(cond, v) {
-				return
-			}
-
-			detail := fmt.Sprintf(
-				"the condition in %q is always %t when reached from the analyzed Go tests",
-				r.Function.Name(),
-				v,
-			)
-			gap := r.gap(pos, detail, skip)
-			gap.Guard = r.Files.PositionFor(cond.Pos(), false)
-			out = append(out, gap)
-		},
-	)
-
-	for node := range ast.Preorder(body) {
-		if sw, ok := node.(*ast.SwitchStmt); ok {
-			out = append(out, r.switchGaps(sw, tested, prod)...)
-		}
-	}
-
-	return out
-}
-
-func (r *routine) gap(pos token.Pos, detail string, skip Exclusion) Gap {
-	return Gap{
-		Files: r.Files,
-		Pos:   pos,
-		Kind:  "untested_branch",
-		Message: detail + skip.Message(
-			" in those tests",
-		) + ". Add a test that requires this path or remove it if unsupported",
-	}
-}
-
-// SSA gives each comparison in a tagged switch the position of its
-// case expression. A fallthrough can enter the body without a comparison.
-func (r *routine) switchGaps(sw *ast.SwitchStmt, tested, prod outcomes) []Gap {
-	if sw.Tag == nil {
-		return nil
-	}
-
-	var (
-		out           []Gap
-		previousFalls bool
-		last          token.Pos
-	)
-
-	for _, s := range sw.Body.List {
-		if list := s.(*ast.CaseClause).List; len(list) > 0 {
-			last = list[len(list)-1].Pos()
-		}
-	}
-
-	for _, s := range sw.Body.List {
-		c := s.(*ast.CaseClause)
-		if !previousFalls && len(c.Body) > 0 && missingCase(c, last, tested, prod) {
-			out = append(out, r.caseGap(c))
-		}
-
-		previousFalls = fallsThrough(c)
-	}
-
-	return out
-}
-
-func missingCase(c *ast.CaseClause, last token.Pos, tested, prod outcomes) bool {
-	if len(c.List) == 0 {
-		// The default needs a false edge from the last comparison.
-		return prod.cases[last]&takesFalse != 0 && tested.cases[last]&takesFalse == 0
-	}
-
-	selected := false
-
-	for _, expr := range c.List {
-		pos := expr.Pos()
-		t, p := tested.cases[pos], prod.cases[pos]
-		// An unrecognized comparison is not evidence that the label
-		// was missed. A single label can select the entire clause.
-		if t|p == 0 || t&takesTrue != 0 {
-			return false
-		}
-
-		selected = selected || p&takesTrue != 0
-	}
-
-	return selected
-}
-
-func (r *routine) caseGap(c *ast.CaseClause) Gap {
-	detail := fmt.Sprintf("the analyzed Go tests cannot select this case in %q", r.Function.Name())
-	return r.gap(c.Pos(), detail, unreachableRange(r.Files, "case body", c.Body))
-}
-
-func fallsThrough(c *ast.CaseClause) bool {
-	for _, stmt := range c.Body {
-		for node := range ast.Preorder(stmt) {
-			if b, ok := node.(*ast.BranchStmt); ok && b.Tok == token.FALLTHROUGH {
-				return true
-			}
-		}
-	}
-
-	return false
 }
 
 // TypeInputs follows the actual SSA operand. Equal names in a different

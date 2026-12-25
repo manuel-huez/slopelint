@@ -367,9 +367,7 @@ type Issue struct {
 const (
 	apiOverkillKind        = "api_overkill"
 	constantResultKind     = "constant_result"
-	untestedBranchKind     = "untested_branch"
 	testOnlyGuardKind      = "test_only_guard"
-	unassertedBranchKind   = "unasserted_branch"
 	redundantBranchKind    = "redundant_branch"
 	redundantConditionKind = "redundant_condition"
 	testOnlyParameterKind  = "test_only_parameter"
@@ -449,7 +447,7 @@ func combineBranchProofs(
 		switch issue.Kind {
 		case testOnlyGuardKind:
 			return !issue.guard.IsValid() && rejected[issuePosition(issue)]
-		case untestedBranchKind, unassertedBranchKind, redundantBranchKind:
+		case redundantBranchKind:
 			return stronger.supersedes(issue)
 		}
 

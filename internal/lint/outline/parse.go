@@ -34,7 +34,7 @@ func Parse(name string, src []byte) (File, error) {
 
 	if Generated(src) {
 		file.Generated = true
-		file.Uses = unreadUses(language, src)
+		file.useEveryWord(src)
 
 		return file, nil
 	}
@@ -56,11 +56,14 @@ func Parse(name string, src []byte) (File, error) {
 	}
 
 	if bad := firstSyntaxError(root); bad != nil {
-		return File{Uses: unreadUses(language, src)}, &SyntaxError{Pos: syntax{}.pos(bad)}
+		unread := File{}
+		unread.useEveryWord(src)
+
+		return unread, &SyntaxError{Pos: syntax{}.pos(bad)}
 	}
 
 	w := walker{
-		grammar: grammar, src: src,
+		grammar: grammar, src: src, named: make(map[*ts.Node][]*ts.Node),
 		name:     name,
 		language: language,
 		file:     &file,
@@ -70,11 +73,17 @@ func Parse(name string, src []byte) (File, error) {
 		walker:     &w,
 		itemStarts: make(map[int]int),
 		called:     make(map[int]bool),
+		known:      make(map[int]map[int]map[string]bool),
+		volatile:   make(map[string]bool),
 	}
 
 	if language == Python {
 		w.separateDefs = make(map[uint32]bool)
 		w.markSeparateDefs(root, nil)
+	}
+
+	if language == Rust {
+		w.rust.begin(root)
 	}
 
 	w.walk(root, "")
@@ -85,8 +94,6 @@ func Parse(name string, src []byte) (File, error) {
 	w.finishSmells(root)
 
 	if language == Rust {
-		file.Uses = newUses()
-
 		w.rust.uses(root)
 	}
 
@@ -270,6 +277,22 @@ type rawComment struct {
 type syntax struct {
 	grammar *ts.Language
 	src     []byte
+	// named keeps the named children of each node that was asked for them.
+	// NamedChild counts from the first child on each call.
+	named map[*ts.Node][]*ts.Node
+}
+
+func (s syntax) namedChildren(node *ts.Node) []*ts.Node {
+	children, ok := s.named[node]
+	if !ok {
+		for index := range node.NamedChildCount() {
+			children = append(children, node.NamedChild(index))
+		}
+
+		s.named[node] = children
+	}
+
+	return children
 }
 
 type walker struct {

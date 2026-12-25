@@ -2,7 +2,6 @@
 package observe
 
 import (
-	"fmt"
 	"go/token"
 	"go/types"
 	"math"
@@ -210,8 +209,7 @@ func lengthOperand(call *ssa.Call) ssa.Value {
 // A changed branch, possible panic or escaped value vetoes the edit.
 type impact struct {
 	useTrace
-	evidence string
-	tests    bool
+	tests bool
 }
 
 // At a call boundary only the edited result and unchanged literal arguments
@@ -338,28 +336,8 @@ func (p *impact) outputs(v ssa.Value, ret *ssa.Return, field []int, c comparison
 
 func (p *impact) condition(branch *ssa.If, c comparison) bool {
 	d := c.at(branch.Cond)
-	if !d.identical() {
-		return false
-	}
 
-	if !p.tests || p.evidence != "" {
-		return true
-	}
-
-	position, reject := failureEdge(branch)
-	if !position.IsValid() {
-		return true
-	}
-
-	value, _ := d.original.boolean()
-	if value != reject {
-		p.evidence = fmt.Sprintf(
-			"The failure check at %s accepts both results. ",
-			sourcePoint(c.files, position),
-		)
-	}
-
-	return true
+	return d.identical()
 }
 
 // Observe the parameter in the body indexed for this call. Only this

@@ -51,6 +51,8 @@ type File struct {
 	Functions []RustFunction
 	Calls     []RustCall
 	Uses      Uses
+	RustTypes RustTypes
+	Words     RustWords
 	// TestModules names the Rust files that #[cfg(test)] mod x; adds.
 	TestModules []string
 }

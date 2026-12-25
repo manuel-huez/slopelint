@@ -239,8 +239,8 @@ func (s syntax) contains(node *ts.Node, skip, match func(*ts.Node) bool) bool {
 		return true
 	}
 
-	for index := range node.NamedChildCount() {
-		if s.contains(node.NamedChild(index), skip, match) {
+	for _, child := range s.namedChildren(node) {
+		if s.contains(child, skip, match) {
 			return true
 		}
 	}

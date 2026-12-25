@@ -224,15 +224,14 @@ func TestQuote(t *testing.T){
 		!hasIssueKind(
 			issues,
 			"redundant_condition",
-		) || !hasIssueKind(issues, unassertedBranchKind) {
+		) {
 		t.Fatalf("wrong scope %v, changes %+v\n%s", got, report.Changes, joinMessages(issues))
 	}
 
 	checkRejectedEdits(t, issues)
 }
 
-// Both checks reject a production-safe edit. For Price the opposite edit
-// is unasserted. For Pick the flow checker also knows the test-only path.
+// Both checks reject a production-safe edit. For Pick the flow checker also knows the test-only path.
 func checkRejectedEdits(t *testing.T, issues []Issue) {
 	t.Helper()
 
@@ -533,16 +532,6 @@ func TestResult(t *testing.T) {
 	}).analyze(t)
 
 	requireBranchFunctions(t, issues, redundantBranchKind)
-	requireBranchFunctions(
-		t,
-		issues,
-		unassertedBranchKind,
-		"Early",
-		"Early",
-		"Joined",
-		"Offset",
-		"Prefix",
-	)
 }
 
 func TestClosedWorldChecksTestOnlyBehavior(t *testing.T) {
@@ -568,7 +557,6 @@ func TestScore(t *testing.T){
 	}).analyze(t)
 
 	requireBranchFunctions(t, issues, redundantBranchKind, "Score")
-	requireBranchFunctions(t, issues, unassertedBranchKind)
 }
 
 func TestClosedWorldDescribesRetainedPaths(t *testing.T) {
@@ -608,7 +596,6 @@ func TestPositive(t *testing.T){
 
 	messages := joinMessages(issues)
 	for _, want := range []string{
-		`in "Outer", inlining the true path for both outcomes and removing the return at lib.go:7:`,
 		`in "Negated", inline the true path for both outcomes and remove the return at lib.go:14:`,
 		`in "Skip", inline the false path for both outcomes and remove the return at lib.go:17:`,
 	} {

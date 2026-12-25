@@ -36,24 +36,25 @@ func newUses() Uses {
 	}
 }
 
-// unreadUses counts every word of a Rust file that Parse does not walk as
-// each kind of use, so what only that file uses is not reported.
-func unreadUses(language Language, src []byte) Uses {
-	uses := newUses()
+// useEveryWord counts every word of a file that Parse does not walk as each
+// kind of use, so what only that file uses is not reported.
+func (file *File) useEveryWord(src []byte) {
+	file.Uses, file.RustTypes, file.Words = newUses(), newRustTypes(), newRustWords()
 
-	if language == Rust {
-		for _, word := range rsWord.FindAll(src, -1) {
-			uses.anyUse(string(word))
-		}
+	for _, match := range rsWord.FindAll(src, -1) {
+		word := string(match)
+		file.Uses.anyUse(word)
+		file.RustTypes.Set[word] = true
+		file.Words.Open[word] = true
 	}
-
-	return uses
 }
 
 // uses collects the names under node. An attribute can also name a function
 // in a string, as serde's do.
 func (r *rustWalker) uses(node *ts.Node) {
 	kind := node.Type(r.grammar)
+
+	r.typeUse(node)
 
 	switch {
 	case isComment(kind):
@@ -93,6 +94,8 @@ func (r *rustWalker) macroUses(node *ts.Node) {
 	if strings.HasSuffix(node.Type(r.grammar), identifierNode) {
 		name, uses := r.text(node), r.walker.file.Uses
 		uses.Calls[name], uses.Names[name] = true, true
+
+		r.walker.file.RustTypes.Set[name] = true
 
 		if args := node.NextSibling(); args != nil && args.Type(r.grammar) == rsTokensNode &&
 			strings.HasPrefix(r.text(args), "(") {

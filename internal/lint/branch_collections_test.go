@@ -208,12 +208,7 @@ func TestIndex(t *testing.T){
 		"Select true TestHelper",
 	}
 
-	// At the sole test input Score(false) is 1. Skipping that call in the
-	// loop changes neither append's operand nor the subsequent aliased read.
-	buffered := slices.ContainsFunc(issues, func(issue Issue) bool {
-		return issue.Kind == unassertedBranchKind && strings.Contains(issue.Message, `"Buffered"`)
-	})
-	if !slices.Equal(got, want) || report.Unasserted != 3 || !buffered {
+	if !slices.Equal(got, want) || report.Unasserted != 4 {
 		t.Fatalf(
 			"checks %v, want %v. Unasserted %d. Changes %+v. Issues %s",
 			got,

@@ -76,8 +76,7 @@ func (s syntax) statements(list *ts.Node) []*ts.Node {
 
 	value := s.field(list, valueField)
 
-	for index := range list.NamedChildCount() {
-		child := list.NamedChild(index)
+	for _, child := range s.namedChildren(list) {
 		if !isComment(child.Type(s.grammar)) && child != value {
 			out = append(out, child)
 		}

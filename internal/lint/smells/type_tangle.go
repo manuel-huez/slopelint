@@ -11,7 +11,8 @@ import (
 )
 
 const (
-	typeTangleLimit = 7
+	// TypeTangleLimit is the most types that can depend on each other.
+	TypeTangleLimit = 7
 	listedNameLimit = 7
 )
 
@@ -29,7 +30,7 @@ func (l typeTangleCheck) check() map[*types.TypeName]int {
 	graph := buildTypeTangleGraph(l.pkg)
 
 	for _, comp := range graph.components {
-		if len(comp) <= typeTangleLimit {
+		if len(comp) <= TypeTangleLimit {
 			continue
 		}
 
@@ -54,7 +55,7 @@ func (l typeTangleCheck) check() map[*types.TypeName]int {
 			fmt.Sprintf(
 				"%d types form a dependency cycle: %s",
 				len(names),
-				formatListedNames(names, listedNameLimit),
+				FormatListedNames(names),
 			),
 		)
 	}
@@ -315,6 +316,11 @@ func sortedIntKeys(values map[int]struct{}) []int {
 	slices.Sort(out)
 
 	return out
+}
+
+// FormatListedNames joins the first names and counts the rest.
+func FormatListedNames(names []string) string {
+	return formatListedNames(names, listedNameLimit)
 }
 
 func formatListedNames(names []string, limit int) string {

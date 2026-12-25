@@ -78,6 +78,10 @@ type rustWalker struct {
 	// itemStarts maps the first line of an item to that of its attributes.
 	itemStarts map[int]int
 	called     map[int]bool
+	// known holds, by the offset of a call's name, the facts on its arguments.
+	known map[int]map[int]map[string]bool
+	// volatile names variables and fields that shared references can change.
+	volatile map[string]bool
 }
 
 func (r *rustWalker) item(node *ts.Node, kind, receiver string) {
@@ -165,6 +169,8 @@ func (r *rustWalker) items(list *ts.Node, receiver string) {
 
 		r.test(child, attributes, span)
 		r.declare(child, attributes)
+		r.declareType(child, attributes)
+		r.itemWords(child, attributes)
 		r.walker.walk(child, receiver)
 
 		r.inTest, attributes = outer, nil

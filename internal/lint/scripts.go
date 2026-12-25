@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/manuel-huez/slopelint/internal/lint/outline"
+	"github.com/manuel-huez/slopelint/internal/lint/rust"
 	smellcheck "github.com/manuel-huez/slopelint/internal/lint/smells"
 )
 
@@ -165,14 +166,24 @@ func lintScriptFiles(
 		return issues, nil
 	}
 
-	unusedIssues, err := checkUnusedRustFunctions(files, outlines, root)
-	if err != nil {
-		return nil, err
+	rustIssues, err := checkRust(files, outlines, root)
+
+	return append(issues, rustIssues...), err
+}
+
+func checkRust(files []string, outlines map[string]outline.File, root string) ([]Issue, error) {
+	findings, err := rust.Check(files, outlines, root)
+	issues := make([]Issue, len(findings))
+
+	for index, finding := range findings {
+		issues[index] = Issue{
+			Kind:     finding.Kind,
+			Message:  finding.Message,
+			position: scriptPosition(finding.File, finding.Pos),
+		}
 	}
 
-	signatureIssues, err := checkRustSignatures(files, outlines, root)
-
-	return slices.Concat(issues, unusedIssues, signatureIssues), err
+	return issues, err
 }
 
 func parseScripts(files []string) (map[string]outline.File, error) {
@@ -283,7 +294,7 @@ func lintScriptFile(name, root string, opts Options) ([]Issue, error) {
 	return issues, nil
 }
 
-// parseReadableScript returns an outline with only Uses for a file the parser
+// parseReadableScript returns an outline with only the words of a file the parser
 // cannot read; lintScriptFile reports it, and the other passes skip it.
 func parseReadableScript(name string, content []byte) (outline.File, error) {
 	file, err := outline.Parse(name, content)

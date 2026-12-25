@@ -122,7 +122,8 @@ than the typed Go rules. Rust leaves what Clippy and rustc report to them, and
 code inside Rust macro calls is not checked.
 
 Rust rules about parameters, results and dead code compare each function with its
-callers by name, so they need `./...` from the root. They skip a name that two
+callers by name, and rules about fields compare the literals and uses of each
+struct, so they need `./...` from the root. They skip a name that two
 functions share, trait methods, functions passed as values, and `pub` functions
 of crates that Cargo can publish.
 
@@ -131,10 +132,11 @@ of crates that Cargo can publish.
 | Rules | Finds | Go | TS | Py | Rs |
 | --- | --- | :-: | :-: | :-: | :-: |
 | `control_flow_merge`, `boolean_ceremony`, `control_flow_pyramid` | Branches to merge, ifs that return `true`/`false`, nested final ifs | ✅ | ✅ | ✅ | – |
-| `redundant_condition`, `redundant_subexpression`, `unreachable_case` | Conditions decided by earlier checks, callers, callbacks or queue inputs, and boolean operands that cannot affect the result | ✅ | – | – | – |
-| `redundant_guard` | Early returns that agree with the following return, and guarded assignments to local copies that can run unconditionally or be removed | ✅ | – | – | – |
+| `redundant_condition`, `redundant_subexpression` | Conditions decided by earlier checks, callers, callbacks or queue inputs, and boolean operands that cannot affect the result. Rust: earlier checks of the same value, and what every caller passes or checked | ✅ | – | – | ✅ |
+| `unreachable_case` | Switch cases that earlier checks or callers rule out | ✅ | – | – | – |
+| `redundant_guard` | Early returns that agree with the following return, and guarded assignments to local copies that can run unconditionally or be removed | ✅ | – | – | ✅ |
 | `complexity_simplification` | Functions with several branches or guards that can go | ✅ | – | – | – |
-| `append_ceremony`, `range_ceremony` | Needless guards around append and range | ✅ | – | – | – |
+| `append_ceremony`, `range_ceremony` | Needless guards around append and range | ✅ | – | – | ✅ |
 | `normalization_ceremony` | The same value trimmed twice in one function. Rust: also changed to upper or lower case | ✅ | – | – | ✅ |
 | `api_overkill`, `bool_mode_param` | Parameters every caller sets the same way, private functions switched by a literal bool | ✅ | – | – | ✅ |
 | `unused_private_param`, `optional_result_triple` | Overbuilt signatures | ✅ | – | – | – |
@@ -145,19 +147,17 @@ of crates that Cargo can publish.
 | `sibling_clone` | Go implementations with a checked sharing proposal or evidence of equivalent behavior under stated assumptions. Standalone warning. | ✅ | – | – | – |
 | `narrow_state` | Interface values that consumers repeatedly unpack into concrete types | ✅ | – | – | – |
 | `dead_code` | Unreachable declarations, fields never set or never read in production. Rust: only `pub` functions that nothing in the repository calls by name, in crates with `publish = false`; use `./...` from the root | ✅ | – | – | ✅ |
-| `untested_path` | A production path with no in-process route from Go tests | ✅ | – | – | – |
-| `masked_test_case` | A Go test accepts any error and its inputs prevent a later check | ✅ | – | – | – |
-| `untested_branch` | A production branch that the inputs from Go tests rule out | ✅ | – | – | – |
-| `unasserted_branch` | A branch where picking one result instead of the other cannot change an analyzed Go test outcome | ✅ | – | – | – |
-| `redundant_branch` | Both paths give the same result or one choice preserves what production and test callers observe | ✅ | – | – | – |
+| `untested_path` | A production path with no in-process route from tests. Rust: no test names a function that leads to it. A test that starts the program reaches `main` | ✅ | – | – | ✅ |
+| `masked_test_case` | A Go test accepts any error and its inputs prevent a later check. Rust: Clippy `assertions_on_result_states` | ✅ | – | – | – |
+| `redundant_branch` | Both paths give the same result or one choice preserves what production and test callers observe. Rust: only an early return whose value the next expression also gives, such as an empty check before `iter().collect()` | ✅ | – | – | ✅ |
 | `unused_result` | A return value discarded by all callers, including tests. Go: also callers that forward results | ✅ | – | – | ✅ |
-| `constant_result` | A Go result that always has the same value on normal return | ✅ | – | – | – |
+| `constant_result` | A result that always has the same value on normal return. Rust: a literal or an enum value, also inside `Ok` or `Some` | ✅ | – | – | ✅ |
 | `test_only_result` | A return value read in test code and discarded by production callers | ✅ | – | – | ✅ |
-| `test_only_guard` | A test selects a different path or rejects a simplification that preserves production behavior | ✅ | – | – | – |
+| `test_only_guard` | A test selects a different path or rejects a simplification that preserves production behavior. Rust: only conditions on a parameter | ✅ | – | – | ✅ |
 | `test_only_parameter` | A parameter that receives one value in production and a different value in a test. Rust: only when production writes the value itself, not a named constant | ✅ | – | – | ✅ |
-| `test_only_input` | A field read in production that ONLY tests appear to set directly to a nonzero value | ✅ | – | – | – |
-| `unassigned_input` | An untagged field read in production with no direct nonzero production assignment or direct test use | ✅ | – | – | – |
-| `field_leak`, `type_tangle` | Two or more outside functions changing, or reading into a changing, field of a guarded struct, over 7 mutually dependent types in a package | ✅ | – | – | – |
+| `test_only_input` | A field read in production that ONLY tests appear to set directly to a nonzero value | ✅ | – | – | ✅ |
+| `unassigned_input` | An untagged field read in production with no direct nonzero production assignment or direct test use | ✅ | – | – | ✅ |
+| `field_leak`, `type_tangle` | Two or more outside functions changing, or reading into a changing, field of a guarded struct, over 7 mutually dependent types in a package (Rust: in a file) | ✅ | – | – | ✅ |
 | `module_cycle` | Circular imports between modules | – | ✅ | ✅ | – |
 | `copied_function` | Functions with the same code, apart from their names, that `semantic_duplicate` skips because they are short or in distant folders; methods only from 60 tokens; needs no model | – | ✅ | ✅ | ✅ |
 | `copied_block` | The same statements in two places of production code, from 60 tokens and 5 lines; needs no model | – | ✅ | ✅ | ✅ |
@@ -309,7 +309,7 @@ Slopelint then checks which inputs can still reach the next helper.
 An unknown key, an escaped address or a call into unavailable code can
 keep a path open.
 
-`untested_branch` compares inputs from production and from Go tests.
+Slopelint compares inputs from production and from Go tests.
 It follows direct calls across packages and keeps values from each test
 case together. It can track individual fields through copied records,
 arrays and small slices, including `append` and `copy`. A possible write
@@ -319,28 +319,7 @@ A guard on one return value can constrain another result of the same
 call. Facts shared by all callers also feed the redundant guard checks.
 Different arguments can force the same decision. If every production
 and test caller passes a nonblank label, a fallback for an empty label
-after `strings.TrimSpace` cannot run. A proof that a condition is
-redundant takes priority over a request to test that branch.
-
-If ONLY the tests rule out a branch, add a test that checks the missing
-behavior or remove it if unsupported. For example, a test suite that
-always passes positive sizes can miss an empty-input fallback.
-
-`unasserted_branch` compares the results of a branch on the same inputs.
-For example, a test that checks `size > 0` accepts both 1 and 2. A test
-that checks `size == 2` on the input that selects 2 distinguishes them.
-A prefix check for `"ok-"` accepts both `"ok-left"` and `"ok-right"`.
-Slopelint follows all uses through callers and test helpers. It works
-back from each check to the values it reads, including fields copied
-into local records. If both counts increase by one, checking only their
-difference still accepts the change. It keeps earlier loop iterations
-separate. An unknown use, a possible panic or a side effect in a
-changed arm stops the proof. A test can log a different diagnostic.
-Check the production requirement before removing a branch. Keep any
-effects of evaluating its condition. When the same proof also holds
-for production callers, `redundant_branch` asks for simplification.
-Even if ONLY tests take one arm, Slopelint checks whether they would
-notice a switch to the result production already gets.
+after `strings.TrimSpace` cannot run.
 
 For a supported Go decision Slopelint builds two versions of the function
 in memory. They share inputs. One redirects a single edge after evaluating

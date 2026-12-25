@@ -223,7 +223,7 @@ func (s Scenarios) Branches(
 		r.shareInputs(fixed)
 
 		if !r.TestOnly {
-			out = append(out, r.gaps()...)
+			r.shareDecisions()
 		}
 	}
 

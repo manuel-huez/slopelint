@@ -184,8 +184,6 @@ func (opts Options) checksRepoRule(rule string) bool {
 		constantResultKind,
 		"unassigned_input",
 		"untested_path",
-		untestedBranchKind,
-		unassertedBranchKind,
 		redundantBranchKind:
 		return opts.repoDeadCode
 	}

@@ -273,7 +273,7 @@ func always(){println("both")}
 `)
 
 	opts := Options{ClosedWorld: true, CacheEnabled: true, cacheDir: t.TempDir()}
-	check := func(body string, branches, paths []string) {
+	check := func(body string, paths ...string) {
 		t.Helper()
 		writeFile(t, filepath.Join(dir, "lib", "workflow_test.go"), `package lib_test
 import("testing"; "example.com/sample/lib")
@@ -294,20 +294,18 @@ func TestRun(t *testing.T){
 
 		issues := lintInDirWithOptions(t, dir, opts)
 
-		requireBranchFunctions(t, issues, untestedBranchKind, branches...)
 		requireBranchFunctions(t, issues, "untested_path", paths...)
 	}
 
-	branches := []string{"record", "run"}
 	paths := []string{"afterChange", "notify", "update"}
-	check("", branches, append([]string{"Write"}, paths...))
+	check("", append([]string{"Write"}, paths...)...)
 
 	for _, body := range []string{
 		`actions["write"]()`,
 		`t.Cleanup(lib.Write)`,
 		`for range func(yield func() bool) { yield() } { t.Cleanup(lib.Write) }`,
 	} {
-		check(body, branches, paths)
+		check(body, paths...)
 	}
 
 	for _, body := range []string{
@@ -316,12 +314,12 @@ func TestRun(t *testing.T){
 		`lib.Operations()[t.Name()]()`,
 		`m:=lib.Operations();m["read"]=m["change"];m["read"]()`,
 	} {
-		check(body, []string{"run"}, paths)
+		check(body, paths...)
 	}
 
-	check(`actions["change"]()`, nil, nil)
-	check(`actions[t.Name()]()`, nil, nil)
-	check(`exercise(t.Name())`, nil, nil)
+	check(`actions["change"]()`)
+	check(`actions[t.Name()]()`)
+	check(`exercise(t.Name())`)
 }
 
 func TestClosedWorldChecksTestBranches(t *testing.T) {
@@ -449,12 +447,10 @@ import "testing"
 func TestPortable(t *testing.T){if portable(true)!=1{t.Fatal("literal")}}
 `)
 
-	check := func(shared bool, want ...string) {
+	check := func(shared bool) {
 		t.Helper()
 
 		issues := lintInDirWithOptions(t, dir, opts)
-
-		requireBranchFunctions(t, issues, untestedBranchKind, want...)
 
 		var guards []string
 
@@ -481,40 +477,17 @@ func TestPortable(t *testing.T){if portable(true)!=1{t.Fatal("literal")}}
 			t.Fatalf("shared guard = %v, want %v", guards, wantGuards)
 		}
 	}
-	check(
-		true,
-		"Batch",
-		"Check",
-		"DuplicateGuard",
-		"First",
-		"Later",
-		"Mode",
-		"Pair",
-		"Pair",
-		"Price",
-		"Zero",
-		"attempt",
-	)
+	check(true)
 
 	// Replaying only the cached findings would lose the explanation.
 	opts.MaxStates = 1
 
-	limited := []string{
-		"Batch",
-		"DuplicateGuard",
-		"First",
-		"Later",
-		"Mode",
-		"Price",
-		"Zero",
-		"attempt",
-	}
-	check(true, limited...)
-	check(true, limited...) // Replaying the cache must keep the same guard precedence.
+	check(true)
+	check(true) // Replaying the cache must keep the same guard precedence.
 
 	opts.BranchReport = new(observe.Report)
 
-	check(true, limited...)
+	check(true)
 
 	opts.MaxStates = 0
 
@@ -526,93 +499,6 @@ func TestPortable(t *testing.T){if portable(true)!=1{t.Fatal("literal")}}
  if lib.Window(7,4)!=-1||lib.Price(false)!=0||lib.Mode("retry")!=2||lib.First(nil)!=-1{t.Fatal("fallback")}
 }`)
 	check(false)
-}
-
-func TestClosedWorldFollowsRequestsThroughReturnedValues(t *testing.T) {
-	t.Parallel()
-	dir := newTestModule(t)
-	writeTestMain(
-		t,
-		dir,
-		`for _,n:=range []int{-1,0,1}{println(lib.Publish(n),lib.Priority(n),lib.Retry(n),lib.Read(n),lib.Prepare(n),lib.Lookup(n),lib.Overwrite(n))}`,
-	)
-	writeFile(t, filepath.Join(dir, "request", "request.go"), `package request
-type Plan struct{ Urgent bool }
-type invalid struct{}
-func (*invalid) Error() string { return "invalid" }
-func Make(n int)(Plan,error){
- if n<0{return Plan{},&invalid{}}
- return Plan{Urgent:n>0},nil
-}
-func Classify(n int) (int,bool){return n,n>0}
-func Ready(n int) bool{return n>0}
-func Recover(n int)(retry bool){
- defer func(){retry=n>0}()
- return false
-}
-var fallback bool
-func Mixed(n int)bool{
- if fallback{return n==1}
- return n==2
-}
-`)
-	writeFile(t, filepath.Join(dir, "lib", "lib.go"), `package lib
-import "example.com/sample/request"
-func Publish(n int)int{
- plan,err:=request.Make(n)
- if err!=nil{return -1}
- if plan.Urgent{return 2}
- return 1
-}
-func Priority(n int)int{ if n>0{return 2};return 1 }
-func Retry(n int)int{if request.Recover(n){return 1};return 0}
-func Read(n int)int{if request.Mixed(n){return 1};return 0}
-func Prepare(n int)int{ ready:=request.Ready(n);if ready{return 1};return 0 }
-func Lookup(n int)int{ if _,ok:=request.Classify(n); ok{return 1};return 0 }
-func Overwrite(n int)int{
- ok:=request.Ready(n)
- if ok{ok=request.Mixed(n)}
- if ok{return 1}
- return 0
-}
-`)
-	path := filepath.Join(dir, "lib", "workflow_test.go")
-
-	const workflow = `package lib_test
-import("testing"; "unsafe"; "example.com/sample/lib")
-var _ = unsafe.Sizeof(lib.Priority(0))
-type request struct{size int}
-func fixture(t *testing.T)request{t.Helper();return request{size:1}}
-func TestPublish(t *testing.T){
- n:=fixture(t).size
- if lib.Publish(n)!=2||lib.Priority(n)<1||lib.Prepare(n)!=1||lib.Lookup(n)!=1{ t.Fatal("live") }
- println(lib.Retry(n),lib.Read(n),lib.Overwrite(n))
-}
-`
-
-	opts := Options{ClosedWorld: true, CacheEnabled: true, cacheDir: t.TempDir()}
-	check := func(test string, untested, unasserted []string) {
-		t.Helper()
-		writeFile(t, path, workflow+test)
-
-		issues := lintInDirWithOptions(t, dir, opts)
-
-		requireBranchFunctions(t, issues, untestedBranchKind, untested...)
-		requireBranchFunctions(t, issues, unassertedBranchKind, unasserted...)
-		requireBranchFunctions(t, issues, redundantBranchKind)
-	}
-	check("", []string{"Lookup", "Make", "Prepare", "Priority", "Publish", "Publish"}, nil)
-
-	const recovery = `func TestRequests(t *testing.T){
- if lib.Publish(-1)!=-1||lib.Publish(0)!=1||lib.Priority(0)<1||lib.Prepare(-1)!=0||lib.Lookup(-1)!=0{t.Fatal("other")}
-}
-`
-	check(recovery, nil, []string{"Priority"})
-	check(
-		recovery+`func TestPriority(t *testing.T){if lib.Priority(1)!=2||lib.Priority(0)!=1{t.Fatal("wrong priority")}}`,
-		nil,
-		nil,
-	)
 }
 
 func TestClosedWorldComparesBranchResults(t *testing.T) {
@@ -750,13 +636,11 @@ func TestRun(t *testing.T){
 `
 	writeFile(t, testPath, tests)
 	opts := Options{ClosedWorld: true, CacheEnabled: true, cacheDir: t.TempDir()}
-	check := func(want ...string) {
+	check := func() {
 		t.Helper()
 
 		issues := lintInDirWithOptions(t, dir, opts)
 
-		requireBranchFunctions(t, issues, untestedBranchKind)
-		requireBranchFunctions(t, issues, unassertedBranchKind, want...)
 		requireBranchFunctions(
 			t,
 			issues,
@@ -778,7 +662,7 @@ func TestRun(t *testing.T){
 			t.Fatalf("missing duplicate return: %s", joinMessages(issues))
 		}
 	}
-	check("Count", "Inner", "Label", "Message", "Packet", "Plan", "Quota", "Rows", "Size")
+	check()
 	writeFile(t, testPath, tests+`func TestExact(t *testing.T){
  if n,err:=lib.Count(nil);n!=2||err!=nil{t.Fatal("count")}
  if lib.Inner(true,true)!=2||lib.Inner(true,false)!=1{t.Fatal("inner")}

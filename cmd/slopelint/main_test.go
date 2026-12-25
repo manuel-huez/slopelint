@@ -236,7 +236,7 @@ func TestManual(t *testing.T) {
 	text := stderr.String()
 	for _, want := range []string{"[error] unassigned_input", `field "option.unset"`,
 		"[warning] test_only_input", "[error] untested_path", `production function "visit"`,
-		"[error] unasserted_branch", "1 becomes 0", "errors=3 warnings=7"} {
+		"errors=2 warnings=7"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("missing %q in:\n%s", want, text)
 		}

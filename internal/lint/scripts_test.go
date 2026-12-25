@@ -401,8 +401,8 @@ func TestCopiedBlocks(t *testing.T) {
 func TestUnusedRustFunctions(t *testing.T) {
 	t.Parallel()
 
-	assertScriptMessages(t, checkUnusedRustFunctions, map[string]string{
-		"Cargo.toml":           "[workspace.package]\npublish = false\n",
+	assertScriptMessages(t, checkRust, map[string]string{
+		cargoManifest:          "[workspace.package]\npublish = false\n",
 		"private/Cargo.toml":   "[package]\npublish.workspace = true\n",
 		"published/Cargo.toml": "[package]\nname = \"published\"\n",
 		"published/lib.rs":     "pub fn open_to_all() {}\n",
@@ -420,14 +420,19 @@ func TestUnusedRustFunctions(t *testing.T) {
 	})
 }
 
+const (
+	cargoManifest   = "Cargo.toml"
+	privateManifest = "[package]\npublish = false\n"
+)
+
 // TestRustSignatures covers calls that syntax can misread: a name with two
 // meanings, a function passed as a value, test modules in their own file,
 // equal constant names in two files, and a file the parser cannot read.
 func TestRustSignatures(t *testing.T) {
 	t.Parallel()
 
-	assertScriptMessages(t, checkRustSignatures, map[string]string{
-		"Cargo.toml": "[package]\npublish = false\n",
+	assertScriptMessages(t, checkRust, map[string]string{
+		cargoManifest: privateManifest,
 		"lib.rs": "#[cfg(test)]\nmod helpers;\n" +
 			"fn fixed(kind: Kind, text: &str) {}\nfn retry(limit: u32) {}\n" +
 			"fn draw(loud: bool, tall_only: bool) {}\nfn per_file(size: usize) {}\n" +
@@ -441,7 +446,7 @@ func TestRustSignatures(t *testing.T) {
 			"    passed(1);\n    passed(1);\n    each(passed);\n    unread(1);\n    unread(1);\n" +
 			"    a.count()?;\n    let _ = A::count(&a).unwrap();\n    stored();\n    alias()?;\n    b.built();\n" +
 			"    a.twice(1);\n    b.twice(1);\n    a.shown(1);\n    a.shown(1);\n}\n",
-		"other.rs":   "fn other() { per_file(SIZE) }\n",
+		"other.rs":   "fn main() { per_file(SIZE) }\n",
 		"helpers.rs": "fn check() { retry(9); assert_eq!(stored(), 1); }\nfn helper(n: u32) {}\nfn b() { helper(1); helper(1) }\n",
 		"broken.rs":  "fn x() { unread(2) \n",
 	}, []string{
@@ -452,5 +457,47 @@ func TestRustSignatures(t *testing.T) {
 		`function "draw" has bool mode parameter "loud" called with boolean literals`,
 		`result of "count" is never read by production or test callers. Discarded in main.rs:13`,
 		`result of "stored" is used by a test but no production caller reads it. Discarded in main.rs:15`,
+	})
+}
+
+func TestRustConditions(t *testing.T) {
+	t.Parallel()
+
+	assertScriptMessages(t, checkRust, map[string]string{
+		cargoManifest: privateManifest,
+		"main.rs": "fn main() { outer(q); pick(Some(3), 5); pick(Some(q), 7); deep(Some(1)); log(code(q)); }\n" +
+			"fn outer(q: &[u32]) { if !q.is_empty() { inner(q); inner(&q); } }\n" +
+			"fn inner(q: &[u32]) { if q.is_empty() { return; } log(1); }\n" +
+			"fn pick(limit: Option<u32>, size: u32) {\n    if limit.is_none() && ready() { log(1); }\n" +
+			"    if size > 0 { log(2); }\n    if size > 6 { log(3); }\n}\n" +
+			"fn deep(a: Option<u32>) { if a.is_some() { log(1); } }\n" +
+			"fn code(a: u32) -> u32 { log(a); if a > 2 { return 7; } 7 }\n",
+		"tests/all.rs": "#[test]\nfn all() { main(); deep(None); }\n",
+	}, []string{
+		`condition "q.is_empty()" is always false here; every caller of "inner" guarantees it, such as main.rs:2`,
+		`condition "limit.is_none()" is always false here; every caller of "pick" guarantees it, such as main.rs:1`,
+		`condition "size > 0" is always true here; every caller of "pick" guarantees it, such as main.rs:1`,
+		`condition "a.is_some()" in "deep" is true for production calls and false for a test at tests/all.rs:2`,
+		`result of "code" is always 7 on normal return. Preserve the work and simplify callers including main.rs:1`,
+	})
+}
+
+func TestRustFields(t *testing.T) {
+	t.Parallel()
+
+	assertScriptMessages(t, checkRust, map[string]string{
+		cargoManifest: privateManifest,
+		"types.rs": "struct Opt { limit: Option<u32>, tested: bool, used: u32, lock: Mutex<u32> }\n" +
+			"fn make() -> Opt { Opt { limit: None, tested: false, used: 3, lock: Mutex::default() } }\n" +
+			"fn read(o: &Opt) { log(o.limit, o.tested, o.used, o.lock); }\n" +
+			"struct Queue { items: Vec<u32>, kept: u32 }\n" +
+			"impl Queue { fn add(&mut self) { self.kept += 1; self.items.push(2); } }\n" +
+			"fn push(q: &mut Queue) { q.items.push(1); }\nfn clear(q: &mut Queue) { q.items = vec![]; }\n" +
+			"fn main() { read(&make()); push(q); clear(q); }\n",
+		"tests/all.rs": "#[test]\nfn all() { let o = Opt { tested: true, ..make() }; read(&o); push(q); q.add(); }\n",
+	}, []string{
+		`field "Opt.limit" always has the zero value in production. Remove the field and the code that reads it`,
+		`field "Opt.tested" always has the zero value in production. Only tests give it another value`,
+		`fields of Queue are changed outside it (fields: items; functions: clear, push)`,
 	})
 }

@@ -70,7 +70,6 @@ var (
 // rustSyntax answers questions that Rust syntax alone settles.
 type rustSyntax struct{ syntax }
 
-// rustWalker fills a walker's file from Rust items.
 type rustWalker struct {
 	rustSyntax
 
@@ -78,6 +77,7 @@ type rustWalker struct {
 	inTest bool
 	// itemStarts maps the first line of an item to that of its attributes.
 	itemStarts map[int]int
+	called     map[int]bool
 }
 
 func (r *rustWalker) item(node *ts.Node, kind, receiver string) {
@@ -105,6 +105,14 @@ func (r *rustWalker) item(node *ts.Node, kind, receiver string) {
 		fn.Test = r.inTest
 		// The trait fixes the parameters of its methods.
 		fn.Callback = strings.Contains(receiver, " for ")
+		if !fn.Callback {
+			fn.Results = r.results(node)
+		}
+
+		if !r.walker.file.Test && !r.inTest {
+			r.repeatedNormalization(r.field(node, "body"))
+		}
+
 		receiver = ""
 	default:
 		receiver = ""
@@ -146,10 +154,17 @@ func (r *rustWalker) items(list *ts.Node, receiver string) {
 		if !outer && slices.ContainsFunc(attributes, r.testAttribute) {
 			r.inTest = true
 			r.walker.testCode = append(r.walker.testCode, span)
+
+			if child.Type(r.grammar) == rsModNode && r.field(child, "body") == nil {
+				r.walker.file.TestModules = append(
+					r.walker.file.TestModules,
+					r.text(r.field(child, nameField)),
+				)
+			}
 		}
 
 		r.test(child, attributes, span)
-		r.public(child, attributes)
+		r.declare(child, attributes)
 		r.walker.walk(child, receiver)
 
 		r.inTest, attributes = outer, nil

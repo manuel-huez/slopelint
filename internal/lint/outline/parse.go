@@ -34,6 +34,8 @@ func Parse(name string, src []byte) (File, error) {
 
 	if Generated(src) {
 		file.Generated = true
+		file.Uses = unreadUses(language, src)
+
 		return file, nil
 	}
 
@@ -54,7 +56,7 @@ func Parse(name string, src []byte) (File, error) {
 	}
 
 	if bad := firstSyntaxError(root); bad != nil {
-		return File{}, &SyntaxError{Pos: syntax{}.pos(bad)}
+		return File{Uses: unreadUses(language, src)}, &SyntaxError{Pos: syntax{}.pos(bad)}
 	}
 
 	w := walker{
@@ -67,6 +69,7 @@ func Parse(name string, src []byte) (File, error) {
 		rustSyntax: rustSyntax{w.syntax},
 		walker:     &w,
 		itemStarts: make(map[int]int),
+		called:     make(map[int]bool),
 	}
 
 	if language == Python {
@@ -82,7 +85,7 @@ func Parse(name string, src []byte) (File, error) {
 	w.finishSmells(root)
 
 	if language == Rust {
-		file.Uses = Uses{Calls: make(map[string]bool), Names: make(map[string]bool)}
+		file.Uses = newUses()
 
 		w.rust.uses(root)
 	}

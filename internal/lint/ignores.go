@@ -526,7 +526,7 @@ var ruleGuides = map[string]ruleGuide{
 		"Add a test that requires the behavior or remove the unsupported path. Check for external tests before deleting code.",
 	},
 	"unused_result": {
-		"Go results discarded by all callers, including through intermediate calculations",
+		"Results discarded by all callers, including through intermediate calculations",
 		"Remove the unused result and adjust callers. Preserve required effects, error handling and deferred work.",
 	},
 	constantResultKind: {
@@ -545,7 +545,7 @@ var ruleGuides = map[string]ruleGuide{
 		"A test selects a different path or rejects a simplification that preserves production behavior",
 		"Keep the branch if the tested input is supported. Otherwise review the branch and its test together.",
 	},
-	"test_only_parameter": {
+	testOnlyParameterKind: {
 		"Production calls pass one fixed argument and a test supplies a different value",
 		"Check whether production needs the option. Remove the parameter and adjust affected tests if it does not.",
 	},

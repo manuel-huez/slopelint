@@ -160,12 +160,19 @@ func lintScriptFiles(
 		return nil, err
 	}
 
-	var unusedIssues []Issue
-	if wholeRoot {
-		unusedIssues, err = checkUnusedRustFunctions(files, outlines, root)
+	issues = slices.Concat(issues, cycleIssues, copyIssues, blockIssues)
+	if !wholeRoot {
+		return issues, nil
 	}
 
-	return slices.Concat(issues, cycleIssues, copyIssues, blockIssues, unusedIssues), err
+	unusedIssues, err := checkUnusedRustFunctions(files, outlines, root)
+	if err != nil {
+		return nil, err
+	}
+
+	signatureIssues, err := checkRustSignatures(files, outlines, root)
+
+	return slices.Concat(issues, unusedIssues, signatureIssues), err
 }
 
 func parseScripts(files []string) (map[string]outline.File, error) {
@@ -276,12 +283,12 @@ func lintScriptFile(name, root string, opts Options) ([]Issue, error) {
 	return issues, nil
 }
 
-// parseReadableScript returns an empty outline for a file the parser cannot
-// read; lintScriptFile reports it, and the other passes skip it.
+// parseReadableScript returns an outline with only Uses for a file the parser
+// cannot read; lintScriptFile reports it, and the other passes skip it.
 func parseReadableScript(name string, content []byte) (outline.File, error) {
 	file, err := outline.Parse(name, content)
 	if _, ok := errors.AsType[*outline.SyntaxError](err); ok {
-		return outline.File{}, nil
+		return file, nil
 	} else if err != nil {
 		return outline.File{}, fmt.Errorf("parse %s: %w", name, err)
 	}

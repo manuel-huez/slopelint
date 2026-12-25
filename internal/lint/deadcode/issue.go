@@ -711,17 +711,7 @@ func (scan *signatureScan) booleanMode(param *types.Var) string {
 		return fmt.Sprintf("#%d", scan.modes[param])
 	}
 
-	words := outline.Words(name)
-	if len(words) == 0 {
-		return name
-	}
-
-	switch words[0] {
-	case "always", "include", "want":
-		return ""
-	}
-
-	if words[len(words)-1] == "only" {
+	if outline.ClearSwitch(name) {
 		return ""
 	}
 

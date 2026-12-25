@@ -39,6 +39,7 @@ type branchRules struct{ *checker }
 func (w *walker) finishSmells(root *ts.Node) {
 	if w.language == Rust {
 		// Clippy reports the branches these rules look for.
+		w.rust.repeatedFixtures(root)
 		return
 	}
 

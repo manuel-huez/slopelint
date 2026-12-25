@@ -372,6 +372,7 @@ const (
 	unassertedBranchKind   = "unasserted_branch"
 	redundantBranchKind    = "redundant_branch"
 	redundantConditionKind = "redundant_condition"
+	testOnlyParameterKind  = "test_only_parameter"
 
 	SeverityError   = "error"
 	SeverityWarning = "warning"
@@ -386,7 +387,7 @@ func RuleSeverity(kind string) string {
 		"test_only_input",
 		testOnlyGuardKind,
 		"test_only_result",
-		"test_only_parameter",
+		testOnlyParameterKind,
 		"masked_test_case":
 		return SeverityWarning
 	}

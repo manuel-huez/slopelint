@@ -50,6 +50,22 @@ func Words(name string) []string {
 	return words
 }
 
+// ClearSwitch reports whether the name of a bool parameter alone says what
+// true does.
+func ClearSwitch(name string) bool {
+	words := Words(name)
+	if len(words) == 0 {
+		return false
+	}
+
+	switch words[0] {
+	case "always", "include", "only", "want":
+		return true
+	default:
+		return words[len(words)-1] == "only"
+	}
+}
+
 // identifiers calls visit for each identifier under node that can name a
 // value: not a Python attribute or keyword-argument name.
 func (s syntax) identifiers(node *ts.Node, visit func(*ts.Node)) {

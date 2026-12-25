@@ -419,3 +419,38 @@ func TestUnusedRustFunctions(t *testing.T) {
 		`public function "idle" is never used`,
 	})
 }
+
+// TestRustSignatures covers calls that syntax can misread: a name with two
+// meanings, a function passed as a value, test modules in their own file,
+// equal constant names in two files, and a file the parser cannot read.
+func TestRustSignatures(t *testing.T) {
+	t.Parallel()
+
+	assertScriptMessages(t, checkRustSignatures, map[string]string{
+		"Cargo.toml": "[package]\npublish = false\n",
+		"lib.rs": "#[cfg(test)]\nmod helpers;\n" +
+			"fn fixed(kind: Kind, text: &str) {}\nfn retry(limit: u32) {}\n" +
+			"fn draw(loud: bool, tall_only: bool) {}\nfn per_file(size: usize) {}\n" +
+			"fn passed(limit: u32) {}\nfn unread(limit: u32) {}\n" +
+			"fn count(&self) -> Result<u32, Error> { Ok(1) }\nfn stored() -> u32 { 1 }\n" +
+			"fn alias() -> io::Result<()> { Ok(()) }\nfn built(&mut self) -> &mut Self { self }\n" +
+			"impl A { fn twice(&self, n: u32) {} }\nimpl B { fn twice(&self, n: u32) {} }\n" +
+			"impl Show for A { fn shown(&self, n: u32) {} }\n",
+		"main.rs": "fn main() {\n    fixed(Kind::A, name);\n    fixed(Kind::A, \"b\");\n    retry(3);\n" +
+			"    draw(true, true);\n    assert!(draw(false, false));\n    per_file(SIZE);\n" +
+			"    passed(1);\n    passed(1);\n    each(passed);\n    unread(1);\n    unread(1);\n" +
+			"    a.count()?;\n    let _ = A::count(&a).unwrap();\n    stored();\n    alias()?;\n    b.built();\n" +
+			"    a.twice(1);\n    b.twice(1);\n    a.shown(1);\n    a.shown(1);\n}\n",
+		"other.rs":   "fn other() { per_file(SIZE) }\n",
+		"helpers.rs": "fn check() { retry(9); assert_eq!(stored(), 1); }\nfn helper(n: u32) {}\nfn b() { helper(1); helper(1) }\n",
+		"broken.rs":  "fn x() { unread(2) \n",
+	}, []string{
+		`parameter "kind" of "fixed" always receives Kind::A across production and test calls. ` +
+			`Simplify the signature and its callers including main.rs:2`,
+		`parameter "limit" of "retry" always receives 3 in production. A test passes 9. ` +
+			`Check whether the option belongs in the production API`,
+		`function "draw" has bool mode parameter "loud" called with boolean literals`,
+		`result of "count" is never read by production or test callers. Discarded in main.rs:13`,
+		`result of "stored" is used by a test but no production caller reads it. Discarded in main.rs:15`,
+	})
+}

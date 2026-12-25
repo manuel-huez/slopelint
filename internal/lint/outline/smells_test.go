@@ -73,6 +73,33 @@ function s(v) {
 			},
 		},
 		{
+			name: "normalize.rs",
+			src: `fn f(a: &str, b: Option<&str>, mut c: String) -> String {
+    if a.trim().is_empty() {
+        return a.trim().to_owned();
+    }
+    match b {
+        Some(b) => b.trim().to_owned(),
+        None => {
+            let d = c.trim().to_owned();
+            c.push_str("x");
+            d + c.trim()
+        }
+    }
+}
+fn g(a: Kind, b: &str) {
+    match a {
+        Kind::A => h(b.trim()),
+        Kind::B => h(b.trim()),
+    }
+    let x = b.trim();
+    let b = next();
+    h(b.trim());
+}
+`,
+			want: []string{`3 normalization_ceremony "a.trim()" is computed multiple times in this function`},
+		},
+		{
 			name: "guards.ts",
 			src: `function f(a, b, c) {
   if (a === 1) return null;

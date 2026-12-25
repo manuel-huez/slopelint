@@ -47,9 +47,12 @@ type File struct {
 	Smells []Smell
 	// Imports are module imports used to detect cross-file import cycles.
 	Imports []Import
-	// Publics and Uses find unused public functions across Rust crates.
-	Publics []PublicFunction
-	Uses    Uses
+	// Functions, Calls and Uses compare Rust functions with all their callers.
+	Functions []RustFunction
+	Calls     []RustCall
+	Uses      Uses
+	// TestModules names the Rust files that #[cfg(test)] mod x; adds.
+	TestModules []string
 }
 
 // Import is one module import statement in a TypeScript or Python file.

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Register a pending block once unless an ancestor already spans its syntax node.","flow_signature":"Check ancestor byte spans, initialize span tracking if needed, then store the node span and block.","boundary_signature":"An already tracked ancestor prevents adding the block."}

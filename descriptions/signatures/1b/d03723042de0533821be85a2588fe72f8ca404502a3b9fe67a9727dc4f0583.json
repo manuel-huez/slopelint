@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report duplicate statement runs as issues with source locations, or return path errors.","flow_signature":"Group equal runs, suppress previously reported matches, then format remaining locations into issues.","boundary_signature":"A relative path failure returns nil issues and the error."}

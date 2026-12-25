@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finalize pending code blocks as file records with symbols, positions, and sequences.","flow_signature":"Number repeated symbols, extract normalized content, classify tests, and derive sequences for eligible blocks.","boundary_signature":"No pending blocks leaves the file unchanged."}

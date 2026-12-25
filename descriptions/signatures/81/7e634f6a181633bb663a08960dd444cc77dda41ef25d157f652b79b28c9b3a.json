@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Append checker findings for non-Rust syntax trees to the file's smells.","flow_signature":"Skip Rust; otherwise create a checker, walk the root, and append collected smells.","boundary_signature":"Rust returns immediately without walking or appending findings."}

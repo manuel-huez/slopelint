@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"test","boundary_signature":"","contract_signature":"A named table with eleven entries does not trigger a table-test grouping finding.","scenario_signature":"A test declares a named case slice with eleven entries and does not use it.","oracle_signature":"Analyze the test file and confirm the grouping finding kind is absent."}

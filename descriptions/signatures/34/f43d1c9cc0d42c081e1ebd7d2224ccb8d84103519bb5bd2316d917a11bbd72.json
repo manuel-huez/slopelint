@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Scan a function body and return findings reported during that scan.","flow_signature":"Function result metadata and body feed simplification scoring and statement walking; newly reported findings are returned.","boundary_signature":"No qualifying findings yields an empty result slice."}

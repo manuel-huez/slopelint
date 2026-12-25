@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Run flow and structure checks, report findings, and scan package checks.","flow_signature":"Store the external resolver, run flow analysis with structure callbacks, then scan package rules.","boundary_signature":""}

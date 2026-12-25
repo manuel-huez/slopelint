@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Create a runner with package queries and a finding sink.","flow_signature":"Store the package query with an empty render cache and initialize reported findings from the file set.","boundary_signature":""}

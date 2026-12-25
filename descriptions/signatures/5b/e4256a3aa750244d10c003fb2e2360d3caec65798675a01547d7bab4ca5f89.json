@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Build a positioned review declaration from qualifying items, or return an empty declaration.","flow_signature":"Collect comment, dropped-error, and runnable-test items, then build a request with source lines.","boundary_signature":"No items yields an empty declaration without error."}

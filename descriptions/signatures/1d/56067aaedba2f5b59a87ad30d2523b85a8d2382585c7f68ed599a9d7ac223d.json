@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Walk named syntax nodes and apply branch rules across supported structures.","flow_signature":"Named nodes receive structure-specific branch checks, then each named child is recursively walked.","boundary_signature":"Unnamed nodes return immediately without checking children."}

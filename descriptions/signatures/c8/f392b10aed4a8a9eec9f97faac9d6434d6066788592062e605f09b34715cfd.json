@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record a redundant-condition finding when fallback delivery proves a branch unreachable.","flow_signature":"Skip recorded arms, build an arm, record fallback delivery, then append a finding on success.","boundary_signature":"Existing arms and failed fallback recording produce no finding."}

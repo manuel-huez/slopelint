@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record a syntax node as a pending block once per span.","flow_signature":"Ancestor span membership suppresses insertion; otherwise the node span is marked and its block is appended.","boundary_signature":"Existing ancestor spans prevent recording this node."}

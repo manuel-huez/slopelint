@@ -2,11 +2,12 @@ package smells
 
 import (
 	"fmt"
-	"github.com/manuel-huez/slopelint/internal/lint/outline"
 	"go/ast"
 	"go/token"
 	"strings"
 	"unicode"
+
+	"github.com/manuel-huez/slopelint/internal/lint/outline"
 )
 
 const restatementCommentWordCap = 6

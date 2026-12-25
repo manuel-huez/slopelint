@@ -110,8 +110,8 @@ func TestQueueDeliverySeparatesWorkersAndFollowsFeedback(t *testing.T) {
 		}
 	}
 
-	if countQueueGuards(issues) != 2 || !strings.Contains(joinMessages(issues), "unexpected") {
-		t.Errorf("want two blocking guards and the now-unused helper: %s", joinMessages(issues))
+	if countQueueGuards(issues) != 1 {
+		t.Errorf("want one blocking guard: %s", joinMessages(issues))
 	}
 }
 
@@ -130,7 +130,7 @@ func TestQueueFeedbackRequiresAnInput(t *testing.T) {
 	const seedType = "int"
 
 	a, b := queueRoutes(t, report)
-	if countQueueGuards(issues) != 2 || !slices.Equal(b.Production, []string{seedType}) ||
+	if countQueueGuards(issues) != 1 || !slices.Equal(b.Production, []string{seedType}) ||
 		!slices.Equal(a.Production, []string{"example.com/sample/lib.done", seedType, "string"}) {
 		t.Errorf(
 			"mixed or unseeded transitions %v / %v, %s",
@@ -316,7 +316,7 @@ func countQueueGuards(issues []Issue) int {
 	n := 0
 
 	for _, issue := range issues {
-		if (issue.Kind == redundantConditionKind || issue.Kind == "redundant_default") &&
+		if issue.Kind == redundantConditionKind &&
 			strings.Contains(issue.Message, "queued") {
 			n++
 		}
@@ -628,17 +628,17 @@ var early=read(Initial{})
 		initErr = "\nvar sentinel=errors.New(\"bad\")\n"
 	)
 	for _, tc := range []struct {
-		code string
-		want int
+		code     string
+		rejected bool
 	}{
-		{start + initErr, 1},
-		{initErr + start, 2},
+		{start + initErr, true},
+		{initErr + start, false},
 	} {
 		f := branchFixture{entry: runOptions, core: scheduler, lib: workers + tc.code}
 
-		issues, _ := f.analyze(t)
-		if got := countQueueGuards(issues); got != tc.want {
-			t.Errorf("initialization order produced %d guards, want %d", got, tc.want)
+		_, report := f.analyze(t)
+		if alpha, _ := queueRoutes(t, report); len(alpha.Rejected) != 0 != tc.rejected {
+			t.Errorf("initialization order rejected %v, want any = %v", alpha.Rejected, tc.rejected)
 		}
 	}
 }

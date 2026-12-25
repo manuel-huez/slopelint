@@ -333,8 +333,6 @@ func (scan *usageScan) fieldFinding(
 	sites := scan.sites[key]
 	use, tests := fieldUses(sites)
 	_, readAll := scan.readAll[decl.owner]
-	_, writeAll := scan.writeAll[decl.owner]
-	_, overwritten := scan.overwritten[decl.owner]
 
 	switch {
 	case use&(fieldRead|fieldSet) == fieldRead:
@@ -346,19 +344,9 @@ func (scan *usageScan) fieldFinding(
 		return finding, ok
 	case use&fieldRead == 0 && use&fieldAssign != 0 && !readAll:
 		return decl.fieldIssue("dead_code", "is set but never read by production code"), true
-	case readAll || writeAll || overwritten:
+	default:
 		return Finding{}, false
 	}
-
-	fn := localFieldFunc(sites)
-	if fn == nil {
-		return Finding{}, false
-	}
-
-	return decl.fieldIssue(
-		"local_field",
-		fmt.Sprintf("is used only in %s, which sets it before reading it", fn.Name.Name),
-	), true
 }
 
 const testInputKind = "test_only_input"
@@ -595,100 +583,12 @@ func fieldUses(sites []fieldSite) (production, tests fieldUse) {
 	return production, tests
 }
 
-// localFieldFunc returns the function that holds every site when its first
-// site sets the field from a value that does not read it, and the later sites
-// follow in the same block on the same variable, outside closures. The value
-// then never outlives one call, so a local variable can hold it. A recursive
-// call could see another call's value, so none may follow.
-func localFieldFunc(sites []fieldSite) *ast.FuncDecl {
-	// A test can observe the field after the production function returns.
-	if len(sites) == 0 ||
-		slices.ContainsFunc(sites, func(site fieldSite) bool { return site.test }) {
-		return nil
-	}
-
-	slices.SortFunc(sites, func(left, right fieldSite) int {
-		return int(left.pos() - right.pos())
-	})
-
-	first := sites[0]
-	if first.fn == nil || first.stmt == nil || first.scope == nil {
-		return nil
-	}
-
-	base := selectorBase(first)
-	if base == nil || laterChangesBase(first, base) {
-		return nil
-	}
-
-	for _, site := range sites[1:] {
-		if !first.leadsTo(site, base) {
-			return nil
-		}
-	}
-
-	return first.fn
-}
-
-// leadsTo reports whether site reads or writes the field of base later in
-// the block of first, the statement that sets it.
-func (first fieldSite) leadsTo(site fieldSite, base *types.Var) bool {
-	return site.fn == first.fn && site.sel != nil && selectorBase(site) == base &&
-		site.pos() > first.stmt.End() && site.pos() < first.scope.End() && !site.inClosure
-}
-
 func (site fieldSite) pos() token.Pos {
 	if site.sel == nil {
 		return token.NoPos
 	}
 
 	return site.sel.Pos()
-}
-
-func selectorBase(site fieldSite) *types.Var {
-	ident, ok := ast.Unparen(site.sel.X).(*ast.Ident)
-	if !ok {
-		return nil
-	}
-
-	base, _ := site.pkg.TypesInfo.Uses[ident].(*types.Var)
-
-	return base
-}
-
-// laterChangesBase reports whether, after the first site's statement, its
-// block assigns or takes the address of base or calls the function itself.
-func laterChangesBase(first fieldSite, base *types.Var) bool {
-	info := first.pkg.TypesInfo
-	self := info.Defs[first.fn.Name]
-	changed := false
-
-	ast.Inspect(first.scope, func(n ast.Node) bool {
-		if changed || n == nil || n.End() <= first.stmt.End() {
-			return false
-		}
-
-		switch n := n.(type) {
-		case *ast.Ident:
-			changed = self != nil && info.Uses[n] == self
-		case *ast.AssignStmt:
-			changed = slices.ContainsFunc(n.Lhs, func(lhs ast.Expr) bool {
-				return identUses(info, lhs, base)
-			})
-		case *ast.UnaryExpr:
-			changed = n.Op == token.AND && identUses(info, n.X, base)
-		}
-
-		return !changed
-	})
-
-	return changed
-}
-
-func identUses(info *types.Info, expr ast.Expr, obj types.Object) bool {
-	ident, ok := ast.Unparen(expr).(*ast.Ident)
-
-	return ok && info.Uses[ident] == obj
 }
 
 func (graph *deadCodeGraph) signatureFindings(scan *signatureScan) []Finding {
@@ -836,11 +736,7 @@ func (use resultUse) diagnostic() (string, string) {
 	kind := "unused_result"
 	message := " is never read by production or test callers"
 
-	switch {
-	case use.test.name != "" && !use.test.unknown && use.test.check == "":
-		kind = "unasserted_result"
-		message = " is discarded in production. Test uses, including " + use.test.name + ", end in discarded values or diagnostic arguments"
-	case use.test.name != "":
+	if use.test.name != "" {
 		kind = "test_only_result"
 
 		message = " is used by " + use.test.name + " but no production caller reads it"

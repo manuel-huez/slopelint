@@ -333,3 +333,33 @@ func rangeNoopsWhenNil(info *types.Info, expr ast.Expr) bool {
 		return false
 	}
 }
+
+func isVarOrFieldRead(info *types.Info, expr ast.Expr) bool {
+	expr = ast.Unparen(expr)
+
+	switch expr := expr.(type) {
+	case *ast.Ident:
+		if expr.Name == "_" {
+			return false
+		}
+
+		if _, ok := info.ObjectOf(expr).(*types.PkgName); ok {
+			return false
+		}
+
+		_, isFn := types.Unalias(info.TypeOf(expr)).Underlying().(*types.Signature)
+
+		return !isFn
+	case *ast.SelectorExpr:
+		sel := info.Selections[expr]
+		if sel == nil || sel.Kind() != types.FieldVal {
+			return false
+		}
+
+		_, isFn := types.Unalias(info.TypeOf(expr)).Underlying().(*types.Signature)
+
+		return !isFn && isVarOrFieldRead(info, expr.X)
+	default:
+		return false
+	}
+}

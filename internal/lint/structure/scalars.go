@@ -37,18 +37,3 @@ func isNilExpr(expr ast.Expr) bool {
 
 	return ok && id.Name == nilText
 }
-
-func isNilOrScalarConst(info *types.Info, expr ast.Expr) bool {
-	if isNilValue(info, expr) {
-		return true
-	}
-
-	value := constValue(info, expr)
-	if value == nil {
-		return false
-	}
-
-	kind := value.Kind()
-
-	return kind == constant.Bool || kind == constant.String || kind == constant.Int
-}

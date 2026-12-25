@@ -53,15 +53,7 @@ func eventSummary(file File) []string {
 	var out []string
 
 	for _, test := range file.Tests {
-		context := make([]string, len(test.Context))
-		for index, each := range test.Context {
-			context[index] = fmt.Sprintf("{%d %d}", each.StartLine, each.EndLine)
-		}
-
-		out = append(
-			out,
-			fmt.Sprintf("test %d-%d ctx %v", test.StartLine, test.EndLine, context),
-		)
+		out = append(out, fmt.Sprintf("test %d-%d", test.StartLine, test.EndLine))
 	}
 
 	for _, smell := range file.Smells {
@@ -166,7 +158,7 @@ mod tests {
 				"func waits:0@:31 s2",
 				"comment 3-4", "comment 5-5!", "comment 18-18",
 				"decl 3-15", "decl 17-19", "decl 21-21", "decl 24-25", "decl 28-34",
-				"test 30-34 ctx []", "sleep 33",
+				"test 30-34", "sleep 33",
 				"handler 7-7 in 3-15", "handler 12-12 in 3-15", "handler 25-25 in 25-25",
 			},
 		},
@@ -269,14 +261,14 @@ describe.only('d', () => {
 				"func <lit>:0@:4 s3", "func <lit>:1@:5 s0", "func <lit>:0@:7 s0",
 				"func <lit>:0@:9 s0", "func <lit>:1@:10 s1", "func <lit>:0@:11 s0",
 				"decl 1-13",
-				"test 4-8 ctx [{1 1} {2 2} {3 3}]", "test 11-11 ctx [{1 1} {2 2} {3 3} {10 10}]",
+				"test 4-8", "test 11-11",
 				"focused 2", "sleep 5", "sleep 11",
 			},
 		},
 		{
 			name: "fake.test.ts",
 			src:  "vi.useFakeTimers()\ntest('a', async () => { await delay(10) })\n",
-			want: []string{"func <lit>:0@:2 s1", "decl 1-2", "test 2-2 ctx []"},
+			want: []string{"func <lit>:0@:2 s1", "decl 1-2", "test 2-2"},
 		},
 		{
 			// Patching time.sleep anywhere in the file fakes it in the whole
@@ -312,7 +304,7 @@ class Other:
 				"func helper:0@TestB:18 s1", "func test_d:0@Other:23 s1",
 				"type TestB", "type Other",
 				"decl 1-1", "decl 4-5", "decl 8-19", "decl 22-24",
-				"test 4-5 ctx []", "test 13-16 ctx [{9 9} {10 11}]",
+				"test 4-5", "test 13-16",
 				"sleep 16",
 			},
 		},

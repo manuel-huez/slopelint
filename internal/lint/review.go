@@ -27,14 +27,10 @@ import (
 const (
 	codeReviewCommentItem = "comment"
 	codeReviewErrorItem   = "dropped_error"
-	codeReviewTestItem    = "test"
 	codeReviewSerialItem  = "serial"
 	// codeReviewTestGroupItem spans a comparison unit of tests from one file;
 	// its request holds no other item.
 	codeReviewTestGroupItem = "test_group"
-	// codeReviewSplitHelperItem spans a private function that one caller
-	// calls once. Its request holds the caller and its split helpers only.
-	codeReviewSplitHelperItem = "split_helper"
 
 	codeReviewAdviceMaxChars = 240
 	codeReviewAdviceMinWords = 4
@@ -44,22 +40,19 @@ const (
 // codeReviewPolicy names the prompt versions and model behind review records.
 // Cache keys and records carry it, so a change selects new records. Bump a family's version for any change to its
 // prompt text, its verdicts in the output schema, or which items it is given:
-// comments, dropped or caught errors, tests, serial markers, and how tests are
-// grouped into units.
+// comments, dropped or caught errors, serial markers, and how tests are
+// grouped into units. Removing a whole item kind with its rules needs no bump:
+// the other items are judged as before.
 type codeReviewPolicy struct {
 	Go         int `json:"go,omitempty"`
 	TypeScript int `json:"typescript,omitempty"`
 	Python     int `json:"python,omitempty"`
 	Rust       int `json:"rust,omitempty"`
 	// GoTestGroups and ScriptTestGroups version the repeated-steps prompt.
-	GoTestGroups     int `json:"go_test_groups,omitempty"`
-	ScriptTestGroups int `json:"script_test_groups,omitempty"`
-	// GoSplitHelpers and ScriptSplitHelpers version the prompt that judges
-	// single-use helpers.
-	GoSplitHelpers     int    `json:"go_split_helpers,omitempty"`
-	ScriptSplitHelpers int    `json:"script_split_helpers,omitempty"`
-	Model              string `json:"model"`
-	Effort             string `json:"effort"`
+	GoTestGroups     int    `json:"go_test_groups,omitempty"`
+	ScriptTestGroups int    `json:"script_test_groups,omitempty"`
+	Model            string `json:"model"`
+	Effort           string `json:"effort"`
 }
 
 const (
@@ -71,23 +64,17 @@ const (
 	// codeReviewTestGroupVersion 2 asks each group twice; see
 	// combineTestGroupVotes.
 	codeReviewTestGroupVersion = 2
-	// codeReviewSplitHelperVersion 3 only advises inlining a fragment, and a
-	// fragment needs two votes; see combineFindingVotes. 4 also sends helpers
-	// whose caller is in another file of the package.
-	codeReviewSplitHelperVersion = 4
 )
 
 var codeReviewCurrentPolicy = codeReviewPolicy{
-	Go:                 codeReviewLanguageVersion,
-	TypeScript:         codeReviewLanguageVersion,
-	Python:             codeReviewLanguageVersion,
-	Rust:               codeReviewRustVersion,
-	GoTestGroups:       codeReviewTestGroupVersion,
-	ScriptTestGroups:   codeReviewTestGroupVersion,
-	GoSplitHelpers:     codeReviewSplitHelperVersion,
-	ScriptSplitHelpers: codeReviewSplitHelperVersion,
-	Model:              "gpt-6.1-terra",
-	Effort:             "low",
+	Go:               codeReviewLanguageVersion,
+	TypeScript:       codeReviewLanguageVersion,
+	Python:           codeReviewLanguageVersion,
+	Rust:             codeReviewRustVersion,
+	GoTestGroups:     codeReviewTestGroupVersion,
+	ScriptTestGroups: codeReviewTestGroupVersion,
+	Model:            "gpt-6.1-terra",
+	Effort:           "low",
 }
 
 const (
@@ -99,19 +86,11 @@ const (
 	codeReviewHandled   = "handled"
 	codeReviewSwallowed = "swallowed"
 
-	codeReviewSound    = "sound"
-	codeReviewTrivial  = "trivial"
-	codeReviewMockOnly = "mock_only"
-	codeReviewWasteful = "wasteful"
-
 	codeReviewSerialOK     = "serial_ok"
 	codeReviewSerialExcuse = "serial_excuse"
 
 	codeReviewDistinct = "distinct"
 	codeReviewRepeated = "repeated"
-
-	codeReviewOwnJob   = "own_job"
-	codeReviewFragment = "fragment"
 )
 
 var codeReviewTestGroupFixes = []string{"table", "shared_fixture"}
@@ -125,30 +104,22 @@ var codeReviewFindingKinds = map[string]string{
 	codeReviewCrutch:       "comment_crutch",
 	codeReviewHandled:      "",
 	codeReviewSwallowed:    "swallowed_error",
-	codeReviewSound:        "",
-	codeReviewTrivial:      "test_trivial",
-	codeReviewMockOnly:     "test_mock_only",
-	codeReviewWasteful:     "test_wasteful",
 	codeReviewSerialOK:     "",
 	codeReviewSerialExcuse: "test_serial_excuse",
 	codeReviewDistinct:     "",
 	codeReviewRepeated:     "test_repeated_steps",
-	codeReviewOwnJob:       "",
-	codeReviewFragment:     "helper_fragment",
 }
 
 var codeReviewVerdicts = map[string][]string{
-	codeReviewCommentItem: {codeReviewKeep, codeReviewRestates, codeReviewExcuse, codeReviewCrutch},
-	codeReviewErrorItem:   {codeReviewHandled, codeReviewSwallowed},
-	codeReviewTestItem: {
-		codeReviewSound,
-		codeReviewTrivial,
-		codeReviewMockOnly,
-		codeReviewWasteful,
+	codeReviewCommentItem: {
+		codeReviewKeep,
+		codeReviewRestates,
+		codeReviewExcuse,
+		codeReviewCrutch,
 	},
-	codeReviewSerialItem:      {codeReviewSerialOK, codeReviewSerialExcuse},
-	codeReviewTestGroupItem:   {codeReviewDistinct, codeReviewRepeated},
-	codeReviewSplitHelperItem: {codeReviewOwnJob, codeReviewFragment},
+	codeReviewErrorItem:     {codeReviewHandled, codeReviewSwallowed},
+	codeReviewSerialItem:    {codeReviewSerialOK, codeReviewSerialExcuse},
+	codeReviewTestGroupItem: {codeReviewDistinct, codeReviewRepeated},
 }
 
 // codeReviewer returns only records validated against their requests. done
@@ -640,8 +611,7 @@ func splitCodeReviewCandidates(issues []Issue) ([]Issue, []Issue) {
 	var candidates []Issue
 
 	for _, issue := range issues {
-		if issue.Kind != smellcheck.DroppedErrorCandidate &&
-			issue.Kind != smellcheck.SplitHelperCandidate {
+		if issue.Kind != smellcheck.DroppedErrorCandidate {
 			findings = append(findings, issue)
 			if issue.Kind != smellcheck.RepeatedTestFixture {
 				continue
@@ -827,10 +797,6 @@ func (policy codeReviewPolicy) forRequest(request codeReviewRequest) codeReviewP
 		family.GoTestGroups = policy.GoTestGroups
 	case request.Items[0].Kind == codeReviewTestGroupItem:
 		family.ScriptTestGroups = policy.ScriptTestGroups
-	case request.Items[0].Kind == codeReviewSplitHelperItem && request.Language == outline.Go:
-		family.GoSplitHelpers = policy.GoSplitHelpers
-	case request.Items[0].Kind == codeReviewSplitHelperItem:
-		family.ScriptSplitHelpers = policy.ScriptSplitHelpers
 	case request.Language == outline.Go:
 		family.Go = policy.Go
 	case request.Language == outline.TypeScript:
@@ -845,11 +811,8 @@ func (policy codeReviewPolicy) forRequest(request codeReviewRequest) codeReviewP
 }
 
 func codeReviewFamily(request codeReviewRequest) string {
-	switch request.Items[0].Kind {
-	case codeReviewTestGroupItem:
+	if request.Items[0].Kind == codeReviewTestGroupItem {
 		return string(request.Language) + " test groups"
-	case codeReviewSplitHelperItem:
-		return string(request.Language) + " split helpers"
 	}
 
 	return string(request.Language)

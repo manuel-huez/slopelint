@@ -125,32 +125,26 @@ rustc, and code inside Rust macro calls is not checked.
 
 | Rules | Finds | Go | TS | Py | Rs |
 | --- | --- | :-: | :-: | :-: | :-: |
-| `control_flow_merge`, `boolean_ceremony`, `control_flow_pyramid`, `temp_alias` | Branches to merge, ifs that return `true`/`false`, nested final ifs, single-use aliases | ✅ | ✅ | ✅ | – |
-| `trivial_wrapper`, `generic_naming` | Private helpers that only forward, generic helper names | ✅ | ✅ | – | – |
-| `abstraction_overkill` | Private interfaces with one implementation | ✅ | – | – | – |
-| `redundant_condition`, `redundant_subexpression`, `unreachable_case`, `redundant_default` | Conditions decided by earlier checks, callers, callbacks or queue inputs, and boolean operands that cannot affect the result | ✅ | – | – | – |
-| `unreachable_range` | Loops over slices that are always empty, including variadic arguments every caller omits | ✅ | – | – | – |
+| `control_flow_merge`, `boolean_ceremony`, `control_flow_pyramid` | Branches to merge, ifs that return `true`/`false`, nested final ifs | ✅ | ✅ | ✅ | – |
+| `redundant_condition`, `redundant_subexpression`, `unreachable_case` | Conditions decided by earlier checks, callers, callbacks or queue inputs, and boolean operands that cannot affect the result | ✅ | – | – | – |
 | `redundant_guard` | Early returns that agree with the following return, and guarded assignments to local copies that can run unconditionally or be removed | ✅ | – | – | – |
-| `complexity_simplification`, `guard_complexity` | Complex conditions with a simpler equivalent | ✅ | – | – | – |
-| `append_ceremony`, `range_ceremony`, `normalization_ceremony`, `serialization_ceremony` | Needless guards around append, range, normalization, and encoding | ✅ | – | – | – |
-| `loop_membership_scan`, `loop_sort`, `loop_invariant_work`, `loop_external_call`, `nested_lookup_loop`, `pairwise_comparison_loop` | Slow work inside loops | ✅ | – | – | – |
-| `api_overkill`, `result_wrapper`, `predicate_signature`, `unused_private_param`, `bool_mode_param`, `optional_result_triple` | Overbuilt signatures and APIs | ✅ | – | – | – |
+| `complexity_simplification` | Functions with several branches or guards that can go | ✅ | – | – | – |
+| `append_ceremony`, `range_ceremony`, `normalization_ceremony` | Needless guards around append and range, repeated normalization | ✅ | – | – | – |
+| `api_overkill`, `unused_private_param`, `bool_mode_param`, `optional_result_triple` | Overbuilt signatures and APIs | ✅ | – | – | – |
 | `prod_must_panic`, `sentinel_error_break` | Panics in production code, sentinel errors used for control flow | ✅ | – | – | – |
 | `detached_context` | `context.Background()` or `context.TODO()` where the function or its caller already has a context | ✅ | – | – | – |
 | `behavior_clone` | Functions or blocks with the same behavior, even with other names or independent statements in another order | ✅ | – | – | – |
 | `parametric_clone` | Functions or blocks that differ only in one or two constants, fields, callees, or types | ✅ | – | – | – |
 | `sibling_clone` | Go implementations with a checked sharing proposal or evidence of equivalent behavior under stated assumptions. Standalone warning. | ✅ | – | – | – |
 | `narrow_state` | Interface values that consumers repeatedly unpack into concrete types | ✅ | – | – | – |
-| `dead_code`, `local_field` | Unreachable declarations, fields never set or never read in production, fields one function could keep as a local. Rust: only `pub` functions that nothing in the repository calls by name, in crates with `publish = false`; use `./...` from the root | ✅ | – | – | ✅ |
+| `dead_code` | Unreachable declarations, fields never set or never read in production. Rust: only `pub` functions that nothing in the repository calls by name, in crates with `publish = false`; use `./...` from the root | ✅ | – | – | ✅ |
 | `untested_path` | A production path with no in-process route from Go tests | ✅ | – | – | – |
-| `ineffective_assertion` | A Go test condition that cannot trigger its failure call | ✅ | – | – | – |
 | `masked_test_case` | A Go test accepts any error and its inputs prevent a later check | ✅ | – | – | – |
 | `untested_branch` | A production branch that the inputs from Go tests rule out | ✅ | – | – | – |
 | `unasserted_branch` | A branch where picking one result instead of the other cannot change an analyzed Go test outcome | ✅ | – | – | – |
 | `redundant_branch` | Both paths give the same result or one choice preserves what production and test callers observe | ✅ | – | – | – |
 | `unused_result` | A Go return value discarded by all callers, including tests and callers that forward results | ✅ | – | – | – |
 | `constant_result` | A Go result that always has the same value on normal return | ✅ | – | – | – |
-| `unasserted_result` | A result discarded by production whose test uses end in diagnostics or discarded calculations | ✅ | – | – | – |
 | `test_only_result` | A return value read in test code and discarded by production callers | ✅ | – | – | – |
 | `test_only_guard` | A test selects a different path or rejects a simplification that preserves production behavior | ✅ | – | – | – |
 | `test_only_parameter` | A parameter that receives one value in production and a different value in a test | ✅ | – | – | – |
@@ -160,7 +154,6 @@ rustc, and code inside Rust macro calls is not checked.
 | `module_cycle` | Circular imports between modules | – | ✅ | ✅ | – |
 | `copied_function` | Functions with the same code, apart from their names, that `semantic_duplicate` skips because they are short or in distant folders; methods only from 60 tokens; needs no model | – | ✅ | ✅ | ✅ |
 | `copied_block` | The same statements in two places of production code, from 60 tokens and 5 lines; needs no model | – | ✅ | ✅ | ✅ |
-| `const_grouping`, `var_grouping`, `type_grouping`, `mixed_const_prefixes` | Declarations to group | ✅ | – | – | – |
 
 Block clones are reported only when one shared function saves at least 1
 statement, after the function and its return, and the call and early-return
@@ -180,8 +173,8 @@ check at each copy. An error check right after the block also checks the call.
 | --- | --- | :-: | :-: | :-: | :-: |
 | `test_sleep` | Real sleeps in tests | ✅ | ✅ | ✅ | ✅ |
 | `test_focused` | `.only`, `fit`, `fdescribe` | – | ✅ | – | – |
-| `test_no_assertion`, `test_not_parallel`, `test_fatal_panic`, `test_global_func_stub` | Tests that cannot fail, run serially or call `t.Parallel()` twice (helpers in other packages count), panic, or stub package functions | ✅ | – | – | – |
-| `table_test_grouping`, `const_value_test`, `repeated_test_fixture`, `test_support_filename` | Unnamed table cases, tests of constants, copied fixtures, misnamed test helpers | ✅ | – | – | – |
+| `test_not_parallel`, `test_fatal_panic`, `test_global_func_stub` | Tests that run serially or call `t.Parallel()` twice (helpers in other packages count), panic, or stub package functions | ✅ | – | – | – |
+| `table_test_grouping`, `repeated_test_fixture` | Unnamed table cases, copied fixtures | ✅ | – | – | – |
 
 ### Model: duplicates
 
@@ -201,10 +194,8 @@ the code, or ignore the finding with the user's approval (see Directives).
 | --- | --- | :-: | :-: | :-: | :-: |
 | `comment_noise`, `comment_excuse`, `comment_crutch` | Comments and suppressions that restate code, excuse it, or explain unclear code | ✅ | ✅ | ✅ | ✅ |
 | `swallowed_error` | Dropped or caught errors that hide failures | ✅ | ✅ | ✅ | ✅ |
-| `test_trivial`, `test_mock_only`, `test_wasteful` | Tests that check nothing real, only mocks, or waste time | ✅ | ✅ | ✅ | ✅ |
 | `test_repeated_steps` | Tests that should share a table or fixture | ✅ | ✅ | ✅ | ✅ |
 | `test_serial_excuse` | Weak `//slopelint:serial` reasons | ✅ | – | – | – |
-| `helper_fragment` | Private functions with one caller that are a piece of it, not a job of their own | ✅ | ✅ | – | ✅ |
 
 Codex (`gpt-6.1-terra`) judges each declaration; each finding is its advice.
 It accepts an item when unsure, and a test group must be flagged by two
@@ -264,14 +255,6 @@ breaks a test. Missing evidence or a partial proof does NOT justify a deletion.
 `branches.testOverlap` groups tests that reject the same nonempty set
 of changes. They may also protect different behavior. Overlap alone
 does NOT produce a lint finding.
-
-`ineffective_assertion` blocks a check that cannot trigger its failure
-call. For example, after `if err != nil { t.Fatal(err) }`, checking the
-same unchanged error again cannot catch a failure. A stronger guard can
-also make a later check redundant, including in a called test helper.
-For example, checking for zero rows adds nothing after requiring four.
-A call to `t.Error` allows the test to continue, so it does NOT
-establish that fact.
 
 `masked_test_case` warns when a test accepts any error and its inputs
 guarantee an error on normal return before a separate check can run.
@@ -422,12 +405,6 @@ work in the condition. For `err != nil || len(queue) != 0`, a fixed
 nil error removes ONLY the first check. A nonempty queue can still enter
 the branch. Findings apply to the selected Go build and its tests.
 
-`unasserted_result` blocks when production discards a result and every
-test use ends in a discarded calculation or a diagnostic argument.
-Remove the result or add a test that checks the outcome. Keep any required
-effects of the call. A custom formatter can observe its arguments, so
-Slopelint treats such uses as unknown.
-
 `unassigned_input` is an error for missing evidence. Production constructs
 a type with a nonempty literal and reads an untagged field. Slopelint sees
 no direct nonzero production assignment and no direct use in test code.
@@ -524,9 +501,8 @@ requires proof that the helper kept the original value.
 
 #### Queued inputs
 
-With `-closed-world`, Slopelint reports an unreachable type-switch
-default as `redundant_default` and an unreachable failure branch of a
-type assertion as `redundant_condition`. Both are errors.
+With `-closed-world`, Slopelint reports an unreachable failure branch
+of a type assertion as `redundant_condition`, an error.
 For example, one worker might start with a request, queue a page and
 retry that page. If every possible input is a request or a page, a
 fallback for other types cannot run. A direct test call with a nil
@@ -541,9 +517,6 @@ This analysis uses existing Go source and tests. It runs neither.
 The proof applies to the analyzed build and assumes race-free Go and
 the standard library contracts, including `context.Context`. An unknown
 writer, a possible rejection or an analysis limit prevents the error.
-If the switch must return, handle the last possible case after the
-switch and preserve its type binding.
-The estimated lines do NOT include the cost of rewriting the last arm.
 
 ### Sharing Go code
 
@@ -678,8 +651,6 @@ tests and the cost of changing the interface.
   code review judges the reason.
 - `ensures` states a helper's guarantee for its callers:
   `<param>[.<field>...] ==|!= <nil|true|false|"string"|int>`.
-- Go files of internal packages that only tests import need `test_support` in
-  their name, such as `capture_test_support_linux.go`.
 
 ## Limits
 

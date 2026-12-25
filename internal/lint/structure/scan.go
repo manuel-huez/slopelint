@@ -27,7 +27,6 @@ func (l *Runner) blockFindingsAt(stmts []ast.Stmt, idx int, ctx blockContext) []
 		out = append(out, blockFinding{Finding: finding, points: guards})
 	}
 
-	add(tempAliasRules{l.q}.singleUseAt(stmts, idx))
 	add(collectionRules{l.q}.appendLenGuard(stmts[idx]))
 	add(collectionRules{l.q}.rangeGuard(stmts[idx]))
 	add(collectionRules{l.q}.emptyRangeReturnGuard(stmts, idx, ctx))
@@ -42,17 +41,8 @@ func (l *Runner) stmtFindings(stmt ast.Stmt) []Finding {
 		if finding, ok := (branchRules{l.q}).identicalIf(stmt); ok {
 			return []Finding{finding}
 		}
-	case *ast.ForStmt:
-		return loopRules{l.q}.forLoop(stmt)
-	case *ast.RangeStmt:
-		return loopRules{l.q}.rangeLoop(stmt)
 	case *ast.SwitchStmt:
-		out := branchRules{l.q}.identicalSwitchCases(stmt)
-		if finding, ok := redundantBoolDefault(l.q.pkg.TypesInfo, stmt); ok {
-			out = append(out, finding)
-		}
-
-		return out
+		return branchRules{l.q}.identicalSwitchCases(stmt)
 	}
 
 	return nil

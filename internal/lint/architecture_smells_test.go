@@ -376,36 +376,6 @@ func spinAll(ds []*dial) { each(ds, func(d *dial) { d.pos++ }) }
 func stopAll(ds []*dial) { each(ds, func(d *dial) { d.pos = 0 }) }
 `)
 
-	// An unexported method forwarding to a receiver field's method must not trigger trivial_wrapper.
-	writeFile(t, filepath.Join(tmp, "encapsulated.go"), `package sample
-
-type store struct {
-	items []int
-}
-
-func (s *store) push(v int) {
-	s.items = append(s.items, v)
-}
-
-type service struct {
-	store store
-	limit int
-}
-
-func (s *service) add(v int) {
-	s.store.push(v)
-}
-
-func (s *service) over() bool {
-	return len(s.store.items) > s.limit
-}
-
-func runService(s *service) {
-	s.add(1)
-	s.add(2)
-}
-`)
-
 	issues := lintInDir(t, tmp)
 
 	var got []string
@@ -432,11 +402,6 @@ func runService(s *service) {
 			strings.Join(got, "\n"),
 			strings.Join(want, "\n"),
 		)
-	}
-
-	joined := joinMessages(issues)
-	if strings.Contains(joined, `private helper "add" only forwards`) {
-		t.Fatalf("unexpected trivial_wrapper in findings:\n%s", joined)
 	}
 }
 

@@ -280,7 +280,6 @@ func TestZero(t *testing.T){
 func requireOne(t *testing.T, n int){if n!=1{t.Fatal("wrong value")}}
 func TestIndependent(t *testing.T){
  requireOne(t,1)
- if n:=len(t.Name());n!=n{t.Fatal("wrong length")}
 }
 `)
 
@@ -289,7 +288,7 @@ func TestIndependent(t *testing.T){
 		rejected := slices.ContainsFunc(issues, func(issue Issue) bool {
 			return issue.Kind == testOnlyGuardKind && strings.Contains(issue.Message, "TestZero")
 		})
-		if !rejected || !hasIssueKind(issues, "ineffective_assertion") {
+		if !rejected {
 			t.Fatalf("missing assertion diagnostics for %s:\n%s", check, joinMessages(issues))
 		}
 	}

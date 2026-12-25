@@ -180,9 +180,7 @@ func (opts Options) checksRepoRule(rule string) bool {
 	switch rule {
 	case smellcheck.SiblingClone:
 		return true
-	case "ineffective_assertion",
-		"unused_result",
-		"unasserted_result",
+	case "unused_result",
 		constantResultKind,
 		"unassigned_input",
 		"untested_path",

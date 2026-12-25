@@ -613,7 +613,7 @@ func accept(t *testing.T,v int){if v==0 {t.Fatal(v)}}`)
 		"requires result 1 of Size to match the value from (time.Time).Day",
 		`result 1 of "Nested" is used by TestCheck but no production caller reads it. Discarded in main`,
 		`test_only_result result 1 of "Width"`, `test_only_result result 1 of "Render"`, `test_only_result result 1 of "Hidden"`,
-		`error unasserted_result result 1 of "Trace"`, `error unasserted_result result 1 of "Value"`,
+		`test_only_result result 1 of "Trace"`, `test_only_result result 1 of "Value"`,
 		`unused_result result 1 of "Discarded"`, `unused_result result 1 of "Source"`, `unused_result result 1 of "Use"`,
 	} {
 		if !strings.Contains(got, text) {
@@ -647,9 +647,8 @@ func accept(t *testing.T,v int){if v==0 {t.Fatal(v)}}`)
 import ("testing";"example.com/sample/lib")
 func TestTrace(t *testing.T){if lib.Trace()>=2{t.Error("wrong value")}}`)
 
-	if next := check(); strings.Contains(next, `unasserted_result result 1 of "Trace"`) ||
-		!strings.Contains(next, "extra_test.go:3 rejects result 1 of Trace = 2") {
-		t.Fatalf("test change failed to replace diagnostic-only evidence:\n%s", next)
+	if next := check(); !strings.Contains(next, "extra_test.go:3 rejects result 1 of Trace = 2") {
+		t.Fatalf("test change failed to add its check as evidence:\n%s", next)
 	}
 }
 

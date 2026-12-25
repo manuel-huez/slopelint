@@ -13,22 +13,6 @@ func TestDetectsRedundantTempAndLenGuards(t *testing.T) {
 		name, source, want, failure, kind, failure2 string
 	}{
 		{
-			name: "DetectsSingleUseTempAlias",
-			source: `package sample
-
-type Req struct { Name string }
-
-func f(req Req) {
-	name := req.Name
-	if name == "" { println("bad") }
-}
-`,
-			want:     `local "name" only renames cheap expression "req.Name" for one use`,
-			failure:  "expected temp alias finding, got:\n%s",
-			kind:     "temp_alias",
-			failure2: "expected temp_alias kind, got %#v",
-		},
-		{
 			name: "DetectsRedundantAppendLenGuard",
 			source: `package sample
 
@@ -348,92 +332,6 @@ func f(values []string) {
 
 	if !hasIssueKind(issues, "behavior_clone") {
 		t.Fatalf("expected behavior_clone kind, got %#v", issues)
-	}
-}
-
-func TestSkipsMeaningfulTempAliases(t *testing.T) {
-	t.Parallel()
-
-	for _, test := range []struct {
-		name, source, failure string
-	}{
-		{
-			name: "SkipsTempAliasWhenNameAddsMeaning",
-			source: `package sample
-
-type Req struct { Name string }
-
-func f(req Req) {
-	customerName := req.Name
-	if customerName == "" { println("bad") }
-}
-`,
-			failure: "unexpected temp alias finding for meaningful name, got:\n%s",
-		},
-		{
-			name: "SkipsTempAliasWhenDeclarationHasComment",
-			source: `package sample
-
-type Req struct { Name string }
-
-func f(req Req) {
-	name := req.Name // keep local for nearby label
-	if name == "" { println("bad") }
-}
-`,
-			failure: "unexpected temp alias finding with declaration comment, got:\n%s",
-		},
-		{
-			name: "SkipsTempAliasWhenValueReadMultipleTimes",
-			source: `package sample
-
-type Req struct { Name string }
-
-func f(req Req) {
-	name := req.Name
-	if name == "" { println("bad") }
-	println(name)
-}
-`,
-			failure: "unexpected temp alias finding with multiple reads, got:\n%s",
-		},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-
-			tmp := newTestModule(t)
-			writeFile(t, filepath.Join(tmp, "sample.go"), test.source)
-
-			issues := lintInDir(t, tmp)
-			joined := joinMessages(issues)
-
-			if strings.Contains(joined, `only renames cheap expression "req.Name"`) {
-				t.Fatalf(test.failure, joined)
-			}
-		})
-	}
-}
-
-func TestSkipsTempAliasAcrossSourceMutation(t *testing.T) {
-	t.Parallel()
-
-	tmp := newTestModule(t)
-	writeFile(t, filepath.Join(tmp, "sample.go"), `package sample
-
-type Req struct{ Name string }
-
-func f(req *Req) {
-	name := req.Name
-	{
-		req.Name = "changed"
-		println(name)
-	}
-}
-`)
-
-	joined := joinMessages(lintInDir(t, tmp))
-	if strings.Contains(joined, `only renames cheap expression "req.Name"`) {
-		t.Fatalf("unexpected behavior-changing temp alias finding, got:\n%s", joined)
 	}
 }
 

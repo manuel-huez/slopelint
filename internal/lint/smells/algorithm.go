@@ -934,3 +934,16 @@ func (m *algorithmModel) accumulate(op token.Token, value ast.Expr) string {
 		return ""
 	}
 }
+
+func singleReturnResults(body *ast.BlockStmt, count int) ([]ast.Expr, bool) {
+	if body == nil || len(body.List) != 1 {
+		return nil, false
+	}
+
+	ret, ok := body.List[0].(*ast.ReturnStmt)
+	if !ok {
+		return nil, false
+	}
+
+	return ret.Results, len(ret.Results) == count
+}

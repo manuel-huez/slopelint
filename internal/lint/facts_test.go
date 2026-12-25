@@ -341,10 +341,6 @@ func Results(m map[string][]int, xs []int) {
 	issues := lintInDir(t, tmp)
 	joined := joinMessages(issues)
 
-	if hasIssueKind(issues, "unreachable_range") {
-		t.Fatalf("copied a stale length across an indirect write:\n%s", joined)
-	}
-
 	if !strings.Contains(joined, `condition "len(items) == 0" is always false here`) {
 		t.Fatalf("expected redundant empty len check, got:\n%s", joined)
 	}

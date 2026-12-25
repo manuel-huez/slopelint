@@ -86,8 +86,7 @@ func TestScriptFilesLintAndReview(t *testing.T) {
 		got = append(got, filepath.ToSlash(relative)+":"+strconv.Itoa(position.Line)+" "+issue.Kind)
 	}
 
-	// Each caught error is judged in its function and each test with its
-	// suite header, apart from comments; an except clause that re-raises is
+	// Each caught error is judged in its function, apart from comments; an except clause that re-raises is
 	// not judged. The copied long function is a duplicate across directories;
 	// the fake embedder scores every pair alike, but Python never pairs with
 	// TypeScript.
@@ -95,7 +94,6 @@ func TestScriptFilesLintAndReview(t *testing.T) {
 		"pkg/mod.py:1 comment_excuse",
 		"pkg/mod.py:7 swallowed_error",
 		"web/__tests__/app.ts:1 semantic_duplicate",
-		"web/app.test.ts:2 test_trivial",
 		"web/app.test.ts:2 test_focused",
 		"web/app.test.ts:3 test_sleep",
 		"web/app.ts:1 long_function",
@@ -122,7 +120,6 @@ func TestScriptFilesLintAndReview(t *testing.T) {
 	if want := []outline.Language{
 		outline.Python,
 		outline.Python,
-		outline.TypeScript,
 		outline.TypeScript,
 		outline.TypeScript,
 	}; !slices.Equal(
@@ -234,12 +231,11 @@ func TestCodeReviewKeysFollowOwnFamily(t *testing.T) {
 
 	requests := map[string]codeReviewRequest{
 		"Go comment":            request(outline.Go, "", comment),
-		"Go test":               request(outline.Go, codeReviewTestItem, nil),
 		"Go test group":         request(outline.Go, "", group),
 		"TypeScript comment":    request(outline.TypeScript, "", comment),
 		"TypeScript error":      request(outline.TypeScript, codeReviewErrorItem, nil),
 		"TypeScript test group": request(outline.TypeScript, "", group),
-		"Python test":           request(outline.Python, codeReviewTestItem, nil),
+		"Python error":          request(outline.Python, codeReviewErrorItem, nil),
 		"Python test group":     request(outline.Python, "", group),
 		"Rust comment":          request(outline.Rust, "", comment),
 	}
@@ -259,9 +255,9 @@ func TestCodeReviewKeysFollowOwnFamily(t *testing.T) {
 		change  func(*codeReviewPolicy)
 		changes []string
 	}{
-		{func(policy *codeReviewPolicy) { policy.Go++ }, []string{"Go comment", "Go test"}},
+		{func(policy *codeReviewPolicy) { policy.Go++ }, []string{"Go comment"}},
 		{func(policy *codeReviewPolicy) { policy.TypeScript++ }, []string{"TypeScript comment", "TypeScript error"}},
-		{func(policy *codeReviewPolicy) { policy.Python++ }, []string{"Python test"}},
+		{func(policy *codeReviewPolicy) { policy.Python++ }, []string{"Python error"}},
 		{func(policy *codeReviewPolicy) { policy.Rust++ }, []string{"Rust comment"}},
 		{func(policy *codeReviewPolicy) { policy.GoTestGroups++ }, []string{"Go test group"}},
 		{

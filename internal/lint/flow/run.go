@@ -48,7 +48,7 @@ type Options struct {
 	MaxStates   int
 	External    func(*types.Func) (CallSummary, bool)
 	Report      func(pos token.Pos, kind, msg string)
-	OnFunc      func(fnType *ast.FuncType, recv *ast.FieldList, body *ast.BlockStmt)
+	OnFunc      func(fnType *ast.FuncType, body *ast.BlockStmt)
 }
 
 type flowResult struct {
@@ -133,7 +133,7 @@ func Run(pkg *Package, opts Options) []Export {
 }
 
 func (pkg *Package) prepare(
-	onFunc func(*ast.FuncType, *ast.FieldList, *ast.BlockStmt),
+	onFunc func(*ast.FuncType, *ast.BlockStmt),
 ) *pureValues {
 	q := &exprQuery{
 		fset:          pkg.FSet,
@@ -146,10 +146,10 @@ func (pkg *Package) prepare(
 		localFuncLits: collectLocalFuncLits(pkg.Files, pkg.TypesInfo),
 	}
 	values := newPureValues(q, pkg.Files)
-	forEachBody(pkg.Files, func(typ *ast.FuncType, recv *ast.FieldList, body *ast.BlockStmt) {
+	forEachBody(pkg.Files, func(typ *ast.FuncType, body *ast.BlockStmt) {
 		values.bodies = append(values.bodies, body)
 		if onFunc != nil {
-			onFunc(typ, recv, body)
+			onFunc(typ, body)
 		}
 	})
 
@@ -373,11 +373,11 @@ func (findings *bodyFindings) add(pos token.Pos, kind, msg string) {
 
 func forEachBody(
 	files []*ast.File,
-	visit func(*ast.FuncType, *ast.FieldList, *ast.BlockStmt),
+	visit func(*ast.FuncType, *ast.BlockStmt),
 ) {
-	analyzeFunction := func(fnType *ast.FuncType, recv *ast.FieldList, body *ast.BlockStmt) {
+	analyzeFunction := func(fnType *ast.FuncType, body *ast.BlockStmt) {
 		if !hasUnsupportedJumps(body) {
-			visit(fnType, recv, body)
+			visit(fnType, body)
 		}
 	}
 
@@ -386,12 +386,12 @@ func forEachBody(
 			switch fn := n.(type) {
 			case *ast.FuncDecl:
 				if fn.Body != nil {
-					analyzeFunction(fn.Type, fn.Recv, fn.Body)
+					analyzeFunction(fn.Type, fn.Body)
 				}
 
 				return false
 			case *ast.FuncLit:
-				analyzeFunction(fn.Type, nil, fn.Body)
+				analyzeFunction(fn.Type, fn.Body)
 				return false
 			default:
 				return true

@@ -674,11 +674,9 @@ func (call resultCall) record(
 	}
 
 	if site.test {
-		ssaCall, uses := call.scan.calls.lookup(call.site, call.value)
-		check, unknown := uses.TestResult(ssaCall, index, site.pkg.FSet, call.scan.lookup.Stable)
-		use.test.merge(
-			testDemand{name: testSource(site.pkg, site.fn), check: check, unknown: unknown},
-		)
+		ssaCall, _ := call.scan.calls.lookup(call.site, call.value)
+		check := observe.TestResult(ssaCall, index, site.pkg.FSet, call.scan.lookup.Stable)
+		use.test.merge(testDemand{name: testSource(site.pkg, site.fn), check: check})
 	} else {
 		use.observed = !call.forward(use, index)
 	}
@@ -738,11 +736,10 @@ func (idx *callIndex) add(fn *ssa.Function) {
 }
 
 // A reached comparison can reject a replacement even if other parts
-// of the test are opaque. An opaque use vetoes a claim of no observation.
+// of the test are opaque.
 type testDemand struct {
-	name    string
-	check   string
-	unknown bool
+	name  string
+	check string
 }
 
 func (d *testDemand) merge(other testDemand) bool {
@@ -750,8 +747,6 @@ func (d *testDemand) merge(other testDemand) bool {
 	if d.name == "" || (d.check == "" && other.check != "") {
 		d.name, d.check = other.name, other.check
 	}
-
-	d.unknown = d.unknown || other.unknown
 
 	return before != *d
 }

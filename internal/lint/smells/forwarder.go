@@ -1,7 +1,6 @@
 package smells
 
 import (
-	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
@@ -12,165 +11,12 @@ const (
 	trivialForwarderAssignStmtCount = 2
 )
 
-type forwarderCheck struct {
-	ruleEnv
-}
-
-func (l forwarderCheck) check() {
-	useCounts := l.productionPackageFuncUseCounts()
-	fixed := signatureFixed(l.pkg)
-
-	for _, fn := range l.pkg.ProductionFuncs {
-		l.checkFunc(fn, useCounts, fixed)
-	}
-}
-
-func (l forwarderCheck) checkFunc(
-	fn *ast.FuncDecl,
-	useCounts map[string]int,
-	fixed func(*types.Func) bool,
-) {
-	if !isEligibleTrivialForwarderDecl(fn) {
-		return
-	}
-
-	// A wrapper passed as a value adapts a signature; inlining it is not
-	// possible.
-	obj, ok := l.forwarderObject(fn)
-	if !ok || fixed(obj) {
-		return
-	}
-
-	call, ok := forwardedBodyCall(l.pkg.TypesInfo, fn, obj)
-	if !ok {
-		return
-	}
-
-	// A method that delegates to a method on one of its receiver's fields hides
-	// that field from callers; flagging it would fight field_leak.
-	if receiverFieldMethodCall(
-		l.pkg.TypesInfo,
-		call,
-		funcReceiverObject(l.pkg.TypesInfo, fn.Recv),
-	) {
-		return
-	}
-
-	useCount := useCounts[FuncObjectKey(obj)]
-	reason := " at one production use"
-
-	switch {
-	case useCount == 0:
-		return
-	case useCount > 1:
-		reason = fmt.Sprintf(" in a body of %d statements or less", trivialForwarderAssignStmtCount)
-	}
-
-	l.report(
-		fn.Name.Pos(),
-		"trivial_wrapper",
-		fmt.Sprintf(
-			`%s %q only forwards to %q%s`,
-			trivialForwarderSubject(fn),
-			fn.Name.Name,
-			l.render(call.Fun),
-			reason,
-		),
-	)
-
-	if !ast.IsExported(fn.Name.Name) {
-		reportGenericNameForHelper(l.findingSink, fn, "only forwards")
-	}
-}
-
-func trivialForwarderSubject(fn *ast.FuncDecl) string {
-	if fn.Recv != nil && ast.IsExported(fn.Name.Name) {
-		return "exported method"
-	}
-
-	return "private helper"
-}
-
-// isEligibleTrivialForwarderDecl skips generic functions, exported functions
-// (public API), and codec hooks that encoding packages call by name.
-func isEligibleTrivialForwarderDecl(fn *ast.FuncDecl) bool {
-	if fn.Body == nil ||
-		hasTypeParams(fn.Type) ||
-		fn.Recv == nil && ast.IsExported(fn.Name.Name) ||
-		fn.Recv != nil && exportedCodecHookMethod(fn.Name.Name) {
-		return false
-	}
-
-	bodyLen := len(fn.Body.List)
-
-	return bodyLen == trivialForwarderDirectStmtCount || bodyLen == trivialForwarderAssignStmtCount
-}
-
-func exportedCodecHookMethod(name string) bool {
-	switch name {
-	case "MarshalJSON", "MarshalText", "MarshalYAML", "MarshalXML", "MarshalXMLAttr",
-		"UnmarshalJSON", "UnmarshalText", "UnmarshalYAML", "UnmarshalXML", "UnmarshalXMLAttr":
-		return true
-	default:
-		return false
-	}
-}
-
 func hasTypeParams(fnType *ast.FuncType) bool {
 	return fnType.TypeParams.NumFields() != 0
 }
 
-func (l forwarderCheck) forwarderObject(fn *ast.FuncDecl) (*types.Func, bool) {
-	for _, stmt := range fn.Body.List {
-		if l.hasAttachedComment(stmt, nil) {
-			return nil, false
-		}
-	}
-
-	if l.hasAttachedComment(fn.Body, fn.Doc) {
-		return nil, false
-	}
-
-	if !ast.IsExported(fn.Name.Name) {
-		return privateFuncObject(l.pkg.TypesInfo, fn)
-	}
-
-	if funcUsesPrivateReceiverMember(l.pkg.TypesInfo, fn) {
-		return nil, false
-	}
-
-	return funcDeclObject(l.pkg.TypesInfo, fn)
-}
-
-func funcUsesPrivateReceiverMember(info *types.Info, fn *ast.FuncDecl) bool {
-	receiver := funcReceiverObject(info, fn.Recv)
-	if receiver == nil {
-		return false
-	}
-
-	usesPrivate := false
-
-	ast.Inspect(fn.Body, func(n ast.Node) bool {
-		sel, ok := n.(*ast.SelectorExpr)
-		if !ok || !identRefersToObject(info, ast.Unparen(sel.X), receiver) {
-			return true
-		}
-
-		selection := info.Selections[sel]
-		if selection != nil && !ast.IsExported(selection.Obj().Name()) {
-			usesPrivate = true
-			return false
-		}
-
-		return true
-	})
-
-	return usesPrivate
-}
-
 // forwardedBodyCall returns the call that fn's body only forwards to, with
-// fn's inputs passed through unchanged. Forwarder, single-use helper, and
-// behavior clone checks share it so they agree on what a forwarder is.
+// fn's inputs passed through unchanged.
 func forwardedBodyCall(
 	info *types.Info,
 	fn *ast.FuncDecl,
@@ -517,37 +363,4 @@ func identRefersToObject(info *types.Info, expr ast.Expr, obj types.Object) bool
 	ident, ok := ast.Unparen(expr).(*ast.Ident)
 
 	return ok && info.ObjectOf(ident) == obj
-}
-
-func receiverFieldMethodCall(info *types.Info, call *ast.CallExpr, receiver *types.Var) bool {
-	if receiver == nil {
-		return false
-	}
-
-	sel := selectorOfKind(info, call.Fun, types.MethodVal)
-
-	return sel != nil && fieldChainOnReceiver(info, sel.X, receiver)
-}
-
-func selectorOfKind(info *types.Info, expr ast.Expr, kind types.SelectionKind) *ast.SelectorExpr {
-	sel, ok := ast.Unparen(expr).(*ast.SelectorExpr)
-	if !ok {
-		return nil
-	}
-
-	if selection := info.Selections[sel]; selection == nil || selection.Kind() != kind {
-		return nil
-	}
-
-	return sel
-}
-
-func fieldChainOnReceiver(info *types.Info, expr ast.Expr, receiver *types.Var) bool {
-	sel := selectorOfKind(info, expr, types.FieldVal)
-	if sel == nil {
-		return false
-	}
-
-	return identRefersToObject(info, sel.X, receiver) ||
-		fieldChainOnReceiver(info, sel.X, receiver)
 }

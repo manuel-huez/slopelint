@@ -18,19 +18,12 @@ type Test struct {
 	Pos       Pos
 	StartLine int
 	EndLine   int
-	// Context is the line ranges review shows before the test: enclosing
-	// suite and class header lines and their setup hooks.
-	Context []Decl
 	// Calls are the distinct callees that can be steps the test shares with
 	// others, sorted: name for a plain call, .name for a member call.
 	// Assertion chains, test framework calls, and builtins tell tests apart
 	// by nothing and are left out.
 	Calls []string
 }
-
-// hookLineLimit bounds a setup hook shown whole as test context; a longer
-// hook shows only its first line.
-const hookLineLimit = 40
 
 const (
 	testName      = "test"
@@ -39,16 +32,11 @@ const (
 	pythonSleep   = "sleep"
 )
 
-// The callee names of bun:test, Vitest, Jest, and node:test tests, suites,
-// and hooks.
+// The callee names of bun:test, Vitest, Jest, and node:test tests and suites.
 var (
 	tsTestRoots  = map[string]bool{testName: true, "it": true, "fit": true}
 	tsFocusRoots = map[string]bool{"fit": true, "fdescribe": true}
 	tsSuiteRoots = map[string]bool{"describe": true, "suite": true}
-	tsHookNames  = map[string]bool{
-		"beforeEach": true, "beforeAll": true, "afterEach": true, "afterAll": true,
-		"before": true, "after": true,
-	}
 	// tsSkipModifiers do not run the test body.
 	tsSkipModifiers = map[string]bool{"skip": true, "todo": true, "skipIf": true, "fixme": true}
 )
@@ -118,7 +106,6 @@ func (w *walker) tsTestCall(call *ts.Node) {
 		Pos:       w.pos(call),
 		StartLine: w.pos(call).Line,
 		EndLine:   w.endLine(call),
-		Context:   w.tsTestContext(call),
 		Calls:     w.testCalls(w.lastFunctionArgument(call)),
 	})
 	w.block(pendingBlock{symbol: root + " " + title, anchor: call, node: call})
@@ -161,52 +148,6 @@ func (s syntax) enclosingTest(node *ts.Node) bool {
 	return false
 }
 
-func (w *walker) tsTestContext(call *ts.Node) []Decl {
-	var context []Decl
-
-	for parent := call.Parent(); parent != nil; parent = parent.Parent() {
-		switch parent.Type(w.grammar) {
-		case tsCallNode:
-			if w.suite(w.chain(parent)) {
-				line := w.pos(parent).Line
-				context = append(context, Decl{StartLine: line, EndLine: line})
-			}
-		case tsBlockNode, "program":
-			for index := range parent.NamedChildCount() {
-				statement := parent.NamedChild(index)
-				if statement.Type(w.grammar) != statementNode ||
-					statement.NamedChildCount() != 1 {
-					continue
-				}
-
-				hook := statement.NamedChild(0)
-				if chain := w.chain(hook); hook.Type(w.grammar) == tsCallNode &&
-					len(chain) == 1 && tsHookNames[chain[0]] {
-					context = append(context, w.hookLines(hook))
-				}
-			}
-		}
-	}
-
-	slices.SortFunc(context, Decl.Compare)
-
-	return context
-}
-
-func (s syntax) hookLines(hook *ts.Node) Decl {
-	lines := Decl{StartLine: s.pos(hook).Line, EndLine: s.endLine(hook)}
-	if lines.EndLine-lines.StartLine+1 > hookLineLimit {
-		lines.EndLine = lines.StartLine
-	}
-
-	return lines
-}
-
-var pythonSetups = map[string]bool{
-	"setUp": true, "asyncSetUp": true, "setUpClass": true,
-	"setup_method": true, "setup_class": true, "setup": true,
-}
-
 // pythonTestFunction records a function pytest or unittest collects: a
 // module-level test* function, or a test* method of a Test* class or a
 // TestCase subclass, in a test*.py or *_test.py file.
@@ -222,8 +163,6 @@ func (w *walker) pythonTestFunction(fn *ts.Node, name string) {
 		definition = parent
 	}
 
-	var context []Decl
-
 	switch owner := definition.Parent(); owner.Type(w.grammar) {
 	case pyModuleNode:
 	case pyBlockNode:
@@ -232,7 +171,6 @@ func (w *walker) pythonTestFunction(fn *ts.Node, name string) {
 			return
 		}
 
-		context = w.classContext(class, owner)
 		name = w.text(w.field(class, nameField)) + "." + name
 	default:
 		return
@@ -243,7 +181,6 @@ func (w *walker) pythonTestFunction(fn *ts.Node, name string) {
 		Pos:       w.pos(fn),
 		StartLine: w.pos(definition).Line,
 		EndLine:   w.endLine(definition),
-		Context:   context,
 		Calls:     w.testCalls(w.field(fn, "body")),
 	})
 }
@@ -284,25 +221,6 @@ func (s syntax) testCalls(body *ts.Node) []string {
 	})
 
 	return slices.Sorted(maps.Keys(calls))
-}
-
-func (s syntax) classContext(class, body *ts.Node) []Decl {
-	line := s.pos(class).Line
-	context := []Decl{{StartLine: line, EndLine: line}}
-
-	for index := range body.NamedChildCount() {
-		method := body.NamedChild(index)
-		if method.Type(s.grammar) == pyDecoratedNode {
-			method = s.lastNamedChild(method, pyFunctionNode)
-		}
-
-		if method != nil && method.Type(s.grammar) == pyFunctionNode &&
-			pythonSetups[s.text(s.field(method, nameField))] {
-			context = append(context, s.hookLines(method))
-		}
-	}
-
-	return context
 }
 
 func (s syntax) testClass(class *ts.Node) bool {

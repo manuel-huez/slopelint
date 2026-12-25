@@ -330,17 +330,12 @@ type ruleGuide struct {
 const (
 	sizeFixFirst = "First check what each part is for and who calls it, and delete what nothing needs: legacy paths, code only tests use, redundant checks, defensive code for cases that cannot happen. "
 	reviewFix    = "Apply the advice on each line. Code review findings cannot be ignored."
-	groupingFix  = "Split related declarations into groups with blank lines or group comments."
 	redundantFix = "Delete the redundant code; the evidence shows the paths that already decide it."
 	staleFix     = "Delete the directive."
 	resultFix    = "Return ordinary results: a value and an error, or a named struct."
 )
 
 var ruleGuides = map[string]ruleGuide{
-	"abstraction_overkill": {
-		"Private interfaces with one implementation",
-		"Use the concrete type unless code really swaps implementations.",
-	},
 	apiOverkillKind: {
 		"APIs more flexible than their callers need",
 		"Pass config or values directly, and remove parameters every caller sets the same way.",
@@ -382,11 +377,6 @@ var ruleGuides = map[string]ruleGuide{
 		"Functions with branches or guards that can go",
 		"Remove the redundant branches and guards before adding control flow.",
 	},
-	"const_grouping": {"Long const blocks", groupingFix},
-	"const_value_test": {
-		"Tests that only check constants",
-		"Delete the test, or test behavior that uses the value.",
-	},
 	"control_flow_merge": {
 		"Branches, cases, and guards that repeat a neighbor",
 		"Merge them: join the conditions or case lists, hoist a body both if and else share, and delete guards that repeat the next return.",
@@ -415,21 +405,9 @@ var ruleGuides = map[string]ruleGuide{
 		"Code in two or more functions outside a guarded struct changing the same field, or reading into it while it changes",
 		"Move the field operations onto methods of the owning struct so callers use a narrow interface.",
 	},
-	"generic_naming": {
-		"Private helpers with generic names",
-		"Rename the helper for what it does, or inline it.",
-	},
 	"god_receiver": {
 		"Types with over 40 methods, counting functions that take *T first, after any context, and methods of types they embed or extend, unless other types share them",
 		sizeFixFirst + "Then simplify methods more complex than their job, merge methods that differ without need, move methods another type owns, and split the rest by responsibility so each new type owns its own state. Moving methods into an embedded type, or into functions that take the type, is not a fix.",
-	},
-	"guard_complexity": {
-		"Input guards mixed with other work",
-		"Keep the validation guards together at the top, or split the function.",
-	},
-	"helper_fragment": {
-		"Private helpers that are a piece of their only caller",
-		reviewFix,
 	},
 	"invalid_contract": {
 		"Malformed slopelint:ensures directives",
@@ -438,10 +416,6 @@ var ruleGuides = map[string]ruleGuide{
 	"invalid_ignore": {
 		"Malformed slopelint:ignore directives",
 		"Write `//slopelint:ignore <rule> -- <reason>` for a rule that is not a code review rule.",
-	},
-	"local_field": {
-		"Fields only one function uses, which sets them before every read",
-		"Make the field a local variable of that function.",
 	},
 	"long_function": {
 		"Functions over 40 statements; closures inside count, but one called from two places or passed as a Python callback counts as its own function; a switch counts one per case plus its longest case, and an error check that only returns counts as one",
@@ -455,30 +429,9 @@ var ruleGuides = map[string]ruleGuide{
 		"Functions with over 3 results, not counting a trailing error",
 		sizeFixFirst + "Then return a named struct.",
 	},
-	"loop_external_call": {
-		"Network or database calls inside loops",
-		"Batch the requests, or move them out of the loop.",
-	},
-	"loop_invariant_work": {
-		"Work inside loops that does not depend on the loop",
-		"Move the work out of the loop, or build the lookup once before it.",
-	},
-	"loop_membership_scan": {
-		"Membership scans inside loops",
-		"Build a set before the loop.",
-	},
-	"loop_sort": {
-		"Sorts inside loops",
-		"Sort once outside the loop, or keep the order as you insert.",
-	},
-	"mixed_const_prefixes": {"Const blocks that mix unrelated families", groupingFix},
 	"module_cycle": {
 		"TypeScript or Python modules that import each other in a cycle",
 		"Break the cycle by extracting shared types or moving the lower-level dependency to its own module.",
-	},
-	"nested_lookup_loop": {
-		"Nested loops that look items up",
-		"Build a lookup map before the outer loop.",
 	},
 	"normalization_ceremony": {
 		"Normalization computed more than once",
@@ -489,10 +442,6 @@ var ruleGuides = map[string]ruleGuide{
 		"Files over 1,000 lines",
 		sizeFixFirst + "Then split the rest by responsibility so the whole file can be reviewed.",
 	},
-	"pairwise_comparison_loop": {
-		"Nested loops that compare every pair",
-		"Sort with two pointers, sweep, or bucket the inputs.",
-	},
 	parseErrorKind: {
 		"Files the parser cannot read",
 		"Other rules skip these files. If the code is valid, the tree-sitter grammar has a bug.",
@@ -500,10 +449,6 @@ var ruleGuides = map[string]ruleGuide{
 	"parametric_clone": {
 		"Functions or blocks that differ only in one or two values, fields, or callees",
 		"Keep one function, call it from each copy, and pass the differing values as parameters.",
-	},
-	"predicate_signature": {
-		"Is-functions that do not return bool",
-		"Change the signature as the finding says.",
 	},
 	"prod_must_panic": {
 		"Production code that panics on an error",
@@ -517,10 +462,6 @@ var ruleGuides = map[string]ruleGuide{
 		"Conditions decided by earlier checks, all callers or all possible queue inputs",
 		redundantFix,
 	},
-	"redundant_default": {
-		"Default cases that cannot run",
-		"Remove the fallback. If the switch must return, handle the last possible case after the switch. Keep any required type binding.",
-	},
 	"redundant_guard": {
 		"Guards that cannot change a return value or the final value of a local copy",
 		"Keep the later return, remove the no-op assignment, or make the assignment unconditional as indicated.",
@@ -533,10 +474,6 @@ var ruleGuides = map[string]ruleGuide{
 		"Test fixtures copied between tests",
 		"Build the fixture once in the test builder that owns it.",
 	},
-	"result_wrapper": {
-		"Private structs that only wrap a value and a status",
-		resultFix,
-	},
 	"semantic_duplicate": {
 		"Functions with similar source or behavior",
 		"Merge them into one implementation. A match is a hint, not proof: if the two do different jobs, they can stay.",
@@ -545,20 +482,12 @@ var ruleGuides = map[string]ruleGuide{
 		"Sentinel errors used to stop a callback",
 		"Use an explicit stop signal.",
 	},
-	"serialization_ceremony": {
-		"Encoding methods the standard library already covers",
-		"Delete the method the finding names.",
-	},
 	"stale_complexity_suppression": {"Complexity //nolint on code without decisions", staleFix},
 	"stale_ignore":                 {"slopelint:ignore directives that no finding uses", staleFix},
 	"swallowed_error":              {"Dropped or caught errors that hide failures", reviewFix},
 	"table_test_grouping": {
 		"Table tests without case names",
 		"Name each case so failures say which scenario broke.",
-	},
-	"temp_alias": {
-		"Locals that only rename an expression for one use",
-		"Inline the expression.",
 	},
 	"test_fatal_panic": {
 		"Panics after a test's fatal call",
@@ -572,18 +501,9 @@ var ruleGuides = map[string]ruleGuide{
 		"Tests that reassign package function variables",
 		"Pass the dependency through the API that owns it.",
 	},
-	"test_mock_only": {"Tests that only check mocks", reviewFix},
-	"test_no_assertion": {
-		"Tests that cannot fail",
-		"Delete the test, or make it check behavior that can fail.",
-	},
 	"test_not_parallel": {
 		"Tests that run serially or call t.Parallel() twice",
 		"Do what the finding says. A serial test needs `//slopelint:serial <reason>` that names the shared state.",
-	},
-	"ineffective_assertion": {
-		"A Go test condition cannot trigger its failure call",
-		"Check the intended result or remove the redundant assertion. Preserve required setup and effects.",
 	},
 	"masked_test_case": {
 		"A Go test accepts any error and its inputs prevent a later check",
@@ -613,10 +533,6 @@ var ruleGuides = map[string]ruleGuide{
 		"A Go result that always has the same value on normal return",
 		"Remove that result and simplify its callers. Keep the call, its effects and any other results.",
 	},
-	"unasserted_result": {
-		"A return value discarded by production only feeds diagnostics or discarded computations in tests",
-		"Remove the unused value or check the behavior it represents in a test. Preserve the call's effects.",
-	},
 	"test_only_result": {
 		"A test reads a result that production callers discard",
 		"Check why the test needs the result and whether the production API should expose it.",
@@ -643,31 +559,15 @@ var ruleGuides = map[string]ruleGuide{
 		"Real sleeps in tests",
 		"Wait on the event, channel, or condition, or use a fake clock or timers.",
 	},
-	"test_support_filename": {
-		"Shared test-only files without the test_support marker",
-		"Rename the file to include test_support, such as helpers_test_support.go, and keep the .go suffix.",
-	},
-	"test_trivial":  {"Tests that check nothing real", reviewFix},
-	"test_wasteful": {"Tests that waste time", reviewFix},
-	"trivial_wrapper": {
-		"Helpers that only forward",
-		"Inline it at the caller, or merge the names.",
-	},
-	"type_grouping": {"Long type blocks", groupingFix},
 	"type_tangle": {
 		"Over 7 package types mutually referencing each other in a cycle",
 		"Separate responsibilities into clear layers so types depend in one direction.",
 	},
 	"unreachable_case": {"Switch cases that cannot run", redundantFix},
-	"unreachable_range": {
-		"Loops over slices that are always empty",
-		"Remove the loop. Check the slice's other uses separately.",
-	},
 	"unused_private_param": {
 		"Private functions with unused parameters",
 		"Remove the parameter and update callers." + " Name it _ if the signature must keep it.",
 	},
-	"var_grouping": {"Long var blocks", groupingFix},
 	"wide_directory": {
 		"Directories with over 25 production source files",
 		"Group related files into cohesive subpackages or subdirectories by responsibility.",

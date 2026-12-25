@@ -206,7 +206,7 @@ func (q *assertionQuery) inspect(
 			files:   d.Files,
 		}
 		if q.testBody(d) {
-			q.checkQuality(&check, d)
+			q.checkMaskedCase(&check, d)
 		}
 
 		if q.edits == nil || q.skipReplay(check) {

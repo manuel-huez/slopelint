@@ -111,8 +111,8 @@ func (l *linter) run(external func(*types.Func) (flowcheck.CallSummary, bool)) {
 		DeferChecks: l.deferRepoChecks,
 		External:    external,
 		Report:      l.sink.report,
-		OnFunc: func(fnType *ast.FuncType, recv *ast.FieldList, body *ast.BlockStmt) {
-			for _, finding := range structure.ScanFunctionBody(fnType, recv, body) {
+		OnFunc: func(fnType *ast.FuncType, body *ast.BlockStmt) {
+			for _, finding := range structure.ScanFunctionBody(fnType, body) {
 				l.sink.report(finding.Pos, finding.Kind, finding.Message)
 			}
 		},
@@ -300,7 +300,6 @@ func (l *linter) smellsPackage() *smellcheck.Package {
 		CompiledFiles:          l.pkg.compiledFiles,
 		ProductionFiles:        l.index.productionFiles,
 		TestFiles:              l.index.testFiles,
-		TestSupportFiles:       l.index.testSupportFiles,
 		ProductionDecls:        l.index.productionDecls,
 		ProductionFuncs:        l.index.productionFuncs,
 		ProductionTypes:        l.index.productionTypes,

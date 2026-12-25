@@ -8,6 +8,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/manuel-huez/slopelint/internal/lint/astutil"
 )
 
 const serialMarkerPrefix = "//slopelint:serial"
@@ -354,4 +356,56 @@ func writesOuterVariable(info *types.Info, lit *ast.FuncLit) bool {
 	})
 
 	return found
+}
+
+// runnableTestPackage returns the testing package when go test runs fn as a
+// test, or nil.
+func runnableTestPackage(info *types.Info, fn *ast.FuncDecl) *types.Package {
+	if fn.Body == nil || fn.Recv != nil || !astutil.TestName(fn.Name.Name, "Test") {
+		return nil
+	}
+
+	obj, ok := info.Defs[fn.Name].(*types.Func)
+	if !ok {
+		return nil
+	}
+
+	sig, ok := obj.Type().(*types.Signature)
+	if !ok || sig.Params().Len() != 1 || sig.Results().Len() != 0 {
+		return nil
+	}
+
+	ptr, ok := sig.Params().At(0).Type().(*types.Pointer)
+	if !ok {
+		return nil
+	}
+
+	// Only universe types lack a package, and none of them is named T.
+	named, ok := ptr.Elem().(*types.Named)
+	if !ok || named.Obj().Name() != "T" || named.Obj().Pkg().Path() != testingImportPath {
+		return nil
+	}
+
+	return named.Obj().Pkg()
+}
+
+func assignedRootIdent(expr ast.Expr) *ast.Ident {
+	for expr != nil {
+		switch target := ast.Unparen(expr).(type) {
+		case *ast.Ident:
+			return target
+		case *ast.SelectorExpr:
+			expr = target.X
+		case *ast.IndexExpr:
+			expr = target.X
+		case *ast.IndexListExpr:
+			expr = target.X
+		case *ast.StarExpr:
+			expr = target.X
+		default:
+			return nil
+		}
+	}
+
+	return nil
 }

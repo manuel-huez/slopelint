@@ -118,10 +118,6 @@ func (w *pathWalker) execRangeStmt(
 	states []state,
 ) flowResult {
 	states = w.inv.forExprSideEffects(states, stmt.X)
-	if w.emptyRange(states, stmt.X) {
-		return flowResult{next: states}
-	}
-
 	iterator := newWriteScan(w.q)
 	iterator.iterator(stmt.X)
 	states = iterator.apply(states)

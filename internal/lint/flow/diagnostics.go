@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
-	"go/types"
 
 	"github.com/manuel-huez/slopelint/internal/lint/observe"
 )
@@ -181,34 +180,6 @@ func (w *pathWalker) reportRedundantSubexpr(expr ast.Expr, headline string, beca
 
 func relationText(sym symbol, op string, value Scalar) string {
 	return fmt.Sprintf("%s %s %s", sym.name, op, value.String())
-}
-
-// A slice's length belongs to the copied value. The size of an aliased
-// map can change, and an empty channel can still receive a value.
-func (w *pathWalker) emptyRange(states []state, expr ast.Expr) bool {
-	sym, ok := w.q.symbolOf(expr)
-	if !ok {
-		return false
-	}
-
-	if _, slice := sym.typ.Underlying().(*types.Slice); !slice || w.q.stableValue(expr) == nil {
-		return false
-	}
-
-	length := lenSymbolForBase(sym)
-
-	truth, why := truthAcrossStates(states, func(st state) (triState, *evidence) {
-		return truthSymbolScalar(st, length, zeroScalar, true)
-	})
-	if truth != triTrue || why == nil {
-		return false
-	}
-
-	w.report(expr.Pos(), "unreachable_range", fmt.Sprintf(
-		"range over %q never runs; %s", sym.name, w.q.becauseText(*why),
-	))
-
-	return true
 }
 
 func (w *pathWalker) reportTestGuard(

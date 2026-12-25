@@ -17,13 +17,11 @@ import (
 )
 
 const (
-	reviewTestRestateAdvice  = "Delete the comment because the function name already says this."
-	reviewTestExcuseAdvice   = "Delete the compatibility branch and keep one implementation."
-	reviewTestFragmentAdvice = "Inline totalsPart into Totals and drop the extra return values."
-	reviewTestCrutchAdvice   = "Rename total to runningSum so the comment becomes unnecessary."
-	reviewTestSwallowAdvice  = "Return lostErr to callers instead of silently using zero."
-	reviewTestTrivialAdvice  = "Delete TestCountTrivial because it only checks its own literal."
-	reviewTestSerialAdvice   = "Name the shared state TestCountFlaky races on, or call t.Parallel."
+	reviewTestRestateAdvice = "Delete the comment because the function name already says this."
+	reviewTestExcuseAdvice  = "Delete the compatibility branch and keep one implementation."
+	reviewTestCrutchAdvice  = "Rename total to runningSum so the comment becomes unnecessary."
+	reviewTestSwallowAdvice = "Return lostErr to callers instead of silently using zero."
+	reviewTestSerialAdvice  = "Name the shared state TestCountFlaky races on, or call t.Parallel."
 )
 
 const reviewTestSource = `package sample
@@ -303,10 +301,8 @@ func (model *reviewTestModel) requestCount() int {
 
 func reviewTestVerdict(item codeReviewItem, text string) codeReviewVerdict {
 	for _, finding := range []struct{ kind, marker, verdict, advice string }{
-		{codeReviewTestItem, "TestCountTrivial", codeReviewTrivial, reviewTestTrivialAdvice},
 		{codeReviewSerialItem, "flaky", codeReviewSerialExcuse, reviewTestSerialAdvice},
 		{codeReviewErrorItem, "lostErr", codeReviewSwallowed, reviewTestSwallowAdvice},
-		{codeReviewSplitHelperItem, "Part", codeReviewFragment, reviewTestFragmentAdvice},
 		{codeReviewCommentItem, codeReviewRestates, codeReviewRestates, reviewTestRestateAdvice},
 		{codeReviewCommentItem, codeReviewExcuse, codeReviewExcuse, reviewTestExcuseAdvice},
 		{codeReviewCommentItem, codeReviewCrutch, codeReviewCrutch, reviewTestCrutchAdvice},
@@ -392,9 +388,7 @@ func reviewIssueSummary(issues []Issue) []string {
 			"comment_excuse",
 			"comment_crutch",
 			codeReviewFindingKinds[codeReviewSwallowed],
-			codeReviewFindingKinds[codeReviewTrivial],
-			codeReviewFindingKinds[codeReviewSerialExcuse],
-			codeReviewFindingKinds[codeReviewFragment]:
+			codeReviewFindingKinds[codeReviewSerialExcuse]:
 			out = append(
 				out,
 				strconv.Itoa(issuePosition(issue).Line)+" "+issue.Kind+": "+issue.Message,
@@ -420,8 +414,6 @@ func TestCodeReviewVerdictsBecomeFindings(t *testing.T) {
 		"14 comment_excuse: " + reviewTestExcuseAdvice,
 		"17 comment_crutch: " + reviewTestCrutchAdvice,
 		"34 swallowed_error: " + reviewTestSwallowAdvice,
-		"186 helper_fragment: " + reviewTestFragmentAdvice,
-		"13 test_trivial: " + reviewTestTrivialAdvice,
 		"25 test_serial_excuse: " + reviewTestSerialAdvice,
 	}
 	if got := reviewIssueSummary(issues); !slices.Equal(got, want) {
@@ -446,20 +438,13 @@ func TestCodeReviewVerdictsBecomeFindings(t *testing.T) {
 		}
 	}
 
-	errs, comments, tests := items[codeReviewErrorItem], items[codeReviewCommentItem], items[codeReviewTestItem]
+	errs, comments, serial := items[codeReviewErrorItem], items[codeReviewCommentItem], items[codeReviewSerialItem]
 	slices.Sort(errs)
-	slices.Sort(tests)
 
-	// Every runnable test is sent, also one without comments; TestMain,
-	// benchmarks, and lower-case names are not tests. A serial marker is its
-	// own item; the findings above fail if a comment item also covers it.
-	if want := []string{
-		"func TestCount(t *testing.T) {",
-		"func TestCountFlaky(t *testing.T) { TestCount(t) }",
-		"func TestCountTrivial(t *testing.T) {",
-		"//slopelint:serial excuse: flaky",
-	}; !slices.Equal(append(tests, items[codeReviewSerialItem]...), want) {
-		t.Fatalf("test items = %q, want %q", tests, want)
+	// A serial marker is its own item; the findings above fail if a comment
+	// item also covers it.
+	if want := []string{"//slopelint:serial excuse: flaky"}; !slices.Equal(serial, want) {
+		t.Fatalf("serial items = %q, want %q", serial, want)
 	}
 
 	// A plain overwrite ends the dropped value and a closure owns its own
@@ -483,6 +468,34 @@ func TestCodeReviewVerdictsBecomeFindings(t *testing.T) {
 		if !slices.Contains(comments, suppression) {
 			t.Fatalf("suppression %q was not sent for review: %q", suppression, comments)
 		}
+	}
+}
+
+func TestCodeReviewFindingNeedsTwoVotes(t *testing.T) {
+	tmp, _ := newReviewTestModule(t)
+
+	var votes atomic.Int32
+
+	model := &reviewTestModel{verdict: func(item codeReviewItem, text string) codeReviewVerdict {
+		if item.Kind == codeReviewErrorItem && strings.Contains(text, "lostErr") &&
+			votes.Add(1) > 1 {
+			return codeReviewVerdict{Verdict: codeReviewHandled}
+		}
+
+		return reviewTestVerdict(item, text)
+	}}
+
+	issues, err := lintWithReviewForTest(t, tmp, t.TempDir(), model)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if votes.Load() != 2 {
+		t.Fatalf("votes = %d, want 2", votes.Load())
+	}
+
+	if hasIssueKind(issues, codeReviewFindingKinds[codeReviewSwallowed]) {
+		t.Fatalf("one vote became a finding:\n%s", joinMessages(issues))
 	}
 }
 
@@ -700,17 +713,6 @@ func TestCodeReviewRejectsInvalidModelOutput(t *testing.T) {
 			want: `verdict "restates" is invalid for dropped_error`,
 		},
 		{
-			name: "comment verdict for a test",
-			verdict: func(item codeReviewItem, _ string) codeReviewVerdict {
-				if item.Kind == codeReviewTestItem {
-					return codeReviewVerdict{Verdict: codeReviewKeep}
-				}
-
-				return keepAllForTest(item, "")
-			},
-			want: `verdict "keep" is invalid for test`,
-		},
-		{
 			name: "terminal escape in advice",
 			verdict: func(item codeReviewItem, text string) codeReviewVerdict {
 				verdict := reviewTestVerdict(item, text)
@@ -914,14 +916,10 @@ func keepAllForTest(item codeReviewItem, _ string) codeReviewVerdict {
 	switch item.Kind {
 	case codeReviewErrorItem:
 		return codeReviewVerdict{Verdict: codeReviewHandled}
-	case codeReviewTestItem:
-		return codeReviewVerdict{Verdict: codeReviewSound}
 	case codeReviewSerialItem:
 		return codeReviewVerdict{Verdict: codeReviewSerialOK}
 	case codeReviewTestGroupItem:
 		return codeReviewVerdict{Verdict: codeReviewDistinct}
-	case codeReviewSplitHelperItem:
-		return codeReviewVerdict{Verdict: codeReviewOwnJob}
 	}
 
 	return codeReviewVerdict{Verdict: codeReviewKeep}

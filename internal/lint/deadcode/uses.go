@@ -223,11 +223,7 @@ type fieldSite struct {
 	literal ast.Expr // Value in a composite literal, including a positional field.
 	use     fieldUse
 	self    bool
-	// stmt and scope are set for a plain `x.f = v`: the statement and the
-	// block, case or select clause that holds it.
-	stmt      *ast.AssignStmt
-	scope     ast.Node
-	inClosure bool
+	stmt    *ast.AssignStmt // Set for a plain `x.f = v`.
 	// Tests can set fields or observe values after a function returns.
 	test           bool
 	unevaluated    bool
@@ -354,25 +350,16 @@ func (scan *usageScan) addSelector(
 		site.use = 0
 	}
 
-	if site.stmt != nil {
-		if parent := stack[slices.Index(stack, ast.Node(site.stmt))-1]; isStmtList(parent) {
-			site.scope = parent
-		}
-	}
-
-	site.addContext(info, stack, key)
+	site.markSelf(info, stack, key)
 	scan.recordField(key, site)
 }
 
-func (site *fieldSite) addContext(info *types.Info, stack []ast.Node, key string) {
+func (site *fieldSite) markSelf(info *types.Info, stack []ast.Node, key string) {
 	child := ast.Node(site.sel)
 	pure := site.use == fieldRead
 
 	for _, node := range slices.Backward(stack) {
-		switch node := node.(type) {
-		case *ast.FuncLit:
-			site.inClosure = true
-		case *ast.AssignStmt:
+		if node, ok := node.(*ast.AssignStmt); ok {
 			site.self = site.self || pure && len(node.Lhs) == 1 && node.Rhs[0] == child &&
 				assignsField(info, node, key)
 		}
@@ -392,15 +379,6 @@ func pureOperand(info *types.Info, node ast.Node) bool {
 		return node.Op != token.ARROW
 	case *ast.CallExpr:
 		return info.Types[node.Fun].IsBuiltin()
-	default:
-		return false
-	}
-}
-
-func isStmtList(node ast.Node) bool {
-	switch node.(type) {
-	case *ast.BlockStmt, *ast.CaseClause, *ast.CommClause:
-		return true
 	default:
 		return false
 	}

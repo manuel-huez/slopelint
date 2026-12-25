@@ -9,11 +9,8 @@ import (
 	"go/types"
 	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/manuel-huez/slopelint/internal/lint/astutil"
-	"github.com/manuel-huez/slopelint/internal/lint/outline"
 )
 
 const (
@@ -36,17 +33,16 @@ type Finding struct {
 type Package struct {
 	Files []*ast.File
 	// CompiledFiles holds every type-checked file, including cgo output.
-	CompiledFiles    []*ast.File
-	ProductionFiles  []*ast.File
-	TestFiles        []*ast.File
-	TestSupportFiles []*ast.File
-	ProductionDecls  []ast.Decl
-	ProductionFuncs  []*ast.FuncDecl
-	ProductionTypes  []*ast.TypeSpec
-	FSet             *token.FileSet
-	TypesPkg         *types.Package
-	TypesInfo        *types.Info
-	Excluded         map[types.Object]bool
+	CompiledFiles   []*ast.File
+	ProductionFiles []*ast.File
+	TestFiles       []*ast.File
+	ProductionDecls []ast.Decl
+	ProductionFuncs []*ast.FuncDecl
+	ProductionTypes []*ast.TypeSpec
+	FSet            *token.FileSet
+	TypesPkg        *types.Package
+	TypesInfo       *types.Info
+	Excluded        map[types.Object]bool
 	// ImportedParallelParams returns ParallelParams of a function in another
 	// package; nil when no summaries are available.
 	ImportedParallelParams func(*types.Func) []int
@@ -55,21 +51,14 @@ type Package struct {
 // RunDefault runs smell checks enabled by default.
 func RunDefault(pkg *Package) []Finding {
 	env := newRuleEnv(pkg)
-	forwarderCheck{env}.check()
 	normalizationCheck{env}.check()
-	serializationCheck{env}.check()
 	commentCheck{env}.checkRestatements()
 	commentCheck{env}.checkStaleComplexitySuppressions()
-	apiCheck{env}.checkPredicateSignatures()
 	apiCheck{env}.checkUnusedPrivateParams()
-	declGroupingCheck{env}.check()
 	sizeLimitCheck{env}.check()
 	errorCheck{env}.checkSwallowed()
-	splitHelperCheck{env}.check()
 	tableTestCheck{env}.checkUnnamedLargeTables()
 	tableTestCheck{env}.checkRepeatedFixtures()
-	constValueTestCheck{env}.check()
-	testSupportCheck{env}.checkFilenames()
 	testSupportCheck{env}.checkSleeps()
 	testParallelCheck{env}.check()
 
@@ -79,9 +68,7 @@ func RunDefault(pkg *Package) []Finding {
 // RunPackage runs package-wide smell checks enabled by --package.
 func RunPackage(pkg *Package) []Finding {
 	env := newRuleEnv(pkg)
-	singleImplCheck{env}.check()
 	optionsOverkillCheck{env}.check()
-	resultWrapperCheck{env}.check()
 	testSupportCheck{env}.checkGlobalFuncStubs()
 	testSupportCheck{env}.checkFatalPanics()
 	apiCheck{env}.checkOptionalResultTriples()
@@ -179,37 +166,6 @@ func (q *pkgQuery) fileName(file *ast.File) string {
 	}
 
 	return ""
-}
-
-func (q *pkgQuery) hasAttachedComment(node ast.Node, ignored *ast.CommentGroup) bool {
-	fset := q.pkg.FSet
-
-	nodeFile := fset.File(node.Pos())
-	if nodeFile == nil {
-		return false
-	}
-
-	start := fset.Position(node.Pos()).Line
-	end := fset.Position(node.End()).Line
-
-	for _, file := range q.pkg.Files {
-		for _, group := range file.Comments {
-			if group == ignored || fset.File(group.Pos()) != nodeFile {
-				continue
-			}
-
-			if commentTouchesLines(
-				fset.Position(group.Pos()).Line,
-				fset.Position(group.End()).Line,
-				start,
-				end,
-			) {
-				return true
-			}
-		}
-	}
-
-	return false
 }
 
 func (q *pkgQuery) positionText(pos token.Pos) string {
@@ -358,12 +314,6 @@ func identObject(info *types.Info, expr ast.Expr) types.Object {
 	return info.ObjectOf(ident)
 }
 
-func commentTouchesLines(commentStart, commentEnd, nodeStart, nodeEnd int) bool {
-	return commentStart >= nodeStart && commentStart <= nodeEnd ||
-		commentStart == nodeEnd ||
-		commentEnd == nodeStart-1
-}
-
 func inspectNodesBetween(
 	root ast.Node,
 	after token.Pos,
@@ -461,22 +411,6 @@ func funcValues(pkg *Package) map[*types.Func]bool {
 
 const initFuncName = "init"
 
-func reportGenericNameForHelper(sink *findingSink, fn *ast.FuncDecl, reason string) {
-	if !outline.GenericName(fn.Name.Name) {
-		return
-	}
-
-	sink.report(
-		fn.Name.Pos(),
-		"generic_naming",
-		fmt.Sprintf(
-			`private helper %q has generic name and %s`,
-			fn.Name.Name,
-			reason,
-		),
-	)
-}
-
 func funcParamCount(fields *ast.FieldList) int {
 	if fields == nil {
 		return 0
@@ -506,17 +440,4 @@ func isErrorType(t types.Type) bool {
 	errorType := types.Universe.Lookup("error")
 
 	return errorType != nil && types.Identical(types.Unalias(t), errorType.Type())
-}
-
-// IsPredicateName reports names such as IsReady: "Is" followed by an
-// uppercase letter, digit, or underscore.
-func IsPredicateName(name string) bool {
-	rest, ok := strings.CutPrefix(name, "Is")
-	if !ok || rest == "" {
-		return false
-	}
-
-	r, _ := utf8.DecodeRuneInString(rest)
-
-	return r == '_' || unicode.IsUpper(r) || unicode.IsDigit(r)
 }

@@ -17,7 +17,6 @@ const (
 	boolTrueText  = "true"
 	boolFalseText = "false"
 	nilText       = "nil"
-	panicText     = "panic"
 	unknownExpr   = "<expr>"
 )
 
@@ -39,9 +38,8 @@ type Package struct {
 // Runner scans function bodies of one package. Its render cache, report
 // dedupe and function body index live across ScanFunctionBody calls.
 type Runner struct {
-	q       *pkgQuery
-	sink    *findingSink
-	effects *validationEffects
+	q    *pkgQuery
+	sink *findingSink
 }
 
 // blockContext describes a statement list; only a function's top-level list
@@ -54,24 +52,17 @@ type blockContext struct {
 // New creates a reusable structural checker.
 func New(pkg *Package) *Runner {
 	return &Runner{
-		q:       &pkgQuery{pkg: pkg, renderCache: make(map[ast.Node]string)},
-		sink:    &findingSink{reported: astutil.NewReported(pkg.FSet)},
-		effects: &validationEffects{pkg: pkg, visiting: make(map[*types.Func]bool)},
+		q:    &pkgQuery{pkg: pkg, renderCache: make(map[ast.Node]string)},
+		sink: &findingSink{reported: astutil.NewReported(pkg.FSet)},
 	}
 }
 
 // ScanFunctionBody checks one function body and returns findings added by this scan.
 func (l *Runner) ScanFunctionBody(
 	fnType *ast.FuncType,
-	recv *ast.FieldList,
 	body *ast.BlockStmt,
 ) []Finding {
 	start := l.sink.mark()
-	info := l.q.pkg.TypesInfo
-
-	inputs := make(map[types.Object]struct{})
-	addFieldListObjects(info, inputs, recv)
-	addFieldListObjects(info, inputs, fnType.Params)
 
 	ctx := blockContext{
 		functionBody:       true,
@@ -79,16 +70,6 @@ func (l *Runner) ScanFunctionBody(
 	}
 
 	if finding, ok := l.simplificationScore(body, ctx); ok {
-		l.sink.report(finding)
-	}
-
-	guards := inputGuardScan{
-		q:       l.q,
-		effects: l.effects,
-		temps:   inputs,
-		results: funcResultTypes(info, fnType),
-	}
-	if finding, ok := guards.scattered(body); ok {
 		l.sink.report(finding)
 	}
 
@@ -106,40 +87,6 @@ func (l *Runner) ScanFunctionBody(
 	}.walkList(body.List, ctx)
 
 	return l.sink.since(start)
-}
-
-func addFieldListObjects(info *types.Info, out map[types.Object]struct{}, fields *ast.FieldList) {
-	if fields == nil {
-		return
-	}
-
-	for _, field := range fields.List {
-		for _, name := range field.Names {
-			if name.Name == "_" {
-				continue
-			}
-
-			out[info.ObjectOf(name)] = struct{}{}
-		}
-	}
-}
-
-func funcResultTypes(info *types.Info, fnType *ast.FuncType) []types.Type {
-	if fnType.Results == nil {
-		return nil
-	}
-
-	out := make([]types.Type, 0, len(fnType.Results.List))
-	for _, field := range fnType.Results.List {
-		typ := info.TypeOf(field.Type)
-
-		count := max(len(field.Names), 1)
-		for range count {
-			out = append(out, typ)
-		}
-	}
-
-	return out
 }
 
 // findingSink collects findings in report order and drops exact repeats.
@@ -168,9 +115,6 @@ func (s *findingSink) since(start int) []Finding {
 type pkgQuery struct {
 	pkg         *Package
 	renderCache map[ast.Node]string
-	// lookupOnly marks slice variables whose every use is a lookup, a length
-	// or building the slice; it is built on first use.
-	lookupOnly map[types.Object]bool
 }
 
 func (q *pkgQuery) render(node ast.Node) string {

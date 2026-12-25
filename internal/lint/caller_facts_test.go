@@ -360,13 +360,11 @@ func fromTest() { tested(func(){}) }
 	issues := lintInDir(t, tmp)
 
 	joined := joinMessages(issues)
-	if !hasIssueKind(issues, "unreachable_range") ||
-		!strings.Contains(joined, `range over "opts" never runs; every caller of apply`) ||
-		!strings.Contains(
-			joined,
-			`condition "len(values) > 0" is always false here; every caller of send`,
-		) ||
-		strings.Count(joined, "every caller of") != 2 {
+	if !strings.Contains(
+		joined,
+		`condition "len(values) > 0" is always false here; every caller of send`,
+	) ||
+		strings.Count(joined, "every caller of") != 1 {
 		t.Fatalf("unexpected variadic facts:\n%s", joined)
 	}
 }

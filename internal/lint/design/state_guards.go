@@ -90,7 +90,7 @@ func (d *index) route(owner *function, check *ssa.TypeAssert, group *dispatch) o
 
 	group.describe(owner, &route)
 
-	if group.removable(route) && route.Delivery != nil {
+	if group.cond != nil && group.removable(route) && route.Delivery != nil {
 		d.reportGuard(owner, group, route)
 	}
 
@@ -107,22 +107,14 @@ func (d *index) reportGuard(owner *function, group *dispatch, route observe.Stat
 		return
 	}
 
-	arm := observe.Arm{Kind: "redundant_default", Pos: group.other.Pos()}
-	what := "the default case"
-
-	if group.cond != nil {
-		arm = observe.Arm{Kind: "redundant_condition", Pos: group.cond.Pos(), Keep: group.keep}
-		what = "the failed type assertion branch"
-	}
-
+	arm := observe.Arm{Kind: "redundant_condition", Pos: group.cond.Pos(), Keep: group.keep}
 	if !d.program.RecordFallback(owner.routine.Function, arm, group.other, route.Delivery) {
 		return
 	}
 
 	msg := fmt.Sprintf(
-		"in %q, %s is unreachable. All queued and direct inputs in production and tests match the handled types",
+		"in %q, the failed type assertion branch is unreachable. All queued and direct inputs in production and tests match the handled types",
 		owner.fn.Name.Name,
-		what,
 	)
 	d.findings = append(
 		d.findings,

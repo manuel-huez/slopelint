@@ -26,40 +26,26 @@ const (
 	pyramidMinDepth = 2
 )
 
-// checker holds the comments and findings that branchRules and localRules
-// share for one file.
 type checker struct {
 	syntax
 
 	language Language
 	comments []rawComment
 	smells   []Smell
-	helpers  []SplitHelper
 }
 
 type branchRules struct{ *checker }
 
 func (w *walker) finishSmells(root *ts.Node) {
 	if w.language == Rust {
-		// Clippy reports the branches and aliases these rules look for.
-		if !w.file.Test {
-			w.rust.splitHelpers(root)
-		}
-
+		// Clippy reports the branches these rules look for.
 		return
 	}
 
 	c := &checker{syntax: w.syntax, language: w.language, comments: w.comments}
 	c.walk(root)
 
-	// Python has no file-local functions: other modules import, and tests
-	// patch, even underscore names.
-	if !w.file.Test && w.language == TypeScript {
-		localRules{c}.functions(root)
-	}
-
 	w.file.Smells = append(w.file.Smells, c.smells...)
-	w.file.SplitHelpers = c.helpers
 }
 
 func (c *checker) walk(node *ts.Node) {
@@ -72,7 +58,6 @@ func (c *checker) walk(node *ts.Node) {
 		stmts := c.statements(node)
 		for index := range stmts {
 			branchRules{c}.list(stmts, index)
-			localRules{c}.tempAlias(node, stmts, index)
 		}
 	case ifNode:
 		branchRules{c}.ifChain(node)

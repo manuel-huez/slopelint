@@ -125,25 +125,6 @@ func f(ok bool) int {
 			want:    `switch case "false" has identical body as previous case "true"`,
 			failure: "expected identical switch branch finding, got:\n%s",
 		},
-		{
-			name: "DetectsExhaustiveBoolDefault",
-			source: `package sample
-
-func f(ok bool) {
-	switch ok {
-	case true:
-		println("yes")
-	case false:
-		println("no")
-	default:
-		println("dead")
-	}
-}
-`,
-			want:    `default case is redundant; bool switch already covers true and false`,
-			failure: "expected redundant default finding, got:\n%s",
-			kind:    "redundant_default",
-		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -265,49 +246,6 @@ func f(x int) int {
 `,
 			forbidden: `has identical body as previous case`,
 			failure:   "unexpected identical switch branch finding for non-adjacent predicate cases, got:\n%s",
-		},
-		{
-			name: "SkipsExhaustiveBoolDefaultWithPanic",
-			source: `package sample
-
-func f(ok bool) {
-	switch ok {
-	case true:
-		return
-	case false:
-		return
-	default:
-		panic("impossible")
-	}
-}
-`,
-			forbidden: `default case is redundant; bool switch already covers true and false`,
-			failure:   "unexpected redundant default finding for panic default, got:\n%s",
-		},
-		{
-			name: "SkipsExhaustiveConstSetDefault",
-			source: `package sample
-
-type mode int
-
-const (
-	modeRead mode = iota
-	modeWrite
-)
-
-func f(value mode) int {
-	switch value {
-	case modeRead:
-		return 1
-	case modeWrite:
-		return 2
-	default:
-		return 0
-	}
-}
-`,
-			forbidden: `default case is redundant`,
-			failure:   "unexpected redundant const-set default finding, got:\n%s",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

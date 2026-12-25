@@ -7,8 +7,6 @@ import (
 	"go/token"
 	"go/types"
 	"maps"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"unicode"
@@ -34,19 +32,14 @@ func collectGoCodeReviewDeclarations(
 		return nil, nil
 	}
 
-	splitHelpers := slices.DeleteFunc(slices.Clone(candidates), func(candidate Issue) bool {
-		return candidate.Kind != smellcheck.SplitHelperCandidate
-	})
 	source := codeReviewSource{
-		fset:  fset,
-		file:  file,
-		lines: strings.Split(string(content), "\n"),
-		test:  strings.HasSuffix(filename, "_test.go"),
-		candidates: slices.DeleteFunc(candidates, func(candidate Issue) bool {
-			return candidate.Kind == smellcheck.SplitHelperCandidate
-		}),
-		ifs:    make(map[int]*ast.IfStmt),
-		policy: policy,
+		fset:       fset,
+		file:       file,
+		lines:      strings.Split(string(content), "\n"),
+		test:       strings.HasSuffix(filename, "_test.go"),
+		candidates: candidates,
+		ifs:        make(map[int]*ast.IfStmt),
+		policy:     policy,
 	}
 
 	ast.Inspect(file, func(node ast.Node) bool {
@@ -77,9 +70,7 @@ func collectGoCodeReviewDeclarations(
 	}
 
 	if !source.test {
-		helpers, err := source.splitHelperDeclarations(splitHelpers)
-
-		return append(declarations, helpers...), err
+		return declarations, nil
 	}
 
 	tests, helpers := source.groupedTests()
@@ -285,14 +276,6 @@ func (source codeReviewSource) declaration(decl ast.Decl) (codeReviewDeclaration
 	items = append(items, source.droppedErrorItems(decl, startLine)...)
 
 	if source.test && runnableGoTest(decl) {
-		position := source.position(decl.Pos())
-		items = append(items, codeReviewPositionedItem{
-			item: codeReviewItem{
-				Kind:  codeReviewTestItem,
-				Lines: codeReviewLines(position.Line-startLine+1, endLine-startLine+1),
-			},
-			position: position,
-		})
 		items = append(items, source.serialItems(doc, startLine)...)
 	}
 
@@ -306,198 +289,6 @@ func (source codeReviewSource) declaration(decl ast.Decl) (codeReviewDeclaration
 		Test:     source.test,
 		Source:   numberedCodeReviewSource(source.lines[startLine-1 : endLine]),
 	}, items, source.policy)
-}
-
-// splitHelperDeclarations builds one request per caller: the caller, then
-// each helper split from it, so review judges the pieces together. The
-// caller may sit in another file of the package.
-func (source codeReviewSource) splitHelperDeclarations(
-	candidates []Issue,
-) ([]codeReviewDeclaration, error) {
-	funcs := make(map[int]*ast.FuncDecl)
-
-	for _, decl := range source.file.Decls {
-		if fn, ok := decl.(*ast.FuncDecl); ok {
-			funcs[source.position(fn.Name.Pos()).Offset] = fn
-		}
-	}
-
-	sources := []codeReviewSource{source}
-	callerSources := make(map[*ast.FuncDecl]codeReviewSource)
-	byCaller := make(map[*ast.FuncDecl][]Issue)
-
-	var callers []*ast.FuncDecl
-
-	for _, candidate := range candidates {
-		helper := funcs[candidate.position.Offset]
-
-		caller, from := callerIn(sources, helper)
-		if caller == nil && len(sources) == 1 {
-			siblings, err := source.siblings()
-			if err != nil {
-				return nil, err
-			}
-
-			sources = append(sources, siblings...)
-			caller, from = callerIn(sources, helper)
-		}
-
-		if caller == nil {
-			return nil, fmt.Errorf(
-				"%s changed during the scan; run slopelint again",
-				candidate.position.Filename,
-			)
-		}
-
-		if byCaller[caller] == nil {
-			callers = append(callers, caller)
-			callerSources[caller] = from
-		}
-
-		byCaller[caller] = append(byCaller[caller], candidate)
-	}
-
-	declarations := make([]codeReviewDeclaration, 0, len(callers))
-
-	for _, caller := range callers {
-		declaration, err := source.splitHelperDeclaration(
-			callerSources[caller],
-			caller,
-			byCaller[caller],
-			funcs,
-		)
-		if err != nil {
-			return nil, err
-		}
-
-		declarations = append(declarations, declaration)
-	}
-
-	return declarations, nil
-}
-
-func (source codeReviewSource) siblings() ([]codeReviewSource, error) {
-	filename := source.position(source.file.Pos()).Filename
-
-	names, err := filepath.Glob(filepath.Join(filepath.Dir(filename), "*.go"))
-	if err != nil {
-		return nil, err
-	}
-
-	var siblings []codeReviewSource
-
-	for _, name := range names {
-		if name == filename || strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-
-		content, err := os.ReadFile(name)
-		if err != nil {
-			return nil, err
-		}
-
-		file, err := parser.ParseFile(source.fset, name, content, parser.ParseComments)
-		if err != nil {
-			return nil, fmt.Errorf("parse %s: %w", name, err)
-		}
-
-		if file.Name.Name == source.file.Name.Name && !ast.IsGenerated(file) {
-			siblings = append(siblings, codeReviewSource{
-				fset:  source.fset,
-				file:  file,
-				lines: strings.Split(string(content), "\n"),
-			})
-		}
-	}
-
-	return siblings, nil
-}
-
-func callerIn(sources []codeReviewSource, helper *ast.FuncDecl) (*ast.FuncDecl, codeReviewSource) {
-	for _, source := range sources {
-		if caller := source.caller(helper); caller != nil {
-			return caller, source
-		}
-	}
-
-	return nil, codeReviewSource{}
-}
-
-func (source codeReviewSource) splitHelperDeclaration(
-	from codeReviewSource,
-	caller *ast.FuncDecl,
-	candidates []Issue,
-	funcs map[int]*ast.FuncDecl,
-) (codeReviewDeclaration, error) {
-	startLine, endLine := from.lineSpan(caller)
-	lines := slices.Clone(from.lines[startLine-1 : endLine])
-	items := make([]codeReviewPositionedItem, 0, len(candidates))
-
-	for _, candidate := range candidates {
-		helperStart, helperEnd := source.lineSpan(funcs[candidate.position.Offset])
-
-		lines = append(lines, "// ...")
-		first := len(lines) + 1
-		lines = append(lines, source.lines[helperStart-1:helperEnd]...)
-		items = append(items, codeReviewPositionedItem{
-			item: codeReviewItem{
-				Kind:  codeReviewSplitHelperItem,
-				Lines: codeReviewLines(first, len(lines)),
-				Facts: candidate.Message,
-			},
-			position: candidate.position,
-		})
-	}
-
-	return newCodeReviewDeclaration(codeReviewRequest{
-		Location: fmt.Sprintf("%s:%d", from.position(caller.Pos()).Filename, startLine),
-		Language: outline.Go,
-		Source:   numberedCodeReviewSource(lines),
-	}, items, source.policy)
-}
-
-// caller returns the other function in the file that calls helper. The
-// linter found exactly one use in the package, so a name match finds it.
-func (source codeReviewSource) caller(helper *ast.FuncDecl) *ast.FuncDecl {
-	if helper == nil {
-		return nil
-	}
-
-	for _, decl := range source.file.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn == helper || fn.Body == nil {
-			continue
-		}
-
-		found := false
-
-		ast.Inspect(fn.Body, func(node ast.Node) bool {
-			if call, ok := node.(*ast.CallExpr); ok && calledName(call.Fun) == helper.Name.Name {
-				found = true
-			}
-
-			return !found
-		})
-
-		if found {
-			return fn
-		}
-	}
-
-	return nil
-}
-
-func calledName(fun ast.Expr) string {
-	switch fun := ast.Unparen(fun).(type) {
-	case *ast.Ident:
-		return fun.Name
-	case *ast.SelectorExpr:
-		return fun.Sel.Name
-	case *ast.IndexExpr:
-		return calledName(fun.X)
-	default:
-		return ""
-	}
 }
 
 func (source codeReviewSource) lineSpan(decl ast.Decl) (int, int) {

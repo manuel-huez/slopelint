@@ -130,8 +130,6 @@ type reader struct {
 	sink    fmt.Stringer
 	seen    map[int]bool
 	testSet int
-	scratch int
-	observable int
 }
 
 type printed struct{ note string }
@@ -155,7 +153,7 @@ func Use(data []byte) int {
 	r.items = append(r.items, 1)
 	r.sink = stringer{}
 
-	total := r.local()
+	total := 0
 	if r.hook != nil {
 		total += r.hook()
 	}
@@ -178,13 +176,6 @@ func Use(data []byte) int {
 	_ = keep(&stored{note: "n"}).v.(*stored)
 
 	return total
-}
-
-func (r *reader) local() int {
-	r.scratch = 2
-	r.observable = 3
-
-	return r.scratch * r.observable
 }
 
 func describe(r *reader) int { return len(r.sink.String()) }
@@ -317,12 +308,6 @@ func TestReader(t *testing.T) {
 		t.Fatal("testSet")
 	}
 
-	var r reader
-	r.local()
-	if r.observable != 3 {
-		t.Fatal("lost value")
-	}
-
 	var d testDecoded
 	var result reported
 	t.Logf("decode: %v, %v", json.Unmarshal([]byte("{}"), &d), []reported{result})
@@ -334,7 +319,6 @@ func TestReader(t *testing.T) {
 		`"reader.sink"`,
 		`"reader.seen"`,
 		`"reader.testSet"`,
-		`"reader.observable"`,
 		`"printed.note"`,
 		`"decoded.value"`,
 		`"keyed.id"`,
@@ -363,6 +347,5 @@ func TestReader(t *testing.T) {
 		`field "reader.items" is set but never read`,
 		`field "plain.n" is set but never read`,
 		`field "cfg.off" is never set`,
-		`field "reader.scratch" is used only in local, which sets it before reading it`,
 	})
 }

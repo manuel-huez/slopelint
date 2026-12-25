@@ -18,7 +18,6 @@ const (
 	rsModNode            = "mod_item"
 	rsTraitNode          = "trait_item"
 	rsItemsNode          = "declaration_list"
-	rsVisibilityNode     = "visibility_modifier"
 )
 
 // Rust statement and expression node types.
@@ -520,91 +519,6 @@ func (s rustSyntax) callFails(call *ts.Node) bool {
 	default:
 		return false
 	}
-}
-
-// splitHelpers records private functions and methods of a production
-// file that one other function calls once. A child module in another file
-// can call them too, so a file that declares one records none.
-func (r *rustWalker) splitHelpers(root *ts.Node) {
-	helpers, uses := make(map[string]*ts.Node), make(map[string]*ts.Node)
-
-	if r.contains(root, func(*ts.Node) bool { return false }, func(node *ts.Node) bool {
-		switch node.Type(r.grammar) {
-		case rsModNode:
-			return r.field(node, "body") == nil
-		case rsFunctionNode:
-			if r.private(node) {
-				helpers[r.text(r.field(node, nameField))] = node
-			}
-		case tsCallNode:
-			name, _ := r.callee(node)
-			uses[r.text(name)] = node
-		}
-
-		return false
-	}) {
-		return
-	}
-
-	for name, helper := range helpers {
-		if call := uses[name]; call != nil && occurrences(string(r.src), name) == 2 {
-			r.splitHelper(helper, call)
-		}
-	}
-
-	slices.SortFunc(
-		r.walker.file.SplitHelpers,
-		func(a, b SplitHelper) int { return a.Pos.Offset - b.Pos.Offset },
-	)
-}
-
-func (r *rustWalker) private(fn *ts.Node) bool {
-	first := fn.NamedChild(0)
-	if first.Type(r.grammar) == rsVisibilityNode || r.walker.testCode.hold(r.pos(fn).Line) {
-		return false
-	}
-
-	owner := fn.Parent().Parent()
-
-	return owner == nil || owner.Type(r.grammar) == rsModNode ||
-		owner.Type(r.grammar) == rsImplNode && r.field(owner, "trait") == nil
-}
-
-func (r *rustWalker) splitHelper(helper, call *ts.Node) {
-	var caller *ts.Node
-
-	for parent := call.Parent(); parent != nil; parent = parent.Parent() {
-		if parent.Type(r.grammar) == rsFunctionNode {
-			caller = parent
-		}
-	}
-
-	if caller == nil || caller == helper || r.walker.testCode.hold(r.pos(caller).Line) {
-		return
-	}
-
-	names, passed := make(map[string]bool), make(map[string]bool)
-
-	r.contains(caller, func(*ts.Node) bool { return false }, func(node *ts.Node) bool {
-		if pattern := r.field(node, rsPatternField); pattern != nil {
-			r.identifiers(pattern, func(each *ts.Node) { names[r.text(each)] = true })
-		}
-
-		return false
-	})
-	r.identifiers(r.field(call, "arguments"), func(each *ts.Node) {
-		if names[r.text(each)] {
-			passed[r.text(each)] = true
-		}
-	})
-
-	r.walker.file.SplitHelpers = append(r.walker.file.SplitHelpers, SplitHelper{
-		Pos:        r.pos(r.field(helper, nameField)),
-		Helper:     r.outermostDecl(r.field(helper, "body")),
-		Caller:     r.outermostDecl(call),
-		CallerName: r.text(r.field(caller, nameField)),
-		Passed:     len(passed),
-	})
 }
 
 func (s rustSyntax) members(item *ts.Node) *ts.Node {

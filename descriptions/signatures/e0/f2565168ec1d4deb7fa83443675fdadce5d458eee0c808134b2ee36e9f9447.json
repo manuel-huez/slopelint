@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects Rust use information from syntax nodes.","flow_signature":"Comments are skipped; tokens, attributes, calls, and identifiers update use data before child traversal.","boundary_signature":"Comment nodes stop traversal; token and attribute nodes return after their own processing."}

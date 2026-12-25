@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Create use data and populate it from Rust source words when applicable.","flow_signature":"A fresh use collection is created; Rust word matches are converted to strings and recorded as uses.","boundary_signature":"Non-Rust languages return the empty collection."}

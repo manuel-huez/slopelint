@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts named elements in a function's tuple return type.","flow_signature":"Return type payload is checked; tuple types return their named child count, other types return zero.","boundary_signature":"Missing or non-tuple return types produce zero."}

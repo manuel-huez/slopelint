@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Parses a readable script and returns its outline or a wrapped error.","flow_signature":"Name and content are parsed; syntax errors are accepted, while other errors are wrapped.","boundary_signature":"Syntax errors return the partial file with no error."}

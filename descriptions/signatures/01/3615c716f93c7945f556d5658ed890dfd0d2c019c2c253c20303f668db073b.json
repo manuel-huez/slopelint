@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classify whether a name begins or ends with a recognized clear-switch word.","flow_signature":"Words are extracted from the name, then the first word or final word determines the boolean result.","boundary_signature":"Names with no words return false."}

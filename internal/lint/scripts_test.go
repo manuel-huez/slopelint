@@ -170,8 +170,6 @@ func TestScriptOnlyRepositoryWithoutGoModule(t *testing.T) {
 	}
 }
 
-// TestScanFromOutsideTheRepository checks that naming a repository's folder
-// from elsewhere scans it as a run inside it does.
 func TestScanFromOutsideTheRepository(t *testing.T) {
 	t.Parallel()
 
@@ -192,6 +190,7 @@ func TestScanFromOutsideTheRepository(t *testing.T) {
 		{first, []string{first + "/..."}},
 		{second, []string{first + "/..."}},
 		{second, []string{first, first + "/src"}},
+		{filepath.Dir(first), []string{"./" + filepath.Base(first) + "/..."}},
 	} {
 		issues, err := LintRepository(t.Context(), test.patterns, test.dir, Options{}, nil)
 		if err != nil {

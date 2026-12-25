@@ -119,37 +119,28 @@ func resolvePackageMetadata(
 	return targets, byImportPath, nil
 }
 
-// patternsAtTheirRepository moves a scan of directories outside the source root
-// of dir to the root they share, so it runs, and uses that repository's shared
-// cache, as it would there.
+// patternsAtTheirRepository moves a scan of directories outside the repository
+// or module of dir to the root they share, so it runs, and uses that
+// repository's shared cache, as it would there. A dir in neither can hold them.
 func patternsAtTheirRepository(patterns []string, dir string) ([]string, string, error) {
-	home, err := findSourceRoot(dir)
-	if err != nil {
-		return nil, "", err
-	}
-
 	root, moved := "", make([]string, len(patterns))
 
 	for index, pattern := range patterns {
 		folder, tree := strings.CutSuffix(pattern, "/...")
-		if !filepath.IsAbs(folder) {
-			if folder != ".." && !strings.HasPrefix(folder, "../") {
-				return patterns, dir, nil
-			}
+		if !filepath.IsAbs(folder) && !strings.HasPrefix(folder, ".") {
+			return patterns, dir, nil
+		}
 
+		if !filepath.IsAbs(folder) {
 			folder = filepath.Join(dir, folder)
 		}
 
 		target, relative, err := folderInSourceRoot(folder)
-		if err != nil {
-			return nil, "", err
+		if err != nil || scannedFrom(dir, folder, target) {
+			return patterns, dir, err
 		}
 
-		if isWithin(home, folder) {
-			return patterns, dir, nil
-		}
-
-		if root != "" && target != root {
+		if index > 0 && target != root {
 			return nil, "", errors.New("scan one repository at a time")
 		}
 
@@ -159,11 +150,20 @@ func patternsAtTheirRepository(patterns []string, dir string) ([]string, string,
 		}
 	}
 
-	if root == "" {
+	if len(patterns) == 0 {
 		return patterns, dir, nil
 	}
 
 	return moved, root, nil
+}
+
+// scannedFrom reports that a scan at dir covers folder, whose source root is
+// target. A repository or module covers the modules nested in it too.
+func scannedFrom(dir, folder, target string) bool {
+	home, err := findSourceRoot(dir)
+
+	return err != nil || home == target || isWithin(home, folder) &&
+		(fileExists(filepath.Join(home, goModFilename)) || fileExists(filepath.Join(home, ".git")))
 }
 
 func folderInSourceRoot(folder string) (string, string, error) {

@@ -81,6 +81,12 @@ func Parse(name string, src []byte) (File, error) {
 	w.finishBlocks()
 	w.finishSmells(root)
 
+	if language == Rust {
+		file.Uses = Uses{Calls: make(map[string]bool), Names: make(map[string]bool)}
+
+		w.rust.uses(root)
+	}
+
 	// Rust modules of one crate may use each other freely.
 	if !file.Test && language != Rust {
 		file.Imports = collectImports(w.syntax, language, root)
@@ -538,11 +544,18 @@ func (w *walker) function(node *ts.Node, name string, anchor *ts.Node, receiver 
 	if anchor != nil {
 		fn.Pos = w.pos(anchor)
 
-		if receiver == "" {
-			w.block(name, name, anchor, node)
-		} else {
-			w.block(receiver+"."+name, "", anchor, node)
+		symbol := name
+		if receiver != "" {
+			symbol = receiver + "." + name
 		}
+
+		w.block(pendingBlock{
+			symbol: symbol,
+			name:   name,
+			method: receiver != "",
+			anchor: anchor,
+			node:   node,
+		})
 	}
 
 	w.file.Funcs = append(w.file.Funcs, fn)

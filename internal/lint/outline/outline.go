@@ -51,6 +51,9 @@ type File struct {
 	SplitHelpers []SplitHelper
 	// Imports are module imports used to detect cross-file import cycles.
 	Imports []Import
+	// Publics and Uses find unused public functions across Rust crates.
+	Publics []PublicFunction
+	Uses    Uses
 }
 
 // Import is one module import statement in a TypeScript or Python file.

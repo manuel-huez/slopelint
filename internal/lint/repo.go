@@ -132,7 +132,12 @@ func analyzeRepository(
 	}
 
 	packageIssues, err := lintPackageTargets(scan.targets, scan.byImportPath, opts)
-	scriptIssues, scriptErr := lintScriptFiles(scan.scripts, scan.scriptRoot, opts)
+	scriptIssues, scriptErr := lintScriptFiles(
+		scan.scripts,
+		scan.scriptRoot,
+		ignores.complete,
+		opts,
+	)
 	wideDirIssues, wideDirErr := checkWideDirectories(scan, dir)
 	err = errors.Join(err, scriptErr, wideDirErr)
 	packageIssues, found := splitCodeReviewCandidates(

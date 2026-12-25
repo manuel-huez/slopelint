@@ -14,29 +14,34 @@ type Block struct {
 	// Symbol is unique in its file: Name, Receiver.Name, or test "title",
 	// with #2, #3, ... on repeats.
 	Symbol string
-	// Name is the name of a function; methods and tests have none.
-	Name string
-	Pos  Pos
+	// Name is the name of a function or method; tests have none.
+	Name   string
+	Method bool
+	Pos    Pos
 	// Content runs from the start of the line that names the block to its
 	// end, without comments, docstrings, a leading export or pub, and the first
 	// line's indentation, so a method and a function compare alike.
 	Content string
 	// Test marks test code inside a production Rust file.
 	Test bool
+	// Sequences are the statement lists of production code, outer lists
+	// first.
+	Sequences [][]Statement
 }
 
 type pendingBlock struct {
 	symbol string
 	name   string
+	method bool
 	anchor *ts.Node
 	node   *ts.Node
 }
 
-// block queues node for finishBlocks unless it lies in another block: an
+// block queues a block for finishBlocks unless it lies in another block: an
 // inner function is part of its outer block. The walk visits outer nodes
 // first.
-func (w *walker) block(symbol, name string, anchor, node *ts.Node) {
-	for parent := node.Parent(); parent != nil; parent = parent.Parent() {
+func (w *walker) block(block pendingBlock) {
+	for parent := block.node.Parent(); parent != nil; parent = parent.Parent() {
 		if w.blockSpans[[2]uint32{parent.StartByte(), parent.EndByte()}] {
 			return
 		}
@@ -46,11 +51,8 @@ func (w *walker) block(symbol, name string, anchor, node *ts.Node) {
 		w.blockSpans = make(map[[2]uint32]bool)
 	}
 
-	w.blockSpans[[2]uint32{node.StartByte(), node.EndByte()}] = true
-	w.blocks = append(
-		w.blocks,
-		pendingBlock{symbol: symbol, name: name, anchor: anchor, node: node},
-	)
+	w.blockSpans[[2]uint32{block.node.StartByte(), block.node.EndByte()}] = true
+	w.blocks = append(w.blocks, block)
 }
 
 // NumberRepeat counts name in seen and, from its second use on, returns it
@@ -70,7 +72,7 @@ func (w *walker) finishBlocks() {
 	}
 
 	seen := make(map[string]int)
-	comment := make([]bool, len(w.src))
+	comment := make([]bool, len(w.src)+1)
 
 	for _, each := range w.comments {
 		for offset := each.start; offset < each.end; offset++ {
@@ -90,12 +92,21 @@ func (w *walker) finishBlocks() {
 		content = strings.TrimPrefix(strings.TrimPrefix(content, "export "), "default ")
 		content = rsVisibility.ReplaceAllString(content, "")
 
+		test := w.testCode.hold(w.pos(pending.anchor).Line)
+
+		var sequences [][]Statement
+		if !w.file.Test && !test {
+			sequences = sequencer{w.syntax, comment}.sequences(pending.node)
+		}
+
 		w.file.Blocks = append(w.file.Blocks, Block{
-			Symbol:  symbol,
-			Name:    pending.name,
-			Pos:     w.pos(pending.anchor),
-			Content: content,
-			Test:    w.testCode.hold(w.pos(pending.anchor).Line),
+			Symbol:    symbol,
+			Name:      pending.name,
+			Method:    pending.method,
+			Pos:       w.pos(pending.anchor),
+			Content:   content,
+			Test:      test,
+			Sequences: sequences,
 		})
 	}
 }

@@ -141,7 +141,7 @@ rustc, and code inside Rust macro calls is not checked.
 | `parametric_clone` | Functions or blocks that differ only in one or two constants, fields, callees, or types | ✅ | – | – | – |
 | `sibling_clone` | Go implementations with a checked sharing proposal or evidence of equivalent behavior under stated assumptions. Standalone warning. | ✅ | – | – | – |
 | `narrow_state` | Interface values that consumers repeatedly unpack into concrete types | ✅ | – | – | – |
-| `dead_code`, `local_field` | Unreachable declarations, fields never set or never read in production, fields one function could keep as a local | ✅ | – | – | – |
+| `dead_code`, `local_field` | Unreachable declarations, fields never set or never read in production, fields one function could keep as a local. Rust: only `pub` functions that nothing in the repository calls by name, in crates with `publish = false`; use `./...` from the root | ✅ | – | – | ✅ |
 | `untested_path` | A production path with no in-process route from Go tests | ✅ | – | – | – |
 | `ineffective_assertion` | A Go test condition that cannot trigger its failure call | ✅ | – | – | – |
 | `masked_test_case` | A Go test accepts any error and its inputs prevent a later check | ✅ | – | – | – |
@@ -158,7 +158,8 @@ rustc, and code inside Rust macro calls is not checked.
 | `unassigned_input` | An untagged field read in production with no direct nonzero production assignment or direct test use | ✅ | – | – | – |
 | `field_leak`, `type_tangle` | Two or more outside functions changing, or reading into a changing, field of a guarded struct, over 7 mutually dependent types in a package | ✅ | – | – | – |
 | `module_cycle` | Circular imports between modules | – | ✅ | ✅ | – |
-| `copied_function` | Functions with the same code, apart from their names, that `semantic_duplicate` skips because they are short or in distant folders; needs no model | – | ✅ | ✅ | ✅ |
+| `copied_function` | Functions with the same code, apart from their names, that `semantic_duplicate` skips because they are short or in distant folders; methods only from 60 tokens; needs no model | – | ✅ | ✅ | ✅ |
+| `copied_block` | The same statements in two places of production code, from 60 tokens and 5 lines; needs no model | – | ✅ | ✅ | ✅ |
 | `const_grouping`, `var_grouping`, `type_grouping`, `mixed_const_prefixes` | Declarations to group | ✅ | – | – | – |
 
 Block clones are reported only when one shared function saves at least 1

@@ -399,6 +399,10 @@ var ruleGuides = map[string]ruleGuide{
 		"New root contexts where a caller's context is available",
 		"Derive from the context the function or its caller has, such as ctx, cmd.Context() or r.Context(); start root contexts only in main.",
 	},
+	"copied_block": {
+		"The same statements written more than once",
+		"Move the statements into one function that each place calls, or merge the functions around them.",
+	},
 	"copied_function": {
 		"The same function written more than once",
 		"Keep one copy and call it from the other places. Constants or types of the same name can differ between the files: pass those in.",

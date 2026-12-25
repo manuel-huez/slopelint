@@ -117,7 +117,12 @@ func scriptPatternCovers(pattern, dir, fileDir string) bool {
 
 // lintScriptFiles runs the size and test checks on each script file. Results are
 // cached per file content and path, since paths decide test status.
-func lintScriptFiles(files []string, root string, opts Options) ([]Issue, error) {
+func lintScriptFiles(
+	files []string,
+	root string,
+	wholeRoot bool,
+	opts Options,
+) ([]Issue, error) {
 	results := make([][]Issue, len(files))
 
 	err := runPackageJobs(len(files), func(index int) error {
@@ -146,8 +151,21 @@ func lintScriptFiles(files []string, root string, opts Options) ([]Issue, error)
 	}
 
 	copyIssues, err := checkCopiedFunctions(files, outlines, root)
+	if err != nil {
+		return nil, err
+	}
 
-	return slices.Concat(issues, cycleIssues, copyIssues), err
+	blockIssues, err := checkCopiedBlocks(files, outlines, root)
+	if err != nil {
+		return nil, err
+	}
+
+	var unusedIssues []Issue
+	if wholeRoot {
+		unusedIssues, err = checkUnusedRustFunctions(files, outlines, root)
+	}
+
+	return slices.Concat(issues, cycleIssues, copyIssues, blockIssues, unusedIssues), err
 }
 
 func parseScripts(files []string) (map[string]outline.File, error) {

@@ -150,6 +150,7 @@ func (r *rustWalker) items(list *ts.Node, receiver string) {
 		}
 
 		r.test(child, attributes, span)
+		r.public(child, attributes)
 		r.walker.walk(child, receiver)
 
 		r.inTest, attributes = outer, nil

@@ -121,7 +121,7 @@ func (w *walker) tsTestCall(call *ts.Node) {
 		Context:   w.tsTestContext(call),
 		Calls:     w.testCalls(w.lastFunctionArgument(call)),
 	})
-	w.block(root+" "+title, "", call, call)
+	w.block(pendingBlock{symbol: root + " " + title, anchor: call, node: call})
 }
 
 func (s syntax) lastFunctionArgument(call *ts.Node) *ts.Node {

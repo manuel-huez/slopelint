@@ -325,7 +325,6 @@ func TestCopiedFunctions(t *testing.T) {
 
 	short := "(day: i64) -> Result<Date> {\n    Ok(Date::new(1970, 1, 1).add(day.days())?)\n}\n"
 	long := "(a: &mut i64) {\n" + strings.Repeat("    *a += step(*a, 1);\n", 8) + "}\n"
-	dir := t.TempDir()
 	sources := map[string]string{
 		"a/one.rs":    "fn date" + short + "fn tiny(a: i64) -> i64 {\n    a\n}\n",
 		"a/two.rs":    "pub fn day_of" + short + "fn small(a: i64) -> i64 {\n    a\n}\n",
@@ -337,10 +336,31 @@ func TestCopiedFunctions(t *testing.T) {
 		"d/e/f/far.rs": "fn far(b: u8) {\n" + strings.Repeat("    go(b, 2);\n", 9) + "}\n",
 	}
 
-	files := make([]string, 0, len(sources))
+	assertScriptMessages(t, checkCopiedFunctions, sources, []string{
+		"date has the same code as day_of at a/two.rs:1",
+		"far has the same code as far at d/e/f/far.rs:1",
+	})
+}
+
+func assertScriptMessages(
+	t *testing.T,
+	check func([]string, map[string]outline.File, string) ([]Issue, error),
+	sources map[string]string,
+	want []string,
+) {
+	t.Helper()
+
+	dir := t.TempDir()
+
+	var files []string
+
 	for _, name := range slices.Sorted(maps.Keys(sources)) {
-		files = append(files, filepath.Join(dir, name))
-		writeFile(t, filepath.Join(dir, name), sources[name])
+		path := filepath.Join(dir, name)
+		writeFile(t, path, sources[name])
+
+		if outline.LanguageFor(name) != "" {
+			files = append(files, path)
+		}
 	}
 
 	outlines, err := parseScripts(files)
@@ -348,21 +368,58 @@ func TestCopiedFunctions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	issues, err := checkCopiedFunctions(files, outlines, dir)
+	issues, err := check(files, outlines, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	var got []string
-	for _, issue := range issues {
-		got = append(got, issue.Message)
+	got := make([]string, len(issues))
+	for index, issue := range issues {
+		got[index] = issue.Message
 	}
 
-	want := []string{
-		"date has the same code as day_of at a/two.rs:1",
-		"far has the same code as far at d/e/f/far.rs:1",
-	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
+}
+
+// TestCopiedBlocks covers copies with other comments and line breaks inside
+// different functions, and what stays silent: equal functions and tests.
+func TestCopiedBlocks(t *testing.T) {
+	t.Parallel()
+
+	steps := strings.Repeat("    total = combine(total, item, 1)\n", 6)
+	noted := strings.Replace(steps, "\n", "  # note\n\n", 1)
+
+	assertScriptMessages(t, checkCopiedBlocks, map[string]string{
+		"a.py":      "def one(item):\n    total = 0\n" + steps + "    return total\n",
+		"b.py":      "def two(item, total):\n" + noted + "    total += 1\n    return total\n",
+		"c.py":      "def same(item):\n    x = 1\n" + strings.ReplaceAll(steps, "1", "2"),
+		"d.py":      "def equal(item):\n    x = 1\n" + strings.ReplaceAll(steps, "1", "2"),
+		"test_a.py": "def test_one(item, total):\n" + steps,
+	}, []string{"lines 3-8 of one are the same as in two in b.py:2"})
+}
+
+// TestUnusedRustFunctions covers names that only look used, such as a method
+// that shares its name with a function, and callers that syntax cannot see.
+func TestUnusedRustFunctions(t *testing.T) {
+	t.Parallel()
+
+	assertScriptMessages(t, checkUnusedRustFunctions, map[string]string{
+		"Cargo.toml":           "[workspace.package]\npublish = false\n",
+		"private/Cargo.toml":   "[package]\npublish.workspace = true\n",
+		"published/Cargo.toml": "[package]\nname = \"published\"\n",
+		"published/lib.rs":     "pub fn open_to_all() {}\n",
+		"private/lib.rs": "impl Entry {\n" +
+			"    pub fn expired(&self) -> bool { self.expired }\n" +
+			"    pub fn chained(&self) {}\n    pub fn by_path(&self) {}\n    pub fn in_macro(&self) {}\n}\n" +
+			"#[no_mangle]\npub fn exported() {}\npub fn parse_day() {}\npub fn passed() {}\n" +
+			"pub fn idle() { idle_helper() }\npub(crate) fn idle_helper() {}\n",
+		"private/main.rs": "#[serde(deserialize_with = \"parse_day\")]\nstruct A;\n" +
+			"fn expired() {}\nfn main() {\n    expired();\n    entry.chained::<u8>();\n" +
+			"    each(Entry::by_path);\n    each(passed);\n    println!(\"idle {}\", entry.in_macro());\n}\n",
+	}, []string{
+		`public function "expired" is never used`,
+		`public function "idle" is never used`,
+	})
 }

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return sorted distinct Rust test calls after excluding common calls.","flow_signature":"Test body traversal gathers method and direct call names, filters common entries, then sorts unique names.","boundary_signature":"The result is a non-nil empty slice when no calls qualify."}

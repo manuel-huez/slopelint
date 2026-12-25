@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds positioned code review items for each script test.","flow_signature":"Tests produce source lines and positioned test items; each is passed to the add operation.","boundary_signature":"The first add error stops processing and is returned."}

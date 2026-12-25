@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a Rust attribute marks an item as a test.","flow_signature":"Attribute name checks the test table, while cfg requires a test identifier and lacks not(test).","boundary_signature":"A cfg attribute containing not(test) returns false."}

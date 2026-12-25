@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Push a local similarity cache reference when repository and cache lookup succeed.","flow_signature":"Options locate a cache and Git source root, then the cache folder reference is pushed.","boundary_signature":"Lookup failures return silently; push failures emit a warning."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the displayed type or trait-for-type name of an implementation.","flow_signature":"Implementation type and optional trait are simplified; output joins trait and type when present.","boundary_signature":"Generic and scoped type wrappers reduce to their selected inner type names."}

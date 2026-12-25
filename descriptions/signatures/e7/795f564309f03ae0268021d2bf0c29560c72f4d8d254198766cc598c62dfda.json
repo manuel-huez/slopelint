@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return the attribute path name, selecting the name field for scoped paths.","flow_signature":"Read nested named children, replace scoped paths with their name field, then extract text.","boundary_signature":"A nil path yields empty text through the text helper."}

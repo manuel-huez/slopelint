@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extract a Rust call's callee node and whether it is a method.","flow_signature":"Function syntax unwraps generic calls, then identifiers and scoped paths differ from field expressions.","boundary_signature":"Missing or unsupported callee forms return nil and false."}

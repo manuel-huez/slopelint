@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a call and its constant arguments when a callee name is available.","flow_signature":"A syntax call resolves its callee; available names collect argument strings and append a call record.","boundary_signature":"Missing callee names return without recording a call."}

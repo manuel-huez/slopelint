@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Formats a representative caller location as a slash-normalized path and line number.","flow_signature":"Selects the first production call, resolves its path relative to the root, and formats location.","boundary_signature":"If relative path resolution fails, the original call path is used."}

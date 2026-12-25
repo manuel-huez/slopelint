@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report guards whose early return duplicates the later value.","flow_signature":"Compare branch values, unwrap supported wrappers, then test condition predicates before reporting.","boundary_signature":"Let conditions skip predicate checks; nil unwrapped branches stop analysis."}

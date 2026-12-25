@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Convert Rust findings into issues and preserve the checker error.","flow_signature":"Check supplied files, map each finding to issue fields, then return issues and error.","boundary_signature":"Issue slice length matches finding count, including when an error is returned."}

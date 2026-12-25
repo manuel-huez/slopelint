@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Findings flag unread, test-only, or constant results; otherwise none.","flow_signature":"Caller usage and result metadata select one finding category, then return its finding slice.","boundary_signature":"A result read by production callers does not trigger unused-result findings."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Visits each block statement and runs guard checks when reporting is enabled.","flow_signature":"Gets statements, checks each indexed statement conditionally, then visits that statement.","boundary_signature":"Guard checks are skipped when reporting is disabled."}

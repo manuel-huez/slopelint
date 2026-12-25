@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record facts implied by a condition for a chosen outcome.","flow_signature":"Let conditions learn patterns; successful chains learn each part, otherwise predicates add facts.","boundary_signature":"A false let-chain outcome adds no facts."}

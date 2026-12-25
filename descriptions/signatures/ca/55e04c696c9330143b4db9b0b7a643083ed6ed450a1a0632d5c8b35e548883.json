@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a call establishes a condition and whether that decision is known.","flow_signature":"Adjusts the argument index for a receiver, checks arity, then reads known or constant values.","boundary_signature":"An argument count mismatch returns false for both result values."}

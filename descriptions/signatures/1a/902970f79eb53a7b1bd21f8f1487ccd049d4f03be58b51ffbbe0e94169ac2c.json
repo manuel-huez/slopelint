@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identify compound conditions using logical operators or let chains.","flow_signature":"Read the operator and return true for conjunction, disjunction, or let-chain syntax.","boundary_signature":"Other operators return false unless the node is a let chain."}

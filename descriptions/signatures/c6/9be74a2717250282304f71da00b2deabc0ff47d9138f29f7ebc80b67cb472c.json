@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Derive known facts about an argument path from tracked roots.","flow_signature":"Special patterns yield fixed facts; valid paths collect matching root facts into a map.","boundary_signature":"Returns nil when the argument path is not a plain path."}

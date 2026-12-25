@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Align branch values by removing matching result wrappers for comparison.","flow_signature":"Peel Ok or Some calls from both values until wrappers differ or none remains.","boundary_signature":"Some mismatches and mixed wrapper forms return nil nodes."}

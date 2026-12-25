@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects findings for unique declared types outside test files.","flow_signature":"Groups declarations, gathers uses, then adds leak and eligible empty-field findings.","boundary_signature":"Returns nil findings with an error when private status lookup fails."}

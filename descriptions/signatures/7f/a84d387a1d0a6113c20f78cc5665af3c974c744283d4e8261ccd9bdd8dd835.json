@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Handle recognized statement nodes and report whether each node is handled.","flow_signature":"Dispatch by node kind to traversal, rule checks, or expression handlers; unknown kinds return false.","boundary_signature":"Function, attribute, and use nodes are accepted without additional work."}

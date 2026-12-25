@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Lists property names along a nested assignment target chain.","flow_signature":"Starts from the target and follows first children, appending member and attribute property names.","boundary_signature":"A nil target produces an empty slice."}

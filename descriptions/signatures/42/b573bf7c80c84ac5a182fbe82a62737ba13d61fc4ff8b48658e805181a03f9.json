@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the reachability map for a named function, creating it when absent.","flow_signature":"A nil entry is replaced with an empty map; the named function's map is then returned.","boundary_signature":"Existing non-nil maps are returned without replacement."}

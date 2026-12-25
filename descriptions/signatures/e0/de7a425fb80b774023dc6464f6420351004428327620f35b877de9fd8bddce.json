@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies whether a syntax node is loosely typed by its parent context.","flow_signature":"Checks the parent kind, then treats annotations and object-valued declarations specially.","boundary_signature":"An annotation on an object-valued declarator is not loose."}

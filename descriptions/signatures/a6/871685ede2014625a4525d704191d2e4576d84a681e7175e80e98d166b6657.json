@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Map element and attribute expressions to slot names for later lookup.","flow_signature":"Seed element slots, process named children, unwrap values, then add child slot for opening elements.","boundary_signature":"A direct JSX expression child deletes the generic element slot."}

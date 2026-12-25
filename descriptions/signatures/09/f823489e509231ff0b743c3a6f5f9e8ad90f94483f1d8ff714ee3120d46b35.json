@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a named node is public under the language's visibility rules.","flow_signature":"Python names use underscore and constructor checks; other languages scan ancestors for exports or functions.","boundary_signature":"Non-Python nodes without an enclosing export return false."}

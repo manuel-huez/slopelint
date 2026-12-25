@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a node lies within a typed region before a stopping boundary.","flow_signature":"Walks parent nodes, returns true for typed kinds, stops at statement, block, function, or call kinds.","boundary_signature":"Reaching the root without a typed kind returns false."}

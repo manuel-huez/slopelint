@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a node’s declared name and anchor, or its bound name and anchor.","flow_signature":"Uses the name field when present; otherwise obtains and returns the bound-name pair.","boundary_signature":"Without a name field, the third bound-name result is discarded."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a non-field parameter is passed positionally by any recorded invocation.","flow_signature":"Each call must omit the parameter key and have a count greater than its slot.","boundary_signature":"Field parameters always return false."}

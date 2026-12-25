@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a constant representation for supported syntax nodes.","flow_signature":"Attribute nodes map to the true marker; other nodes use one-line text when it matches the constant pattern.","boundary_signature":"Text outside the constant pattern returns an empty string."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a function record when a syntax node represents a supported declaration.","flow_signature":"Checks node kind, resolves its name and owner, then fills declaration details.","boundary_signature":"Returns nil for unsupported nodes, missing anchors, or constructors without a named owner."}

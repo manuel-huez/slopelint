@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Sets parameter optionality, default text, and boolean classification.","flow_signature":"A present value sets optional status and one-line default; default and type text determine boolean status.","boundary_signature":"A nil value leaves existing optionality and default text unchanged."}

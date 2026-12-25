@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a block’s final statement exits its current flow.","flow_signature":"Reads the last statement, unwraps expression statements, then checks for return, break, or continue.","boundary_signature":"An empty block returns false."}

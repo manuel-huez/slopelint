@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds discovered and implied condition facts to the analysis state.","flow_signature":"Condition and outcome produce predicates; each predicate and its implications become facts with source roots and line.","boundary_signature":"No facts are added when predicate discovery returns no entries."}

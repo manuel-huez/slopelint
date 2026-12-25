@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a Rust crate is private from its manifest hierarchy.","flow_signature":"Reads the local manifest, then checks inherited privacy against ancestor workspace manifests.","boundary_signature":"Returns the local privacy match when lookup fails or inheritance is absent."}

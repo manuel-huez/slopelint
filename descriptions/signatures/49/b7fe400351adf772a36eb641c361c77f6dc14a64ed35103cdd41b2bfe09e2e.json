@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds extracted module names to the file's loaded-name set.","flow_signature":"Module matches yield base names without extensions; Python splits each resulting name on periods before insertion.","boundary_signature":"Non-Python languages keep each module base as one name."}

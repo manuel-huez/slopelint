@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds and returns the first recognized root text while walking a node's first named child.","flow_signature":"Checks each node for identifier, this, or shorthand kinds, then follows its first named child.","boundary_signature":"A nil node or exhausted child chain returns an empty string."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds metadata for eligible decorated classes or returns nil.","flow_signature":"Checks test status and decorator context, collects class details and fields, then returns metadata.","boundary_signature":"Test files and classes without the required decorator return nil."}

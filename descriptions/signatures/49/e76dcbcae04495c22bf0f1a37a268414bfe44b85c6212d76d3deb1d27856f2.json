@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Pairs successive whitespace-separated words into a string map.","flow_signature":"Each first word becomes a key; the next becomes its value, then pairing restarts.","boundary_signature":"A final unmatched word is not added to the map."}

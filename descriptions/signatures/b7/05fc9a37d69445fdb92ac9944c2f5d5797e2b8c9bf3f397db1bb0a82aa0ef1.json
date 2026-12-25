@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records reachable names and loaded dependencies for the selected file scope.","flow_signature":"Traverses named syntax children, updates reachability sets, and switches scopes for imports and functions.","boundary_signature":"Test files start traversal in the test reachability set."}

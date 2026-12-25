@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record fields assigned by recognized syntax in the appropriate shape set.","flow_signature":"Select production or test set, then extract keys, attributes, setter arguments, or targets.","boundary_signature":"Setter arguments contribute both their first named child and full text."}

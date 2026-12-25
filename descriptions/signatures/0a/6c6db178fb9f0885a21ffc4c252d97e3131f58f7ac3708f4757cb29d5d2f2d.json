@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates reachability state with initialized function, open, test, and load maps.","flow_signature":"The constructor returns a reachability value containing four newly allocated maps.","boundary_signature":"The function map is nested; the other three maps hold boolean values."}

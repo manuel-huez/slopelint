@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Update settled state for every name bound by a pattern.","flow_signature":"For each bound name, forget prior facts and set settled according to whether it was assigned.","boundary_signature":"Names already assigned are recorded as not settled."}

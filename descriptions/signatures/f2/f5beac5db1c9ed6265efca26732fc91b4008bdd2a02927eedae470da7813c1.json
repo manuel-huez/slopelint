@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a call record with its callee and argument text values.","flow_signature":"A missing callee returns early; otherwise argument nodes become text entries passed to call recording.","boundary_signature":"Calls without a callee produce no record."}

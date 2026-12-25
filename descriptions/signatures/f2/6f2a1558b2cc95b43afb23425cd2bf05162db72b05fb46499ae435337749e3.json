@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Tracks Python names assigned by parameters, outer declarations, and binding targets.","flow_signature":"Node kind selects bound names; scope keys and loop state update assignment and shared-name maps.","boundary_signature":"For-in clauses are excluded from the binding-target branch."}

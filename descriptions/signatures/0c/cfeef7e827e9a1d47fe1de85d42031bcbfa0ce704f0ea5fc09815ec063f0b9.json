@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extracts interface property fields with position, optionality, and shared status.","flow_signature":"Scans direct body children, selects property signatures, and records their name and type-derived flags.","boundary_signature":"Returns an empty slice when no property signatures occur."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps Rust call arguments to positional slots and includes a method receiver.","flow_signature":"Resolves the callee, maps supplied arguments positionally, then adds the receiver for methods.","boundary_signature":"Returns nil values when no callee is found."}

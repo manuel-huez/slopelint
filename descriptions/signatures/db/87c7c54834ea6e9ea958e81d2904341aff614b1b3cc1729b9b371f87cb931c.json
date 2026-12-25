@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Removes recognized length syntax and reports whether the text ends in a size suffix.","flow_signature":"Cuts the Python length prefix and closing parenthesis, otherwise checks length or size suffixes.","boundary_signature":"Prefix removal returns the suffix-cut result and its success flag."}

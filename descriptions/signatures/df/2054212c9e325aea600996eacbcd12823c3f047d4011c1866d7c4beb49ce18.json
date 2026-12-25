@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the first available target field from a node, or nil.","flow_signature":"Fields are checked in fixed order: left, argument, then name; the first non-nil node is returned.","boundary_signature":"Returns nil when all three fields are absent."}

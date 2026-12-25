@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a Python parameter with its key, slot, type, and default value.","flow_signature":"Resolves the parameter name, assigns a keyword or sequential slot, then appends the parameter.","boundary_signature":"Keyword parameters use a shared slot and do not advance the positional count."}

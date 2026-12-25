@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a named type shape, its referenced identifiers, and available fields.","flow_signature":"Named non-test declaration gathers identifier mentions and applicable interface or class fields, then appends shape.","boundary_signature":"Missing names and test files produce no shape."}

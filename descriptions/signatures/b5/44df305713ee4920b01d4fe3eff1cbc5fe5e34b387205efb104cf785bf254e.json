@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Updates file shape metadata from a node according to its syntax kind and context.","flow_signature":"Sets fields, then records declarations, loose names, reads, literals, or production function field work.","boundary_signature":"Test files skip property reads and function field work."}

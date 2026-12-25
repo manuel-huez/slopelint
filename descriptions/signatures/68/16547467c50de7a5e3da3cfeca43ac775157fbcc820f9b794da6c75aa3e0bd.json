@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a call uses a spread argument form.","flow_signature":"The argument list type or any spread, list-splat, or dictionary-splat argument makes the result true.","boundary_signature":"A nil list is inspected as statements and yields false."}

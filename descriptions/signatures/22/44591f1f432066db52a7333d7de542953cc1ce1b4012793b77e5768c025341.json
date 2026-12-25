@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns noncomment named children except the designated value child.","flow_signature":"A list supplies a designated value; its named children are filtered and retained in order.","boundary_signature":"Comments and the designated value child are omitted from the result."}

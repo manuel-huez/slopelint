@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records parameter facts while analyzing a function body.","flow_signature":"Function syntax and metadata seed parameter state, then body traversal updates observed facts.","boundary_signature":"Missing function body returns immediately without visiting parameters."}

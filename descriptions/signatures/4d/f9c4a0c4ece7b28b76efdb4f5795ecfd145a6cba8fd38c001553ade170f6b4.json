@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns cached named children or collects and stores them for a node.","flow_signature":"A node lookup returns cached children, or enumerates named children and stores the slice.","boundary_signature":"A nil node is not checked and may fail during child enumeration."}

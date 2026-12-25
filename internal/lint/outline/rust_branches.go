@@ -36,7 +36,7 @@ var (
 type rustGuards struct {
 	rustConditions
 
-	report func(node *ts.Node, kind, format string, args ...any)
+	file *File
 }
 
 // check reports the if statement at index when the code after it, or the
@@ -152,10 +152,18 @@ func (g rustGuards) unneededEmptyCheck(check, only *ts.Node) bool {
 	return false
 }
 
+func (g rustGuards) report(node *ts.Node, kind, format string, args ...any) {
+	g.file.smell(g.pos(node), kind, format, args...)
+}
+
+func (g rustGuards) predicates(condition *ts.Node) []predicate {
+	return predicates(g, condition, met, func(*ts.Node, outcome) {})
+}
+
 // emptyWhen returns x, and whether x is empty when condition holds, for a
 // condition that only tests that.
 func (g rustGuards) emptyWhen(condition *ts.Node) (string, outcome) {
-	found := g.predicates(condition, met)
+	found := g.predicates(condition)
 	if len(found) != 1 || g.compound(condition) {
 		return "", unmet
 	}
@@ -235,7 +243,7 @@ func (g rustGuards) sameValue(check, early, late *ts.Node) {
 
 	first := g.oneLine(early)
 
-	for _, found := range g.predicates(condition, met) {
+	for _, found := range g.predicates(condition) {
 		if found.holds == met && g.gives(found.key, first, late) {
 			g.report(check, "redundant_branch",
 				"when %q holds, %q already gives %s, so this check changes nothing",

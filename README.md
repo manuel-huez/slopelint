@@ -121,24 +121,29 @@ files. TypeScript, Python and Rust rules use one file's syntax, so they catch le
 than the typed Go rules. Rust leaves what Clippy and rustc report to them, and
 code inside Rust macro calls is not checked.
 
-Rust rules about parameters, results and dead code compare each function with its
-callers by name, and rules about fields compare the literals and uses of each
-struct, so they need `./...` from the root. They skip a name that two
-functions share, trait methods, functions passed as values, and `pub` functions
-of crates that Cargo can publish.
+Outside Go, rules about parameters, results, tests and fields compare each
+function or type with its uses by name, so they need `./...` from the root. They
+skip a name that two functions share, functions passed as values, methods that a
+trait, base class or decorator can call, and exported functions of packages that
+others can install: a crate without `publish = false`, a `package.json` with a
+`version` and without `"private": true`, or a `pyproject.toml` with classifiers
+or URLs. They do not see calls from other file types, such as `.js`.
+
+Knip finds unused TypeScript exports, vulture unused Python functions, and Ruff
+Python tests that accept any error (`B017`, `PT011`), so slopelint does not.
 
 ### Structure
 
 | Rules | Finds | Go | TS | Py | Rs |
 | --- | --- | :-: | :-: | :-: | :-: |
 | `control_flow_merge`, `boolean_ceremony`, `control_flow_pyramid` | Branches to merge, ifs that return `true`/`false`, nested final ifs | ✅ | ✅ | ✅ | – |
-| `redundant_condition`, `redundant_subexpression` | Conditions decided by earlier checks, callers, callbacks or queue inputs, and boolean operands that cannot affect the result. Rust: earlier checks of the same value, and what every caller passes or checked | ✅ | – | – | ✅ |
+| `redundant_condition`, `redundant_subexpression` | Conditions decided by earlier checks, callers, callbacks or queue inputs, and boolean operands that cannot affect the result. Others: earlier checks of the same value, and what every caller passes or checked | ✅ | ✅ | ✅ | ✅ |
 | `unreachable_case` | Switch cases that earlier checks or callers rule out | ✅ | – | – | – |
-| `redundant_guard` | Early returns that agree with the following return, and guarded assignments to local copies that can run unconditionally or be removed | ✅ | – | – | ✅ |
+| `redundant_guard` | Early returns that agree with the following return, and guarded assignments to local copies that can run unconditionally or be removed. TS and Python: `control_flow_merge` | ✅ | – | – | ✅ |
 | `complexity_simplification` | Functions with several branches or guards that can go | ✅ | – | – | – |
-| `append_ceremony`, `range_ceremony` | Needless guards around append and range | ✅ | – | – | ✅ |
-| `normalization_ceremony` | The same value trimmed twice in one function. Rust: also changed to upper or lower case | ✅ | – | – | ✅ |
-| `api_overkill`, `bool_mode_param` | Parameters every caller sets the same way, private functions switched by a literal bool | ✅ | – | – | ✅ |
+| `append_ceremony`, `range_ceremony` | Needless guards around append and range. Python: only for a list by its type, or a `len` check | ✅ | ✅ | ✅ | ✅ |
+| `normalization_ceremony` | The same value trimmed twice in one function. Others: also changed to upper or lower case | ✅ | ✅ | ✅ | ✅ |
+| `api_overkill`, `bool_mode_param` | Parameters every caller sets the same way, private functions switched by a literal bool. TS: also fields that a function takes from an object, and component props. Python: not a bool given by keyword | ✅ | ✅ | ✅ | ✅ |
 | `unused_private_param`, `optional_result_triple` | Overbuilt signatures | ✅ | – | – | – |
 | `prod_must_panic`, `sentinel_error_break` | Panics in production code, sentinel errors used for control flow | ✅ | – | – | – |
 | `detached_context` | `context.Background()` or `context.TODO()` where the function or its caller already has a context | ✅ | – | – | – |
@@ -147,17 +152,17 @@ of crates that Cargo can publish.
 | `sibling_clone` | Go implementations with a checked sharing proposal or evidence of equivalent behavior under stated assumptions. Standalone warning. | ✅ | – | – | – |
 | `narrow_state` | Interface values that consumers repeatedly unpack into concrete types | ✅ | – | – | – |
 | `dead_code` | Unreachable declarations, fields never set or never read in production. Rust: only `pub` functions that nothing in the repository calls by name, in crates with `publish = false`; use `./...` from the root | ✅ | – | – | ✅ |
-| `untested_path` | A production path with no in-process route from tests. Rust: no test names a function that leads to it. A test that starts the program reaches `main` | ✅ | – | – | ✅ |
-| `masked_test_case` | A Go test accepts any error and its inputs prevent a later check. Rust: Clippy `assertions_on_result_states` | ✅ | – | – | – |
-| `redundant_branch` | Both paths give the same result or one choice preserves what production and test callers observe. Rust: only an early return whose value the next expression also gives, such as an empty check before `iter().collect()` | ✅ | – | – | ✅ |
-| `unused_result` | A return value discarded by all callers, including tests. Go: also callers that forward results | ✅ | – | – | ✅ |
-| `constant_result` | A result that always has the same value on normal return. Rust: a literal or an enum value, also inside `Ok` or `Some` | ✅ | – | – | ✅ |
-| `test_only_result` | A return value read in test code and discarded by production callers | ✅ | – | – | ✅ |
-| `test_only_guard` | A test selects a different path or rejects a simplification that preserves production behavior. Rust: only conditions on a parameter | ✅ | – | – | ✅ |
-| `test_only_parameter` | A parameter that receives one value in production and a different value in a test. Rust: only when production writes the value itself, not a named constant | ✅ | – | – | ✅ |
-| `test_only_input` | A field read in production that ONLY tests appear to set directly to a nonzero value | ✅ | – | – | ✅ |
-| `unassigned_input` | An untagged field read in production with no direct nonzero production assignment or direct test use | ✅ | – | – | ✅ |
-| `field_leak`, `type_tangle` | Two or more outside functions changing, or reading into a changing, field of a guarded struct, over 7 mutually dependent types in a package (Rust: in a file) | ✅ | – | – | ✅ |
+| `untested_path` | A production path with no in-process route from tests. Others: no test names a function that leads to it. A test that starts a program reaches `main`. TS and Python: code outside functions counts ONLY when a test loads its file | ✅ | ✅ | ✅ | ✅ |
+| `masked_test_case` | A Go test accepts any error and its inputs prevent a later check. Python: Ruff `B017`. Rust: Clippy `assertions_on_result_states` | ✅ | – | – | – |
+| `redundant_branch` | Both paths give the same result or one choice preserves what production and test callers observe. Others: only an early return whose value the next expression also gives, such as an empty check before `iter().collect()` or `.map()` | ✅ | ✅ | ✅ | ✅ |
+| `unused_result` | A return value discarded by all callers, including tests. TS and Python: not when the function only passes on what another one returns, without a return type. Go: also callers that forward results | ✅ | ✅ | ✅ | ✅ |
+| `constant_result` | A result that always has the same value on normal return. Others: a literal or an enum value, also inside `Ok` or `Some` | ✅ | ✅ | ✅ | ✅ |
+| `test_only_result` | A return value read in test code and discarded by production callers | ✅ | ✅ | ✅ | ✅ |
+| `test_only_guard` | A test selects a different path or rejects a simplification that preserves production behavior. Others: only conditions on a parameter | ✅ | ✅ | ✅ | ✅ |
+| `test_only_parameter` | A parameter that receives one value in production and a different value in a test. Others: only when production writes the value itself, not a named constant | ✅ | ✅ | ✅ | ✅ |
+| `test_only_input` | A field read in production that ONLY tests appear to set directly to a nonzero value. TS: optional interface fields. Python: dataclass fields with a default | ✅ | ✅ | ✅ | ✅ |
+| `unassigned_input` | An untagged field read in production with no direct nonzero production assignment or direct test use. TS and Python: the same fields as `test_only_input` | ✅ | ✅ | ✅ | ✅ |
+| `field_leak`, `type_tangle` | Two or more outside functions changing, or reading into a changing, field of a guarded struct, over 7 mutually dependent types in a package (others: in a file) | ✅ | ✅ | ✅ | ✅ |
 | `module_cycle` | Circular imports between modules | – | ✅ | ✅ | – |
 | `copied_function` | Functions with the same code, apart from their names, that `semantic_duplicate` skips because they are short or in distant folders; methods only from 60 tokens; needs no model | – | ✅ | ✅ | ✅ |
 | `copied_block` | The same statements in two places of production code, from 60 tokens and 5 lines; needs no model | – | ✅ | ✅ | ✅ |
@@ -172,7 +177,7 @@ check at each copy. An error check right after the block also checks the call.
 | --- | --- | :-: | :-: | :-: | :-: |
 | `oversized_owner_file`, `long_function`, `long_param_list`, `god_receiver` | Files over 1,000 lines, functions over 40 statements (closures inside count, but a Go closure or Python def called from two places, or a Python def passed as a callback, counts as its own function; a switch counts one per case plus its longest case; a Go error check that only returns counts as one), over 6 params (Python skips those with defaults; TS, Python and Rust skip a function their file only passes as a callback, and Rust skips the methods of a trait impl), types or classes over 40 methods (Go also counts functions that take `*T` first, after any context; all count methods of types they embed or extend that no outside type shares; Rust counts only inherent methods) | ✅ | ✅ | ✅ | ✅ |
 | `wide_directory` | Directories with over 25 production files | ✅ | ✅ | ✅ | ✅ |
-| `long_result_list` | Over 3 results, not counting a trailing `error`. Rust: tuples | ✅ | – | – | ✅ |
+| `long_result_list` | Over 3 results, not counting a trailing `error`. Others: tuples | ✅ | ✅ | ✅ | ✅ |
 
 ### Tests
 
@@ -182,7 +187,7 @@ check at each copy. An error check right after the block also checks the call.
 | `test_focused` | `.only`, `fit`, `fdescribe` | – | ✅ | – | – |
 | `test_not_parallel`, `test_fatal_panic`, `test_global_func_stub` | Tests that run serially or call `t.Parallel()` twice (helpers in other packages count), panic, or stub package functions | ✅ | – | – | – |
 | `table_test_grouping` | Unnamed table cases | ✅ | – | – | – |
-| `repeated_test_fixture` | The same text written to files three times in tests. Rust: from 80 bytes, in one file | ✅ | – | – | ✅ |
+| `repeated_test_fixture` | The same text written to files three times in tests. Others: from 80 bytes, in one file | ✅ | ✅ | ✅ | ✅ |
 
 ### Model: duplicates
 

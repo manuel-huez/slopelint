@@ -12,8 +12,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/manuel-huez/slopelint/internal/lint/crossfile"
 	"github.com/manuel-huez/slopelint/internal/lint/outline"
-	"github.com/manuel-huez/slopelint/internal/lint/rust"
 	smellcheck "github.com/manuel-huez/slopelint/internal/lint/smells"
 )
 
@@ -166,13 +166,17 @@ func lintScriptFiles(
 		return issues, nil
 	}
 
-	rustIssues, err := checkRust(files, outlines, root)
+	sharedIssues, err := checkAcrossFiles(files, outlines, root)
 
-	return append(issues, rustIssues...), err
+	return append(issues, sharedIssues...), err
 }
 
-func checkRust(files []string, outlines map[string]outline.File, root string) ([]Issue, error) {
-	findings, err := rust.Check(files, outlines, root)
+func checkAcrossFiles(
+	files []string,
+	outlines map[string]outline.File,
+	root string,
+) ([]Issue, error) {
+	findings, err := crossfile.Check(files, outlines, root)
 	issues := make([]Issue, len(findings))
 
 	for index, finding := range findings {

@@ -3,52 +3,11 @@ package outline
 import (
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	ts "github.com/odvcencio/gotreesitter"
 )
-
-// RustFunction is one Rust function as all its callers see it.
-type RustFunction struct {
-	Name string
-	Pos  Pos
-	// Public is set for plain pub, which code outside the crate can use.
-	Public bool
-	// Method marks a function of an impl block, Self one that takes self.
-	Method bool
-	Self   bool
-	// Fixed marks a function that its uses alone cannot judge: test code, a
-	// trait's method, or one that an attribute can call or export.
-	Fixed  bool
-	Params []RustParam
-	// Result is the type a caller gets after it handles None and Err. It is
-	// empty when there is none or a type alias can hide it.
-	Result string
-	// Constant is the only value the function returns after other work.
-	Constant   string
-	Conditions []RustCondition
-}
-
-// RustParam is one parameter after self.
-type RustParam struct {
-	Name string
-	Bool bool
-	Pos  Pos
-}
-
-// RustCall is one call by name.
-type RustCall struct {
-	Name string
-	Pos  Pos
-	// Args are the arguments, empty where one is not a constant.
-	Args []string
-	// Known holds what the caller proves about each argument, by its index
-	// or RustSelf, with $ in place of the argument.
-	Known map[int]map[string]bool
-	// Dropped marks a call whose caller ignores the result.
-	Dropped bool
-	Test    bool
-}
 
 const (
 	rsSignatureNode = "function_signature_item"
@@ -85,7 +44,7 @@ func (r *rustWalker) declare(fn *ts.Node, attributes []*ts.Node) {
 
 	name := r.field(fn, nameField)
 	owner := fn.Parent().Parent()
-	function := RustFunction{
+	function := Function{
 		Name:   strings.TrimPrefix(r.text(name), "r#"),
 		Pos:    r.pos(name),
 		Public: r.text(fn.NamedChild(0)) == rsPublic,
@@ -126,20 +85,23 @@ func (r *rustWalker) usedElsewhere(owner *ts.Node, attributes []*ts.Node) bool {
 	})
 }
 
-func (r *rustWalker) signature(fn *ts.Node, function *RustFunction) {
+func (r *rustWalker) signature(fn *ts.Node, function *Function) {
 	for _, param := range r.statements(r.field(fn, "parameters")) {
 		switch param.Type(r.grammar) {
 		case rsSelfParam:
 			function.Self = true
 		case "parameter":
 			pattern := r.field(param, rsPatternField)
-			function.Params = append(function.Params, RustParam{
+			function.Params = append(function.Params, Param{
+				Slot: len(function.Params),
 				Name: r.text(pattern),
 				Bool: r.text(r.field(param, "type")) == "bool",
 				Pos:  r.pos(pattern),
 			})
 		}
 	}
+
+	function.Slots = len(function.Params)
 
 	if result := r.payload(r.field(fn, "return_type")); result != nil {
 		function.Result = r.text(result)
@@ -258,12 +220,14 @@ func (r *rustWalker) call(node *ts.Node) {
 		return
 	}
 
-	var args []string
-	for _, arg := range r.statements(r.field(node, "arguments")) {
-		args = append(args, constantArgument(r.text(arg)))
+	args := r.statements(r.field(node, "arguments"))
+
+	texts := make([]string, len(args))
+	for index, arg := range args {
+		texts[index] = r.text(arg)
 	}
 
-	r.addCall(name, node, args)
+	r.addCall(name, node, texts)
 }
 
 // macroCall records a call inside a macro, where the grammar sees tokens.
@@ -274,13 +238,13 @@ func (r *rustWalker) macroCall(name, tokens *ts.Node) {
 
 	for index := range tokens.ChildCount() {
 		if comma := tokens.Child(index); r.text(comma) == "," {
-			args = append(args, constantArgument(string(r.src[start:comma.StartByte()])))
+			args = append(args, string(r.src[start:comma.StartByte()]))
 			start = comma.EndByte()
 		}
 	}
 
 	if last := string(r.src[start:end]); strings.TrimSpace(last) != "" {
-		args = append(args, constantArgument(last))
+		args = append(args, last)
 	}
 
 	r.addCall(name, name, args)
@@ -289,11 +253,20 @@ func (r *rustWalker) macroCall(name, tokens *ts.Node) {
 func (r *rustWalker) addCall(name, call *ts.Node, args []string) {
 	pos := r.pos(name)
 	r.called[pos.Offset] = true
-	r.walker.file.Calls = append(r.walker.file.Calls, RustCall{
+
+	known := r.known[pos.Offset]
+	slots := map[string]Argument{ReceiverSlot: {Known: known[ReceiverSlot]}}
+
+	for index, arg := range args {
+		slot := strconv.Itoa(index)
+		slots[slot] = Argument{constantArgument(arg), known[slot]}
+	}
+
+	r.walker.file.Calls = append(r.walker.file.Calls, Call{
 		Name:    r.text(name),
 		Pos:     pos,
-		Args:    args,
-		Known:   r.known[pos.Offset],
+		Args:    slots,
+		Count:   len(args),
 		Dropped: r.dropped(call),
 		Test:    r.walker.file.Test || r.walker.testCode.hold(pos.Line),
 	})

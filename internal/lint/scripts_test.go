@@ -97,7 +97,9 @@ func TestScriptFilesLintAndReview(t *testing.T) {
 		"web/app.test.ts:2 test_focused",
 		"web/app.test.ts:3 test_sleep",
 		"web/app.ts:1 long_function",
+		"web/app.ts:106 untested_path",
 		"web/app.ts:107 comment_noise",
+		"web/app.ts:111 untested_path",
 		"web/app.ts:114 swallowed_error",
 		"web/raw.ts:2 parse_error",
 		"web/total.py:15 boolean_ceremony",
@@ -401,7 +403,7 @@ func TestCopiedBlocks(t *testing.T) {
 func TestUnusedRustFunctions(t *testing.T) {
 	t.Parallel()
 
-	assertScriptMessages(t, checkRust, map[string]string{
+	assertScriptMessages(t, checkAcrossFiles, map[string]string{
 		cargoManifest:          "[workspace.package]\npublish = false\n",
 		"private/Cargo.toml":   "[package]\npublish.workspace = true\n",
 		"published/Cargo.toml": "[package]\nname = \"published\"\n",
@@ -431,7 +433,7 @@ const (
 func TestRustSignatures(t *testing.T) {
 	t.Parallel()
 
-	assertScriptMessages(t, checkRust, map[string]string{
+	assertScriptMessages(t, checkAcrossFiles, map[string]string{
 		cargoManifest: privateManifest,
 		"lib.rs": "#[cfg(test)]\nmod helpers;\n" +
 			"fn fixed(kind: Kind, text: &str) {}\nfn retry(limit: u32) {}\n" +
@@ -463,7 +465,7 @@ func TestRustSignatures(t *testing.T) {
 func TestRustConditions(t *testing.T) {
 	t.Parallel()
 
-	assertScriptMessages(t, checkRust, map[string]string{
+	assertScriptMessages(t, checkAcrossFiles, map[string]string{
 		cargoManifest: privateManifest,
 		"main.rs": "fn main() { outer(q); pick(Some(3), 5); pick(Some(q), 7); deep(Some(1)); log(code(q)); }\n" +
 			"fn outer(q: &[u32]) { if !q.is_empty() { inner(q); inner(&q); } }\n" +
@@ -485,7 +487,7 @@ func TestRustConditions(t *testing.T) {
 func TestRustFields(t *testing.T) {
 	t.Parallel()
 
-	assertScriptMessages(t, checkRust, map[string]string{
+	assertScriptMessages(t, checkAcrossFiles, map[string]string{
 		cargoManifest: privateManifest,
 		"types.rs": "struct Opt { limit: Option<u32>, tested: bool, used: u32, lock: Mutex<u32> }\n" +
 			"fn make() -> Opt { Opt { limit: None, tested: false, used: 3, lock: Mutex::default() } }\n" +
@@ -499,5 +501,65 @@ func TestRustFields(t *testing.T) {
 		`field "Opt.limit" always has the zero value in production. Remove the field and the code that reads it`,
 		`field "Opt.tested" always has the zero value in production. Only tests give it another value`,
 		`fields of Queue are changed outside it (fields: items; functions: clear, push)`,
+	})
+}
+
+// TestScriptCallers covers calls that syntax can misread: a function passed
+// on, objects and components as arguments, and names that tests alone load.
+func TestScriptCallers(t *testing.T) {
+	t.Parallel()
+
+	assertScriptMessages(t, checkAcrossFiles, map[string]string{
+		"package.json":      "{\"private\": true}",
+		"open/package.json": "{\"version\": \"1.0.0\"}",
+		"open/api.ts":       "export function open(kind: string) { log(kind); }\nopen('a');\nopen('a');\n",
+		"lib.tsx": "interface Opts { limit?: number; hook?: string; given?: string; parsed?: string }\n" +
+			"export function start(id: string, { limit, given }: Opts, now = Date.now()) { log(limit, given, now); }\n" +
+			"export function read(o: Opts) { log(o.limit, o.hook, o.given, o.parsed); }\n" +
+			"function draw(loud: boolean, size?: number) { if (size === undefined) log(loud); }\n" +
+			"export const Row = ({ label, wide = false }) => <p title={label}>{wide}</p>;\n" +
+			"export function each(v: string) { log(v); }\nexport function bound(v: string) { log(v); }\n" +
+			"function save(v: string) { log(v); return v + 1; }\nfunction send(v: string) { log(v); return post(v); }\n" +
+			"export function code(v: number[]) { log(v); if (v.length > 2) return 7; return 7; }\n",
+		"main.tsx": "import * as lib from './lib';\nlib.start(a, { limit: 1, given: b });\nlib.start(b, { limit: 2, given: b });\n" +
+			"lib.read({ limit: 3, given: b, parsed: c });\ndraw(true);\ndraw(false);\n" +
+			"const rows = [<Row label=\"x\" />, <Row label={y} />];\nlist.map(each);\neach('a');\neach('a');\n" +
+			"bound('a');\nbound('a');\nbound.call(null, x);\nsave(x);\nsave(y);\nvoid send(x);\nsend(y);\nlog(code(v));\n",
+		"tests/run.ts": "import { read } from '../lib';\nread({ hook: 'x' });\n",
+	}, []string{
+		`parameter "now" of "start" always receives Date.now() across production and test calls. ` +
+			`Simplify the signature and its callers including main.tsx:2`,
+		`function "draw" has bool mode parameter "loud" called with boolean literals`,
+		`parameter "size" of "draw" always receives undefined across production and test calls. ` +
+			`Simplify the signature and its callers including main.tsx:5`,
+		`parameter "wide" of "Row" always receives false across production and test calls. ` +
+			`Simplify the signature and its callers including main.tsx:7`,
+		`result of "save" is never read by production or test callers. Discarded in main.tsx:14`,
+		`result of "code" is always 7 on normal return. Preserve the work and simplify callers including main.tsx:18`,
+		`field "Opts.hook" always has the zero value in production. Only tests give it another value`,
+	})
+}
+
+func TestPythonCallers(t *testing.T) {
+	t.Parallel()
+
+	assertScriptMessages(t, checkAcrossFiles, map[string]string{
+		"app/core.py": "@dataclass\nclass Opts:\n    size: int\n    hook: str | None = None\n    never: int = 0\n" +
+			"    late: int = 0\n    items: list[int] = field(default_factory=list)\n\n" +
+			"def run(o: Opts):\n    o.late = 3\n    inner(o, loud=True)\n    inner(o, loud=False)\n\n" +
+			"def inner(o, loud: bool):\n    log(o, loud)\n\n@route('/x')\ndef page(kind):\n    log(kind)\n\n" +
+			"def limit(n: int, kind=None):\n    if n > 5:\n        return 1\n    if kind is None:\n        return 2\n    return n\n",
+		"app/cli.py": "from app.core import Opts, limit, page, run\n\ndef unreached():\n    helper()\n\ndef helper():\n    log(1)\n\n" +
+			"run(Opts(a))\nrun(Opts(b))\npage('a')\npage('a')\nlog(limit(1), limit(2))\n" +
+			"if __name__ == '__main__':\n    unreached()\n",
+		"tests/test_core.py": "from app.core import Opts, limit, run\n\ndef test_run():\n    run(Opts(1, hook='x'))\n    assert limit(9) == 1\n",
+	}, []string{
+		`production function "unreached" has no path from a test. This group contains 2 functions. ` +
+			`Add a test that requires the behavior or remove the unsupported path`,
+		`field "Opts.hook" always has its default None in production. Only tests give it another value`,
+		`field "Opts.never" always has its default 0 in production. Remove the field and the code that reads it`,
+		`parameter "kind" of "limit" always receives None across production and test calls. ` +
+			`Simplify the signature and its callers including app/cli.py:13`,
+		`condition "n > 5" in "limit" is false for production calls and true for a test at tests/test_core.py:5`,
 	})
 }

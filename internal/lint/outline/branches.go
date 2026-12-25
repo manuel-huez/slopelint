@@ -39,7 +39,7 @@ type branchRules struct{ *checker }
 func (w *walker) finishSmells(root *ts.Node) {
 	if w.language == Rust {
 		// Clippy reports the branches these rules look for.
-		w.rust.repeatedFixtures(root)
+		w.rust.repeats(nil).fixtures(root, w.testCode.hold)
 		return
 	}
 
@@ -502,7 +502,7 @@ func (c branchRules) safeBinary(node *ts.Node) bool {
 	}
 
 	switch operator {
-	case "===", "!==":
+	case tsSame, tsDiffers:
 		return true
 	case "==", "!=":
 		return c.nullish(left) || c.nullish(right)
@@ -680,7 +680,7 @@ func (c branchRules) alwaysBoolean(node *ts.Node) bool {
 		switch c.text(c.field(node, "operator")) {
 		case "&&", "||":
 			return c.alwaysBoolean(c.field(node, "left")) && c.alwaysBoolean(c.field(node, "right"))
-		case "===", "!==", "==", "!=", "<", "<=", ">", ">=", "instanceof", "in":
+		case tsSame, tsDiffers, "==", "!=", "<", "<=", ">", ">=", "instanceof", "in":
 			return true
 		}
 	}

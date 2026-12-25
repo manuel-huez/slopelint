@@ -7,6 +7,7 @@ package outline
 import (
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -28,6 +29,8 @@ type Pos struct {
 	Column int
 }
 
+func (pos Pos) String() string { return strconv.Itoa(pos.Line) + ":" + strconv.Itoa(pos.Column) }
+
 // File is the outline of one source file.
 type File struct {
 	Lines int
@@ -48,11 +51,11 @@ type File struct {
 	// Imports are module imports used to detect cross-file import cycles.
 	Imports []Import
 	// Functions, Calls and Uses compare Rust functions with all their callers.
-	Functions []RustFunction
-	Calls     []RustCall
+	Functions []Function
+	Calls     []Call
 	Uses      Uses
-	RustTypes RustTypes
-	Words     RustWords
+	Shapes    Shapes
+	Reach     Reach
 	// TestModules names the Rust files that #[cfg(test)] mod x; adds.
 	TestModules []string
 }

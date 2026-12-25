@@ -78,8 +78,9 @@ type rustWalker struct {
 	// itemStarts maps the first line of an item to that of its attributes.
 	itemStarts map[int]int
 	called     map[int]bool
-	// known holds, by the offset of a call's name, the facts on its arguments.
-	known map[int]map[int]map[string]bool
+	// known holds, by the offset of a call's name, the facts on its arguments
+	// by slot.
+	known map[int]map[string]map[string]bool
 	// volatile names variables and fields that shared references can change.
 	volatile map[string]bool
 }
@@ -114,7 +115,9 @@ func (r *rustWalker) item(node *ts.Node, kind, receiver string) {
 		}
 
 		if !r.walker.file.Test && !r.inTest {
-			r.repeatedNormalization(r.field(node, "body"))
+			source := r.text(node)
+			r.repeats(func(_, root string) bool { return changes(source, root) }).
+				normalizations(r.field(node, "body"), make(map[string]string), make(map[string]bool))
 		}
 
 		receiver = ""
@@ -549,4 +552,8 @@ func (s rustSyntax) members(item *ts.Node) *ts.Node {
 	default:
 		return nil
 	}
+}
+
+func (r *rustWalker) repeats(changes func(path, root string) bool) repeats {
+	return repeats{r.syntax, r.walker.file, r.callee, changes}
 }

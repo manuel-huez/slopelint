@@ -7,10 +7,10 @@ import (
 	ts "github.com/odvcencio/gotreesitter"
 )
 
-// RustTypes is what one Rust file says about types, by name.
-type RustTypes struct {
-	Declared []RustType
-	Literals []RustLiteral
+// Shapes is what one file says about types, by name.
+type Shapes struct {
+	Declared []Shape
+	Literals []Literal
 	// Mentions are the names that the definition and impl blocks of each
 	// production type use.
 	Mentions map[string]map[string]bool
@@ -19,31 +19,37 @@ type RustTypes struct {
 	// Set and TestSet are the fields that production and test code can
 	// change after construction, whatever their type.
 	Set, TestSet map[string]bool
+	// Read are the fields that production code reads.
+	Read map[string]bool
+	// Loose are the types that data from outside the code can fill.
+	Loose map[string]bool
 	// Work is each change to a field from outside its type.
-	Work []RustFieldWork
+	Work []FieldWork
 }
 
-// RustType is one struct, enum or trait of production code.
-type RustType struct {
+// Shape is one struct, enum or trait of production code.
+type Shape struct {
 	Name   string
 	Pos    Pos
 	Public bool
 	// Fields are those of a struct that only Rust code can fill.
-	Fields []RustField
+	Fields []Field
 }
 
-// RustField is one named field.
-type RustField struct {
+// Field is one named field.
+type Field struct {
 	Name string
 	Pos  Pos
 	// Public is set for plain pub.
 	Public bool
 	// Shared marks a type that shared references can change.
 	Shared bool
+	// Optional marks a TypeScript field that a literal can leave out.
+	Optional bool
 }
 
-// RustLiteral is one struct expression.
-type RustLiteral struct {
+// Literal is one struct expression.
+type Literal struct {
 	Type string
 	Pos  Pos
 	Test bool
@@ -52,8 +58,8 @@ type RustLiteral struct {
 	Zero map[string]bool
 }
 
-// RustFieldWork is one change to a field outside the methods of its type.
-type RustFieldWork struct {
+// FieldWork is one change to a field outside the methods of its type.
+type FieldWork struct {
 	Type, Field, Caller string
 	Pos                 Pos
 }
@@ -74,27 +80,40 @@ var (
 	rsTypeName = regexp.MustCompile(`^&?(?:'\w+ )?(?:mut )?(?:\w+::)*([A-Z]\w*)(?:<.*>)?$`)
 )
 
-// RustWords are the words of a Rust file by what can reach them.
-type RustWords struct {
+// Reach are the words of a file by what can reach them.
+type Reach struct {
 	// Functions are the bodies of production functions, by name.
 	Functions map[string]map[string]bool
 	// Open is code that needs no call by name, such as a trait's method.
 	Open  map[string]bool
 	Tests map[string]bool
+	// Loads names the modules that a TypeScript or Python file imports. Their
+	// top level runs only then.
+	Loads map[string]bool
 }
 
-func newRustWords() RustWords {
-	return RustWords{
+// body returns the words of the functions called name.
+func (reach *Reach) body(name string) map[string]bool {
+	if reach.Functions[name] == nil {
+		reach.Functions[name] = make(map[string]bool)
+	}
+
+	return reach.Functions[name]
+}
+
+func newReach() Reach {
+	return Reach{
 		Functions: make(map[string]map[string]bool),
 		Open:      make(map[string]bool),
 		Tests:     make(map[string]bool),
+		Loads:     make(map[string]bool),
 	}
 }
 
 // itemWords records the words of an item other than a use, module or impl,
 // whose own items follow.
 func (r *rustWalker) itemWords(item *ts.Node, attributes []*ts.Node) {
-	words := &r.walker.file.Words
+	words := &r.walker.file.Reach
 	reached := words.Open
 
 	if r.inTest || r.walker.file.Test {
@@ -117,8 +136,8 @@ func (r *rustWalker) itemWords(item *ts.Node, attributes []*ts.Node) {
 	}
 }
 
-func (r *rustWalker) functionWords(fn *ts.Node, function *RustFunction) {
-	words := &r.walker.file.Words
+func (r *rustWalker) functionWords(fn *ts.Node, function *Function) {
+	words := &r.walker.file.Reach
 
 	switch {
 	case r.inTest || r.walker.file.Test:
@@ -126,11 +145,7 @@ func (r *rustWalker) functionWords(fn *ts.Node, function *RustFunction) {
 	case function.Fixed:
 		r.addWords(words.Open, fn)
 	default:
-		if words.Functions[function.Name] == nil {
-			words.Functions[function.Name] = make(map[string]bool)
-		}
-
-		r.addWords(words.Functions[function.Name], r.field(fn, "body"))
+		r.addWords(words.body(function.Name), r.field(fn, "body"))
 	}
 }
 
@@ -140,12 +155,14 @@ func (s syntax) addWords(set map[string]bool, node *ts.Node) {
 	}
 }
 
-func newRustTypes() RustTypes {
-	return RustTypes{
+func newShapes() Shapes {
+	return Shapes{
 		Mentions: make(map[string]map[string]bool),
 		Changes:  make(map[string]bool),
 		Set:      make(map[string]bool),
 		TestSet:  make(map[string]bool),
+		Read:     make(map[string]bool),
+		Loose:    make(map[string]bool),
 	}
 }
 
@@ -167,7 +184,7 @@ func (r *rustWalker) declareType(item *ts.Node, attributes []*ts.Node) {
 	}
 
 	name := r.field(item, nameField)
-	declared := RustType{
+	declared := Shape{
 		Name: r.text(name), Pos: r.pos(name), Public: r.text(item.NamedChild(0)) == rsPublic,
 	}
 	r.mention(declared.Name, item)
@@ -176,12 +193,12 @@ func (r *rustWalker) declareType(item *ts.Node, attributes []*ts.Node) {
 		declared.Fields = r.fields(body)
 	}
 
-	types := &r.walker.file.RustTypes
+	types := &r.walker.file.Shapes
 	types.Declared = append(types.Declared, declared)
 }
 
-func (r *rustWalker) fields(body *ts.Node) []RustField {
-	var fields []RustField
+func (r *rustWalker) fields(body *ts.Node) []Field {
+	var fields []Field
 
 	attribute := false
 
@@ -196,7 +213,7 @@ func (r *rustWalker) fields(body *ts.Node) []RustField {
 			nameField,
 		); child.Type(r.grammar) == "field_declaration" &&
 			!attribute {
-			fields = append(fields, RustField{
+			fields = append(fields, Field{
 				Name: r.text(name), Pos: r.pos(name),
 				Public: r.text(child.NamedChild(0)) == rsPublic,
 				Shared: rsVolatile.MatchString(r.text(r.field(child, "type"))),
@@ -229,7 +246,7 @@ func (r *rustWalker) filledByCode(attributes []*ts.Node) bool {
 }
 
 func (r *rustWalker) mention(name string, item *ts.Node) {
-	types := &r.walker.file.RustTypes
+	types := &r.walker.file.Shapes
 	if types.Mentions[name] == nil {
 		types.Mentions[name] = make(map[string]bool)
 	}
@@ -268,7 +285,7 @@ func (s rustSyntax) ownType(impl *ts.Node) string {
 }
 
 func (r *rustWalker) typeUse(node *ts.Node) {
-	types := &r.walker.file.RustTypes
+	types := &r.walker.file.Shapes
 	test := r.walker.file.Test || r.walker.testCode.hold(r.pos(node).Line)
 
 	set := types.Set
@@ -289,8 +306,8 @@ func (r *rustWalker) typeUse(node *ts.Node) {
 	}
 }
 
-func (r *rustWalker) literal(node *ts.Node, test bool) RustLiteral {
-	literal := RustLiteral{Pos: r.pos(node), Test: test, Zero: make(map[string]bool)}
+func (r *rustWalker) literal(node *ts.Node, test bool) Literal {
+	literal := Literal{Pos: r.pos(node), Test: test, Zero: make(map[string]bool)}
 
 	name := rsWord.FindAllString(r.text(r.field(node, nameField)), -1)
 	literal.Type = name[0]
@@ -357,7 +374,7 @@ func (s rustSyntax) changedFields(node *ts.Node) map[string]bool {
 
 // fieldWork records the changes that fn makes to the fields of a parameter
 // of another type.
-func (r *rustWalker) fieldWork(fn *ts.Node, function *RustFunction) {
+func (r *rustWalker) fieldWork(fn *ts.Node, function *Function) {
 	body := r.field(fn, "body")
 	if body == nil || r.inTest || r.walker.file.Test {
 		return
@@ -372,8 +389,8 @@ func (r *rustWalker) fieldWork(fn *ts.Node, function *RustFunction) {
 
 		for field := range r.changedFields(node) {
 			if typ := types[r.firstField(node, field)]; typ != "" {
-				work := &r.walker.file.RustTypes.Work
-				*work = append(*work, RustFieldWork{
+				work := &r.walker.file.Shapes.Work
+				*work = append(*work, FieldWork{
 					Type: typ, Field: field, Caller: function.Name, Pos: r.pos(node),
 				})
 			}

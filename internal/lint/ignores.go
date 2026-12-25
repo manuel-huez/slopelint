@@ -522,7 +522,7 @@ var ruleGuides = map[string]ruleGuide{
 		"Remove the unused result and adjust callers. Preserve required effects, error handling and deferred work.",
 	},
 	constantResultKind: {
-		"A Go result that always has the same value on normal return",
+		"A result that always has the same value on normal return",
 		"Remove that result and simplify its callers. Keep the call, its effects and any other results.",
 	},
 	"test_only_result": {

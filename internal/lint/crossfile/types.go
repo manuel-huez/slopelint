@@ -1,4 +1,4 @@
-package rust
+package crossfile
 
 import (
 	"fmt"
@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/manuel-huez/slopelint/internal/lint/outline"
@@ -14,23 +15,29 @@ import (
 
 // declaredType is one type whose name no other type has.
 type declaredType struct {
-	outline.RustType
+	outline.Shape
 
 	file string
 }
 
-// runsProgram matches the words of a test that starts the program itself.
-var runsProgram = regexp.MustCompile(`^(CARGO_BIN_EXE\w*|cargo_bin\w*|Command)$`)
+var (
+	runsProgram = regexp.MustCompile(`^(CARGO_BIN_EXE\w*|cargo_bin\w*|Command)$`)
+	runsScript  = regexp.MustCompile(
+		`^(subprocess|create_subprocess_\w+|runpy|Popen|spawn(Sync)?|` +
+			`exec(File)?(Sync)?|execa|execaCommand)$`,
+	)
+)
 
 type typeUses struct {
 	set, testSet     map[string]bool
-	production, test map[string][]outline.RustLiteral
+	read, loose      map[string]bool
+	production, test map[string][]outline.Literal
 	work             map[string][]fieldWork
 	changes          map[string]bool
 }
 
 type fieldWork struct {
-	outline.RustFieldWork
+	outline.FieldWork
 
 	file string
 }
@@ -38,15 +45,18 @@ type fieldWork struct {
 func (r repository) uses() typeUses {
 	uses := typeUses{
 		set: make(map[string]bool), testSet: make(map[string]bool), changes: make(map[string]bool),
-		production: make(map[string][]outline.RustLiteral),
-		test:       make(map[string][]outline.RustLiteral),
+		read: make(map[string]bool), loose: make(map[string]bool),
+		production: make(map[string][]outline.Literal),
+		test:       make(map[string][]outline.Literal),
 		work:       make(map[string][]fieldWork),
 	}
 
 	for _, file := range r.files {
-		found := r.outlines[file].RustTypes
+		found := r.outlines[file].Shapes
 		maps.Copy(uses.testSet, found.TestSet)
 		maps.Copy(uses.changes, found.Changes)
+		maps.Copy(uses.read, found.Read)
+		maps.Copy(uses.loose, found.Loose)
 
 		if r.tests[file] {
 			maps.Copy(uses.testSet, found.Set)
@@ -81,7 +91,7 @@ func (r repository) typeFindings() ([]Finding, error) {
 			continue
 		}
 
-		for _, declared := range r.outlines[file].RustTypes.Declared {
+		for _, declared := range r.outlines[file].Shapes.Declared {
 			types[declared.Name] = append(types[declared.Name], declaredType{declared, file})
 		}
 	}
@@ -89,6 +99,7 @@ func (r repository) typeFindings() ([]Finding, error) {
 	var findings []Finding
 
 	uses := r.uses()
+	r.shownObjects(uses)
 
 	for _, name := range slices.Sorted(maps.Keys(types)) {
 		if len(types[name]) > 1 {
@@ -103,7 +114,7 @@ func (r repository) typeFindings() ([]Finding, error) {
 			continue
 		}
 
-		private, err := privateCrate(filepath.Dir(typ.file), r.root)
+		private, err := r.private(typ.file)
 		if err != nil {
 			return nil, err
 		}
@@ -116,6 +127,24 @@ func (r repository) typeFindings() ([]Finding, error) {
 	return findings, nil
 }
 
+// shownObjects adds the objects that calls write for a parameter of a type.
+func (r repository) shownObjects(uses typeUses) {
+	for _, signature := range r.signatures() {
+		for _, param := range signature.Params {
+			slot := strconv.Itoa(param.Slot) + "."
+
+			for _, call := range signature.calls {
+				if _, shown := call.Args[slot]; shown && param.Type != "" && !call.Test {
+					uses.production[param.Type] = append(
+						uses.production[param.Type],
+						outline.Literal{Type: param.Type, Pos: call.Pos},
+					)
+				}
+			}
+		}
+	}
+}
+
 // emptyFields reports the fields that every production value of the type
 // leaves at zero.
 func (t declaredType) emptyFields(uses typeUses) []Finding {
@@ -123,15 +152,15 @@ func (t declaredType) emptyFields(uses typeUses) []Finding {
 
 	production, test := uses.production[t.Name], uses.test[t.Name]
 
-	fills := func(name string) func(outline.RustLiteral) bool {
-		return func(literal outline.RustLiteral) bool {
+	fills := func(name string) func(outline.Literal) bool {
+		return func(literal outline.Literal) bool {
 			zero, given := literal.Zero[name]
 			return given && !zero
 		}
 	}
 
 	for _, field := range t.Fields {
-		if field.Shared || uses.set[field.Name] ||
+		if !t.judged(field, uses) || uses.set[field.Name] ||
 			len(production) == 0 || slices.ContainsFunc(production, fills(field.Name)) {
 			continue
 		}
@@ -150,6 +179,17 @@ func (t declaredType) emptyFields(uses typeUses) []Finding {
 	}
 
 	return findings
+}
+
+// judged reports whether literals alone show the values of a field. The
+// TypeScript compiler finds a field that is not optional, and Python fills
+// fields with calls.
+func (t declaredType) judged(field outline.Field, uses typeUses) bool {
+	if outline.LanguageFor(t.file) == outline.Rust {
+		return !field.Shared
+	}
+
+	return field.Optional && uses.read[field.Name] && !uses.loose[t.Name]
 }
 
 // leaks reports a type that keeps some fields to itself while several
@@ -211,7 +251,7 @@ func (r repository) typeTangles() []Finding {
 			continue
 		}
 
-		types, mentions := r.outlines[file].RustTypes.Declared, r.outlines[file].RustTypes.Mentions
+		types, mentions := r.outlines[file].Shapes.Declared, r.outlines[file].Shapes.Mentions
 		edges := make([][]int, len(types))
 
 		for from, typ := range types {
@@ -249,18 +289,26 @@ func (r repository) typeTangles() []Finding {
 // untestedPaths reports the functions that no test can reach. A name in
 // reached code reaches every function with that name.
 func (r repository) untestedPaths() []Finding {
-	mentions := make(map[string][]string)
-	reached := make(map[string]bool)
-	tested := false
+	reached, mentions := r.words()
+	if len(reached) == 0 {
+		return nil
+	}
 
-	var work []string
+	reached[""] = true
+	if r.testsRunPrograms() {
+		reached[outline.MainBody] = true
+	}
 
-	reach := func(words map[string]bool) {
-		for word := range words {
-			if runsProgram.MatchString(word) {
-				word = mainName
-			}
+	for work := slices.Collect(maps.Keys(reached)); len(work) > 0; {
+		name := work[len(work)-1]
+		work = work[:len(work)-1]
 
+		if r.language == outline.Rust && runsProgram.MatchString(name) {
+			reached[mainName] = true
+			name = mainName
+		}
+
+		for _, word := range mentions[name] {
 			if !reached[word] {
 				reached[word] = true
 				work = append(work, word)
@@ -268,40 +316,99 @@ func (r repository) untestedPaths() []Finding {
 		}
 	}
 
-	for _, file := range r.files {
-		words := r.outlines[file].Words
-		tested = tested || len(words.Tests) > 0
-		reach(words.Tests)
+	return unreached(r.missingPaths(reached), mentions)
+}
 
-		for word := range words.Open {
-			mentions[""] = append(mentions[""], word)
+// words returns the words of test code, and those that each production
+// function uses. The words that run without a call by name are under "".
+func (r repository) words() (map[string]bool, map[string][]string) {
+	tests, mentions := make(map[string]bool), make(map[string][]string)
+	loaded := r.loaded()
+
+	for _, file := range r.files {
+		reach := r.outlines[file].Reach
+		maps.Copy(tests, reach.Tests)
+
+		if loaded[file] {
+			mentions[""] = slices.AppendSeq(mentions[""], maps.Keys(reach.Open))
 		}
 
-		for name, body := range words.Functions {
+		for name, body := range reach.Functions {
 			if r.tests[file] {
-				reach(body)
+				maps.Copy(tests, body)
 			} else {
 				mentions[name] = slices.AppendSeq(mentions[name], maps.Keys(body))
 			}
 		}
 	}
 
-	if !tested {
-		return nil
-	}
+	return tests, mentions
+}
 
-	reach(map[string]bool{"": true})
+func (r repository) testsRunPrograms() bool {
+	return slices.ContainsFunc(r.files, func(file string) bool {
+		for word := range r.outlines[file].Reach.Tests {
+			if runsScript.MatchString(word) {
+				return true
+			}
+		}
 
-	for len(work) > 0 {
-		name := work[len(work)-1]
-		work = work[:len(work)-1]
+		return false
+	})
+}
 
-		for _, word := range mentions[name] {
-			reach(map[string]bool{word: true})
+// loaded returns the files whose top level a test runs. A crate loads all of
+// its files; TypeScript and Python run a file when another one imports it.
+func (r repository) loaded() map[string]bool {
+	loaded, modules := make(map[string]bool), make(map[string][]string)
+	all := r.language == outline.Rust || r.testsRunPrograms()
+
+	var work []string
+
+	load := func(file string) {
+		if !loaded[file] {
+			loaded[file] = true
+			work = append(work, file)
 		}
 	}
 
-	return unreached(r.missingPaths(reached), mentions)
+	for _, file := range r.files {
+		name := moduleName(file)
+		modules[name] = append(modules[name], file)
+
+		if all || r.tests[file] || r.outlines[file].Reach.Functions[""] != nil {
+			load(file)
+		}
+	}
+
+	for len(work) > 0 {
+		file := work[len(work)-1]
+		work = work[:len(work)-1]
+
+		for name := range r.outlines[file].Reach.Loads {
+			for _, module := range modules[name] {
+				load(module)
+			}
+		}
+	}
+
+	return loaded
+}
+
+// moduleName returns the last part of the path that imports a file: its own
+// name, or that of its package for the file a package starts with.
+func moduleName(file string) string {
+	name := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
+	if name != "index" && name != "__init__" {
+		return name
+	}
+
+	dir := filepath.Dir(file)
+	if name = filepath.Base(dir); name == "src" || name == "lib" {
+		name = filepath.Base(filepath.Dir(dir))
+	}
+
+	return name
 }
 
 // missingPaths returns the production functions that no test reaches.

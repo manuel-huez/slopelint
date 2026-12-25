@@ -73,7 +73,7 @@ func Parse(name string, src []byte) (File, error) {
 		walker:     &w,
 		itemStarts: make(map[int]int),
 		called:     make(map[int]bool),
-		known:      make(map[int]map[int]map[string]bool),
+		known:      make(map[int]map[string]map[string]bool),
 		volatile:   make(map[string]bool),
 	}
 
@@ -95,6 +95,8 @@ func Parse(name string, src []byte) (File, error) {
 
 	if language == Rust {
 		w.rust.uses(root)
+	} else {
+		w.finishScript(root)
 	}
 
 	// Rust modules of one crate may use each other freely.
@@ -565,6 +567,10 @@ func (w *walker) function(node *ts.Node, name string, anchor *ts.Node, receiver 
 		Body:       true,
 		Literal:    anchor == nil,
 		Receiver:   receiver,
+	}
+
+	if w.language != Rust {
+		fn.Results = scriptSyntax{w.syntax, w.language}.results(node)
 	}
 
 	if anchor != nil {

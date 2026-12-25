@@ -38,6 +38,8 @@ function s(v) {
 			want: []string{
 				"2 control_flow_merge if and else branches are identical",
 				`4 control_flow_merge branch "b" has identical body as previous branch "a"`,
+				`5 redundant_condition condition "a" is always false here; line 4 already decides it`,
+				`6 redundant_condition condition "a" is always false here; line 4 already decides it`,
 				`11 control_flow_merge switch case "2" has identical body as previous case "1"`,
 			},
 		},
@@ -70,6 +72,9 @@ function s(v) {
 			want: []string{
 				"2 control_flow_merge if and else branches are identical",
 				`8 control_flow_merge branch "b" has identical body as previous branch "a"`,
+				`10 redundant_subexpression condition "a" is always false here; line 6 already decides it`,
+				`10 redundant_subexpression condition "b" is always false here; line 8 already decides it`,
+				`15 redundant_condition condition "a" is always false here; line 6 already decides it`,
 			},
 		},
 		{
@@ -199,6 +204,7 @@ function k(a) {
 				`9 boolean_ceremony if returns boolean literals; replace with "return Boolean(a.ok)"`,
 				`13 boolean_ceremony if assigns boolean literals; replace with "x.y = Boolean(a)"`,
 				"14 control_flow_merge if and else branches are identical",
+				`15 redundant_condition condition "a" is always false here; line 14 already decides it`,
 			},
 		},
 		{
@@ -339,26 +345,168 @@ fn add(a: &mut Vec<u32>, b: Vec<u32>) { if !b.is_empty() { a.extend(b); } log(a)
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			file, err := Parse(test.name, []byte(test.src))
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			var got []string
-			for _, smell := range file.Smells {
-				got = append(
-					got,
-					fmt.Sprintf("%d %s %s", smell.Pos.Line, smell.Kind, smell.Message),
-				)
-			}
-
-			slices.Sort(got)
-			slices.Sort(test.want)
-
-			if !slices.Equal(got, test.want) {
-				t.Errorf("got:\n%s\nwant:\n%s", lines(got), lines(test.want))
-			}
+			assertSmells(t, test.name, test.src, test.want)
 		})
+	}
+}
+
+// TestScriptFacts covers calls and assignments that end what a condition
+// proved, and checks of lists that can be None or undefined.
+func TestScriptFacts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name string
+		src  string
+		want []string
+	}{
+		{
+			name: "facts.ts",
+			src: `function f(v: number[], x: string | null, o: Box) {
+  if (v.length === 0) return 0;
+  if (v.length > 0 && x) g();
+  v.pop();
+  if (v.length > 0) g();
+  if (x == null) { return 1; }
+  const y = x ?? "none";
+  if (o.ready) return 2;
+  g();
+  if (o.ready) return y;
+  if (o.kind === "a" || o.kind === "b") return o.kind === "c";
+  let n = next();
+  if (!n) return 3;
+  each(() => { if (n) g(); });
+  n = next();
+  if (n) return x == null ? 1 : 2;
+  return 5;
+}
+let stop = false;
+export async function run(s: Signal) {
+  if (stop || s.aborted) return;
+  await g();
+  if (stop || s.aborted) return;
+  const text = s.name.trim();
+  each((name) => name.trim() || s.name.trim());
+  while (text) { if (text) g(); }
+}
+export const cancel = () => { stop = true; };
+function same(v: number[], a: number[], k: string) {
+  if (k === "x") { return "x"; }
+  return k;
+}
+function empty(v: number[]) { if (!v.length) { return []; } return v.filter(Boolean).map(g); }
+function maybe(v?: number[]) { if (!v?.length) { return []; } return v.map(g); }
+function first(v: number[]) { if (v.length === 0) { return null; } return v[0]; }
+function add(a: number[], b: number[]) { if (b.length) { a.push(...b); } g(a); }
+function walk(b: number[]) { if (b.length === 0) return; for (const x of b) g(x); }
+`,
+			want: []string{
+				`3 redundant_subexpression condition "v.length > 0" is always true here; line 2 already decides it`,
+				`7 redundant_subexpression condition "x ?? \"none\"" is always false here; line 6 already decides it`,
+				`16 redundant_condition condition "x == null" is always false here; line 6 already decides it`,
+				`25 normalization_ceremony "s.name.trim()" is computed multiple times in this function`,
+				`26 redundant_condition condition "text" is always true here; line 26 already decides it`,
+				`30 redundant_branch when "k === \"x\"" holds, "k" already gives "x", so this check changes nothing`,
+				`33 redundant_branch when "!v.length" holds, "v.filter(Boolean).map(g)" already gives [], so this check changes nothing`,
+				`36 append_ceremony the check before push is redundant; it adds nothing when b is empty`,
+				`37 range_ceremony the return for an empty b is redundant; the loop does nothing then and ends the function`,
+			},
+		},
+		{
+			name: "facts.py",
+			src: `def f(v: list[int], x: str | None, box):
+    if not v:
+        return 0
+    if len(v) > 0 and x is not None:
+        g(x if x else 1)
+    v.pop()
+    if v:
+        g()
+    if x == "a":
+        return x == "b"
+    if box.item is None:
+        box.load()
+    if box.item is None:
+        return 1
+    if box.item is not None:
+        return 2
+    for x in v:
+        if x:
+            g()
+    if 1 < x < 3:
+        g()
+    names = [n.strip() for n in x.split() if n.strip()]
+    return names, [n.strip() for n in v]
+
+
+def total(v: list[int]) -> int:
+    if not v:
+        return 0
+    return sum(n * 2 for n in v)
+
+
+def unsure(v: list[int] | None, w):
+    if not v:
+        return []
+    return [n for n in v]
+
+
+def loose(w):
+    if not w:
+        return []
+    return [n for n in w]
+
+
+def merge(a: list[int], b: list[int]):
+    if b:
+        a.extend(b)
+    if len(b) > 0:
+        for item in b:
+            g(item)
+
+
+def many():
+    return 1, 2, 3, 4
+`,
+			want: []string{
+				`4 redundant_subexpression condition "len(v) > 0" is always true here; line 2 already decides it`,
+				`10 redundant_subexpression condition "x == \"b\"" is always false here; line 9 already decides it`,
+				`15 redundant_condition condition "box.item is not None" is always true here; line 13 already decides it`,
+				`22 normalization_ceremony "n.strip()" is computed multiple times in this function`,
+				`27 redundant_branch when "not v" holds, "sum(n * 2 for n in v)" already gives 0, so this check changes nothing`,
+				`45 append_ceremony the check before extend is redundant; it adds nothing when b is empty`,
+				`47 range_ceremony the check before the loop over b is redundant; the loop does nothing when it is empty`,
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			assertSmells(t, test.name, test.src, test.want)
+		})
+	}
+}
+
+func assertSmells(t *testing.T, name, src string, want []string) {
+	t.Helper()
+
+	file, err := Parse(name, []byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var got []string
+	for _, smell := range file.Smells {
+		got = append(
+			got,
+			fmt.Sprintf("%d %s %s", smell.Pos.Line, smell.Kind, smell.Message),
+		)
+	}
+
+	slices.Sort(got)
+	slices.Sort(want)
+
+	if !slices.Equal(got, want) {
+		t.Errorf("got:\n%s\nwant:\n%s", lines(got), lines(want))
 	}
 }
 

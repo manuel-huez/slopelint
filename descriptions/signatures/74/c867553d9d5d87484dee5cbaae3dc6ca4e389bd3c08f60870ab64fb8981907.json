@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Accept review records, update vote state, and persist each record.","flow_signature":"Routes records by prior votes, group status, and findings, then updates collector state and progress.","boundary_signature":"A save error stops processing and wraps the error with the request location."}

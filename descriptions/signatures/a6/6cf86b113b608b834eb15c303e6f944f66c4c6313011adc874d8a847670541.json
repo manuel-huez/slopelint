@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classify a Rust identifier occurrence as a call, name, both, or neither.","flow_signature":"Identifier node kind and parent determine call and name flags; its text is recorded accordingly.","boundary_signature":"Function declaration names are excluded from name recording."}

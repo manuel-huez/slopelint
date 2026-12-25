@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record identifier nodes within macro tokens as both calls and names.","flow_signature":"Macro-token descendants with identifier-suffixed kinds contribute their text, then children recurse.","boundary_signature":"Nodes without matching kind add no use but still traverse children."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies a name reference as bare, qualified, or invoked on a value.","flow_signature":"Parent syntax determines member access; imported parent names are qualified, otherwise member access is on-value.","boundary_signature":"Non-member and non-attribute parents return bare form."}

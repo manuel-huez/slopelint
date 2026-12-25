@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a call record with argument facts and source position to the file.","flow_signature":"Call syntax yields a name and arguments; each slot records constant and known status, then appends.","boundary_signature":"Nodes without a resolved name produce no call record."}

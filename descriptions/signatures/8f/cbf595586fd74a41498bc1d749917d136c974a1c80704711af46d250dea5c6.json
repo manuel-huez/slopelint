@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a Rust call using its resolved callee, call form, arguments, and test status.","flow_signature":"Callee shape selects form; argument statements become text entries before the call record is added.","boundary_signature":"Calls without a resolved callee produce no record."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Register a pending source block unless an ancestor span already covers its node.","flow_signature":"Node ancestors are checked for recorded spans; uncovered nodes add their span and block metadata.","boundary_signature":"An existing ancestor span returns immediately without adding a block."}

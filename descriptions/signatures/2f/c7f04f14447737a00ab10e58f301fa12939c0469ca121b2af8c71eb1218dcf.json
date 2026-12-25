@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Initialize per-file use, type, and word data while recording volatile fields.","flow_signature":"Resets file collections, traverses the root, and marks names whose field types match the volatile pattern.","boundary_signature":"The traversal callback always returns false."}

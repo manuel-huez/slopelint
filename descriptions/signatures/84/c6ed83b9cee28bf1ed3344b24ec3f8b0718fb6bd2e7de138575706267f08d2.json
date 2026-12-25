@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a source chain contains only recognized pass-through methods.","flow_signature":"A chain is accepted only when extraction succeeds and every method belongs to a recognized set or is as_str.","boundary_signature":"Any unrecognized method makes the result false."}

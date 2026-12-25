@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a call result is discarded by its surrounding syntax.","flow_signature":"Climbs await, try, and selected field nodes, then checks semicolon expressions or underscore bindings.","boundary_signature":"Other field methods and unrecognized parent nodes return false."}

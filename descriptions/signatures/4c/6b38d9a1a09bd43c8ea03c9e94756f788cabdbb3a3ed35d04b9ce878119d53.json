@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Lists field names along a changed assignment, mutable reference, or impure method receiver.","flow_signature":"Selects a target from the node kind, then walks its first named-child chain and records fields.","boundary_signature":"Pure method calls and immutable references provide no target."}

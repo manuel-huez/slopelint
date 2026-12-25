@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extract a literal's type, position, test flag, and field zero status.","flow_signature":"Reads name tokens, resolves self type from an enclosing implementation, then records field initializers in a map.","boundary_signature":"Shorthand field initializers are always recorded as false."}

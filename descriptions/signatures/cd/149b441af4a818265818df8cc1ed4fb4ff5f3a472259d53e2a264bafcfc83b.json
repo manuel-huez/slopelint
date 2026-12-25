@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Marks identifiers in a binding pattern unsettled and forgets their recorded facts.","flow_signature":"Traverses the pattern, finds node types ending in identifier, then resets each name and clears its facts.","boundary_signature":"A nil pattern causes no changes."}

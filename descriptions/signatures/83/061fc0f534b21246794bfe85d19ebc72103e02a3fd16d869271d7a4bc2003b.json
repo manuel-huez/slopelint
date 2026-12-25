@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds function text words to test, open, or named-function collections.","flow_signature":"Test context selects test words; otherwise fixed functions use open words and others use body words by name.","boundary_signature":"The named-function word set is created when absent."}

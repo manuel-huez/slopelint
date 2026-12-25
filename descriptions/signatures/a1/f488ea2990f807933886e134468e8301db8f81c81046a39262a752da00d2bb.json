@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records production type declarations and their fields in the file outline.","flow_signature":"Structs, enums, traits, and implementations are filtered by test context before declarations are appended.","boundary_signature":"Test files and test traversal add no declarations."}

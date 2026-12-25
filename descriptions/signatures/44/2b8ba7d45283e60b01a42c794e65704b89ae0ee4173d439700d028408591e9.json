@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Disturbs tracked facts for nodes found within a syntax subtree.","flow_signature":"Searches the subtree and applies one disturbance to each encountered child node.","boundary_signature":"The containment callback never stops traversal early."}

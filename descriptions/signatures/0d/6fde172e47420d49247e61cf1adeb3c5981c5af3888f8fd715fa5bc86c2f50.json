@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Stores known facts about a call's receiver and arguments.","flow_signature":"Finds the callee, gathers receiver facts for methods and argument facts by index, then stores them by offset.","boundary_signature":"Returns without recording facts when no callee name exists."}

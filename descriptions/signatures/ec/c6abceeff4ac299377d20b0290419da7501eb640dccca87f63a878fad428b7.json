@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds non-test production functions not marked fixed or reached.","flow_signature":"Files and outlined functions are filtered, then unmatched names map to their source positions.","boundary_signature":"Test files, build scripts, fixed functions, and the package entry are excluded."}

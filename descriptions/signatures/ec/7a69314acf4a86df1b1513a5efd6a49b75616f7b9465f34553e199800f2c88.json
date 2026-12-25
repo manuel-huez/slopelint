@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts missing functions connected through mention relationships.","flow_signature":"A work list follows mentions that exist in the missing set, adding each unseen name to the group.","boundary_signature":"The starting name is counted even when it has no mention links."}

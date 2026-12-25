@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Visits each block statement and checks production statements for guards.","flow_signature":"Statements are processed in order, with guard checks before each production statement visit.","boundary_signature":"Guard checks are skipped in test files and test traversal."}

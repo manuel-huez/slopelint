@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports production functions that have no path from a test.","flow_signature":"Missing functions are filtered by mention links, sorted by name, and converted into test-path issues.","boundary_signature":"Names mentioned by another missing function are skipped."}

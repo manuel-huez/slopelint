@@ -2,6 +2,7 @@ package outline
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	ts "github.com/odvcencio/gotreesitter"
@@ -55,7 +56,8 @@ func Parse(name string, src []byte) (File, error) {
 		return file, nil
 	}
 
-	if bad := firstSyntaxError(root); bad != nil {
+	syn := syntax{grammar: grammar, src: src, named: make(map[*ts.Node][]*ts.Node)}
+	if bad := syn.firstSyntaxError(root); bad != nil {
 		unread := File{}
 		unread.useEveryWord(src)
 
@@ -63,7 +65,7 @@ func Parse(name string, src []byte) (File, error) {
 	}
 
 	w := walker{
-		grammar: grammar, src: src, named: make(map[*ts.Node][]*ts.Node),
+		syntax:   syn,
 		name:     name,
 		language: language,
 		file:     &file,
@@ -158,7 +160,11 @@ func (w *walker) markCallbacks(root *ts.Node) {
 	}
 }
 
-func firstSyntaxError(node *ts.Node) *ts.Node {
+// TSX treats a bare ampersand as a broken entity even in a complete
+// quoted JSX attribute, where it is ordinary text.
+var jsxAmpersand = regexp.MustCompile(`^("[^"]*&[^"]*"|'[^']*&[^']*')$`)
+
+func (s syntax) firstSyntaxError(node *ts.Node) *ts.Node {
 	if node.IsError() || node.IsMissing() {
 		return node
 	}
@@ -167,13 +173,18 @@ func firstSyntaxError(node *ts.Node) *ts.Node {
 		return nil
 	}
 
+	if node.Type(s.grammar) == stringNode && node.Parent().Type(s.grammar) == scAttribute &&
+		jsxAmpersand.MatchString(s.text(node)) {
+		return nil
+	}
+
 	for index := range node.ChildCount() {
-		if bad := firstSyntaxError(node.Child(index)); bad != nil {
+		if bad := s.firstSyntaxError(node.Child(index)); bad != nil {
 			return bad
 		}
 	}
 
-	return node
+	return nil
 }
 
 // Statement node types both grammars share.

@@ -51,6 +51,7 @@ type scriptWalker struct {
 	shared   map[string]bool
 	assigned map[string]bool
 	imported importedNames
+	modules  moduleScan
 	// outside is set when the file reads data that the code did not write.
 	outside bool
 }
@@ -58,13 +59,19 @@ type scriptWalker struct {
 func (w *walker) finishScript(root *ts.Node) {
 	s := &scriptWalker{
 		scriptSyntax: scriptSyntax{w.syntax, w.language},
-		walker:       w, file: w.file,
-		functions: make(map[uint32]*Function),
-		known:     make(map[int]map[string]map[string]bool),
-		shared:    make(map[string]bool),
-		assigned:  make(map[string]bool),
-		imported:  make(importedNames),
-		outside:   scOutside.Match(w.src),
+		walker:       w,
+		file:         w.file,
+		functions:    make(map[uint32]*Function),
+		known:        make(map[int]map[string]map[string]bool),
+		shared:       make(map[string]bool),
+		assigned:     make(map[string]bool),
+		imported:     make(importedNames),
+		modules: moduleScan{
+			make(map[string]string),
+			make(map[string][]string),
+			make(map[string]bool),
+		},
+		outside: scOutside.Match(w.src),
 	}
 
 	w.file.begin()

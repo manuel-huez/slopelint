@@ -375,6 +375,11 @@ func (r repository) loaded() map[string]bool {
 	for _, file := range r.files {
 		name := moduleName(file)
 		modules[name] = append(modules[name], file)
+		key := strings.TrimSuffix(file, filepath.Ext(file))
+
+		if filepath.Base(key) == "index" {
+			modules[key] = append(modules[key], file)
+		}
 
 		if all || r.tests[file] || r.outlines[file].Reach.Functions[""] != nil {
 			load(file)
@@ -386,6 +391,10 @@ func (r repository) loaded() map[string]bool {
 		work = work[:len(work)-1]
 
 		for name := range r.outlines[file].Reach.Loads {
+			if dir, suffix, ok := strings.Cut(name, "**/*"); ok {
+				r.loadTree(filepath.Join(filepath.Dir(file), dir), suffix, load)
+			}
+
 			for _, module := range modules[name] {
 				load(module)
 			}
@@ -393,6 +402,15 @@ func (r repository) loaded() map[string]bool {
 	}
 
 	return loaded
+}
+
+func (r repository) loadTree(dir, suffix string, load func(string)) {
+	prefix := dir + string(filepath.Separator)
+	for _, file := range r.files {
+		if strings.HasPrefix(file, prefix) && strings.HasSuffix(file, suffix) {
+			load(file)
+		}
+	}
 }
 
 // moduleName returns the last part of the path that imports a file: its own

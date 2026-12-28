@@ -567,3 +567,34 @@ func TestPythonCallers(t *testing.T) {
 		`condition "n > 5" in "limit" is false for production calls and true for a test at tests/test_core.py:5`,
 	})
 }
+
+func TestScriptModulePaths(t *testing.T) {
+	t.Parallel()
+
+	assertScriptMessages(t, checkAcrossFiles, map[string]string{
+		"run.test.ts": `import { kinds } from "./(lib)/index.ts";
+import { render } from "./render";
+render(kinds);`,
+		"(lib)/index.ts": `function register() { return makeKind(); }
+export const kinds = register();`,
+		"other/index.ts": `function unrelated() { log(1); }
+unrelated();`,
+		"render.ts": `const root = new URL("./app/", import.meta.url);
+const assets = new URL("./assets/", import.meta.url);
+const one = require(fileURLToPath(new URL("only.tsx", assets)));
+const list = new Bun.Glob("**/*.tsx").scanSync(fileURLToPath(assets));
+const load = (file: string) => require(fileURLToPath(new URL(file, root)));
+const files = new Bun.Glob("**/*.tsx").scanSync(fileURLToPath(root));
+export function render() { Array.from(files, load); }`,
+		"app/chat/[id].tsx": `export default function Screen() { return <Notice />; }`,
+		"src/notice.tsx":    `export function Notice() { return <p />; }`,
+		"assets/view.tsx": `function asset() { log(2); }
+asset();`,
+		"app/skip.ts": `function skipped() { log(3); }
+skipped();`,
+	}, []string{
+		`production function "asset" has no path from a test. Add a test that requires the behavior or remove the unsupported path`,
+		`production function "skipped" has no path from a test. Add a test that requires the behavior or remove the unsupported path`,
+		`production function "unrelated" has no path from a test. Add a test that requires the behavior or remove the unsupported path`,
+	})
+}

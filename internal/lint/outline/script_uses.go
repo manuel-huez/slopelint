@@ -2,6 +2,7 @@ package outline
 
 import (
 	"path"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -75,6 +76,7 @@ func (s *scriptWalker) recordCall(node *ts.Node) {
 	}
 
 	s.file.Calls = append(s.file.Calls, call)
+	s.modules.record(s, node, call.Name)
 }
 
 // importedNames are the names that an import, import() or require() binds.
@@ -201,6 +203,54 @@ func (s *scriptWalker) reach(root *ts.Node) {
 	} else {
 		visit(root, reach.Open)
 	}
+
+	s.modules.addLoads(reach)
+}
+
+func (m moduleScan) addLoads(reach *Reach) {
+	for base, patterns := range m.scans {
+		if dir := m.dirs[base]; dir != "" && m.required[base] {
+			for _, pattern := range patterns {
+				reach.Loads[dir+pattern] = true
+			}
+		}
+	}
+}
+
+// moduleScan links a recursive scan to a dynamic require through their
+// common directory URL. An asset URL or a glob alone loads no modules.
+type moduleScan struct {
+	dirs     map[string]string
+	scans    map[string][]string
+	required map[string]bool
+}
+
+func (m moduleScan) record(s *scriptWalker, node *ts.Node, name string) {
+	switch name {
+	case "URL":
+		dir := unquoteImportPath(s.text(s.argument(node, 0)))
+		if strings.HasSuffix(dir, "/") && s.text(s.argument(node, 1)) == "import.meta.url" {
+			m.dirs[s.text(s.field(node.Parent(), nameField))] = dir
+		}
+	case "require":
+		url := s.argument(s.argument(node, 0), 0)
+		file := s.argument(url, 0)
+
+		if file != nil && file.Type(s.grammar) == identifierNode &&
+			s.text(s.field(url, "constructor")) == "URL" {
+			m.required[s.text(s.argument(url, 1))] = true
+		}
+	case "scan", "scanSync":
+		glob := s.field(s.field(node, functionField), "object")
+		pattern := unquoteImportPath(s.text(s.argument(glob, 0)))
+		base := s.argument(s.argument(node, 0), 0)
+
+		if base != nil && s.text(s.field(glob, "constructor")) == "Bun.Glob" &&
+			strings.HasPrefix(pattern, "**/*.") {
+			key := s.text(base)
+			m.scans[key] = append(m.scans[key], pattern)
+		}
+	}
 }
 
 // lastWord returns the name that a string holds, as in "module.name".
@@ -216,6 +266,24 @@ func (s *scriptWalker) lastWord(node *ts.Node) string {
 // loads records the modules that an import or a path in node can run, by the
 // last part of their path. Python also runs the packages around a module.
 func (s *scriptWalker) loads(node *ts.Node) {
+	if s.language == TypeScript {
+		source := node
+		if node.Type(s.grammar) == tsImportNode {
+			if (&importCollector{s: s.syntax}).isTSTypeOnlyImport(node) {
+				return
+			}
+
+			source = s.field(node, "source")
+		}
+
+		spec := scExtension.ReplaceAllString(unquoteImportPath(s.text(source)), "")
+		if (strings.HasPrefix(spec, "./") || strings.HasPrefix(spec, "../")) &&
+			path.Base(spec) == "index" {
+			s.file.Reach.Loads[filepath.Join(filepath.Dir(s.walker.name), filepath.FromSlash(spec))] = true
+			return
+		}
+	}
+
 	for _, module := range scModule.FindAllString(s.text(node), -1) {
 		names := []string{scExtension.ReplaceAllString(path.Base(module), "")}
 		if s.language == Python {

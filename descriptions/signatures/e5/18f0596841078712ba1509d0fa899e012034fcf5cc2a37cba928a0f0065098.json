@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a method sequence produces an empty value.","flow_signature":"Matches direct empty forms or validates adapter and iterator suffixes before checking finder or method patterns.","boundary_signature":"Empty methods and a single copy method use the empty-pattern check."}

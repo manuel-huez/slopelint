@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns unique roots when every node is pure, with success status.","flow_signature":"Evaluates nodes for purity, deduplicates roots in encounter order, then returns them.","boundary_signature":"The first impure node returns nil and false."}

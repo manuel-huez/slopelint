@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the source span of the outermost enclosing declaration.","flow_signature":"Ancestor traversal selects the outer function or top ancestor, expands unit wrappers, then returns line bounds.","boundary_signature":"With no function ancestor, the highest visited ancestor supplies the span."}

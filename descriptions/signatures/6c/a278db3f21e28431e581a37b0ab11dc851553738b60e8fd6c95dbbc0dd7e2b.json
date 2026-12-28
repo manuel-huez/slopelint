@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Hash nonignored source tokens and return the number of counted tokens.","flow_signature":"A syntax node and ignored-byte map select source spans; bytes feed the hash and token count.","boundary_signature":"Empty or ignored nodes return zero without writing bytes."}

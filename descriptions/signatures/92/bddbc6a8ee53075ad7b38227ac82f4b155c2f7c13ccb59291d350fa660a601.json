@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a node's call or value use in the file's use summary.","flow_signature":"Node kind routes calls to call recording and strings or identifiers to value recording after checks.","boundary_signature":"Strings are excluded when they occur in an export list."}

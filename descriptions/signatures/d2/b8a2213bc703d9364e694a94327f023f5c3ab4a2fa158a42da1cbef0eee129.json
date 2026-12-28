@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns largest statement blocks from a node body while excluding comments.","flow_signature":"Body children become line and statement-size entries; the largest-block selector returns the result.","boundary_signature":"A missing body returns nil."}

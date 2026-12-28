@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extracts a method chain leading to a specified source expression.","flow_signature":"References unwrap and method calls accumulate names until a matching one-line source or unsupported node.","boundary_signature":"Non-method calls and other node types fail with nil methods."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a syntax node ends control flow in its final statement.","flow_signature":"Recurses into the last statement of nonempty blocks, otherwise checks jump kind.","boundary_signature":"Empty blocks return false."}

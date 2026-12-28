@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Group matching named code blocks across files and return their location records.","flow_signature":"File outlines skip generated files, normalize block content, then group by language and exact content.","boundary_signature":"Path conversion failure returns nil groups and the error."}

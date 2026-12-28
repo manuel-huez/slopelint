@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Formats a call location as a slash-normalized path and line number.","flow_signature":"The call file is made relative to the repository root, then combined with its source line.","boundary_signature":"If relative path conversion fails, the original file path is used."}

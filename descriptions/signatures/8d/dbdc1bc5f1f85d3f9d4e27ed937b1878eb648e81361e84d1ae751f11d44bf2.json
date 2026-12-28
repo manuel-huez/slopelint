@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns branch bodies and conditions found in a script conditional node.","flow_signature":"Starts with the main consequence and condition, then adds elif and else arms.","boundary_signature":"Else arms add a body but no matching condition."}

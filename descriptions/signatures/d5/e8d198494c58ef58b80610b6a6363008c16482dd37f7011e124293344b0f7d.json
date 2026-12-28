@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Create Rust type state with four initialized empty maps.","flow_signature":"A new value is returned with separate maps for mentions, changes, sets, and test sets.","boundary_signature":"Each map is non-nil and initially empty."}

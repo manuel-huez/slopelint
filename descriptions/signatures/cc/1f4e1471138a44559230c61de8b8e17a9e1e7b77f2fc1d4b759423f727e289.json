@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Select the request-specific policy fields while preserving model and effort values.","flow_signature":"Inspect the first item kind and language, then copy one matching policy family.","boundary_signature":"Accesses Items[0] directly; an empty item slice panics."}

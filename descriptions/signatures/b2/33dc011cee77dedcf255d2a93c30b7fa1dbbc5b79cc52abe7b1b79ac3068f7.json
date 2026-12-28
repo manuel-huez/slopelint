@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a call with argument knowledge, source position, count, and test status.","flow_signature":"Mark callee offset, map receiver and indexed arguments, then append call metadata.","boundary_signature":"Argument count is the slice length; test status combines file and line state."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies an expression’s roots and whether its value is derived.","flow_signature":"Checks syntax kind, recursively gathers operand roots, and returns roots with derived and validity flags.","boundary_signature":"Unrecognized syntax returns nil roots with both flags false."}

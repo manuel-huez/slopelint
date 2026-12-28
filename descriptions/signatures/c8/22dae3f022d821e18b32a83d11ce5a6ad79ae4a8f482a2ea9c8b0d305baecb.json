@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds a constant value returned at the end of a multi-statement sequence.","flow_signature":"Candidate values must match the constant pattern, with multiple statements and a final return node.","boundary_signature":"Zero or one statement, or a non-return final node, yields an empty string."}

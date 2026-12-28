@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Tracks parameter facts while analyzing a function body.","flow_signature":"Returns without a body; otherwise records parameter mutability and volatility, then visits the body.","boundary_signature":"Volatile parameter entries are deleted when this function returns."}

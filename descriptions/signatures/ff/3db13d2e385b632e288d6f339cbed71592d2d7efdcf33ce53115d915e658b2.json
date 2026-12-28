@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Hash nonignored syntax tokens and return their count for a syntax subtree.","flow_signature":"Skip empty or ignored nodes, hash leaf or string bytes with separators, then sum child tokens.","boundary_signature":"Ignored status checks only the node start byte."}

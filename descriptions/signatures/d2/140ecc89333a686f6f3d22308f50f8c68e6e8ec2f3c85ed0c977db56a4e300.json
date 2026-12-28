@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return all named child nodes in their original order.","flow_signature":"Iterates named child indices, appends each child pointer, and returns the resulting slice.","boundary_signature":"A node with no named children returns a nil slice."}

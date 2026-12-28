@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds unused eligible functions in private areas and returns findings or an error.","flow_signature":"Collects referenced names and calls, selects eligible functions, then checks usage and privacy.","boundary_signature":"Returns nil findings immediately when a privacy check returns an error."}

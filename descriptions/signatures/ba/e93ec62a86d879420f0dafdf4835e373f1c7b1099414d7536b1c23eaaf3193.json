@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Marks bound names as assigned and records whether each is shared.","flow_signature":"Routes Python nodes to specialized handling; otherwise checks binding kinds and updates names from the target.","boundary_signature":"Non-Python nodes outside recognized binding kinds cause no updates."}

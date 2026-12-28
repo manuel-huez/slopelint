@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Run package checks for options, tests, errors, contexts, types, and fields; return findings.","flow_signature":"Package initializes an environment; checks run in sequence, then type tangles feed field leak checking.","boundary_signature":"The field leak check receives the type tangle result."}

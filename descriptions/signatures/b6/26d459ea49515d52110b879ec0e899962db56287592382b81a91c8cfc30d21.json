@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decides whether a repository rule is checked under current options.","flow_signature":"Similarity is rejected; sibling clones pass, selected rules and warnings depend on the option, others pass.","boundary_signature":"The similarity issue kind always returns false regardless of the option."}

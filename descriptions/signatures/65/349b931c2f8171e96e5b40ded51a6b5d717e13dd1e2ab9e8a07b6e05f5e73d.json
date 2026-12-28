@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a syntax node has a direct child of a requested kind.","flow_signature":"Checks each direct child in order and returns true on the first matching node type.","boundary_signature":"Returns false when no direct child matches."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report repeated function bodies that meet token and distance criteria as issues.","flow_signature":"Grouped bodies pass through token and locality checks before issue records are returned.","boundary_signature":"Grouping errors return nil issues with the original error."}

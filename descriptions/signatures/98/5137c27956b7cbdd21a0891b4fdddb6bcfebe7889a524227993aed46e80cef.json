@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Walk syntax nodes to collect facts and inspect redundant expressions.","flow_signature":"Node kind selects skip, branch, loop, condition, call, or child traversal behavior.","boundary_signature":"Nil nodes and function, attribute, and use nodes return without traversal."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return parsed script outlines keyed by file path alongside any parsing error.","flow_signature":"Files are read and parsed in package jobs, then indexed by their original paths in a map.","boundary_signature":"Read or parse errors are returned with the constructed outline map."}

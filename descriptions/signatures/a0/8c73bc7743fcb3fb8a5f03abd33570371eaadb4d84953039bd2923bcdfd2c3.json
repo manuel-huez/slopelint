@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Decides whether repository checks apply based on the rule and dead-code option.","flow_signature":"Handles similarity and sibling-clone rules first, then applies the option to listed or warning rules.","boundary_signature":"Similarity is always disabled; sibling-clone is always enabled."}

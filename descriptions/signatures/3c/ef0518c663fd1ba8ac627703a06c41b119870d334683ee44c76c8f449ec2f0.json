@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Run branch analysis with isolated fact state, then restore outer state.","flow_signature":"Clones facts and settled state, runs the callback, restores originals, then disturbs state for the node.","boundary_signature":"A nil node returns without calling the callback or changing state."}

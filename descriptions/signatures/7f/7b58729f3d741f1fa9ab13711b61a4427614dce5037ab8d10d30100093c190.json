@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps a call argument to a parameter when argument counts are compatible.","flow_signature":"Computes a receiver shift, rejects excess non-rest arguments, then delegates lookup.","boundary_signature":"Adds one receiver shift only when self is set and call count equals slots plus one."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reject scans from an existing source root or its nested repository when applicable.","flow_signature":"Directory lookup supplies a root; errors, equal roots, or qualifying nested folders produce true.","boundary_signature":"A source-root lookup error returns true immediately."}

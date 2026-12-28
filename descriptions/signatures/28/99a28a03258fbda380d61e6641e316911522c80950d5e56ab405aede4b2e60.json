@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Count statements represented by a case clause.","flow_signature":"Clause fields and kind choose consequence, arm value, or non-comment children for statement sizing.","boundary_signature":"Comments are excluded when counting child statements."}

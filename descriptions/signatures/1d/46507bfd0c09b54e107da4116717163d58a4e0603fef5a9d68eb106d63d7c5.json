@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Appends a call record with argument metadata and call-level flags.","flow_signature":"Resolves the call name and arguments, counts numeric top-level slots, then appends.","boundary_signature":"Records nothing when argument parsing yields no call name."}

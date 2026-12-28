@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps each argument to a string key matching its zero-based position.","flow_signature":"Enumerates arguments, converts each index to decimal text, then returns the populated map.","boundary_signature":"An empty argument slice returns a non-nil empty map."}

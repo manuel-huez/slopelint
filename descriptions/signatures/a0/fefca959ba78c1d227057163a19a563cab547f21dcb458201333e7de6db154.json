@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether an early value matches the later expression for a recognized condition.","flow_signature":"Checks equality, none, then empty conditions; each path compares the early value with later syntax facts.","boundary_signature":"Unrecognized condition suffixes return false."}

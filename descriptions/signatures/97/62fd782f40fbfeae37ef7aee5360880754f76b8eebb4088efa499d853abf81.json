@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Runs a later branch after invalidating facts tied to unsettled roots or content.","flow_signature":"Branch state is disturbed, unstable facts are deleted, parameters are bound, then the callback runs.","boundary_signature":"Facts with content are always deleted before the callback."}

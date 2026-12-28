@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies Rust files that belong to test modules.","flow_signature":"Test files and declared module names are matched against paths; matching files are marked as tests.","boundary_signature":"Module paths under mod, lib, or main use the parent directory as their base."}

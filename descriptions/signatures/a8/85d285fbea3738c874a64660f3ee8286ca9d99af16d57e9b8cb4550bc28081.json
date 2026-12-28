@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports fields that production literals leave at their zero values.","flow_signature":"Declared fields are checked against production assignments and test assignments, producing issues for unfilled fields.","boundary_signature":"Shared, explicitly set, or unobserved fields produce no issue."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns member targets changed by assignments or recognized mutator calls.","flow_signature":"Binding targets or mutator receivers are walked outward; matching member objects add their final child.","boundary_signature":"Traversal stops when the target or its object becomes nil."}

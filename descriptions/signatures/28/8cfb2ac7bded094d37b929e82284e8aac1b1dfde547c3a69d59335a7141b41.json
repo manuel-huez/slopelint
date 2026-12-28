@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Unwrap eligible generic Rust result and option types to their first type argument.","flow_signature":"Nested generic types named with a result suffix or option are followed through their first type argument.","boundary_signature":"Other generic types stop unwrapping; nil input returns nil."}

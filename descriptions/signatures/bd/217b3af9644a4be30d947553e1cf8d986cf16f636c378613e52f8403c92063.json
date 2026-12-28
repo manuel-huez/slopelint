@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Remove the first whole-word occurrence of a declared name from block content.","flow_signature":"A quoted name pattern finds byte indices, then the surrounding content is concatenated.","boundary_signature":"If no match exists, the original content is returned unchanged."}

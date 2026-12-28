@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Applies change rules to every contained node while traversing a syntax subtree.","flow_signature":"Containment traversal invokes the change handler on each child and continues through all nodes.","boundary_signature":"Traversal callbacks always return false, so no child stops the walk."}

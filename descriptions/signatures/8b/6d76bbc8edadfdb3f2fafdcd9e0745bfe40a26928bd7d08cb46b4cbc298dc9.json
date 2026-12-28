@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Identifies logical conjunction, disjunction, or let-chain conditions.","flow_signature":"The operator text is checked for conjunction or disjunction, then node kind is checked for a let chain.","boundary_signature":"All other operators and node kinds return false."}

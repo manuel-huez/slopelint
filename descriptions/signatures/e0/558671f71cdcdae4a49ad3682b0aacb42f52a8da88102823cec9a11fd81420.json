@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collect applicable block level findings at a statement index.","flow_signature":"Statements, index, and context feed rule checks; successful findings append to the returned collection.","boundary_signature":"Rules without a finding add no entry."}

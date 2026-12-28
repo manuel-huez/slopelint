@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extracts the source of a simple Rust emptiness guard and its outcome.","flow_signature":"Collect predicates, require one noncompound condition, then strip the emptiness suffix.","boundary_signature":"Multiple predicates, compound conditions, or missing suffix return unmet."}

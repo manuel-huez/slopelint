@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collect Rust call and name tokens from a syntax tree into file usage sets.","flow_signature":"Skip comments, mark macro and attribute regions, then record eligible identifier words.","boundary_signature":"Function declaration names are excluded; scoped identifiers are marked as calls."}

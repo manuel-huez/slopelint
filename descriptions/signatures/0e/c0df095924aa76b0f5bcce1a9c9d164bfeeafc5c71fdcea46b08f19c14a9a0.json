@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Store known argument facts at the call's callee position.","flow_signature":"Resolve callee, gather receiver and argument facts by index, then save them by offset.","boundary_signature":"Missing callee leaves the known-facts map unchanged."}

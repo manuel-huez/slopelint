@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether any file’s test reachability set contains a script-running name.","flow_signature":"Scans files and reachable test names, returning true on the first regular-expression match.","boundary_signature":"Returns false when no test-reachable name matches."}

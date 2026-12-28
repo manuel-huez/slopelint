@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds the enclosing class for a node when its parent structure matches supported forms.","flow_signature":"Moves past decorated or field parents, then returns the grandparent only when it is a class.","boundary_signature":"Returns nil when the grandparent is absent or not a class."}

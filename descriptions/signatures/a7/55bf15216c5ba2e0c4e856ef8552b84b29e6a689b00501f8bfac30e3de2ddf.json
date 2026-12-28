@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a later statement supports an early return comparison.","flow_signature":"Returns when no statements follow; otherwise compares return values or checks the sole final function statement.","boundary_signature":"Only the first following statement is examined."}

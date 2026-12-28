@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates shape metadata with initialized maps for mentions, changes, sets, reads, and loose names.","flow_signature":"Allocates each map field and returns the populated shape value.","boundary_signature":"Each map is non-nil and initially empty."}

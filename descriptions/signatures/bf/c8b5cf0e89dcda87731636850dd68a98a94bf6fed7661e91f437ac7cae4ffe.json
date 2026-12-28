@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Marks files identified as tests or within declared test modules.","flow_signature":"Checks each file and its test modules, then marks matching module files and descendants.","boundary_signature":"Module matches include the module file and paths with its directory prefix."}

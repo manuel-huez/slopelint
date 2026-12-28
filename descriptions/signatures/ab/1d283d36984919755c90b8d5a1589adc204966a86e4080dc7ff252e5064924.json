@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a syntax node passes a value onward.","flow_signature":"Checks parent context and named fields, then returns whether the node participates in value flow.","boundary_signature":"Names in type positions and designated no-value contexts return false."}

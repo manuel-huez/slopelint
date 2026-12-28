@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Counts non-comment cases and adds the largest case statement count.","flow_signature":"Body clauses increment case count; maximum clause size is added to that count.","boundary_signature":"Without a body, returns the node's statement count."}

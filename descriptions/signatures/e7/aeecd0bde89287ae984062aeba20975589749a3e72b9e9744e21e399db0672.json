@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Rebuilds word and type usage sets from every source word.","flow_signature":"Resets all three sets, finds matching source words, then records each in use, type, and open-word sets.","boundary_signature":"An empty source leaves the initialized sets empty."}

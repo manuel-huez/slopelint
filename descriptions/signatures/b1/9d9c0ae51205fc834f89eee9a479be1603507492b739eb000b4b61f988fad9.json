@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Analyze a loop condition and body while tracking loop pattern facts.","flow_signature":"Disturbs state, checks the condition, visits the value, then branches to bind the pattern, learn, and visit body.","boundary_signature":"A missing condition skips both condition checking and learning."}

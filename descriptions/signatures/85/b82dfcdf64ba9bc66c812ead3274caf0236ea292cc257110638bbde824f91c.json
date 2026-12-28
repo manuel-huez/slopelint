@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Dispatch named non-comment nodes to the walker for the selected language.","flow_signature":"Ignore unnamed nodes, handle comments, then route remaining nodes by language and kind.","boundary_signature":"Languages outside Python, Rust, Go, and TypeScript receive no walk dispatch."}

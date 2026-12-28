@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects signature findings while propagating private-file lookup errors.","flow_signature":"Combines signature inputs, results, and conditions, filters public findings, then returns accumulated findings.","boundary_signature":"A private-file lookup error returns nil findings and the error."}

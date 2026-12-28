@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Normalizes an argument and supplies false facts for some-pattern checks.","flow_signature":"Matching text returns no node with two false facts; otherwise references unwrap to their value child.","boundary_signature":"Nonmatching arguments return nil facts, including unwrapped references."}

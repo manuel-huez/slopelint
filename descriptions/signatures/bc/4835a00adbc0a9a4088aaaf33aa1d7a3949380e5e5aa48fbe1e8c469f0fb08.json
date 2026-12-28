@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collect parsed similarity blocks from one script file.","flow_signature":"File path and contents are parsed; each usable block becomes a similarity block with location and test status.","boundary_signature":"Read or parse errors return nil blocks."}

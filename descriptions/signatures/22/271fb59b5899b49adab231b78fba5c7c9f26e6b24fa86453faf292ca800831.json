@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return findings for identical branches in an if statement or switch statement.","flow_signature":"Dispatch by statement type, run the matching branch rule, and return its findings when applicable.","boundary_signature":"Other statement types and unmatched if statements return nil."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Fills function parameter metadata from the node's parameter syntax.","flow_signature":"Handles a single parameter, Python parameters, or other parameters and receiver status.","boundary_signature":"Python methods drop the first parameter only when nonempty and non-static."}

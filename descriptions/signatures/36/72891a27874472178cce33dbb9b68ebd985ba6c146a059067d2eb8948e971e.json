@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records field work found inside eligible function bodies.","flow_signature":"Skips absent bodies and tests, then records changed fields with recognized types.","boundary_signature":"Mutating calls can pass the call filter; other calls stop field processing."}

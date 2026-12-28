@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Hashes source tokens from a syntax node and returns the number counted.","flow_signature":"Empty or ignored nodes count zero; leaves and string-containing nodes hash their bytes and a zero byte.","boundary_signature":"Internal nodes sum child counts; empty and ignored children add nothing."}

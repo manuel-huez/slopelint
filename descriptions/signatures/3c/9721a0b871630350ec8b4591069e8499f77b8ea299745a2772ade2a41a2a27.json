@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Maps parameter patterns to distinct named types used by a function.","flow_signature":"Determines the enclosing implementation type, then extracts eligible parameter type and pattern pairs.","boundary_signature":"Own-type and self-type parameters are excluded."}

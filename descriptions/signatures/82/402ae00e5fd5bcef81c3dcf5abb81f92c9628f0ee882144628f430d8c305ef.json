@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a function parameter and advances its positional slot when applicable.","flow_signature":"Reads the parameter pattern, expands object fields, or appends a parameter with type and default data.","boundary_signature":"Ignores missing patterns and the special this parameter."}

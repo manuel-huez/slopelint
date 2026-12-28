@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds extracted module names to the file's reachable-load set.","flow_signature":"Text matches yield path basenames, then language rules transform names before insertion.","boundary_signature":"Python splits names on dots; TypeScript index paths beginning with dot use the walker filename."}

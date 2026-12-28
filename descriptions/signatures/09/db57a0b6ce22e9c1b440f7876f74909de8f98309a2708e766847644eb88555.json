@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return a smell-check package populated with indexed and compiled package data.","flow_signature":"Copy file, declaration, type, position, and imported-parameter references into a package value.","boundary_signature":""}

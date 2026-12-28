@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Selects a syntax grammar for supported languages and TSX filenames.","flow_signature":"Python and Rust languages select their grammars; TSX suffix precedes TypeScript, with other inputs returning nil.","boundary_signature":"Unsupported language and filename combinations return nil."}

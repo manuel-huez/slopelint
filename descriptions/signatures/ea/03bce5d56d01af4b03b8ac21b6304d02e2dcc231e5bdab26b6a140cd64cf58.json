@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine the empty-result string implied by a chained expression.","flow_signature":"Use Python handling directly; otherwise collect methods and validate adapters before selecting a result.","boundary_signature":"Non-method chains or unsupported later adapters return an empty string."}

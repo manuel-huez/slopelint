@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether every recorded call can mean the function.","flow_signature":"A non-fixed function with calls succeeds when no call fails the compatibility check.","boundary_signature":"Fixed functions and empty call lists return false."}

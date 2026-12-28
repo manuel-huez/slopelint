@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds a Rust call record with location, arguments, and context.","flow_signature":"Name node and call details create a record with position, arguments, dropped state, and test status.","boundary_signature":"Test status is true when the file is a test or the call line lies in test code."}

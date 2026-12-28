@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return the text of a supported single-child type node, or empty string.","flow_signature":"Read the type field, require one named child, then return text only for recognized child kinds.","boundary_signature":"Missing type fields and child counts other than one return empty string."}

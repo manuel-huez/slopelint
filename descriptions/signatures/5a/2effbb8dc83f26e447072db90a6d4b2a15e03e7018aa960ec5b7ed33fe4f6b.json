@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds a known fact for a key or derives its negation from a matching literal fact.","flow_signature":"Check exact key, split on language equality, then find a same-path held literal with another value.","boundary_signature":"Malformed keys and nonliteral values return no decision."}

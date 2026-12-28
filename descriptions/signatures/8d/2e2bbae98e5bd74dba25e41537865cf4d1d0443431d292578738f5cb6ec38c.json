@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the detected boolean mode for a parameter, or an empty string.","flow_signature":"Parameter mode and name determine whether the result is empty, indexed, or named.","boundary_signature":"Zero modes and clear-switch names return an empty string."}

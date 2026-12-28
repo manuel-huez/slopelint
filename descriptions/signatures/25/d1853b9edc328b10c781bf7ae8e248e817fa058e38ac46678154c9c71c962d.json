@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Derives predicates implied by one known predicate for later analysis.","flow_signature":"Uses language-specific handling or derives null-related facts from the key and outcome.","boundary_signature":"Returns no facts for unsupported suffixes, unmet base outcomes, or invalid paths."}

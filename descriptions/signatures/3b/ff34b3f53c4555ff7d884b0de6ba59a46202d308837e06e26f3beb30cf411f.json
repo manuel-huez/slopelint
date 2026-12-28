@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects facts from a function body while tracking parameter mutability and volatility.","flow_signature":"Uses the body and parameters to seed fact state, then visits the body when present.","boundary_signature":"Returns immediately when the function has no body."}

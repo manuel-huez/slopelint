@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Count missing places connected to a starting name through mentions.","flow_signature":"Traverse mention links, add only missing places once, then return group size.","boundary_signature":"The starting name counts even when it is absent from missing places."}

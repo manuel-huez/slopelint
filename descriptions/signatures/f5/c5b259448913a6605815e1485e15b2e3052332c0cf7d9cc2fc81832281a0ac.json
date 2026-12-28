@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records macro identifier uses and recursively scans descendant nodes.","flow_signature":"Marks each identifier as a call and name, classifies adjacent parenthesized tokens, then descends.","boundary_signature":"Identifiers without adjacent parenthesized tokens are recorded as values."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports when a nonempty result is never read or is read only by tests.","flow_signature":"Call usage is split by test status and discard state, then matching result issues are returned.","boundary_signature":"Returns no issue when the result is empty or any production caller reads it."}

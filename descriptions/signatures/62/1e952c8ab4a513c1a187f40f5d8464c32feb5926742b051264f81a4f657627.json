@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Fills function parameter, receiver, slot, and result metadata from syntax.","flow_signature":"Parameter nodes mark self or append typed slots; a return type sets result and constant metadata.","boundary_signature":"A no-result return type is stored as an empty result string."}

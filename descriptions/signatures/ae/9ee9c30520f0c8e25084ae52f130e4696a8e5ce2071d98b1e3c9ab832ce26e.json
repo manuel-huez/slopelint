@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a value begins by iterating over the given source.","flow_signature":"Finds the first for-in clause and compares its right side with the source.","boundary_signature":"Returns false when no for-in clause exists."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds function words to the test, open, or body reachability collection.","flow_signature":"Test status selects test words; otherwise fixed functions use open words and remaining functions use body words.","boundary_signature":"Body words come only from the function body field."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record name occurrences as passed values, calls, or general uses.","flow_signature":"A passed name is marked first, then its parent syntax decides whether to record a call or name use.","boundary_signature":"A function declaration's own name returns before general name-use recording."}

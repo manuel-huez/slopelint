@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether an early condition guarantees a later check.","flow_signature":"Matches equality operands, none checks, or empty checks, then validates the later method chain.","boundary_signature":"Unrecognized key forms or unmatched chains return false."}

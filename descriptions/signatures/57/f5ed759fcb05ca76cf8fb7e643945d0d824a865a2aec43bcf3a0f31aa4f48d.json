@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns noncomment named children except the list's value child.","flow_signature":"Named children are scanned in order; comments and the selected value are omitted from output.","boundary_signature":"A nil value child excludes no child by identity."}

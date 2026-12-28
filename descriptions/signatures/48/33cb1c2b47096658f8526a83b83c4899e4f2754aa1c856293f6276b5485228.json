@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the body of an else clause when one can be located.","flow_signature":"Uses the body field when present, otherwise selects the clause's final named child.","boundary_signature":"Fallback selects index count minus one, including when the child count is zero."}

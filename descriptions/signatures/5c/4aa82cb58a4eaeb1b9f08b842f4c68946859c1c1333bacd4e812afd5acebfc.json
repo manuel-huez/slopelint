@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether a Rust call drops a result value in the analyzed expression.","flow_signature":"Call syntax and selected arguments are checked against adapter, fallback, and producer patterns.","boundary_signature":"Non-method calls and unmatched patterns return false."}

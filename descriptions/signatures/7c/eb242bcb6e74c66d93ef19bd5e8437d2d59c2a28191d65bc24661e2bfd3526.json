@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Group statement runs that share a qualifying start across outlined files.","flow_signature":"Files, blocks, and sequences yield runs; matching start hashes collect runs into groups.","boundary_signature":"A run that fails filling stops further starts from that sequence."}

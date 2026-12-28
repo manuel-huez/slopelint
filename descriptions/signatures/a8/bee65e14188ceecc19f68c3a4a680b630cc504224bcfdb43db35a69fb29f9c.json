@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records general usage references for identifier-like nodes within a token subtree.","flow_signature":"Identifier-suffixed nodes add their text, then every child is traversed recursively.","boundary_signature":""}

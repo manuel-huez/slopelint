@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds a call argument for a parameter, or returns its optional default.","flow_signature":"Closed calls derive a slot, inspect field-object presence, then try slot and keyword entries.","boundary_signature":"Open calls fail immediately; missing required arguments return false."}

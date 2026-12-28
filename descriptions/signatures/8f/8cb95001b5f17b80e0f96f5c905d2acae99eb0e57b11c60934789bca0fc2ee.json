@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Removes seen entries whose recorded root matches a name in the pattern.","flow_signature":"Skips nil patterns, traverses contained names, and deletes entries matching each name’s text.","boundary_signature":"A nil pattern leaves the seen map unchanged."}

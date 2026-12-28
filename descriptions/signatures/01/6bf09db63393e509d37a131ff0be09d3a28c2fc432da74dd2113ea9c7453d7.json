@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Visits function nodes contained under a syntax node, excluding nested function descendants.","flow_signature":"Traversal filters child function nodes, then invokes the visitor on each selected node.","boundary_signature":"The input node itself is excluded from visitation."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a node lies inside a loop before reaching a function boundary.","flow_signature":"Walks parent nodes until a function or root, returning true on a for or while node.","boundary_signature":"A function boundary stops the search; reaching the root without a loop returns false."}

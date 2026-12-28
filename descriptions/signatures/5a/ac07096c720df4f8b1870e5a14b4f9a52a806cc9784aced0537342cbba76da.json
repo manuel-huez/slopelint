@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Extract method names when a syntax chain reaches a source expression.","flow_signature":"Follow references and method-call receivers, collecting names until the source matches.","boundary_signature":"Non-method calls and unsupported nodes fail with false."}

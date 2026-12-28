@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Analyze a function body while tracking parameter facts and volatile bindings.","flow_signature":"Body presence gates walker setup; parameter types seed facts before visiting the body.","boundary_signature":"Returns immediately when the function has no body."}

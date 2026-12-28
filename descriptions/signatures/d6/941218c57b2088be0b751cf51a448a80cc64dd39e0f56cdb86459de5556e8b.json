@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Appends a formatted smell record with its position and kind to a file.","flow_signature":"Format arguments produce the message, then position, kind, and message are appended as one smell record.","boundary_signature":""}

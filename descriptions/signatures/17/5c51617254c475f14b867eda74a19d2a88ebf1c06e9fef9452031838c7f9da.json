@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Find missing paths that cannot be reached from available test and open references.","flow_signature":"Collects file references, seeds tested and open names, follows mentions, then returns unreached missing paths.","boundary_signature":"Returns nil when no file contains any test words."}

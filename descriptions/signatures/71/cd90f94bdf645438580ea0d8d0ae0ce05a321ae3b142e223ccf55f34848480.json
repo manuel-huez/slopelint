@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Visits match values and arms while recording pattern and guard facts.","flow_signature":"The matched value is visited, then each arm learns and binds its pattern before guard and result traversal.","boundary_signature":"Each arm runs inside its own branch scope."}

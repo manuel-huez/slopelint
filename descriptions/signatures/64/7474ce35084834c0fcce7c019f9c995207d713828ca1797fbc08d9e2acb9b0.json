@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a definition may be called or accessed elsewhere.","flow_signature":"Checks enclosing syntax, naming, registration, and modifiers, then returns whether external use is indicated.","boundary_signature":"Constructor names are excluded from the special-name match."}

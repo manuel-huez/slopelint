@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Marks files that belong to test files or test modules.","flow_signature":"Checks each file and its test modules, then marks matching module files and descendants.","boundary_signature":"Only `.rs` suffixes are trimmed when deriving a parent directory."}

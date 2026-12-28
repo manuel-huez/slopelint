@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a class has superclass, heritage, or decorator syntax.","flow_signature":"Superclass children are checked first, followed by parent type and class child markers.","boundary_signature":"A nil superclass field skips its child-count check."}

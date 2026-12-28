@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds a comparison predicate and reports whether the operator is supported.","flow_signature":"Reads two child expressions, normalizes their operator, then returns a populated predicate when recognized.","boundary_signature":"Unsupported operators return a zero predicate and false."}

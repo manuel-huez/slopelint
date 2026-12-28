@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Visits a loop body while recording facts learned from its condition.","flow_signature":"Disturbs state, checks and visits condition and value, then branches into bound body.","boundary_signature":"Learns the condition as met only inside the body branch."}

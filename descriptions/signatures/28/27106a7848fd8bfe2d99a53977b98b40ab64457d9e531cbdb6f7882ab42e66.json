@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Persist a serialized review record and return any storage error.","flow_signature":"Marshals the record, builds its cache path, and stores the encoded bytes.","boundary_signature":"Nil cache succeeds without writing; marshal or storage errors are returned."}

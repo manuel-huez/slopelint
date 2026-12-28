@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Routes named syntax nodes to language-specific processing and handles comments.","flow_signature":"Unnamed nodes stop; comments are processed directly, while other nodes dispatch by language to a walker.","boundary_signature":"Unnamed nodes produce no processing."}

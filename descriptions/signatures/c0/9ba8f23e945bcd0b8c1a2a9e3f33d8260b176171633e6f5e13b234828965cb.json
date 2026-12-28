@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns the root identifier or self name of a syntax expression chain.","flow_signature":"Walks through field values, call functions, or first named children until an identifier or self node appears.","boundary_signature":"Returns an empty string when traversal reaches nil."}

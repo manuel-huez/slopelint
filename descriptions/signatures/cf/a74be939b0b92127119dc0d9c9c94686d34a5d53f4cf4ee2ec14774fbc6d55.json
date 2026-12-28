@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report unused public functions in private files with their source locations.","flow_signature":"Collect names and calls, select usage by function kind, then check privacy and append findings.","boundary_signature":"Return nil findings with the privacy error when that check fails."}

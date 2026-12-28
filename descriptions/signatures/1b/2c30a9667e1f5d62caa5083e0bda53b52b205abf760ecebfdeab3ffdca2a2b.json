@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Add a macro call with argument text split at top-level comma tokens.","flow_signature":"Token boundaries slice argument bytes, each slice is normalized, and the resulting list is recorded as a call.","boundary_signature":"A final argument is added only when its trimmed text is nonempty."}

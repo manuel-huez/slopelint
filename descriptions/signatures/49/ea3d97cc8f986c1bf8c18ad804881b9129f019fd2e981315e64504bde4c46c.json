@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports whether a definition has a qualifying non-plain decorator.","flow_signature":"Named children are checked until a decorator node whose text fails the plain-decorator pattern is found.","boundary_signature":"Definitions with no named children or only plain decorators return false."}

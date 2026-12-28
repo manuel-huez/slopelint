@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Runs fact analysis over a script syntax tree using initialized walker state.","flow_signature":"Create walker with syntax, rules, file, known facts, and empty maps, then process root block.","boundary_signature":"Production code is enabled only when the file is not marked as a test."}

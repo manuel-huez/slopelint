@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Calculates a statement's size using syntax-specific rules and nested statement counts.","flow_signature":"Separate definitions count one; switches and matches add case size; other nodes add nested statements.","boundary_signature":"Rust attributes and empty statements count zero."}

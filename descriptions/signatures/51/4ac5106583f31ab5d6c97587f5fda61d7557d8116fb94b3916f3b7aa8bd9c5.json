@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Append normalized source blocks with symbols, positions, content, and test status.","flow_signature":"Mark comment bytes, process pending blocks, trim prefixes and visibility text, then append records.","boundary_signature":"Leaves existing blocks unchanged when no pending blocks exist."}

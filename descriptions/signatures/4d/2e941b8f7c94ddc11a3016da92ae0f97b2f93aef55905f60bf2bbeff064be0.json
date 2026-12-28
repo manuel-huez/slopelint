@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns non-comment named children except the field value node.","flow_signature":"Named children are visited in order and appended when they are not comments or the value node.","boundary_signature":"Returns a nil slice when no child qualifies."}

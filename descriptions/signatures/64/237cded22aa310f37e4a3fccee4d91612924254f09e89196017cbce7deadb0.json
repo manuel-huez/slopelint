@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Builds an issue with formatted message and source position.","flow_signature":"Issue kind, position, format, and arguments produce a message tied to the source file.","boundary_signature":"Formatting follows the supplied format string and arguments."}

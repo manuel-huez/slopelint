@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collects Rust repository issues or returns the first check error.","flow_signature":"Builds repository context, gathers initial issues, then runs checks sequentially and appends their results.","boundary_signature":"Any check error returns nil issues with that error."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record runnable Rust test functions with names, spans, and discovered calls.","flow_signature":"Check attributes for ignore or test markers, require a function node, then append test data.","boundary_signature":"Any ignore attribute returns immediately, even after a test marker."}

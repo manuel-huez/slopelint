@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Initializes file state and records names of volatile Rust fields.","flow_signature":"File initialization precedes a tree walk that marks field names whose types match the volatile pattern.","boundary_signature":"The walk continues through all nodes regardless of matches."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Select the policy settings for a request while retaining model and effort.","flow_signature":"Choose test-group or language settings from the first item kind and request language.","boundary_signature":"An empty item list panics when the first item is accessed."}

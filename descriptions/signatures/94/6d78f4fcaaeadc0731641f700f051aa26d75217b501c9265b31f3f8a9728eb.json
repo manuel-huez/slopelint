@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determines whether a method call matches the code's configured drop conditions.","flow_signature":"Callee and first argument select statement, iterator adapter, or fallback checks and return a boolean.","boundary_signature":"Non-method calls always return false."}

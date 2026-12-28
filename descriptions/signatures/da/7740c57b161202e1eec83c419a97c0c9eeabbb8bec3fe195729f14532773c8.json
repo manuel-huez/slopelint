@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds every matched word from node text to a set.","flow_signature":"Text is scanned for all word matches; each match becomes a true set entry.","boundary_signature":"Repeated matches overwrite the same entry; no matches leave the set unchanged."}

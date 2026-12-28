@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Record matching Rust allow attributes as judged suppression comments.","flow_signature":"Attribute text is matched, then source bounds, position, and suppression flags are appended.","boundary_signature":"Non-matching attributes add no comment record."}

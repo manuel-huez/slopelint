@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a syntax node belongs to a list assigned to the export-list variable.","flow_signature":"The node's parent and grandparent must exist, then the grandparent's left field is compared.","boundary_signature":"Missing either ancestor returns false."}

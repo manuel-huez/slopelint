@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Determine whether a call's known argument value matches a condition.","flow_signature":"Adjusts the parameter index for self calls, checks arity, then reads known or constant argument data.","boundary_signature":"Mismatched argument counts return false for both result values."}

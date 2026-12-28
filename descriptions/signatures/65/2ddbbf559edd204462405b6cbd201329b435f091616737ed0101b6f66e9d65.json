@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Finds reusable facts about an argument path from known rooted facts.","flow_signature":"Normalizes the argument, validates its path, then generalizes matching facts by root.","boundary_signature":"Returns nil when the normalized path does not match the plain-path pattern."}

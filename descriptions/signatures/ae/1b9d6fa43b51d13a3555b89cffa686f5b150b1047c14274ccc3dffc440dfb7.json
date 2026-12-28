@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a Rust call with normalized argument text and dropped status.","flow_signature":"Call syntax supplies a callee and arguments; recognized calls are added with constant argument forms.","boundary_signature":"Calls without a callee name produce no record."}

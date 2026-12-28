@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Findings identify missing paths unreachable from test and open entry points.","flow_signature":"File word references seed reachability; traverse mentions from reached words, then report missing paths.","boundary_signature":"Returns nil when no file contains test words."}

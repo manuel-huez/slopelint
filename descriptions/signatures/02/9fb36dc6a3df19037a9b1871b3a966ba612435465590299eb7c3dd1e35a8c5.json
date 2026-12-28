@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Learns facts from conditions and binds patterns when a condition holds.","flow_signature":"Let conditions learn pattern facts; true chains recurse, while other conditions store extracted predicates.","boundary_signature":"A false let chain records no facts and performs no recursive learning."}

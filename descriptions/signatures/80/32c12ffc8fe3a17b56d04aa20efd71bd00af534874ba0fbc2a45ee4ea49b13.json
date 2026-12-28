@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Returns a recognized Rust call target and whether it is a field method.","flow_signature":"The function field unwraps generic calls, then identifier, scoped, or field forms select the returned node.","boundary_signature":"Missing or unsupported callees return nil and false."}

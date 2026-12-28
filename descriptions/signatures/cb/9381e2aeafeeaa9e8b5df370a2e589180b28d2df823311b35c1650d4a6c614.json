@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Count statement sizes and match cases across a syntax tree node.","flow_signature":"Visit named children, count statements or match cases, and recurse through non-definition nodes.","boundary_signature":"Comments are excluded from statement counting; separate definitions stop recursion."}

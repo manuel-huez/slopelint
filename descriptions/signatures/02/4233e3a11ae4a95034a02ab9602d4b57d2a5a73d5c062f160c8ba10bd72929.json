@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Collect type leak and empty-field issues from uniquely declared non-test types.","flow_signature":"Groups declarations, computes uses, appends leak issues, then checks empty fields for private crates or types.","boundary_signature":"Returns nil and an error if private crate lookup fails."}

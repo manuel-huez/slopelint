@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Marks module names found in supported import or load syntax as imported.","flow_signature":"Declarators with matching load text use their bound name; supported nodes extract module names into a set.","boundary_signature":"Unsupported node kinds return without changing imported-module state."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Analyzes a nested body with parameter facts, then restores the outer function context.","flow_signature":"Select parameter field, seed receiver and parameter facts, then visit the body.","boundary_signature":"Function declarations and methods clear existing facts before nested analysis."}

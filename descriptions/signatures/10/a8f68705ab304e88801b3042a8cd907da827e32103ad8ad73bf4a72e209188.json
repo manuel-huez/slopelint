@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Reports unread or constant results to callers, otherwise returns no issues.","flow_signature":"Checks non-dropped production and test uses, then emits the first matching result warning.","boundary_signature":"A constant result is reported only after both unread-result cases are excluded."}

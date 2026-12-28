@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report whether a supported loop iterates over the specified source expression.","flow_signature":"For recognized loop kinds, compare the right field text and require no else child.","boundary_signature":"Missing right fields, mismatched text, else children, or other kinds return false."}

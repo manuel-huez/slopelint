@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Return the largest counted result width found in supported function syntax.","flow_signature":"Inspect TypeScript return types or Python returns and maximize child count for matching nodes.","boundary_signature":"Nodes containing an ellipsis are excluded from width counting."}

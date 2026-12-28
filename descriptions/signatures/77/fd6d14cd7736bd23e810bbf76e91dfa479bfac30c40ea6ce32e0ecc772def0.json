@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Report whether every run has a statement hash at the requested offset matching the first run.","flow_signature":"Check each offset index is in bounds and compare its hash with the first run’s hash.","boundary_signature":"Returns false when the first index or any later index is out of bounds."}

@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Classifies parameter usage and reports API issues or no finding.","flow_signature":"Production and test argument values determine whether boolean modes, fixed values, or test-only options trigger a diagnostic.","boundary_signature":"Returns empty strings when no classification rule matches."}

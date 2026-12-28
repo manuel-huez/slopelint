@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Creates a finding with the supplied kind, formatted message, file, and position.","flow_signature":"Formats the message from its format and arguments, then stores it with the supplied location.","boundary_signature":""}

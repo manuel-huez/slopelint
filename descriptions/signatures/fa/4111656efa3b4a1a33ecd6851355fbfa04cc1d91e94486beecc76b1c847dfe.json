@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Checks whether a named node or descendant satisfies a predicate.","flow_signature":"A node is rejected when nil, unnamed, or skipped; otherwise it tests itself and named descendants.","boundary_signature":"Skipped nodes stop traversal, and nil or unnamed nodes return false."}

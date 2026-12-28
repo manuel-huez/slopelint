@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Add a word to the requested call and name use sets.","flow_signature":"A word and two flags select which usage maps receive the word.","boundary_signature":"False flags leave their corresponding maps unchanged."}

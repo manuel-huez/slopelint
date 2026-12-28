@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"List sorted supported script paths from a repository index.","flow_signature":"Repository root and indexed paths filter unsupported or excluded entries, then existing paths are sorted.","boundary_signature":"Non-Git roots return nil with the location error, or nil without error."}

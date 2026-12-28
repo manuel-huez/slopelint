@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Records a fact linking a value path to a recognized pattern outcome.","flow_signature":"Pure values and accepted patterns determine a method key, then store outcome, roots, and line.","boundary_signature":"Impure values, most external calls, and unsupported patterns are ignored."}

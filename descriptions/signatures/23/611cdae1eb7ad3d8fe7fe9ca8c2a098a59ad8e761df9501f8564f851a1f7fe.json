@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Combine per-file shape data into repository-wide type usage results.","flow_signature":"Initialize result maps, classify shapes by test status, then append literals and production work.","boundary_signature":"Test files merge setters into test sets and omit work entries."}

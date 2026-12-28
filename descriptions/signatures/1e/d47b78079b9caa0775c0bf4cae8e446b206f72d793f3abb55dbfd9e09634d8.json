@@ -1,0 +1,1 @@
+{"schema":4,"model":"gpt-6-luna","effort":"low","kind":"production","intent_signature":"Adds recognized module names to the imported-name set.","flow_signature":"A declarator load uses its bound name; supported import nodes are scanned for module-like names.","boundary_signature":"Non-import nodes without a matching declarator load leave the set unchanged."}

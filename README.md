@@ -57,7 +57,7 @@ selects this mode. Pin the version you run locally.
 - uses: actions/setup-go@v6
   with:
     go-version-file: go.mod
-- run: go install github.com/manuel-huez/slopelint/cmd/slopelint@v0.11.1
+- run: go install github.com/manuel-huez/slopelint/cmd/slopelint@v0.11.3
 - run: slopelint ./...
 ```
 
@@ -216,7 +216,9 @@ the code, or ignore the finding with the user's approval (see Directives).
 
 Codex (`gpt-6.1-terra`) judges each declaration; each finding is its advice.
 It accepts an item when unsure, and a test group must be flagged by two
-separate answers. Review findings have no override: fix the code. Verdicts are
+separate answers. Review findings have no override: fix the code. When code
+must continue after an error, say why in the function's doc comment or name;
+logging the error is not enough for `swallowed_error`. Verdicts are
 cached per declaration, so unchanged code causes no model calls.
 
 ### Other

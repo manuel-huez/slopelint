@@ -484,7 +484,10 @@ var ruleGuides = map[string]ruleGuide{
 	},
 	"stale_complexity_suppression": {"Complexity //nolint on code without decisions", staleFix},
 	"stale_ignore":                 {"slopelint:ignore directives that no finding uses", staleFix},
-	"swallowed_error":              {"Dropped or caught errors that hide failures", reviewFix},
+	"swallowed_error": {
+		"Dropped or caught errors that hide failures",
+		reviewFix + " If the code must continue after the error, say why in the function's doc comment or name; logging the error is not enough.",
+	},
 	"table_test_grouping": {
 		"Table tests without case names",
 		"Name each case so failures say which scenario broke.",
